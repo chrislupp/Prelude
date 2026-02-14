@@ -120,7 +120,7 @@ export default function N2Diagram() {
         // Zoom — use d3-zoom's delta formula for consistent feel
         const delta =
           -event.deltaY *
-          (event.deltaMode === 1 ? 0.05 : event.deltaMode ? 1 : 0.002);
+          (event.deltaMode === 1 ? 0.05 : event.deltaMode ? 1 : 0.004);
         const factor = Math.pow(2, delta);
         const point = d3.pointer(event, svg);
         svgSelection.call(zoomBehavior.scaleBy, factor, point);
