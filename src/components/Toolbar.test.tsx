@@ -18,9 +18,12 @@ describe("Toolbar", () => {
     expect(screen.getByRole("button", { name: "Home" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Zoom" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Fit to screen" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Collapse all" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Expand all" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pan" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Select" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit connections" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Export" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Diagram settings" })).toBeInTheDocument();
   });
 
   it("navigates to / when Home button is clicked", async () => {

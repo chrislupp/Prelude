@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as d3 from "d3";
 import { N2Data, N2Element } from "mdo-n2";
 import Toolbar from "../components/Toolbar";
+import type { ToolMode } from "../components/Toolbar";
 import { useDiagram } from "../context/DiagramContext";
 
 function buildExampleData(): N2Data {
@@ -63,7 +64,38 @@ export default function N2Diagram() {
   const zoomBehaviorRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const [cursor, setCursor] = useState<CursorStyle>("default");
   const [zoomLevel, setZoomLevel] = useState(1);
+  const [toolMode, setToolMode] = useState<ToolMode>("pan");
+  const toolModeRef = useRef<ToolMode>(toolMode);
   const { n2Data } = useDiagram();
+
+  useEffect(() => {
+    toolModeRef.current = toolMode;
+  }, [toolMode]);
+
+  // Keyboard shortcuts for tool modes and zoom
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === "v") setToolMode("select");
+      if (e.key === "g") setToolMode("pan");
+      if (e.key === "c") setToolMode("connections");
+      if (e.key === "x") setToolMode("processes");
+      if (e.shiftKey && (e.key === "+" || e.key === "=")) {
+        e.preventDefault();
+        const svg = svgRef.current;
+        const zb = zoomBehaviorRef.current;
+        if (svg && zb) d3.select(svg).call(zb.scaleBy, 1.2);
+      }
+      if (e.shiftKey && (e.key === "-" || e.key === "_")) {
+        e.preventDefault();
+        const svg = svgRef.current;
+        const zb = zoomBehaviorRef.current;
+        if (svg && zb) d3.select(svg).call(zb.scaleBy, 1 / 1.2);
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   useEffect(() => {
     const svg = svgRef.current;
@@ -90,6 +122,15 @@ export default function N2Diagram() {
     const zoomBehavior = d3
       .zoom<SVGSVGElement, unknown>()
       .scaleExtent([0.3, 5])
+      .filter((event) => {
+        // Allow programmatic calls (no sourceEvent)
+        if (!event) return true;
+        // Block drag-to-pan unless in pan mode
+        if (event.type === "mousedown" || event.type === "touchstart") {
+          return toolModeRef.current === "pan";
+        }
+        return true;
+      })
       .on("start", (event) => {
         if (event.sourceEvent && event.sourceEvent.type !== "wheel") {
           setCursor("grabbing");
@@ -217,10 +258,10 @@ export default function N2Diagram() {
     <div className="relative h-full w-full">
       <svg
         ref={svgRef}
-        className="h-full w-full"
+        className="h-full w-full select-none"
         style={{ cursor, background: "#ffffff" }}
       />
-      <Toolbar zoomLevel={zoomLevel} onZoomChange={handleZoomChange} onFitToScreen={handleFitToScreen} />
+      <Toolbar zoomLevel={zoomLevel} onZoomChange={handleZoomChange} onFitToScreen={handleFitToScreen} activeMode={toolMode} onModeChange={setToolMode} />
     </div>
   );
 }
