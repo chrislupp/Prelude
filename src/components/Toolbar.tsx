@@ -51,6 +51,7 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen }: 
           <path d="M9 21V12h6v9" />
         </svg>
       </button>
+      <hr className="mx-2 border-gray-200" />
       <div className="relative">
         <button
           ref={zoomButtonRef}

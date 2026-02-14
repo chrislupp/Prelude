@@ -71,12 +71,6 @@ export default function Home() {
           >
             Open
           </button>
-          <button
-            disabled
-            className="rounded-lg border-2 border-gray-300 bg-white px-8 py-3 text-lg font-medium text-gray-400 shadow-md cursor-not-allowed"
-          >
-            Load from Database
-          </button>
         </div>
         <input
           ref={fileInputRef}
