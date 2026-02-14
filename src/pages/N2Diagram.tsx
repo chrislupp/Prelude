@@ -169,6 +169,50 @@ export default function N2Diagram() {
     svgSelection.call(zoomBehavior.scaleTo, newZoom);
   };
 
+  const handleFitToScreen = () => {
+    const svg = svgRef.current;
+    const zoomBehavior = zoomBehaviorRef.current;
+    if (!svg || !zoomBehavior) return;
+
+    const n2Node = svg.querySelector<SVGGElement>("g#n2");
+    if (!n2Node || typeof n2Node.getBBox !== "function") return;
+
+    // Reset transform to identity so getBBox returns unscaled content bounds
+    const svgSelection = d3.select(svg);
+    svgSelection.call(zoomBehavior.transform, d3.zoomIdentity);
+
+    const bbox = n2Node.getBBox();
+    if (bbox.width === 0 || bbox.height === 0) return;
+
+    const padding = 40;
+    const toolbarWidth = 60; // toolbar strip + gap
+    const svgWidth = svg.clientWidth;
+    const svgHeight = svg.clientHeight;
+
+    // Available area excludes toolbar on the left
+    const availableWidth = svgWidth - toolbarWidth - padding * 2;
+    const availableHeight = svgHeight - padding * 2;
+
+    const scale = Math.min(
+      availableWidth / bbox.width,
+      availableHeight / bbox.height,
+    );
+    const clampedScale = Math.min(Math.max(scale, 0.3), 5);
+
+    // Center within the area to the right of the toolbar
+    const offsetX = toolbarWidth + padding + (availableWidth - bbox.width * clampedScale) / 2;
+    const offsetY = padding + (availableHeight - bbox.height * clampedScale) / 2;
+
+    const fitTransform = d3.zoomIdentity
+      .translate(
+        offsetX - bbox.x * clampedScale,
+        offsetY - bbox.y * clampedScale,
+      )
+      .scale(clampedScale);
+
+    svgSelection.call(zoomBehavior.transform, fitTransform);
+  };
+
   return (
     <div className="relative h-full w-full">
       <svg
@@ -176,7 +220,7 @@ export default function N2Diagram() {
         className="h-full w-full"
         style={{ cursor, background: "#ffffff" }}
       />
-      <Toolbar zoomLevel={zoomLevel} onZoomChange={handleZoomChange} />
+      <Toolbar zoomLevel={zoomLevel} onZoomChange={handleZoomChange} onFitToScreen={handleFitToScreen} />
     </div>
   );
 }

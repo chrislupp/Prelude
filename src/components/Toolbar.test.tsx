@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import Toolbar from "./Toolbar";
 
-function renderToolbar(props: { zoomLevel?: number; onZoomChange?: (z: number) => void } = {}) {
+function renderToolbar(props: { zoomLevel?: number; onZoomChange?: (z: number) => void; onFitToScreen?: () => void } = {}) {
   return render(
     <MemoryRouter>
       <Toolbar {...props} />
@@ -99,6 +99,13 @@ describe("Toolbar", () => {
     await userEvent.click(screen.getByRole("button", { name: "Zoom" }));
     await userEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
     expect(onZoomChange).toHaveBeenCalledWith(1);
+  });
+
+  it("calls onFitToScreen when Fit to screen button is clicked", async () => {
+    const onFitToScreen = vi.fn();
+    renderToolbar({ onFitToScreen });
+    await userEvent.click(screen.getByRole("button", { name: "Fit to screen" }));
+    expect(onFitToScreen).toHaveBeenCalledOnce();
   });
 
   it("closes zoom panel when clicking outside", async () => {

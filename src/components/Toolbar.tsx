@@ -4,9 +4,10 @@ import { useNavigate } from "react-router-dom";
 interface ToolbarProps {
   zoomLevel?: number;
   onZoomChange?: (zoom: number) => void;
+  onFitToScreen?: () => void;
 }
 
-export default function Toolbar({ zoomLevel = 1, onZoomChange }: ToolbarProps) {
+export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen }: ToolbarProps) {
   const navigate = useNavigate();
   const [zoomOpen, setZoomOpen] = useState(false);
   const [zoomInput, setZoomInput] = useState("");
@@ -132,6 +133,7 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange }: ToolbarProps) {
       </div>
       <button
         aria-label="Fit to screen"
+        onClick={onFitToScreen}
         className="rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900"
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
@@ -141,6 +143,7 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange }: ToolbarProps) {
           <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
         </svg>
       </button>
+      <hr className="mx-2 border-gray-200" />
       <button
         aria-label="Collapse all"
         className="rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900"
