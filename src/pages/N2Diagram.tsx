@@ -81,7 +81,7 @@ export default function N2Diagram() {
 
     // Render diagram into the group
     const data = buildExampleData();
-    data.createDiagram(50, 50, n2);
+    data.createDiagram(0, 0, n2);
 
     // Set up d3.zoom for drag-to-pan and touch gestures
     const zoomBehavior = d3
@@ -107,6 +107,21 @@ export default function N2Diagram() {
 
     svgSelection.call(zoomBehavior);
     zoomBehaviorRef.current = zoomBehavior;
+
+    // Center the diagram in the viewport
+    const n2Node = n2.node() as SVGGElement;
+    if (typeof n2Node.getBBox === "function") {
+      const bbox = n2Node.getBBox();
+      const svgWidth = svg.clientWidth;
+      const svgHeight = svg.clientHeight;
+      const centerTransform = d3.zoomIdentity.translate(
+        (svgWidth - bbox.width) / 2 - bbox.x,
+        (svgHeight - bbox.height) / 2 - bbox.y,
+      );
+      n2.attr("transform", centerTransform.toString());
+      // Sync d3-zoom's internal transform so pan/zoom starts from center
+      (svg as unknown as { __zoom: d3.ZoomTransform }).__zoom = centerTransform;
+    }
 
     // Remove d3.zoom's built-in wheel handler so we can fully control it
     svgSelection.on("wheel.zoom", null);
