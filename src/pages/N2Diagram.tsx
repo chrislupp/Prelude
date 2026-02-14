@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as d3 from "d3";
 import { N2Data, N2Element } from "mdo-n2";
 import Toolbar from "../components/Toolbar";
+import { useDiagram } from "../context/DiagramContext";
 
 function buildExampleData(): N2Data {
   const data = new N2Data();
@@ -62,6 +63,7 @@ export default function N2Diagram() {
   const zoomBehaviorRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const [cursor, setCursor] = useState<CursorStyle>("default");
   const [zoomLevel, setZoomLevel] = useState(1);
+  const { n2Data } = useDiagram();
 
   useEffect(() => {
     const svg = svgRef.current;
@@ -81,7 +83,7 @@ export default function N2Diagram() {
     const n2 = svgSelection.append("g").attr("id", "n2");
 
     // Render diagram into the group
-    const data = buildExampleData();
+    const data = n2Data ?? buildExampleData();
     data.createDiagram(0, 0, n2);
 
     // Set up d3.zoom for drag-to-pan and touch gestures
@@ -157,7 +159,7 @@ export default function N2Diagram() {
     return () => {
       svg.removeEventListener("wheel", handleWheel);
     };
-  }, []);
+  }, [n2Data]);
 
   const handleZoomChange = (newZoom: number) => {
     const svg = svgRef.current;

@@ -1,12 +1,15 @@
 import { describe, it, expect } from "vitest";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { DiagramProvider } from "../context/DiagramContext";
 import N2Diagram from "./N2Diagram";
 
 function renderDiagram() {
   return render(
     <MemoryRouter>
-      <N2Diagram />
+      <DiagramProvider>
+        <N2Diagram />
+      </DiagramProvider>
     </MemoryRouter>,
   );
 }
