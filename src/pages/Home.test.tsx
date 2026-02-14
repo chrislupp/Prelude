@@ -25,10 +25,16 @@ describe("Home", () => {
     expect(screen.getByText("N2 Diagram Editor")).toBeInTheDocument();
   });
 
-  it("renders New and Open buttons", () => {
+  it("renders New, Open, and Load from Database buttons", () => {
     renderHome();
     expect(screen.getByRole("button", { name: "New" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Load from Database" })).toBeInTheDocument();
+  });
+
+  it("Load from Database button is disabled", () => {
+    renderHome();
+    expect(screen.getByRole("button", { name: "Load from Database" })).toBeDisabled();
   });
 
   it("clicking New navigates to /diagram", async () => {
