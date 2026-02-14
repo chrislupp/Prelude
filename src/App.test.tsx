@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
-import Home from "./Home";
-import N2Diagram from "./N2Diagram";
+import Home from "./pages/Home";
+import N2Diagram from "./pages/N2Diagram";
 
 function renderAt(path: string) {
   return render(
