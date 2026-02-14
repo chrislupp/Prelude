@@ -61,6 +61,7 @@ export default function N2Diagram() {
   const svgRef = useRef<SVGSVGElement>(null);
   const zoomBehaviorRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const [cursor, setCursor] = useState<CursorStyle>("default");
+  const [zoomLevel, setZoomLevel] = useState(1);
 
   useEffect(() => {
     const svg = svgRef.current;
@@ -94,6 +95,7 @@ export default function N2Diagram() {
       })
       .on("zoom", (event: d3.D3ZoomEvent<SVGSVGElement, unknown>) => {
         n2.attr("transform", event.transform.toString());
+        setZoomLevel(event.transform.k);
 
         if (event.sourceEvent) {
           if (event.sourceEvent.type === "wheel") {
@@ -157,6 +159,14 @@ export default function N2Diagram() {
     };
   }, []);
 
+  const handleZoomChange = (newZoom: number) => {
+    const svg = svgRef.current;
+    const zoomBehavior = zoomBehaviorRef.current;
+    if (!svg || !zoomBehavior) return;
+    const svgSelection = d3.select(svg);
+    svgSelection.call(zoomBehavior.scaleTo, newZoom);
+  };
+
   return (
     <div className="relative h-full w-full">
       <svg
@@ -164,7 +174,7 @@ export default function N2Diagram() {
         className="h-full w-full"
         style={{ cursor, background: "#ffffff" }}
       />
-      <Toolbar />
+      <Toolbar zoomLevel={zoomLevel} onZoomChange={handleZoomChange} />
     </div>
   );
 }
