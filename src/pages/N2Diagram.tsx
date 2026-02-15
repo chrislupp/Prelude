@@ -18,7 +18,7 @@ export default function N2Diagram() {
   const [insertIndex, setInsertIndex] = useState<number | null>(null);
   const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
   const dataRef = useRef<N2Data>(new N2Data());
-  const { n2Data, addElement } = useDiagram();
+  const { n2Data, addElement, removeElement } = useDiagram();
 
   useEffect(() => {
     toolModeRef.current = toolMode;
@@ -175,6 +175,7 @@ export default function N2Diagram() {
     if (!n2) return;
 
     n2.selectAll(".add-element-btn").remove();
+    n2.selectAll(".delete-element-btn").remove();
 
     if (toolMode !== "select") return;
 
@@ -250,7 +251,62 @@ export default function N2Diagram() {
         setInsertIndex(idx);
       });
     }
-  }, [toolMode, n2Data]);
+    // Delete buttons on each element
+    const delSize = 14;
+    for (let i = 0; i < elems.length; i++) {
+      const elem = elems[i];
+      const delGroup = n2
+        .append("g")
+        .attr("class", "delete-element-btn")
+        .attr("transform", `translate(${elem.x + elem.width - delSize / 2}, ${elem.y - delSize / 2})`)
+        .style("cursor", "pointer");
+
+      delGroup
+        .append("circle")
+        .attr("cx", delSize / 2)
+        .attr("cy", delSize / 2)
+        .attr("r", delSize / 2)
+        .attr("fill", "#fecaca")
+        .attr("stroke", "#f87171")
+        .attr("stroke-width", 1);
+
+      // X mark
+      const pad = delSize * 0.3;
+      delGroup
+        .append("line")
+        .attr("x1", pad)
+        .attr("y1", pad)
+        .attr("x2", delSize - pad)
+        .attr("y2", delSize - pad)
+        .attr("stroke", "#dc2626")
+        .attr("stroke-width", 1.5)
+        .attr("stroke-linecap", "round");
+
+      delGroup
+        .append("line")
+        .attr("x1", delSize - pad)
+        .attr("y1", pad)
+        .attr("x2", pad)
+        .attr("y2", delSize - pad)
+        .attr("stroke", "#dc2626")
+        .attr("stroke-width", 1.5)
+        .attr("stroke-linecap", "round");
+
+      delGroup
+        .on("mouseenter", function () {
+          d3.select(this).select("circle").attr("fill", "#fca5a5");
+        })
+        .on("mouseleave", function () {
+          d3.select(this).select("circle").attr("fill", "#fecaca");
+        });
+
+      const idx = i;
+      delGroup.on("click", (event: MouseEvent) => {
+        event.stopPropagation();
+        removeElement(idx);
+      });
+    }
+  }, [toolMode, n2Data, removeElement]);
 
   const handleZoomChange = (newZoom: number) => {
     const svg = svgRef.current;
