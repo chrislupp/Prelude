@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { validateInput, convert } from "mdo-n2";
+import { validateInput, convert, N2Data } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { useDiagram } from "../context/DiagramContext";
 
@@ -10,7 +10,7 @@ export default function Home() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleNew = () => {
-    setN2Data(null);
+    setN2Data(new N2Data());
     navigate("/diagram");
   };
 

@@ -2,16 +2,25 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
-import { DiagramProvider } from "../context/DiagramContext";
+import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 import Home from "./Home";
 
-function renderHome() {
+// Helper to capture the context value on the diagram page
+function DiagramPageSpy({ onData }: { onData: (data: unknown) => void }) {
+  const { n2Data } = useDiagram();
+  onData(n2Data);
+  return <div data-testid="diagram-page" />;
+}
+
+function renderHome(onData?: (data: unknown) => void) {
   return render(
     <MemoryRouter initialEntries={["/"]}>
       <DiagramProvider>
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/diagram" element={<div data-testid="diagram-page" />} />
+          <Route path="/diagram" element={
+            onData ? <DiagramPageSpy onData={onData} /> : <div data-testid="diagram-page" />
+          } />
         </Routes>
       </DiagramProvider>
     </MemoryRouter>,
@@ -31,10 +40,13 @@ describe("Home", () => {
     expect(screen.getByRole("button", { name: "Open" })).toBeInTheDocument();
   });
 
-  it("clicking New navigates to /diagram", async () => {
-    renderHome();
+  it("clicking New navigates to /diagram with a non-null N2Data", async () => {
+    let capturedData: unknown = "not-set";
+    renderHome((data) => { capturedData = data; });
     await userEvent.click(screen.getByRole("button", { name: "New" }));
     expect(screen.getByTestId("diagram-page")).toBeInTheDocument();
+    expect(capturedData).not.toBeNull();
+    expect(capturedData).toHaveProperty("disciplines");
   });
 
   it("clicking Open triggers file input", async () => {

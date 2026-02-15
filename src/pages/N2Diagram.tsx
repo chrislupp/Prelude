@@ -1,61 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import * as d3 from "d3";
-import { N2Data, N2Element } from "mdo-n2";
+import { N2Data } from "mdo-n2";
 import Toolbar from "../components/Toolbar";
+import AddElementModal from "../components/AddElementModal";
 import type { ToolMode } from "../components/Toolbar";
 import { useDiagram } from "../context/DiagramContext";
-
-function buildExampleData(): N2Data {
-  const data = new N2Data();
-  data.style = { text: { fontFamily: "Arial" } };
-
-  // Create elements
-  const db = new N2Element("Database", "db", "datablock");
-  const slsqp = new N2Element("SLSQP", "slsqp", "driver");
-  const aero = new N2Element("Aerodynamics", "aero", "explicit");
-  const newton = new N2Element("Newton", "newton", "solver");
-  const struct = new N2Element("Structures", "struct", "implicit");
-  const propulsion = new N2Element("Propulsion", "prop", "explicit");
-
-  // Add inputs/outputs
-  db.addOutput("data");
-  aero.addInput("data");
-  aero.addOutput("lift");
-  aero.addOutput("drag");
-  aero.addInput("displacement");
-  aero.addInput("thrust");
-  struct.addInput("data");
-  struct.addInput("lift");
-  struct.addInput("state");
-  struct.addOutput("displacement");
-  struct.addOutput("residual");
-  propulsion.addInput("data");
-  propulsion.addOutput("thrust");
-
-  // Add connections
-  db.addConnection("slsqp", "data", "data");
-  db.addConnection("aero", "data", "data");
-  db.addConnection("newton", "data", "data");
-  db.addConnection("struct", "data", "data");
-  db.addConnection("prop", "data", "data");
-  aero.addConnection("struct", "lift", "lift");
-  struct.addConnection("aero", "displacement", "displacement");
-  newton.addConnection("struct", "state", "state");
-  struct.addConnection("newton", "residual", "residual");
-  propulsion.addConnection("aero", "thrust", "thrust");
-
-  // Group into partition
-  const mda = new N2Element("MDA", "mda", "partition");
-  mda.children.push(aero, newton, struct);
-
-  data.disciplines.push(db, slsqp, mda, propulsion);
-
-  // Process lines
-  data.addProcess(["slsqp", "aero", "newton", "struct", "prop", "slsqp"]);
-  data.addProcess(["newton", "struct", "newton"]);
-
-  return data;
-}
 
 type CursorStyle = "default" | "grabbing" | "zoom-in" | "zoom-out";
 
@@ -66,7 +15,10 @@ export default function N2Diagram() {
   const [zoomLevel, setZoomLevel] = useState(1);
   const [toolMode, setToolMode] = useState<ToolMode>("pan");
   const toolModeRef = useRef<ToolMode>(toolMode);
-  const { n2Data } = useDiagram();
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
+  const dataRef = useRef<N2Data>(new N2Data());
+  const { n2Data, addElement } = useDiagram();
 
   useEffect(() => {
     toolModeRef.current = toolMode;
@@ -75,7 +27,11 @@ export default function N2Diagram() {
   // Keyboard shortcuts for tool modes and zoom
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) return;
       if (e.key === "v") setToolMode("select");
       if (e.key === "g") setToolMode("pan");
       if (e.key === "c") setToolMode("connections");
@@ -101,6 +57,9 @@ export default function N2Diagram() {
     const svg = svgRef.current;
     if (!svg) return;
 
+    // Preserve existing zoom transform so the view doesn't reset on re-render
+    const existingTransform = (svg as unknown as { __zoom?: d3.ZoomTransform }).__zoom ?? null;
+
     const svgSelection = d3.select(svg);
     svgSelection.selectAll("*").remove();
 
@@ -115,8 +74,12 @@ export default function N2Diagram() {
     const n2 = svgSelection.append("g").attr("id", "n2");
 
     // Render diagram into the group
-    const data = n2Data ?? buildExampleData();
+    const data = n2Data ?? new N2Data();
     data.createDiagram(0, 0, n2);
+
+    // Store refs for the add-button effect
+    n2GroupRef.current = n2;
+    dataRef.current = data;
 
     // Set up d3.zoom for drag-to-pan and touch gestures
     const zoomBehavior = d3
@@ -153,19 +116,23 @@ export default function N2Diagram() {
     svgSelection.call(zoomBehavior);
     zoomBehaviorRef.current = zoomBehavior;
 
-    // Center the diagram in the viewport
-    const n2Node = n2.node() as SVGGElement;
-    if (typeof n2Node.getBBox === "function") {
-      const bbox = n2Node.getBBox();
-      const svgWidth = svg.clientWidth;
-      const svgHeight = svg.clientHeight;
-      const centerTransform = d3.zoomIdentity.translate(
-        (svgWidth - bbox.width) / 2 - bbox.x,
-        (svgHeight - bbox.height) / 2 - bbox.y,
-      );
-      n2.attr("transform", centerTransform.toString());
-      // Sync d3-zoom's internal transform so pan/zoom starts from center
-      (svg as unknown as { __zoom: d3.ZoomTransform }).__zoom = centerTransform;
+    // Restore previous transform or center the diagram on first render
+    if (existingTransform) {
+      n2.attr("transform", existingTransform.toString());
+      (svg as unknown as { __zoom: d3.ZoomTransform }).__zoom = existingTransform;
+    } else {
+      const n2Node = n2.node() as SVGGElement;
+      if (typeof n2Node.getBBox === "function") {
+        const bbox = n2Node.getBBox();
+        const svgWidth = svg.clientWidth;
+        const svgHeight = svg.clientHeight;
+        const centerTransform = d3.zoomIdentity.translate(
+          (svgWidth - bbox.width) / 2 - bbox.x,
+          (svgHeight - bbox.height) / 2 - bbox.y,
+        );
+        n2.attr("transform", centerTransform.toString());
+        (svg as unknown as { __zoom: d3.ZoomTransform }).__zoom = centerTransform;
+      }
     }
 
     // Remove d3.zoom's built-in wheel handler so we can fully control it
@@ -201,6 +168,76 @@ export default function N2Diagram() {
       svg.removeEventListener("wheel", handleWheel);
     };
   }, [n2Data]);
+
+  // Add/remove "+" button when tool mode changes (without re-rendering the diagram)
+  useEffect(() => {
+    const n2 = n2GroupRef.current;
+    if (!n2) return;
+
+    // Remove any existing add button
+    n2.selectAll(".add-element-btn").remove();
+
+    if (toolMode === "select") {
+      const data = dataRef.current;
+      let plusX = 0;
+      let plusY = 0;
+      const allElements = data.disciplines;
+      if (allElements.length > 0) {
+        const last = allElements[allElements.length - 1];
+        plusX = last.x + last.width;
+        plusY = last.y + last.height;
+      }
+
+      const btnSize = 30;
+      const btnGroup = n2
+        .append("g")
+        .attr("class", "add-element-btn")
+        .attr("transform", `translate(${plusX + 10}, ${plusY + 10})`)
+        .style("cursor", "pointer");
+
+      btnGroup
+        .append("circle")
+        .attr("cx", btnSize / 2)
+        .attr("cy", btnSize / 2)
+        .attr("r", btnSize / 2)
+        .attr("fill", "#e5e7eb")
+        .attr("stroke", "#9ca3af")
+        .attr("stroke-width", 1.5);
+
+      btnGroup
+        .append("line")
+        .attr("x1", btnSize / 2)
+        .attr("y1", btnSize * 0.25)
+        .attr("x2", btnSize / 2)
+        .attr("y2", btnSize * 0.75)
+        .attr("stroke", "#6b7280")
+        .attr("stroke-width", 2)
+        .attr("stroke-linecap", "round");
+
+      btnGroup
+        .append("line")
+        .attr("x1", btnSize * 0.25)
+        .attr("y1", btnSize / 2)
+        .attr("x2", btnSize * 0.75)
+        .attr("y2", btnSize / 2)
+        .attr("stroke", "#6b7280")
+        .attr("stroke-width", 2)
+        .attr("stroke-linecap", "round");
+
+      btnGroup
+        .on("mouseenter", function () {
+          d3.select(this).select("circle").attr("fill", "#d1d5db");
+        })
+        .on("mouseleave", function () {
+          d3.select(this).select("circle").attr("fill", "#e5e7eb");
+        });
+
+      btnGroup.on("click", (event: MouseEvent) => {
+        event.stopPropagation();
+        setAddModalOpen(true);
+      });
+    }
+  }, [toolMode, n2Data]);
 
   const handleZoomChange = (newZoom: number) => {
     const svg = svgRef.current;
@@ -254,6 +291,11 @@ export default function N2Diagram() {
     svgSelection.call(zoomBehavior.transform, fitTransform);
   };
 
+  const handleAddElement = (name: string, id: string, type: string) => {
+    addElement(name, id, type);
+    setAddModalOpen(false);
+  };
+
   return (
     <div className="relative h-full w-full">
       <svg
@@ -262,6 +304,11 @@ export default function N2Diagram() {
         style={{ cursor, background: "#ffffff" }}
       />
       <Toolbar zoomLevel={zoomLevel} onZoomChange={handleZoomChange} onFitToScreen={handleFitToScreen} activeMode={toolMode} onModeChange={setToolMode} />
+      <AddElementModal
+        open={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        onSubmit={handleAddElement}
+      />
     </div>
   );
 }

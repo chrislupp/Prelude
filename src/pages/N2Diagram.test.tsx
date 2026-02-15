@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { render } from "@testing-library/react";
+import { render, screen, act } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { DiagramProvider } from "../context/DiagramContext";
 import N2Diagram from "./N2Diagram";
@@ -32,10 +33,37 @@ describe("N2Diagram", () => {
     expect(group).toBeInTheDocument();
   });
 
-  it("diagram content is rendered inside the group", () => {
+  it("'+' button appears in select mode", async () => {
     const { container } = renderDiagram();
-    const group = container.querySelector("svg > g#n2");
-    expect(group).not.toBeNull();
-    expect(group!.children.length).toBeGreaterThan(0);
+    // Switch to select mode
+    await act(async () => {
+      await userEvent.keyboard("v");
+    });
+    const addBtn = container.querySelector(".add-element-btn");
+    expect(addBtn).toBeInTheDocument();
+  });
+
+  it("'+' button does not appear in pan mode", () => {
+    const { container } = renderDiagram();
+    // Default mode is pan
+    const addBtn = container.querySelector(".add-element-btn");
+    expect(addBtn).not.toBeInTheDocument();
+  });
+
+  it("clicking '+' button opens the add element modal", async () => {
+    const { container } = renderDiagram();
+    // Switch to select mode
+    await act(async () => {
+      await userEvent.keyboard("v");
+    });
+    const addBtn = container.querySelector(".add-element-btn") as SVGGElement;
+    expect(addBtn).toBeInTheDocument();
+
+    // Click the button
+    await act(async () => {
+      addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(screen.getByText("Add Element")).toBeInTheDocument();
   });
 });
