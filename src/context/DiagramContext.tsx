@@ -11,6 +11,7 @@ interface DiagramContextValue {
   setN2Data: (data: N2Data | null) => void;
   addElement: (name: string, id: string, type: string, index?: number) => void;
   removeElement: (index: number) => void;
+  updateElement: (index: number, name: string, id: string, type: string) => void;
 }
 
 const DiagramContext = createContext<DiagramContextValue | null>(null);
@@ -41,8 +42,20 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     [n2Data],
   );
 
+  const updateElement = useCallback(
+    (index: number, name: string, id: string, type: string) => {
+      if (!n2Data || index < 0 || index >= n2Data.disciplines.length) return;
+      const elem = n2Data.disciplines[index];
+      elem.name = name;
+      elem.id = id;
+      elem.type = type;
+      setN2Data(cloneN2Data(n2Data));
+    },
+    [n2Data],
+  );
+
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, addElement, removeElement }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, addElement, removeElement, updateElement }}>
       {children}
     </DiagramContext.Provider>
   );

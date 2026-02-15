@@ -18,30 +18,45 @@ function slugify(name: string): string {
     .replace(/^_|_$/g, "");
 }
 
+export interface ElementValues {
+  name: string;
+  id: string;
+  type: string;
+}
+
 interface AddElementModalProps {
   open: boolean;
   onClose: () => void;
   onSubmit: (name: string, id: string, type: string) => void;
+  mode?: "add" | "edit";
+  initialValues?: ElementValues;
 }
 
-export default function AddElementModal({ open, onClose, onSubmit }: AddElementModalProps) {
+export default function AddElementModal({ open, onClose, onSubmit, mode = "add", initialValues }: AddElementModalProps) {
   const [name, setName] = useState("");
   const [id, setId] = useState("");
-  const [type, setType] = useState<string>("discipline");
+  const [type, setType] = useState<string>("explicit");
   const [idManuallyEdited, setIdManuallyEdited] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   // Reset state when modal opens
   useEffect(() => {
     if (open) {
-      setName("");
-      setId("");
-      setType("explicit");
-      setIdManuallyEdited(false);
+      if (mode === "edit" && initialValues) {
+        setName(initialValues.name);
+        setId(initialValues.id);
+        setType(initialValues.type);
+        setIdManuallyEdited(true);
+      } else {
+        setName("");
+        setId("");
+        setType("explicit");
+        setIdManuallyEdited(false);
+      }
       // Focus name input after render
       requestAnimationFrame(() => nameInputRef.current?.focus());
     }
-  }, [open]);
+  }, [open, mode, initialValues]);
 
   // Auto-populate ID from name unless manually edited
   useEffect(() => {
@@ -53,6 +68,7 @@ export default function AddElementModal({ open, onClose, onSubmit }: AddElementM
   if (!open) return null;
 
   const canSubmit = name.trim() !== "" && id.trim() !== "";
+  const isEdit = mode === "edit";
 
   const handleSubmit = () => {
     if (canSubmit) {
@@ -79,7 +95,9 @@ export default function AddElementModal({ open, onClose, onSubmit }: AddElementM
         className="w-80 rounded-lg bg-white p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="mb-4 text-lg font-semibold text-gray-800">Add Element</h2>
+        <h2 className="mb-4 text-lg font-semibold text-gray-800">
+          {isEdit ? "Edit Element" : "Add Element"}
+        </h2>
 
         <label className="mb-1 block text-sm font-medium text-gray-600">Type</label>
         <select
@@ -131,7 +149,7 @@ export default function AddElementModal({ open, onClose, onSubmit }: AddElementM
             disabled={!canSubmit}
             className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Add
+            {isEdit ? "Save" : "Add"}
           </button>
         </div>
       </div>

@@ -3,6 +3,7 @@ import * as d3 from "d3";
 import { N2Data } from "mdo-n2";
 import Toolbar from "../components/Toolbar";
 import AddElementModal from "../components/AddElementModal";
+import type { ElementValues } from "../components/AddElementModal";
 import type { ToolMode } from "../components/Toolbar";
 import { useDiagram } from "../context/DiagramContext";
 
@@ -18,7 +19,8 @@ export default function N2Diagram() {
   const [insertIndex, setInsertIndex] = useState<number | null>(null);
   const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
   const dataRef = useRef<N2Data>(new N2Data());
-  const { n2Data, addElement, removeElement } = useDiagram();
+  const [editingElement, setEditingElement] = useState<{ index: number; values: ElementValues } | null>(null);
+  const { n2Data, addElement, removeElement, updateElement } = useDiagram();
 
   useEffect(() => {
     toolModeRef.current = toolMode;
@@ -176,6 +178,7 @@ export default function N2Diagram() {
 
     n2.selectAll(".add-element-btn").remove();
     n2.selectAll(".delete-element-btn").remove();
+    n2.selectAll(".edit-click-handle").remove();
 
     if (toolMode !== "select") return;
 
@@ -306,6 +309,25 @@ export default function N2Diagram() {
         removeElement(idx);
       });
     }
+    // Click-to-edit handles on each element
+    for (let i = 0; i < elems.length; i++) {
+      const elem = elems[i];
+      n2.append("rect")
+        .attr("class", "edit-click-handle")
+        .attr("x", elem.x)
+        .attr("y", elem.y)
+        .attr("width", elem.width)
+        .attr("height", elem.height)
+        .attr("fill", "transparent")
+        .style("cursor", "pointer")
+        .on("click", (event: MouseEvent) => {
+          event.stopPropagation();
+          setEditingElement({
+            index: i,
+            values: { name: elem.name, id: elem.id, type: elem.type },
+          });
+        });
+    }
   }, [toolMode, n2Data, removeElement]);
 
   const handleZoomChange = (newZoom: number) => {
@@ -365,6 +387,13 @@ export default function N2Diagram() {
     setInsertIndex(null);
   };
 
+  const handleEditElement = (name: string, id: string, type: string) => {
+    if (editingElement) {
+      updateElement(editingElement.index, name, id, type);
+      setEditingElement(null);
+    }
+  };
+
   return (
     <div className="relative h-full w-full">
       <svg
@@ -377,6 +406,13 @@ export default function N2Diagram() {
         open={insertIndex !== null}
         onClose={() => setInsertIndex(null)}
         onSubmit={handleAddElement}
+      />
+      <AddElementModal
+        open={editingElement !== null}
+        onClose={() => setEditingElement(null)}
+        onSubmit={handleEditElement}
+        mode="edit"
+        initialValues={editingElement?.values}
       />
     </div>
   );
