@@ -9,7 +9,7 @@ function cloneN2Data(original: N2Data): N2Data {
 interface DiagramContextValue {
   n2Data: N2Data | null;
   setN2Data: (data: N2Data | null) => void;
-  addElement: (name: string, id: string, type: string) => void;
+  addElement: (name: string, id: string, type: string, index?: number) => void;
 }
 
 const DiagramContext = createContext<DiagramContextValue | null>(null);
@@ -18,9 +18,14 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   const [n2Data, setN2Data] = useState<N2Data | null>(null);
 
   const addElement = useCallback(
-    (name: string, id: string, type: string) => {
+    (name: string, id: string, type: string, index?: number) => {
       const current = n2Data ?? new N2Data();
-      current.disciplines.push(new N2Element(name, id, type));
+      const elem = new N2Element(name, id, type);
+      if (index !== undefined && index >= 0 && index <= current.disciplines.length) {
+        current.disciplines.splice(index, 0, elem);
+      } else {
+        current.disciplines.push(elem);
+      }
       setN2Data(cloneN2Data(current));
     },
     [n2Data],

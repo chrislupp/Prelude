@@ -15,7 +15,7 @@ export default function N2Diagram() {
   const [zoomLevel, setZoomLevel] = useState(1);
   const [toolMode, setToolMode] = useState<ToolMode>("pan");
   const toolModeRef = useRef<ToolMode>(toolMode);
-  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [insertIndex, setInsertIndex] = useState<number | null>(null);
   const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
   const dataRef = useRef<N2Data>(new N2Data());
   const { n2Data, addElement } = useDiagram();
@@ -169,30 +169,42 @@ export default function N2Diagram() {
     };
   }, [n2Data]);
 
-  // Add/remove "+" button when tool mode changes (without re-rendering the diagram)
+  // Add/remove "+" buttons when tool mode changes (without re-rendering the diagram)
   useEffect(() => {
     const n2 = n2GroupRef.current;
     if (!n2) return;
 
-    // Remove any existing add button
     n2.selectAll(".add-element-btn").remove();
 
-    if (toolMode === "select") {
-      const data = dataRef.current;
-      let plusX = 0;
-      let plusY = 0;
-      const allElements = data.disciplines;
-      if (allElements.length > 0) {
-        const last = allElements[allElements.length - 1];
-        plusX = last.x + last.width;
-        plusY = last.y + last.height;
-      }
+    if (toolMode !== "select") return;
 
-      const btnSize = 30;
+    const data = dataRef.current;
+    const elems = data.disciplines;
+    const btnSize = 18;
+
+    // Compute gap positions: before first, between each pair, after last
+    const gaps: { x: number; y: number; index: number }[] = [];
+
+    if (elems.length === 0) {
+      gaps.push({ x: 0, y: 0, index: 0 });
+    } else {
+      // Before the first element
+      gaps.push({ x: elems[0].x, y: elems[0].y, index: 0 });
+      // Between each pair and after the last
+      for (let i = 0; i < elems.length; i++) {
+        gaps.push({
+          x: elems[i].x + elems[i].width,
+          y: elems[i].y + elems[i].height,
+          index: i + 1,
+        });
+      }
+    }
+
+    for (const gap of gaps) {
       const btnGroup = n2
         .append("g")
         .attr("class", "add-element-btn")
-        .attr("transform", `translate(${plusX + 10}, ${plusY + 10})`)
+        .attr("transform", `translate(${gap.x - btnSize / 2}, ${gap.y - btnSize / 2})`)
         .style("cursor", "pointer");
 
       btnGroup
@@ -202,7 +214,7 @@ export default function N2Diagram() {
         .attr("r", btnSize / 2)
         .attr("fill", "#e5e7eb")
         .attr("stroke", "#9ca3af")
-        .attr("stroke-width", 1.5);
+        .attr("stroke-width", 1);
 
       btnGroup
         .append("line")
@@ -211,7 +223,7 @@ export default function N2Diagram() {
         .attr("x2", btnSize / 2)
         .attr("y2", btnSize * 0.75)
         .attr("stroke", "#6b7280")
-        .attr("stroke-width", 2)
+        .attr("stroke-width", 1.5)
         .attr("stroke-linecap", "round");
 
       btnGroup
@@ -221,7 +233,7 @@ export default function N2Diagram() {
         .attr("x2", btnSize * 0.75)
         .attr("y2", btnSize / 2)
         .attr("stroke", "#6b7280")
-        .attr("stroke-width", 2)
+        .attr("stroke-width", 1.5)
         .attr("stroke-linecap", "round");
 
       btnGroup
@@ -232,9 +244,10 @@ export default function N2Diagram() {
           d3.select(this).select("circle").attr("fill", "#e5e7eb");
         });
 
+      const idx = gap.index;
       btnGroup.on("click", (event: MouseEvent) => {
         event.stopPropagation();
-        setAddModalOpen(true);
+        setInsertIndex(idx);
       });
     }
   }, [toolMode, n2Data]);
@@ -292,8 +305,8 @@ export default function N2Diagram() {
   };
 
   const handleAddElement = (name: string, id: string, type: string) => {
-    addElement(name, id, type);
-    setAddModalOpen(false);
+    addElement(name, id, type, insertIndex ?? undefined);
+    setInsertIndex(null);
   };
 
   return (
@@ -305,8 +318,8 @@ export default function N2Diagram() {
       />
       <Toolbar zoomLevel={zoomLevel} onZoomChange={handleZoomChange} onFitToScreen={handleFitToScreen} activeMode={toolMode} onModeChange={setToolMode} />
       <AddElementModal
-        open={addModalOpen}
-        onClose={() => setAddModalOpen(false)}
+        open={insertIndex !== null}
+        onClose={() => setInsertIndex(null)}
         onSubmit={handleAddElement}
       />
     </div>
