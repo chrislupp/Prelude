@@ -63,7 +63,10 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
 
   const supportsIO = IO_SUPPORTED_TYPES.has(type);
 
-  // Whether the element is currently linked to a template (read-only I/O and type)
+  // Templates matching the current type (add mode only)
+  const matchingTemplates = templates.filter((t) => t.type === type);
+
+  // I/O is read-only when a template is active
   const isTemplateActive = selectedTemplateId !== "" || isLinked;
 
   // Reset state when modal opens
@@ -90,27 +93,34 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
       }
       setInputText("");
       setOutputText("");
-      // Focus name input after render
       requestAnimationFrame(() => nameInputRef.current?.focus());
     }
   }, [open, mode, initialValues]);
 
-  // When a template is selected in add mode, set type/inputs/outputs
+  // When a template is selected in add mode, populate I/O from template
   useEffect(() => {
     if (mode !== "add" || !selectedTemplateId) return;
     const tmpl = templates.find((t) => t.id === selectedTemplateId);
     if (tmpl) {
-      setType(tmpl.type);
       setInputs([...tmpl.inputs]);
       setOutputs([...tmpl.outputs]);
     }
   }, [selectedTemplateId, mode, templates]);
 
+  const handleTypeChange = (newType: string) => {
+    setType(newType);
+    // Clear template selection since it may not match the new type
+    if (selectedTemplateId) {
+      setSelectedTemplateId("");
+      setInputs([]);
+      setOutputs([]);
+    }
+  };
+
   const handleTemplateChange = (templateId: string) => {
     setSelectedTemplateId(templateId);
     if (!templateId) {
-      // Back to custom — reset I/O and type
-      setType("explicit");
+      // Back to custom — reset I/O
       setInputs([]);
       setOutputs([]);
     }
@@ -197,26 +207,6 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           {isEdit ? "Edit Element" : "Add Element"}
         </h2>
 
-        {/* Template selector (add mode only, when templates exist) */}
-        {mode === "add" && templates.length > 0 && (
-          <>
-            <label className="mb-1 block text-sm font-medium text-gray-600">Template</label>
-            <select
-              value={selectedTemplateId}
-              onChange={(e) => handleTemplateChange(e.target.value)}
-              className="mb-3 w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              data-testid="template-select"
-            >
-              <option value="">Custom element</option>
-              {templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </>
-        )}
-
         {/* Linked template banner (edit mode) */}
         {isEdit && isLinked && linkedTemplateName && (
           <div className="mb-3 flex items-center justify-between rounded bg-purple-50 px-3 py-2" data-testid="linked-template-banner">
@@ -236,9 +226,9 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         <label className="mb-1 block text-sm font-medium text-gray-600">Type</label>
         <select
           value={type}
-          onChange={(e) => setType(e.target.value)}
-          disabled={isTemplateActive}
-          className={`mb-3 w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 ${isTemplateActive ? "bg-gray-50 text-gray-500" : ""}`}
+          onChange={(e) => handleTypeChange(e.target.value)}
+          disabled={isLinked}
+          className={`mb-3 w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 ${isLinked ? "bg-gray-50 text-gray-500" : ""}`}
           data-testid="element-type-select"
         >
           {ELEMENT_TYPES.map((t) => (
@@ -247,6 +237,26 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
             </option>
           ))}
         </select>
+
+        {/* Template selector (add mode only, shown after type, filtered by type) */}
+        {mode === "add" && matchingTemplates.length > 0 && (
+          <>
+            <label className="mb-1 block text-sm font-medium text-gray-600">Template</label>
+            <select
+              value={selectedTemplateId}
+              onChange={(e) => handleTemplateChange(e.target.value)}
+              className="mb-3 w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              data-testid="template-select"
+            >
+              <option value="">Custom element</option>
+              {matchingTemplates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
 
         <label className="mb-1 block text-sm font-medium text-gray-600">Name</label>
         <input
