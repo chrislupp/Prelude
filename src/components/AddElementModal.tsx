@@ -18,6 +18,13 @@ function slugify(name: string): string {
     .replace(/^_|_$/g, "");
 }
 
+function uniqueId(base: string, existing: string[]): string {
+  if (!existing.includes(base)) return base;
+  let n = 2;
+  while (existing.includes(`${base}_${n}`)) n++;
+  return `${base}_${n}`;
+}
+
 export interface ElementValues {
   name: string;
   id: string;
@@ -30,9 +37,10 @@ interface AddElementModalProps {
   onSubmit: (name: string, id: string, type: string) => void;
   mode?: "add" | "edit";
   initialValues?: ElementValues;
+  existingIds?: string[];
 }
 
-export default function AddElementModal({ open, onClose, onSubmit, mode = "add", initialValues }: AddElementModalProps) {
+export default function AddElementModal({ open, onClose, onSubmit, mode = "add", initialValues, existingIds = [] }: AddElementModalProps) {
   const [name, setName] = useState("");
   const [id, setId] = useState("");
   const [type, setType] = useState<string>("explicit");
@@ -58,16 +66,15 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
     }
   }, [open, mode, initialValues]);
 
-  // Auto-populate ID from name unless manually edited
-  useEffect(() => {
-    if (!idManuallyEdited) {
-      setId(slugify(name));
-    }
-  }, [name, idManuallyEdited]);
-
   if (!open) return null;
 
-  const canSubmit = name.trim() !== "" && id.trim() !== "";
+  const trimmedId = id.trim();
+  const isDuplicateId =
+    trimmedId !== "" &&
+    existingIds.some(
+      (existing) => existing === trimmedId && (mode !== "edit" || existing !== initialValues?.id),
+    );
+  const canSubmit = name.trim() !== "" && trimmedId !== "" && !isDuplicateId;
   const isEdit = mode === "edit";
 
   const handleSubmit = () => {
@@ -118,7 +125,13 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           ref={nameInputRef}
           type="text"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            const newName = e.target.value;
+            setName(newName);
+            if (!idManuallyEdited) {
+              setId(uniqueId(slugify(newName), existingIds));
+            }
+          }}
           placeholder="e.g. Aerodynamics"
           className="mb-3 w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           data-testid="element-name-input"
@@ -133,9 +146,14 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
             setIdManuallyEdited(true);
           }}
           placeholder="e.g. aero"
-          className="mb-4 w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className={`w-full rounded border px-3 py-2 text-sm focus:outline-none focus:ring-1 ${isDuplicateId ? "border-red-400 focus:border-red-500 focus:ring-red-500" : "border-gray-300 focus:border-blue-500 focus:ring-blue-500"} ${isDuplicateId ? "mb-1" : "mb-4"}`}
           data-testid="element-id-input"
         />
+        {isDuplicateId && (
+          <p className="mb-3 text-xs text-red-600" data-testid="duplicate-id-error">
+            An element with ID "{trimmedId}" already exists
+          </p>
+        )}
 
         <div className="flex justify-end gap-2">
           <button

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import AddElementModal from "./AddElementModal";
 
@@ -119,5 +119,93 @@ describe("AddElementModal", () => {
     await userEvent.keyboard("{Enter}");
 
     expect(onSubmit).toHaveBeenCalledWith("Structures", "structures", "explicit");
+  });
+
+  describe("duplicate ID validation", () => {
+    it("auto-generates a unique ID by appending a number when slug conflicts", async () => {
+      renderModal({ existingIds: ["aero", "structures"] });
+
+      await userEvent.type(screen.getByTestId("element-name-input"), "Aero");
+      const idInput = screen.getByTestId("element-id-input") as HTMLInputElement;
+      expect(idInput.value).toBe("aero_2");
+      expect(screen.queryByTestId("duplicate-id-error")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Add" })).toBeEnabled();
+    });
+
+    it("skips already-taken suffixes when auto-generating", async () => {
+      renderModal({ existingIds: ["aero", "aero_2", "aero_3"] });
+
+      await userEvent.type(screen.getByTestId("element-name-input"), "Aero");
+      const idInput = screen.getByTestId("element-id-input") as HTMLInputElement;
+      expect(idInput.value).toBe("aero_4");
+    });
+
+    it("does not append a number when slug is unique", async () => {
+      renderModal({ existingIds: ["aero", "structures"] });
+
+      await userEvent.type(screen.getByTestId("element-name-input"), "Propulsion");
+      const idInput = screen.getByTestId("element-id-input") as HTMLInputElement;
+      expect(idInput.value).toBe("propulsion");
+      expect(screen.queryByTestId("duplicate-id-error")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Add" })).toBeEnabled();
+    });
+
+    it("shows error when user manually types a duplicate ID", async () => {
+      renderModal({ existingIds: ["aero", "structures"] });
+
+      await userEvent.type(screen.getByTestId("element-name-input"), "Something");
+      const idInput = screen.getByTestId("element-id-input");
+      await userEvent.clear(idInput);
+      await userEvent.type(idInput, "aero");
+
+      expect(screen.getByTestId("duplicate-id-error")).toHaveTextContent(
+        'An element with ID "aero" already exists',
+      );
+      expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    });
+
+    it("allows keeping the same ID in edit mode", async () => {
+      renderModal({
+        existingIds: ["aero", "structures"],
+        mode: "edit",
+        initialValues: { name: "Aerodynamics", id: "aero", type: "explicit" },
+      });
+
+      // ID is pre-filled as "aero" which exists, but it's the element's own ID
+      await waitFor(() => {
+        expect(screen.queryByTestId("duplicate-id-error")).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+      });
+    });
+
+    it("shows error in edit mode when changing to another existing ID", async () => {
+      renderModal({
+        existingIds: ["aero", "structures"],
+        mode: "edit",
+        initialValues: { name: "Aerodynamics", id: "aero", type: "explicit" },
+      });
+
+      const idInput = screen.getByTestId("element-id-input");
+      await userEvent.clear(idInput);
+      await userEvent.type(idInput, "structures");
+
+      expect(screen.getByTestId("duplicate-id-error")).toHaveTextContent(
+        'An element with ID "structures" already exists',
+      );
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    });
+
+    it("does not submit via Enter when ID is manually set to a duplicate", async () => {
+      const onSubmit = vi.fn();
+      renderModal({ onSubmit, existingIds: ["aero"] });
+
+      await userEvent.type(screen.getByTestId("element-name-input"), "Something");
+      const idInput = screen.getByTestId("element-id-input");
+      await userEvent.clear(idInput);
+      await userEvent.type(idInput, "aero");
+      await userEvent.keyboard("{Enter}");
+
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
   });
 });

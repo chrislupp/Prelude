@@ -406,6 +406,7 @@ export default function N2Diagram() {
         open={insertIndex !== null}
         onClose={() => setInsertIndex(null)}
         onSubmit={handleAddElement}
+        existingIds={n2Data?.disciplines.map((d) => d.id) ?? []}
       />
       <AddElementModal
         open={editingElement !== null}
@@ -413,6 +414,7 @@ export default function N2Diagram() {
         onSubmit={handleEditElement}
         mode="edit"
         initialValues={editingElement?.values}
+        existingIds={n2Data?.disciplines.map((d) => d.id) ?? []}
       />
     </div>
   );
