@@ -56,19 +56,6 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
           <path d="M9 21V12h6v9" />
         </svg>
       </button>
-      <button
-        onClick={() => navigate("/types")}
-        aria-label="Types"
-        title="Element Types"
-        className="rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900"
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-          <rect x="3" y="3" width="7" height="7" />
-          <rect x="14" y="3" width="7" height="7" />
-          <rect x="3" y="14" width="7" height="7" />
-          <rect x="14" y="14" width="7" height="7" />
-        </svg>
-      </button>
       <hr className="mx-2 border-gray-200" />
       <div className="relative">
         <button
@@ -178,6 +165,19 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
           <path d="M14 10V4a2 2 0 0 0-4 0v2" />
           <path d="M10 10.5V6a2 2 0 0 0-4 0v8" />
           <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
+        </svg>
+      </button>
+      <button
+        onClick={() => navigate("/types")}
+        aria-label="Types"
+        title="Element Types (T)"
+        className="rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+          <rect x="3" y="3" width="7" height="7" />
+          <rect x="14" y="3" width="7" height="7" />
+          <rect x="3" y="14" width="7" height="7" />
+          <rect x="14" y="14" width="7" height="7" />
         </svg>
       </button>
       <button

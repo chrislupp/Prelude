@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import * as d3 from "d3";
 import { N2Data } from "mdo-n2";
 import Toolbar from "../components/Toolbar";
@@ -10,6 +11,7 @@ import { useDiagram } from "../context/DiagramContext";
 type CursorStyle = "default" | "grabbing" | "zoom-in" | "zoom-out";
 
 export default function N2Diagram() {
+  const navigate = useNavigate();
   const svgRef = useRef<SVGSVGElement>(null);
   const zoomBehaviorRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const [cursor, setCursor] = useState<CursorStyle>("default");
@@ -38,6 +40,7 @@ export default function N2Diagram() {
       if (e.key === "g") setToolMode("pan");
       if (e.key === "c") setToolMode("connections");
       if (e.key === "x") setToolMode("processes");
+      if (e.key === "t") navigate("/types");
       if (e.shiftKey && (e.key === "+" || e.key === "=")) {
         e.preventDefault();
         const svg = svgRef.current;

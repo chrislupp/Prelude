@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useDiagram } from "../context/DiagramContext";
 import TemplateModal from "../components/TemplateModal";
@@ -30,6 +30,25 @@ export default function TypeEditor() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<{ id: string; values: TemplateValues } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string; instanceCount: number } | null>(null);
+
+  // Escape key navigates back to diagram (unless a modal is open)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) return;
+      if (e.key === "Escape" && !showAddModal && !editingTemplate && !confirmDelete) {
+        navigate("/diagram");
+      }
+      if (e.key === "n" && !showAddModal && !editingTemplate && !confirmDelete) {
+        setShowAddModal(true);
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [navigate, showAddModal, editingTemplate, confirmDelete]);
 
   const templates = n2Data?.templates ?? [];
   const disciplines = n2Data?.disciplines ?? [];
