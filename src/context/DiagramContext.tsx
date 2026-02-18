@@ -9,9 +9,9 @@ function cloneN2Data(original: N2Data): N2Data {
 interface DiagramContextValue {
   n2Data: N2Data | null;
   setN2Data: (data: N2Data | null) => void;
-  addElement: (name: string, id: string, type: string, index?: number) => void;
+  addElement: (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[]) => void;
   removeElement: (index: number) => void;
-  updateElement: (index: number, name: string, id: string, type: string) => void;
+  updateElement: (index: number, name: string, id: string, type: string, inputs?: string[], outputs?: string[]) => void;
 }
 
 const DiagramContext = createContext<DiagramContextValue | null>(null);
@@ -20,9 +20,11 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   const [n2Data, setN2Data] = useState<N2Data | null>(null);
 
   const addElement = useCallback(
-    (name: string, id: string, type: string, index?: number) => {
+    (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[]) => {
       const current = n2Data ?? new N2Data();
       const elem = new N2Element(name, id, type);
+      if (inputs) inputs.forEach((v) => elem.addInput(v));
+      if (outputs) outputs.forEach((v) => elem.addOutput(v));
       if (index !== undefined && index >= 0 && index <= current.disciplines.length) {
         current.disciplines.splice(index, 0, elem);
       } else {
@@ -43,12 +45,20 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   const updateElement = useCallback(
-    (index: number, name: string, id: string, type: string) => {
+    (index: number, name: string, id: string, type: string, inputs?: string[], outputs?: string[]) => {
       if (!n2Data || index < 0 || index >= n2Data.disciplines.length) return;
       const elem = n2Data.disciplines[index];
       elem.name = name;
       elem.id = id;
       elem.type = type;
+      if (inputs) {
+        [...elem.inputs].forEach((v) => elem.removeInput(v));
+        inputs.forEach((v) => elem.addInput(v));
+      }
+      if (outputs) {
+        [...elem.outputs].forEach((v) => elem.removeOutput(v));
+        outputs.forEach((v) => elem.addOutput(v));
+      }
       setN2Data(cloneN2Data(n2Data));
     },
     [n2Data],

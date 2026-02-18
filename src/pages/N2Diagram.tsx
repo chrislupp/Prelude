@@ -324,7 +324,7 @@ export default function N2Diagram() {
           event.stopPropagation();
           setEditingElement({
             index: i,
-            values: { name: elem.name, id: elem.id, type: elem.type },
+            values: { name: elem.name, id: elem.id, type: elem.type, inputs: [...elem.inputs], outputs: [...elem.outputs] },
           });
         });
     }
@@ -382,14 +382,14 @@ export default function N2Diagram() {
     svgSelection.call(zoomBehavior.transform, fitTransform);
   };
 
-  const handleAddElement = (name: string, id: string, type: string) => {
-    addElement(name, id, type, insertIndex ?? undefined);
+  const handleAddElement = (name: string, id: string, type: string, inputs: string[], outputs: string[]) => {
+    addElement(name, id, type, insertIndex ?? undefined, inputs, outputs);
     setInsertIndex(null);
   };
 
-  const handleEditElement = (name: string, id: string, type: string) => {
+  const handleEditElement = (name: string, id: string, type: string, inputs: string[], outputs: string[]) => {
     if (editingElement) {
-      updateElement(editingElement.index, name, id, type);
+      updateElement(editingElement.index, name, id, type, inputs, outputs);
       setEditingElement(null);
     }
   };

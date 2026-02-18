@@ -82,7 +82,7 @@ describe("AddElementModal", () => {
     await userEvent.type(screen.getByTestId("element-name-input"), "Newton");
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
 
-    expect(onSubmit).toHaveBeenCalledWith("Newton", "newton", "solver");
+    expect(onSubmit).toHaveBeenCalledWith("Newton", "newton", "solver", [], []);
   });
 
   it("calls onClose on Cancel click", async () => {
@@ -118,7 +118,7 @@ describe("AddElementModal", () => {
     await userEvent.type(screen.getByTestId("element-name-input"), "Structures");
     await userEvent.keyboard("{Enter}");
 
-    expect(onSubmit).toHaveBeenCalledWith("Structures", "structures", "explicit");
+    expect(onSubmit).toHaveBeenCalledWith("Structures", "structures", "explicit", [], []);
   });
 
   describe("duplicate ID validation", () => {
@@ -205,6 +205,181 @@ describe("AddElementModal", () => {
       await userEvent.type(idInput, "aero");
       await userEvent.keyboard("{Enter}");
 
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("inputs/outputs editing", () => {
+    it("shows I/O sections for supported types", () => {
+      renderModal();
+      // Default type is "explicit" which supports I/O
+      expect(screen.getByTestId("inputs-section")).toBeInTheDocument();
+      expect(screen.getByTestId("outputs-section")).toBeInTheDocument();
+    });
+
+    it("hides I/O sections for group type", async () => {
+      renderModal();
+      await userEvent.selectOptions(screen.getByTestId("element-type-select"), "group");
+      expect(screen.queryByTestId("inputs-section")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("outputs-section")).not.toBeInTheDocument();
+    });
+
+    it("hides I/O sections for partition type", async () => {
+      renderModal();
+      await userEvent.selectOptions(screen.getByTestId("element-type-select"), "partition");
+      expect(screen.queryByTestId("inputs-section")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("outputs-section")).not.toBeInTheDocument();
+    });
+
+    it("adds input chips via + button", async () => {
+      renderModal();
+      await userEvent.type(screen.getByTestId("element-name-input"), "Test");
+      const chipInput = screen.getByTestId("input-text");
+      await userEvent.type(chipInput, "velocity");
+      await userEvent.click(screen.getByTestId("add-input-btn"));
+
+      expect(screen.getByText("velocity")).toBeInTheDocument();
+      expect(screen.getAllByTestId("input-chip")).toHaveLength(1);
+      expect((chipInput as HTMLInputElement).value).toBe("");
+    });
+
+    it("adds output chips via + button", async () => {
+      renderModal();
+      await userEvent.type(screen.getByTestId("element-name-input"), "Test");
+      const chipInput = screen.getByTestId("output-text");
+      await userEvent.type(chipInput, "drag");
+      await userEvent.click(screen.getByTestId("add-output-btn"));
+
+      expect(screen.getByText("drag")).toBeInTheDocument();
+      expect(screen.getAllByTestId("output-chip")).toHaveLength(1);
+      expect((chipInput as HTMLInputElement).value).toBe("");
+    });
+
+    it("adds input chips via Enter key", async () => {
+      renderModal();
+      await userEvent.type(screen.getByTestId("element-name-input"), "Test");
+      const chipInput = screen.getByTestId("input-text");
+      await userEvent.type(chipInput, "pressure{Enter}");
+
+      expect(screen.getByText("pressure")).toBeInTheDocument();
+      expect(screen.getAllByTestId("input-chip")).toHaveLength(1);
+    });
+
+    it("rejects duplicate inputs", async () => {
+      renderModal();
+      await userEvent.type(screen.getByTestId("element-name-input"), "Test");
+      const chipInput = screen.getByTestId("input-text");
+      await userEvent.type(chipInput, "velocity{Enter}");
+      await userEvent.type(chipInput, "velocity{Enter}");
+
+      expect(screen.getAllByTestId("input-chip")).toHaveLength(1);
+    });
+
+    it("rejects empty inputs", async () => {
+      renderModal();
+      await userEvent.type(screen.getByTestId("element-name-input"), "Test");
+      const chipInput = screen.getByTestId("input-text");
+      await userEvent.type(chipInput, "   {Enter}");
+
+      expect(screen.queryByTestId("input-chip")).not.toBeInTheDocument();
+    });
+
+    it("removes input chips", async () => {
+      renderModal();
+      await userEvent.type(screen.getByTestId("element-name-input"), "Test");
+      const chipInput = screen.getByTestId("input-text");
+      await userEvent.type(chipInput, "velocity{Enter}");
+      await userEvent.type(chipInput, "pressure{Enter}");
+
+      expect(screen.getAllByTestId("input-chip")).toHaveLength(2);
+
+      await userEvent.click(screen.getByRole("button", { name: "Remove input velocity" }));
+      expect(screen.getAllByTestId("input-chip")).toHaveLength(1);
+      expect(screen.queryByText("velocity")).not.toBeInTheDocument();
+    });
+
+    it("removes output chips", async () => {
+      renderModal();
+      await userEvent.type(screen.getByTestId("element-name-input"), "Test");
+      const chipInput = screen.getByTestId("output-text");
+      await userEvent.type(chipInput, "lift{Enter}");
+
+      await userEvent.click(screen.getByRole("button", { name: "Remove output lift" }));
+      expect(screen.queryByTestId("output-chip")).not.toBeInTheDocument();
+    });
+
+    it("submits with inputs and outputs", async () => {
+      const onSubmit = vi.fn();
+      renderModal({ onSubmit });
+
+      await userEvent.type(screen.getByTestId("element-name-input"), "Aero");
+      await userEvent.type(screen.getByTestId("input-text"), "velocity{Enter}");
+      await userEvent.type(screen.getByTestId("input-text"), "altitude{Enter}");
+      await userEvent.type(screen.getByTestId("output-text"), "drag{Enter}");
+
+      await userEvent.click(screen.getByRole("button", { name: "Add" }));
+
+      expect(onSubmit).toHaveBeenCalledWith("Aero", "aero", "explicit", ["velocity", "altitude"], ["drag"]);
+    });
+
+    it("submits empty I/O arrays for unsupported types", async () => {
+      const onSubmit = vi.fn();
+      renderModal({ onSubmit });
+
+      await userEvent.type(screen.getByTestId("element-name-input"), "MyGroup");
+      // Add some I/O while type supports it
+      await userEvent.type(screen.getByTestId("input-text"), "velocity{Enter}");
+
+      // Switch to group (unsupported)
+      await userEvent.selectOptions(screen.getByTestId("element-type-select"), "group");
+
+      await userEvent.click(screen.getByRole("button", { name: "Add" }));
+
+      expect(onSubmit).toHaveBeenCalledWith("MyGroup", "mygroup", "group", [], []);
+    });
+
+    it("pre-populates I/O in edit mode", async () => {
+      renderModal({
+        mode: "edit",
+        initialValues: {
+          name: "Aero",
+          id: "aero",
+          type: "explicit",
+          inputs: ["velocity", "altitude"],
+          outputs: ["drag", "lift"],
+        },
+      });
+
+      await waitFor(() => {
+        expect(screen.getAllByTestId("input-chip")).toHaveLength(2);
+        expect(screen.getAllByTestId("output-chip")).toHaveLength(2);
+      });
+      expect(screen.getByText("velocity")).toBeInTheDocument();
+      expect(screen.getByText("altitude")).toBeInTheDocument();
+      expect(screen.getByText("drag")).toBeInTheDocument();
+      expect(screen.getByText("lift")).toBeInTheDocument();
+    });
+
+    it("Enter in input text field does not submit the form", async () => {
+      const onSubmit = vi.fn();
+      renderModal({ onSubmit });
+
+      await userEvent.type(screen.getByTestId("element-name-input"), "Aero");
+      await userEvent.type(screen.getByTestId("input-text"), "velocity{Enter}");
+
+      // The chip should be added but the form should not be submitted
+      expect(screen.getByText("velocity")).toBeInTheDocument();
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("Enter in output text field does not submit the form", async () => {
+      const onSubmit = vi.fn();
+      renderModal({ onSubmit });
+
+      await userEvent.type(screen.getByTestId("element-name-input"), "Aero");
+      await userEvent.type(screen.getByTestId("output-text"), "drag{Enter}");
+
+      expect(screen.getByText("drag")).toBeInTheDocument();
       expect(onSubmit).not.toHaveBeenCalled();
     });
   });

@@ -10,6 +10,8 @@ const ELEMENT_TYPES: { value: string; label: string }[] = [
   { value: "partition", label: "Partition" },
 ];
 
+const IO_SUPPORTED_TYPES = new Set(["explicit", "implicit", "solver", "driver", "datablock"]);
+
 function slugify(name: string): string {
   return name
     .trim()
@@ -29,12 +31,14 @@ export interface ElementValues {
   name: string;
   id: string;
   type: string;
+  inputs?: string[];
+  outputs?: string[];
 }
 
 interface AddElementModalProps {
   open: boolean;
   onClose: () => void;
-  onSubmit: (name: string, id: string, type: string) => void;
+  onSubmit: (name: string, id: string, type: string, inputs: string[], outputs: string[]) => void;
   mode?: "add" | "edit";
   initialValues?: ElementValues;
   existingIds?: string[];
@@ -45,7 +49,13 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
   const [id, setId] = useState("");
   const [type, setType] = useState<string>("explicit");
   const [idManuallyEdited, setIdManuallyEdited] = useState(false);
+  const [inputs, setInputs] = useState<string[]>([]);
+  const [outputs, setOutputs] = useState<string[]>([]);
+  const [inputText, setInputText] = useState("");
+  const [outputText, setOutputText] = useState("");
   const nameInputRef = useRef<HTMLInputElement>(null);
+
+  const supportsIO = IO_SUPPORTED_TYPES.has(type);
 
   // Reset state when modal opens
   useEffect(() => {
@@ -55,16 +65,46 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         setId(initialValues.id);
         setType(initialValues.type);
         setIdManuallyEdited(true);
+        setInputs(initialValues.inputs ? [...initialValues.inputs] : []);
+        setOutputs(initialValues.outputs ? [...initialValues.outputs] : []);
       } else {
         setName("");
         setId("");
         setType("explicit");
         setIdManuallyEdited(false);
+        setInputs([]);
+        setOutputs([]);
       }
+      setInputText("");
+      setOutputText("");
       // Focus name input after render
       requestAnimationFrame(() => nameInputRef.current?.focus());
     }
   }, [open, mode, initialValues]);
+
+  const handleAddInput = () => {
+    const trimmed = inputText.trim();
+    if (trimmed && !inputs.includes(trimmed)) {
+      setInputs([...inputs, trimmed]);
+    }
+    setInputText("");
+  };
+
+  const handleRemoveInput = (val: string) => {
+    setInputs(inputs.filter((v) => v !== val));
+  };
+
+  const handleAddOutput = () => {
+    const trimmed = outputText.trim();
+    if (trimmed && !outputs.includes(trimmed)) {
+      setOutputs([...outputs, trimmed]);
+    }
+    setOutputText("");
+  };
+
+  const handleRemoveOutput = (val: string) => {
+    setOutputs(outputs.filter((v) => v !== val));
+  };
 
   if (!open) return null;
 
@@ -79,7 +119,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
 
   const handleSubmit = () => {
     if (canSubmit) {
-      onSubmit(name.trim(), id.trim(), type);
+      onSubmit(name.trim(), id.trim(), type, supportsIO ? inputs : [], supportsIO ? outputs : []);
     }
   };
 
@@ -99,7 +139,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
       data-testid="add-element-backdrop"
     >
       <div
-        className="w-80 rounded-lg bg-white p-6 shadow-xl"
+        className="w-96 rounded-lg bg-white p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="mb-4 text-lg font-semibold text-gray-800">
@@ -153,6 +193,110 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           <p className="mb-3 text-xs text-red-600" data-testid="duplicate-id-error">
             An element with ID "{trimmedId}" already exists
           </p>
+        )}
+
+        {supportsIO && (
+          <>
+            <label className="mb-1 block text-sm font-medium text-gray-600">Inputs</label>
+            <div className="mb-3" data-testid="inputs-section">
+              {inputs.length > 0 && (
+                <div className="mb-1 flex flex-wrap gap-1">
+                  {inputs.map((val) => (
+                    <span
+                      key={val}
+                      className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-800"
+                      data-testid="input-chip"
+                    >
+                      {val}
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveInput(val)}
+                        className="text-blue-600 hover:text-blue-900"
+                        aria-label={`Remove input ${val}`}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className="flex gap-1">
+                <input
+                  type="text"
+                  value={inputText}
+                  onChange={(e) => setInputText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleAddInput();
+                    }
+                  }}
+                  placeholder="Add input..."
+                  className="flex-1 rounded border border-gray-300 px-2 py-1 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  data-testid="input-text"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddInput}
+                  className="rounded bg-blue-100 px-2 py-1 text-sm text-blue-700 hover:bg-blue-200"
+                  data-testid="add-input-btn"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <label className="mb-1 block text-sm font-medium text-gray-600">Outputs</label>
+            <div className="mb-4" data-testid="outputs-section">
+              {outputs.length > 0 && (
+                <div className="mb-1 flex flex-wrap gap-1">
+                  {outputs.map((val) => (
+                    <span
+                      key={val}
+                      className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800"
+                      data-testid="output-chip"
+                    >
+                      {val}
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveOutput(val)}
+                        className="text-green-600 hover:text-green-900"
+                        aria-label={`Remove output ${val}`}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className="flex gap-1">
+                <input
+                  type="text"
+                  value={outputText}
+                  onChange={(e) => setOutputText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleAddOutput();
+                    }
+                  }}
+                  placeholder="Add output..."
+                  className="flex-1 rounded border border-gray-300 px-2 py-1 text-sm focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500"
+                  data-testid="output-text"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddOutput}
+                  className="rounded bg-green-100 px-2 py-1 text-sm text-green-700 hover:bg-green-200"
+                  data-testid="add-output-btn"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          </>
         )}
 
         <div className="flex justify-end gap-2">
