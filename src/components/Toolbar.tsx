@@ -56,6 +56,19 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
           <path d="M9 21V12h6v9" />
         </svg>
       </button>
+      <button
+        onClick={() => navigate("/types")}
+        aria-label="Types"
+        title="Element Types"
+        className="rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+          <rect x="3" y="3" width="7" height="7" />
+          <rect x="14" y="3" width="7" height="7" />
+          <rect x="3" y="14" width="7" height="7" />
+          <rect x="14" y="14" width="7" height="7" />
+        </svg>
+      </button>
       <hr className="mx-2 border-gray-200" />
       <div className="relative">
         <button

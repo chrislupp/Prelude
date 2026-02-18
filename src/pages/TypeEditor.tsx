@@ -1,0 +1,218 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useDiagram } from "../context/DiagramContext";
+import TemplateModal from "../components/TemplateModal";
+import type { TemplateValues } from "../components/TemplateModal";
+
+const TYPE_LABELS: Record<string, string> = {
+  explicit: "Explicit",
+  implicit: "Implicit",
+  solver: "Solver",
+  driver: "Driver",
+  datablock: "Datablock",
+};
+
+function countLinkedElements(disciplines: { templateId?: string; children: any[] }[], templateId: string): number {
+  let count = 0;
+  const walk = (elems: { templateId?: string; children: any[] }[]) => {
+    for (const el of elems) {
+      if (el.templateId === templateId) count++;
+      walk(el.children);
+    }
+  };
+  walk(disciplines);
+  return count;
+}
+
+export default function TypeEditor() {
+  const navigate = useNavigate();
+  const { n2Data, addTemplate, updateTemplate, removeTemplate } = useDiagram();
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [editingTemplate, setEditingTemplate] = useState<{ id: string; values: TemplateValues } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string; instanceCount: number } | null>(null);
+
+  const templates = n2Data?.templates ?? [];
+  const disciplines = n2Data?.disciplines ?? [];
+  const existingNames = templates.map((t) => t.name);
+
+  const handleAdd = (name: string, type: string, inputs: string[], outputs: string[]) => {
+    addTemplate(name, type, inputs, outputs);
+    setShowAddModal(false);
+  };
+
+  const handleEdit = (name: string, type: string, inputs: string[], outputs: string[]) => {
+    if (editingTemplate) {
+      updateTemplate(editingTemplate.id, name, type, inputs, outputs);
+      setEditingTemplate(null);
+    }
+  };
+
+  const handleDeleteClick = (id: string, name: string) => {
+    const instanceCount = countLinkedElements(disciplines, id);
+    if (instanceCount > 0) {
+      setConfirmDelete({ id, name, instanceCount });
+    } else {
+      removeTemplate(id);
+    }
+  };
+
+  const handleConfirmDelete = () => {
+    if (confirmDelete) {
+      removeTemplate(confirmDelete.id);
+      setConfirmDelete(null);
+    }
+  };
+
+  return (
+    <div className="flex h-full flex-col bg-gray-50">
+      <div className="flex items-center justify-between border-b bg-white px-6 py-4">
+        <h1 className="text-xl font-semibold text-gray-800">Element Types</h1>
+        <div className="flex gap-2">
+          <button
+            onClick={() => navigate("/diagram")}
+            className="rounded px-4 py-2 text-sm text-gray-600 hover:bg-gray-100"
+          >
+            Back to Diagram
+          </button>
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            data-testid="add-type-btn"
+          >
+            Add Type
+          </button>
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-auto p-6">
+        {templates.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 text-gray-400" data-testid="empty-state">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="mb-3 h-12 w-12">
+              <rect x="3" y="3" width="7" height="7" />
+              <rect x="14" y="3" width="7" height="7" />
+              <rect x="3" y="14" width="7" height="7" />
+              <rect x="14" y="14" width="7" height="7" />
+            </svg>
+            <p className="text-sm">No element types defined yet</p>
+            <p className="mt-1 text-xs">Create reusable element blueprints to speed up diagram building</p>
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {templates.map((tmpl) => {
+              const instanceCount = countLinkedElements(disciplines, tmpl.id);
+              return (
+                <div
+                  key={tmpl.id}
+                  className="rounded-lg border bg-white p-4 shadow-sm"
+                  data-testid="template-card"
+                >
+                  <div className="mb-2 flex items-start justify-between">
+                    <div>
+                      <h3 className="font-medium text-gray-800" data-testid="template-card-name">{tmpl.name}</h3>
+                      <span className="mt-0.5 inline-block rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600" data-testid="template-card-type">
+                        {TYPE_LABELS[tmpl.type] ?? tmpl.type}
+                      </span>
+                    </div>
+                    <span className="text-xs text-gray-400" data-testid="template-card-instances">
+                      {instanceCount} {instanceCount === 1 ? "instance" : "instances"}
+                    </span>
+                  </div>
+
+                  {tmpl.inputs.length > 0 && (
+                    <div className="mb-1 flex flex-wrap gap-1">
+                      {tmpl.inputs.map((val) => (
+                        <span key={val} className="rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-800">
+                          {val}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {tmpl.outputs.length > 0 && (
+                    <div className="mb-2 flex flex-wrap gap-1">
+                      {tmpl.outputs.map((val) => (
+                        <span key={val} className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800">
+                          {val}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="mt-3 flex gap-2 border-t pt-3">
+                    <button
+                      onClick={() =>
+                        setEditingTemplate({
+                          id: tmpl.id,
+                          values: { name: tmpl.name, type: tmpl.type, inputs: [...tmpl.inputs], outputs: [...tmpl.outputs] },
+                        })
+                      }
+                      className="rounded px-3 py-1 text-xs text-gray-600 hover:bg-gray-100"
+                      data-testid="edit-type-btn"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      onClick={() => handleDeleteClick(tmpl.id, tmpl.name)}
+                      className="rounded px-3 py-1 text-xs text-red-600 hover:bg-red-50"
+                      data-testid="delete-type-btn"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <TemplateModal
+        open={showAddModal}
+        onClose={() => setShowAddModal(false)}
+        onSubmit={handleAdd}
+        existingNames={existingNames}
+      />
+
+      <TemplateModal
+        open={editingTemplate !== null}
+        onClose={() => setEditingTemplate(null)}
+        onSubmit={handleEdit}
+        mode="edit"
+        initialValues={editingTemplate?.values}
+        existingNames={existingNames}
+      />
+
+      {confirmDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+          onClick={() => setConfirmDelete(null)}
+          data-testid="delete-confirm-backdrop"
+        >
+          <div
+            className="w-80 rounded-lg bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="mb-2 font-semibold text-gray-800">Delete Type</h3>
+            <p className="mb-4 text-sm text-gray-600">
+              This will unlink {confirmDelete.instanceCount} {confirmDelete.instanceCount === 1 ? "element" : "elements"} from "{confirmDelete.name}". The elements will keep their current values but become independent.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setConfirmDelete(null)}
+                className="rounded px-4 py-2 text-sm text-gray-600 hover:bg-gray-100"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmDelete}
+                className="rounded bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
+                data-testid="confirm-delete-btn"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

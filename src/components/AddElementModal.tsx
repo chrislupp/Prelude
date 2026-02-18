@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import type { N2Template } from "mdo-n2";
 
 const ELEMENT_TYPES: { value: string; label: string }[] = [
   { value: "explicit", label: "Explicit Discipline" },
@@ -33,18 +34,21 @@ export interface ElementValues {
   type: string;
   inputs?: string[];
   outputs?: string[];
+  templateId?: string;
 }
 
 interface AddElementModalProps {
   open: boolean;
   onClose: () => void;
-  onSubmit: (name: string, id: string, type: string, inputs: string[], outputs: string[]) => void;
+  onSubmit: (name: string, id: string, type: string, inputs: string[], outputs: string[], templateId?: string) => void;
   mode?: "add" | "edit";
   initialValues?: ElementValues;
   existingIds?: string[];
+  templates?: N2Template[];
+  onUnlink?: (elementId: string) => void;
 }
 
-export default function AddElementModal({ open, onClose, onSubmit, mode = "add", initialValues, existingIds = [] }: AddElementModalProps) {
+export default function AddElementModal({ open, onClose, onSubmit, mode = "add", initialValues, existingIds = [], templates = [], onUnlink }: AddElementModalProps) {
   const [name, setName] = useState("");
   const [id, setId] = useState("");
   const [type, setType] = useState<string>("explicit");
@@ -53,9 +57,14 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
   const [outputs, setOutputs] = useState<string[]>([]);
   const [inputText, setInputText] = useState("");
   const [outputText, setOutputText] = useState("");
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
+  const [isLinked, setIsLinked] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   const supportsIO = IO_SUPPORTED_TYPES.has(type);
+
+  // Whether the element is currently linked to a template (read-only I/O and type)
+  const isTemplateActive = selectedTemplateId !== "" || isLinked;
 
   // Reset state when modal opens
   useEffect(() => {
@@ -67,6 +76,8 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         setIdManuallyEdited(true);
         setInputs(initialValues.inputs ? [...initialValues.inputs] : []);
         setOutputs(initialValues.outputs ? [...initialValues.outputs] : []);
+        setSelectedTemplateId("");
+        setIsLinked(!!initialValues.templateId);
       } else {
         setName("");
         setId("");
@@ -74,6 +85,8 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         setIdManuallyEdited(false);
         setInputs([]);
         setOutputs([]);
+        setSelectedTemplateId("");
+        setIsLinked(false);
       }
       setInputText("");
       setOutputText("");
@@ -81,6 +94,34 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
       requestAnimationFrame(() => nameInputRef.current?.focus());
     }
   }, [open, mode, initialValues]);
+
+  // When a template is selected in add mode, set type/inputs/outputs
+  useEffect(() => {
+    if (mode !== "add" || !selectedTemplateId) return;
+    const tmpl = templates.find((t) => t.id === selectedTemplateId);
+    if (tmpl) {
+      setType(tmpl.type);
+      setInputs([...tmpl.inputs]);
+      setOutputs([...tmpl.outputs]);
+    }
+  }, [selectedTemplateId, mode, templates]);
+
+  const handleTemplateChange = (templateId: string) => {
+    setSelectedTemplateId(templateId);
+    if (!templateId) {
+      // Back to custom — reset I/O and type
+      setType("explicit");
+      setInputs([]);
+      setOutputs([]);
+    }
+  };
+
+  const handleUnlink = () => {
+    if (initialValues?.id && onUnlink) {
+      onUnlink(initialValues.id);
+      setIsLinked(false);
+    }
+  };
 
   const handleAddInput = () => {
     const trimmed = inputText.trim();
@@ -117,9 +158,14 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
   const canSubmit = name.trim() !== "" && trimmedId !== "" && !isDuplicateId;
   const isEdit = mode === "edit";
 
+  // Determine the templateId to submit
+  const submitTemplateId = isEdit
+    ? (isLinked ? initialValues?.templateId : undefined)
+    : (selectedTemplateId || undefined);
+
   const handleSubmit = () => {
     if (canSubmit) {
-      onSubmit(name.trim(), id.trim(), type, supportsIO ? inputs : [], supportsIO ? outputs : []);
+      onSubmit(name.trim(), id.trim(), type, supportsIO ? inputs : [], supportsIO ? outputs : [], submitTemplateId);
     }
   };
 
@@ -130,6 +176,11 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
       handleSubmit();
     }
   };
+
+  // Find the linked template name for display
+  const linkedTemplateName = isLinked && initialValues?.templateId
+    ? templates.find((t) => t.id === initialValues.templateId)?.name
+    : null;
 
   return (
     <div
@@ -146,11 +197,48 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           {isEdit ? "Edit Element" : "Add Element"}
         </h2>
 
+        {/* Template selector (add mode only, when templates exist) */}
+        {mode === "add" && templates.length > 0 && (
+          <>
+            <label className="mb-1 block text-sm font-medium text-gray-600">Template</label>
+            <select
+              value={selectedTemplateId}
+              onChange={(e) => handleTemplateChange(e.target.value)}
+              className="mb-3 w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              data-testid="template-select"
+            >
+              <option value="">Custom element</option>
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+
+        {/* Linked template banner (edit mode) */}
+        {isEdit && isLinked && linkedTemplateName && (
+          <div className="mb-3 flex items-center justify-between rounded bg-purple-50 px-3 py-2" data-testid="linked-template-banner">
+            <span className="text-sm text-purple-700">
+              Linked to <strong>{linkedTemplateName}</strong>
+            </span>
+            <button
+              onClick={handleUnlink}
+              className="rounded px-2 py-1 text-xs text-purple-600 hover:bg-purple-100"
+              data-testid="unlink-btn"
+            >
+              Unlink
+            </button>
+          </div>
+        )}
+
         <label className="mb-1 block text-sm font-medium text-gray-600">Type</label>
         <select
           value={type}
           onChange={(e) => setType(e.target.value)}
-          className="mb-3 w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          disabled={isTemplateActive}
+          className={`mb-3 w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 ${isTemplateActive ? "bg-gray-50 text-gray-500" : ""}`}
           data-testid="element-type-select"
         >
           {ELEMENT_TYPES.map((t) => (
@@ -198,104 +286,144 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         {supportsIO && (
           <>
             <label className="mb-1 block text-sm font-medium text-gray-600">Inputs</label>
-            <div className="mb-3" data-testid="inputs-section">
-              {inputs.length > 0 && (
-                <div className="mb-1 flex flex-wrap gap-1">
-                  {inputs.map((val) => (
-                    <span
-                      key={val}
-                      className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-800"
-                      data-testid="input-chip"
-                    >
-                      {val}
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveInput(val)}
-                        className="text-blue-600 hover:text-blue-900"
-                        aria-label={`Remove input ${val}`}
+            {isTemplateActive ? (
+              <div className="mb-3" data-testid="inputs-section">
+                {inputs.length > 0 ? (
+                  <div className="flex flex-wrap gap-1">
+                    {inputs.map((val) => (
+                      <span
+                        key={val}
+                        className="rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-800"
+                        data-testid="input-chip"
                       >
-                        ×
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-              <div className="flex gap-1">
-                <input
-                  type="text"
-                  value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      handleAddInput();
-                    }
-                  }}
-                  placeholder="Add input..."
-                  className="flex-1 rounded border border-gray-300 px-2 py-1 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                  data-testid="input-text"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddInput}
-                  className="rounded bg-blue-100 px-2 py-1 text-sm text-blue-700 hover:bg-blue-200"
-                  data-testid="add-input-btn"
-                >
-                  +
-                </button>
+                        {val}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-gray-400">None</p>
+                )}
               </div>
-            </div>
+            ) : (
+              <div className="mb-3" data-testid="inputs-section">
+                {inputs.length > 0 && (
+                  <div className="mb-1 flex flex-wrap gap-1">
+                    {inputs.map((val) => (
+                      <span
+                        key={val}
+                        className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-800"
+                        data-testid="input-chip"
+                      >
+                        {val}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveInput(val)}
+                          className="text-blue-600 hover:text-blue-900"
+                          aria-label={`Remove input ${val}`}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className="flex gap-1">
+                  <input
+                    type="text"
+                    value={inputText}
+                    onChange={(e) => setInputText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleAddInput();
+                      }
+                    }}
+                    placeholder="Add input..."
+                    className="flex-1 rounded border border-gray-300 px-2 py-1 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    data-testid="input-text"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddInput}
+                    className="rounded bg-blue-100 px-2 py-1 text-sm text-blue-700 hover:bg-blue-200"
+                    data-testid="add-input-btn"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            )}
 
             <label className="mb-1 block text-sm font-medium text-gray-600">Outputs</label>
-            <div className="mb-4" data-testid="outputs-section">
-              {outputs.length > 0 && (
-                <div className="mb-1 flex flex-wrap gap-1">
-                  {outputs.map((val) => (
-                    <span
-                      key={val}
-                      className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800"
-                      data-testid="output-chip"
-                    >
-                      {val}
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveOutput(val)}
-                        className="text-green-600 hover:text-green-900"
-                        aria-label={`Remove output ${val}`}
+            {isTemplateActive ? (
+              <div className="mb-4" data-testid="outputs-section">
+                {outputs.length > 0 ? (
+                  <div className="flex flex-wrap gap-1">
+                    {outputs.map((val) => (
+                      <span
+                        key={val}
+                        className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800"
+                        data-testid="output-chip"
                       >
-                        ×
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-              <div className="flex gap-1">
-                <input
-                  type="text"
-                  value={outputText}
-                  onChange={(e) => setOutputText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      handleAddOutput();
-                    }
-                  }}
-                  placeholder="Add output..."
-                  className="flex-1 rounded border border-gray-300 px-2 py-1 text-sm focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500"
-                  data-testid="output-text"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddOutput}
-                  className="rounded bg-green-100 px-2 py-1 text-sm text-green-700 hover:bg-green-200"
-                  data-testid="add-output-btn"
-                >
-                  +
-                </button>
+                        {val}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-gray-400">None</p>
+                )}
               </div>
-            </div>
+            ) : (
+              <div className="mb-4" data-testid="outputs-section">
+                {outputs.length > 0 && (
+                  <div className="mb-1 flex flex-wrap gap-1">
+                    {outputs.map((val) => (
+                      <span
+                        key={val}
+                        className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800"
+                        data-testid="output-chip"
+                      >
+                        {val}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveOutput(val)}
+                          className="text-green-600 hover:text-green-900"
+                          aria-label={`Remove output ${val}`}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className="flex gap-1">
+                  <input
+                    type="text"
+                    value={outputText}
+                    onChange={(e) => setOutputText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleAddOutput();
+                      }
+                    }}
+                    placeholder="Add output..."
+                    className="flex-1 rounded border border-gray-300 px-2 py-1 text-sm focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500"
+                    data-testid="output-text"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddOutput}
+                    className="rounded bg-green-100 px-2 py-1 text-sm text-green-700 hover:bg-green-200"
+                    data-testid="add-output-btn"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            )}
           </>
         )}
 

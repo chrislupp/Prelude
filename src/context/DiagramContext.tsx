@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useCallback } from "react";
 import type { ReactNode } from "react";
-import { N2Data, N2Element } from "mdo-n2";
+import { N2Data, N2Element, N2Template } from "mdo-n2";
 
 function cloneN2Data(original: N2Data): N2Data {
   return Object.assign(new N2Data(), original);
@@ -9,20 +9,50 @@ function cloneN2Data(original: N2Data): N2Data {
 interface DiagramContextValue {
   n2Data: N2Data | null;
   setN2Data: (data: N2Data | null) => void;
-  addElement: (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[]) => void;
+  addElement: (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], templateId?: string) => void;
   removeElement: (index: number) => void;
   updateElement: (index: number, name: string, id: string, type: string, inputs?: string[], outputs?: string[]) => void;
+  addTemplate: (name: string, type: string, inputs: string[], outputs: string[]) => void;
+  updateTemplate: (templateId: string, name: string, type: string, inputs: string[], outputs: string[]) => void;
+  removeTemplate: (templateId: string) => void;
+  unlinkElement: (elementId: string) => void;
 }
 
 const DiagramContext = createContext<DiagramContextValue | null>(null);
+
+function generateTemplateId(name: string, existing: N2Template[]): string {
+  const base = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "");
+  const ids = new Set(existing.map((t) => t.id));
+  if (!ids.has(base)) return base;
+  let n = 2;
+  while (ids.has(`${base}_${n}`)) n++;
+  return `${base}_${n}`;
+}
+
+function findAllElements(disciplines: N2Element[]): N2Element[] {
+  const result: N2Element[] = [];
+  const walk = (elems: N2Element[]) => {
+    for (const el of elems) {
+      result.push(el);
+      walk(el.children);
+    }
+  };
+  walk(disciplines);
+  return result;
+}
 
 export function DiagramProvider({ children }: { children: ReactNode }) {
   const [n2Data, setN2Data] = useState<N2Data | null>(null);
 
   const addElement = useCallback(
-    (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[]) => {
+    (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], templateId?: string) => {
       const current = n2Data ?? new N2Data();
       const elem = new N2Element(name, id, type);
+      if (templateId) elem.templateId = templateId;
       if (inputs) inputs.forEach((v) => elem.addInput(v));
       if (outputs) outputs.forEach((v) => elem.addOutput(v));
       if (index !== undefined && index >= 0 && index <= current.disciplines.length) {
@@ -64,8 +94,75 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     [n2Data],
   );
 
+  const addTemplate = useCallback(
+    (name: string, type: string, inputs: string[], outputs: string[]) => {
+      const current = n2Data ?? new N2Data();
+      const id = generateTemplateId(name, current.templates);
+      const tmpl = new N2Template(id, name, type);
+      tmpl.inputs = [...inputs];
+      tmpl.outputs = [...outputs];
+      current.templates.push(tmpl);
+      setN2Data(cloneN2Data(current));
+    },
+    [n2Data],
+  );
+
+  const updateTemplate = useCallback(
+    (templateId: string, name: string, type: string, inputs: string[], outputs: string[]) => {
+      if (!n2Data) return;
+      const tmpl = n2Data.templates.find((t) => t.id === templateId);
+      if (!tmpl) return;
+      tmpl.name = name;
+      tmpl.type = type;
+      tmpl.inputs = [...inputs];
+      tmpl.outputs = [...outputs];
+      // Propagate to all linked elements
+      const allElems = findAllElements(n2Data.disciplines);
+      for (const el of allElems) {
+        if (el.templateId === templateId) {
+          el.type = type;
+          [...el.inputs].forEach((v) => el.removeInput(v));
+          inputs.forEach((v) => el.addInput(v));
+          [...el.outputs].forEach((v) => el.removeOutput(v));
+          outputs.forEach((v) => el.addOutput(v));
+        }
+      }
+      setN2Data(cloneN2Data(n2Data));
+    },
+    [n2Data],
+  );
+
+  const removeTemplate = useCallback(
+    (templateId: string) => {
+      if (!n2Data) return;
+      // Unlink all elements that reference this template
+      const allElems = findAllElements(n2Data.disciplines);
+      for (const el of allElems) {
+        if (el.templateId === templateId) {
+          el.templateId = undefined;
+        }
+      }
+      n2Data.templates = n2Data.templates.filter((t) => t.id !== templateId);
+      setN2Data(cloneN2Data(n2Data));
+    },
+    [n2Data],
+  );
+
+  const unlinkElement = useCallback(
+    (elementId: string) => {
+      if (!n2Data) return;
+      const allElems = findAllElements(n2Data.disciplines);
+      const el = allElems.find((e) => e.id === elementId);
+      if (el) {
+        el.templateId = undefined;
+        setN2Data(cloneN2Data(n2Data));
+      }
+    },
+    [n2Data],
+  );
+
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, addElement, removeElement, updateElement }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, addElement, removeElement, updateElement, addTemplate, updateTemplate, removeTemplate, unlinkElement }}>
       {children}
     </DiagramContext.Provider>
   );

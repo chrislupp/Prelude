@@ -20,7 +20,7 @@ export default function N2Diagram() {
   const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
   const dataRef = useRef<N2Data>(new N2Data());
   const [editingElement, setEditingElement] = useState<{ index: number; values: ElementValues } | null>(null);
-  const { n2Data, addElement, removeElement, updateElement } = useDiagram();
+  const { n2Data, addElement, removeElement, updateElement, unlinkElement } = useDiagram();
 
   useEffect(() => {
     toolModeRef.current = toolMode;
@@ -324,7 +324,7 @@ export default function N2Diagram() {
           event.stopPropagation();
           setEditingElement({
             index: i,
-            values: { name: elem.name, id: elem.id, type: elem.type, inputs: [...elem.inputs], outputs: [...elem.outputs] },
+            values: { name: elem.name, id: elem.id, type: elem.type, inputs: [...elem.inputs], outputs: [...elem.outputs], templateId: elem.templateId },
           });
         });
     }
@@ -382,8 +382,8 @@ export default function N2Diagram() {
     svgSelection.call(zoomBehavior.transform, fitTransform);
   };
 
-  const handleAddElement = (name: string, id: string, type: string, inputs: string[], outputs: string[]) => {
-    addElement(name, id, type, insertIndex ?? undefined, inputs, outputs);
+  const handleAddElement = (name: string, id: string, type: string, inputs: string[], outputs: string[], templateId?: string) => {
+    addElement(name, id, type, insertIndex ?? undefined, inputs, outputs, templateId);
     setInsertIndex(null);
   };
 
@@ -407,6 +407,7 @@ export default function N2Diagram() {
         onClose={() => setInsertIndex(null)}
         onSubmit={handleAddElement}
         existingIds={n2Data?.disciplines.map((d) => d.id) ?? []}
+        templates={n2Data?.templates ?? []}
       />
       <AddElementModal
         open={editingElement !== null}
@@ -415,6 +416,8 @@ export default function N2Diagram() {
         mode="edit"
         initialValues={editingElement?.values}
         existingIds={n2Data?.disciplines.map((d) => d.id) ?? []}
+        templates={n2Data?.templates ?? []}
+        onUnlink={unlinkElement}
       />
     </div>
   );

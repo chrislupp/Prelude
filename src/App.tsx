@@ -2,6 +2,7 @@ import { HashRouter, Routes, Route } from "react-router-dom";
 import { DiagramProvider } from "./context/DiagramContext";
 import Home from "./pages/Home";
 import N2Diagram from "./pages/N2Diagram";
+import TypeEditor from "./pages/TypeEditor";
 
 function App() {
   return (
@@ -11,6 +12,7 @@ function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/diagram" element={<N2Diagram />} />
+            <Route path="/types" element={<TypeEditor />} />
           </Routes>
         </main>
       </DiagramProvider>

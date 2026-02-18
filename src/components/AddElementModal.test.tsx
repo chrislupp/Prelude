@@ -82,7 +82,7 @@ describe("AddElementModal", () => {
     await userEvent.type(screen.getByTestId("element-name-input"), "Newton");
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
 
-    expect(onSubmit).toHaveBeenCalledWith("Newton", "newton", "solver", [], []);
+    expect(onSubmit).toHaveBeenCalledWith("Newton", "newton", "solver", [], [], undefined);
   });
 
   it("calls onClose on Cancel click", async () => {
@@ -118,7 +118,7 @@ describe("AddElementModal", () => {
     await userEvent.type(screen.getByTestId("element-name-input"), "Structures");
     await userEvent.keyboard("{Enter}");
 
-    expect(onSubmit).toHaveBeenCalledWith("Structures", "structures", "explicit", [], []);
+    expect(onSubmit).toHaveBeenCalledWith("Structures", "structures", "explicit", [], [], undefined);
   });
 
   describe("duplicate ID validation", () => {
@@ -319,7 +319,7 @@ describe("AddElementModal", () => {
 
       await userEvent.click(screen.getByRole("button", { name: "Add" }));
 
-      expect(onSubmit).toHaveBeenCalledWith("Aero", "aero", "explicit", ["velocity", "altitude"], ["drag"]);
+      expect(onSubmit).toHaveBeenCalledWith("Aero", "aero", "explicit", ["velocity", "altitude"], ["drag"], undefined);
     });
 
     it("submits empty I/O arrays for unsupported types", async () => {
@@ -335,7 +335,7 @@ describe("AddElementModal", () => {
 
       await userEvent.click(screen.getByRole("button", { name: "Add" }));
 
-      expect(onSubmit).toHaveBeenCalledWith("MyGroup", "mygroup", "group", [], []);
+      expect(onSubmit).toHaveBeenCalledWith("MyGroup", "mygroup", "group", [], [], undefined);
     });
 
     it("pre-populates I/O in edit mode", async () => {
@@ -381,6 +381,102 @@ describe("AddElementModal", () => {
 
       expect(screen.getByText("drag")).toBeInTheDocument();
       expect(onSubmit).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("template integration", () => {
+    const templates = [
+      { id: "t1", name: "Aero Solver", type: "solver", inputs: ["velocity", "altitude"], outputs: ["drag", "lift"] },
+    ] as any[];
+
+    it("shows template selector in add mode when templates exist", () => {
+      renderModal({ templates });
+      expect(screen.getByTestId("template-select")).toBeInTheDocument();
+    });
+
+    it("does not show template selector when no templates", () => {
+      renderModal();
+      expect(screen.queryByTestId("template-select")).not.toBeInTheDocument();
+    });
+
+    it("pre-fills type and I/O when template is selected", async () => {
+      renderModal({ templates });
+
+      await userEvent.selectOptions(screen.getByTestId("template-select"), "t1");
+
+      await waitFor(() => {
+        const typeSelect = screen.getByTestId("element-type-select") as HTMLSelectElement;
+        expect(typeSelect.value).toBe("solver");
+        expect(typeSelect.disabled).toBe(true);
+      });
+
+      expect(screen.getAllByTestId("input-chip")).toHaveLength(2);
+      expect(screen.getAllByTestId("output-chip")).toHaveLength(2);
+    });
+
+    it("submits with templateId when template is selected", async () => {
+      const onSubmit = vi.fn();
+      renderModal({ onSubmit, templates });
+
+      await userEvent.selectOptions(screen.getByTestId("template-select"), "t1");
+      await userEvent.type(screen.getByTestId("element-name-input"), "Instance 1");
+      await userEvent.click(screen.getByRole("button", { name: "Add" }));
+
+      expect(onSubmit).toHaveBeenCalledWith(
+        "Instance 1", "instance_1", "solver", ["velocity", "altitude"], ["drag", "lift"], "t1",
+      );
+    });
+
+    it("resets to custom when template deselected", async () => {
+      renderModal({ templates });
+
+      await userEvent.selectOptions(screen.getByTestId("template-select"), "t1");
+      await userEvent.selectOptions(screen.getByTestId("template-select"), "");
+
+      await waitFor(() => {
+        const typeSelect = screen.getByTestId("element-type-select") as HTMLSelectElement;
+        expect(typeSelect.value).toBe("explicit");
+        expect(typeSelect.disabled).toBe(false);
+      });
+    });
+
+    it("shows linked template banner in edit mode", () => {
+      renderModal({
+        mode: "edit",
+        initialValues: { name: "Instance", id: "inst", type: "solver", inputs: ["velocity"], outputs: ["drag"], templateId: "t1" },
+        templates,
+      });
+
+      expect(screen.getByTestId("linked-template-banner")).toBeInTheDocument();
+      expect(screen.getByText("Aero Solver")).toBeInTheDocument();
+    });
+
+    it("unlink button makes fields editable", async () => {
+      const onUnlink = vi.fn();
+      renderModal({
+        mode: "edit",
+        initialValues: { name: "Instance", id: "inst", type: "solver", inputs: ["velocity"], outputs: ["drag"], templateId: "t1" },
+        templates,
+        onUnlink,
+      });
+
+      await userEvent.click(screen.getByTestId("unlink-btn"));
+
+      expect(onUnlink).toHaveBeenCalledWith("inst");
+      await waitFor(() => {
+        const typeSelect = screen.getByTestId("element-type-select") as HTMLSelectElement;
+        expect(typeSelect.disabled).toBe(false);
+      });
+    });
+
+    it("does not show linked banner for unlinked elements", () => {
+      renderModal({
+        mode: "edit",
+        initialValues: { name: "Custom", id: "custom", type: "explicit" },
+        templates,
+      });
+
+      expect(screen.queryByTestId("linked-template-banner")).not.toBeInTheDocument();
     });
   });
 });
