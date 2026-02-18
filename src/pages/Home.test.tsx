@@ -63,7 +63,7 @@ describe("Home", () => {
 
     const validJson = JSON.stringify({
       disciplines: [
-        { id: "a", name: "A", type: "discipline", inputs: ["x"], outputs: ["y"] },
+        { id: "a", name: "A", type: "explicit", inputs: ["x"], outputs: ["y"] },
       ],
     });
     const file = new File([validJson], "test.json", { type: "application/json" });
