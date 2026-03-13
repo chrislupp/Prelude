@@ -37,7 +37,7 @@ describe("N2Diagram", () => {
     const { container } = renderDiagram();
     // Switch to select mode
     await act(async () => {
-      await userEvent.keyboard("v");
+      await userEvent.keyboard("a");
     });
     const addBtn = container.querySelector(".add-element-btn");
     expect(addBtn).toBeInTheDocument();
@@ -54,7 +54,7 @@ describe("N2Diagram", () => {
     const { container } = renderDiagram();
     // Switch to select mode
     await act(async () => {
-      await userEvent.keyboard("v");
+      await userEvent.keyboard("a");
     });
     const addBtn = container.querySelector(".add-element-btn") as SVGGElement;
     expect(addBtn).toBeInTheDocument();

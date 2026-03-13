@@ -48,8 +48,8 @@ export default function N2Diagram() {
         e.target instanceof HTMLTextAreaElement ||
         e.target instanceof HTMLSelectElement
       ) return;
-      if (e.key === "v") setToolMode("select");
-      if (e.key === "g") setToolMode("pan");
+      if (e.key === "a") setToolMode("select");
+      if (e.key === "v") setToolMode("pan");
       if (e.key === "c") setToolMode("connections");
       if (e.key === "x") setToolMode("processes");
       if (e.key === "t") navigate("/types");

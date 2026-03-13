@@ -156,19 +156,6 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
       </button>
       <hr className="mx-2 border-gray-200" />
       <button
-        aria-label="Pan"
-        title="Pan (G)"
-        onClick={() => onModeChange?.("pan")}
-        className={`rounded-full p-2 transition ${activeMode === "pan" ? "bg-blue-100 text-blue-700" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"}`}
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-          <path d="M18 11V6a2 2 0 0 0-4 0v1" />
-          <path d="M14 10V4a2 2 0 0 0-4 0v2" />
-          <path d="M10 10.5V6a2 2 0 0 0-4 0v8" />
-          <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
-        </svg>
-      </button>
-      <button
         onClick={() => navigate("/types")}
         aria-label="Types"
         title="Element Types (T)"
@@ -182,8 +169,19 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
         </svg>
       </button>
       <button
+        aria-label="Pan"
+        title="Pan (V)"
+        onClick={() => onModeChange?.("pan")}
+        className={`rounded-full p-2 transition ${activeMode === "pan" ? "bg-blue-100 text-blue-700" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"}`}
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+          <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z" />
+          <path d="M13 13l6 6" fill="none" />
+        </svg>
+      </button>
+      <button
         aria-label="Select"
-        title="Edit Mode (V)"
+        title="Edit Mode (A)"
         onClick={() => onModeChange?.("select")}
         className={`rounded-full p-2 transition ${activeMode === "select" ? "bg-blue-100 text-blue-700" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"}`}
       >
