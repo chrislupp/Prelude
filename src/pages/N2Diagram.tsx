@@ -3,6 +3,9 @@ import { useNavigate } from "react-router-dom";
 import * as d3 from "d3";
 import { N2Data } from "mdo-n2";
 import Toolbar from "../components/Toolbar";
+import { downloadSVG, downloadPDF } from "../utils/exportDiagram";
+import ExportModal from "../components/ExportModal";
+import type { ExportFormat } from "../components/ExportModal";
 import AddElementModal from "../components/AddElementModal";
 import type { ElementValues } from "../components/AddElementModal";
 import ConnectionModal from "../components/ConnectionModal";
@@ -30,6 +33,7 @@ export default function N2Diagram() {
   const [editingConnection, setEditingConnection] = useState<ConnectionValues | null>(null);
   const [addingProcess, setAddingProcess] = useState(false);
   const [editingProcess, setEditingProcess] = useState<ProcessValues | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
   const { n2Data, addElement, removeElement, updateElement, addConnection, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, unlinkElement } = useDiagram();
 
   useEffect(() => {
@@ -564,6 +568,14 @@ export default function N2Diagram() {
     svgSelection.call(zoomBehavior.transform, fitTransform);
   };
 
+  const handleExport = (format: ExportFormat) => {
+    if (format === "svg") {
+      downloadSVG(dataRef.current);
+    } else {
+      downloadPDF(dataRef.current);
+    }
+  };
+
   const handleAddElement = (name: string, id: string, type: string, inputs: string[], outputs: string[], templateId?: string) => {
     addElement(name, id, type, insertIndex ?? undefined, inputs, outputs, templateId);
     setInsertIndex(null);
@@ -583,7 +595,7 @@ export default function N2Diagram() {
         className="h-full w-full select-none"
         style={{ cursor, background: "#ffffff" }}
       />
-      <Toolbar zoomLevel={zoomLevel} onZoomChange={handleZoomChange} onFitToScreen={handleFitToScreen} activeMode={toolMode} onModeChange={setToolMode} />
+      <Toolbar zoomLevel={zoomLevel} onZoomChange={handleZoomChange} onFitToScreen={handleFitToScreen} activeMode={toolMode} onModeChange={setToolMode} onExport={() => setExportOpen(true)} />
       <AddElementModal
         open={insertIndex !== null}
         onClose={() => setInsertIndex(null)}
@@ -648,6 +660,11 @@ export default function N2Diagram() {
           Add Process
         </button>
       )}
+      <ExportModal
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        onExport={handleExport}
+      />
       {toolMode === "connections" && (
         <button
           onClick={() => setAddConnectionSource("")}

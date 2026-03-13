@@ -9,9 +9,10 @@ interface ToolbarProps {
   onFitToScreen?: () => void;
   activeMode?: ToolMode;
   onModeChange?: (mode: ToolMode) => void;
+  onExport?: () => void;
 }
 
-export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, activeMode = "pan", onModeChange }: ToolbarProps) {
+export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, activeMode = "pan", onModeChange, onExport }: ToolbarProps) {
   const navigate = useNavigate();
   const [zoomOpen, setZoomOpen] = useState(false);
   const [zoomInput, setZoomInput] = useState("");
@@ -228,6 +229,7 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
         </svg>
       </button>
       <button
+        onClick={onExport}
         aria-label="Export"
         title="Export"
         className="rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900"
