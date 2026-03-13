@@ -7,6 +7,8 @@ import AddElementModal from "../components/AddElementModal";
 import type { ElementValues } from "../components/AddElementModal";
 import ConnectionModal from "../components/ConnectionModal";
 import type { ConnectionValues } from "../components/ConnectionModal";
+import ProcessModal from "../components/ProcessModal";
+import type { ProcessValues } from "../components/ProcessModal";
 import type { ToolMode } from "../components/Toolbar";
 import { useDiagram } from "../context/DiagramContext";
 
@@ -26,7 +28,9 @@ export default function N2Diagram() {
   const [editingElement, setEditingElement] = useState<{ index: number; values: ElementValues } | null>(null);
   const [addConnectionSource, setAddConnectionSource] = useState<string | null>(null);
   const [editingConnection, setEditingConnection] = useState<ConnectionValues | null>(null);
-  const { n2Data, addElement, removeElement, updateElement, addConnection, removeConnection, updateConnection, unlinkElement } = useDiagram();
+  const [addingProcess, setAddingProcess] = useState(false);
+  const [editingProcess, setEditingProcess] = useState<ProcessValues | null>(null);
+  const { n2Data, addElement, removeElement, updateElement, addConnection, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, unlinkElement } = useDiagram();
 
   useEffect(() => {
     toolModeRef.current = toolMode;
@@ -435,6 +439,79 @@ export default function N2Diagram() {
     }
   }, [toolMode, n2Data]);
 
+  // Processes mode: clickable process paths
+  useEffect(() => {
+    const n2 = n2GroupRef.current;
+    if (!n2) return;
+
+    n2.selectAll(".process-hit-area").remove();
+
+    if (toolMode !== "processes") return;
+
+    const data = dataRef.current;
+    const processes = data.processes;
+    if (!processes.length) return;
+
+    // Each process renders (steps.length - 1) path segments.
+    // Build a map from cumulative segment index to process index.
+    const paths = n2.select("#processes").selectAll<SVGPathElement, unknown>("path");
+    let segmentOffset = 0;
+    for (let pi = 0; pi < processes.length; pi++) {
+      const segCount = Math.max(0, processes[pi].steps.length - 1);
+      for (let si = 0; si < segCount; si++) {
+        const pathIndex = segmentOffset + si;
+        const pathNode = paths.nodes()[pathIndex];
+        if (!pathNode) continue;
+
+        const pathSel = d3.select(pathNode);
+        const d = pathSel.attr("d");
+        if (!d) continue;
+
+        const processIndex = pi;
+        n2.append("path")
+          .attr("class", "process-hit-area")
+          .attr("d", d)
+          .attr("fill", "none")
+          .attr("stroke", "transparent")
+          .attr("stroke-width", 12)
+          .style("cursor", "pointer")
+          .on("mouseenter", () => {
+            // Highlight all segments of this process
+            let offset = 0;
+            for (let k = 0; k < processIndex; k++) {
+              offset += Math.max(0, processes[k].steps.length - 1);
+            }
+            const count = Math.max(0, processes[processIndex].steps.length - 1);
+            for (let k = 0; k < count; k++) {
+              const node = paths.nodes()[offset + k];
+              if (node) d3.select(node).attr("stroke-width", 4);
+            }
+          })
+          .on("mouseleave", () => {
+            let offset = 0;
+            for (let k = 0; k < processIndex; k++) {
+              offset += Math.max(0, processes[k].steps.length - 1);
+            }
+            const count = Math.max(0, processes[processIndex].steps.length - 1);
+            for (let k = 0; k < count; k++) {
+              const node = paths.nodes()[offset + k];
+              if (node) d3.select(node).attr("stroke-width", null);
+            }
+          })
+          .on("click", (event: MouseEvent) => {
+            event.stopPropagation();
+            const proc = processes[processIndex];
+            setEditingProcess({
+              index: processIndex,
+              steps: [...proc.steps],
+              arrow: proc.arrow !== false,
+            });
+          });
+      }
+      segmentOffset += segCount;
+    }
+  }, [toolMode, n2Data]);
+
   const handleZoomChange = (newZoom: number) => {
     const svg = svgRef.current;
     const zoomBehavior = zoomBehaviorRef.current;
@@ -541,6 +618,36 @@ export default function N2Diagram() {
         initialValues={editingConnection ?? undefined}
         elements={n2Data?.disciplines ?? []}
       />
+      <ProcessModal
+        open={addingProcess}
+        onClose={() => setAddingProcess(false)}
+        onAdd={addProcess}
+        elements={n2Data?.disciplines ?? []}
+      />
+      <ProcessModal
+        open={editingProcess !== null}
+        onClose={() => setEditingProcess(null)}
+        onAdd={addProcess}
+        onUpdate={updateProcess}
+        onDelete={removeProcess}
+        mode="edit"
+        initialValues={editingProcess ?? undefined}
+        elements={n2Data?.disciplines ?? []}
+      />
+      {toolMode === "processes" && (
+        <button
+          onClick={() => setAddingProcess(true)}
+          className="absolute bottom-6 right-6 flex items-center gap-2 rounded-full bg-blue-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg hover:bg-blue-700"
+          aria-label="Add process"
+          data-testid="add-process-fab"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          Add Process
+        </button>
+      )}
       {toolMode === "connections" && (
         <button
           onClick={() => setAddConnectionSource("")}

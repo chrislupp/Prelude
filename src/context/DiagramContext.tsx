@@ -15,6 +15,9 @@ interface DiagramContextValue {
   addConnection: (sourceId: string, targetId: string, outputName: string, inputName: string) => void;
   removeConnection: (sourceId: string, targetId: string, outputName: string, inputName: string) => void;
   updateConnection: (oldSourceId: string, oldTargetId: string, oldOutput: string, oldInput: string, newSourceId: string, newTargetId: string, newOutput: string, newInput: string) => void;
+  addProcess: (steps: string[], arrow?: boolean) => void;
+  removeProcess: (index: number) => void;
+  updateProcess: (index: number, steps: string[], arrow?: boolean) => void;
   addTemplate: (name: string, type: string, inputs: string[], outputs: string[]) => void;
   updateTemplate: (templateId: string, name: string, type: string, inputs: string[], outputs: string[]) => void;
   removeTemplate: (templateId: string) => void;
@@ -134,6 +137,33 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     [n2Data],
   );
 
+  const addProcess = useCallback(
+    (steps: string[], arrow?: boolean) => {
+      const current = n2Data ?? new N2Data();
+      current.addProcess(steps, arrow);
+      setN2Data(cloneN2Data(current));
+    },
+    [n2Data],
+  );
+
+  const removeProcess = useCallback(
+    (index: number) => {
+      if (!n2Data || index < 0 || index >= n2Data.processes.length) return;
+      n2Data.processes.splice(index, 1);
+      setN2Data(cloneN2Data(n2Data));
+    },
+    [n2Data],
+  );
+
+  const updateProcess = useCallback(
+    (index: number, steps: string[], arrow?: boolean) => {
+      if (!n2Data || index < 0 || index >= n2Data.processes.length) return;
+      n2Data.processes[index] = { steps, arrow };
+      setN2Data(cloneN2Data(n2Data));
+    },
+    [n2Data],
+  );
+
   const addTemplate = useCallback(
     (name: string, type: string, inputs: string[], outputs: string[]) => {
       const current = n2Data ?? new N2Data();
@@ -202,7 +232,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, addElement, removeElement, updateElement, addConnection, removeConnection, updateConnection, addTemplate, updateTemplate, removeTemplate, unlinkElement }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, addElement, removeElement, updateElement, addConnection, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement }}>
       {children}
     </DiagramContext.Provider>
   );
