@@ -12,6 +12,9 @@ interface DiagramContextValue {
   addElement: (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], templateId?: string) => void;
   removeElement: (index: number) => void;
   updateElement: (index: number, name: string, id: string, type: string, inputs?: string[], outputs?: string[]) => void;
+  addConnection: (sourceId: string, targetId: string, outputName: string, inputName: string) => void;
+  removeConnection: (sourceId: string, targetId: string, outputName: string, inputName: string) => void;
+  updateConnection: (oldSourceId: string, oldTargetId: string, oldOutput: string, oldInput: string, newSourceId: string, newTargetId: string, newOutput: string, newInput: string) => void;
   addTemplate: (name: string, type: string, inputs: string[], outputs: string[]) => void;
   updateTemplate: (templateId: string, name: string, type: string, inputs: string[], outputs: string[]) => void;
   removeTemplate: (templateId: string) => void;
@@ -94,6 +97,43 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     [n2Data],
   );
 
+  const addConnection = useCallback(
+    (sourceId: string, targetId: string, outputName: string, inputName: string) => {
+      if (!n2Data) return;
+      const allElems = findAllElements(n2Data.disciplines);
+      const source = allElems.find((e) => e.id === sourceId);
+      if (!source) return;
+      source.addConnection(targetId, outputName, inputName);
+      setN2Data(cloneN2Data(n2Data));
+    },
+    [n2Data],
+  );
+
+  const removeConnection = useCallback(
+    (sourceId: string, targetId: string, outputName: string, inputName: string) => {
+      if (!n2Data) return;
+      const allElems = findAllElements(n2Data.disciplines);
+      const source = allElems.find((e) => e.id === sourceId);
+      if (!source) return;
+      source.removeConnection(targetId, outputName, inputName);
+      setN2Data(cloneN2Data(n2Data));
+    },
+    [n2Data],
+  );
+
+  const updateConnection = useCallback(
+    (oldSourceId: string, oldTargetId: string, oldOutput: string, oldInput: string, newSourceId: string, newTargetId: string, newOutput: string, newInput: string) => {
+      if (!n2Data) return;
+      const allElems = findAllElements(n2Data.disciplines);
+      const oldSource = allElems.find((e) => e.id === oldSourceId);
+      if (oldSource) oldSource.removeConnection(oldTargetId, oldOutput, oldInput);
+      const newSource = allElems.find((e) => e.id === newSourceId);
+      if (newSource) newSource.addConnection(newTargetId, newOutput, newInput);
+      setN2Data(cloneN2Data(n2Data));
+    },
+    [n2Data],
+  );
+
   const addTemplate = useCallback(
     (name: string, type: string, inputs: string[], outputs: string[]) => {
       const current = n2Data ?? new N2Data();
@@ -162,7 +202,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, addElement, removeElement, updateElement, addTemplate, updateTemplate, removeTemplate, unlinkElement }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, addElement, removeElement, updateElement, addConnection, removeConnection, updateConnection, addTemplate, updateTemplate, removeTemplate, unlinkElement }}>
       {children}
     </DiagramContext.Provider>
   );

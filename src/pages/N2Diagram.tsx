@@ -5,6 +5,8 @@ import { N2Data } from "mdo-n2";
 import Toolbar from "../components/Toolbar";
 import AddElementModal from "../components/AddElementModal";
 import type { ElementValues } from "../components/AddElementModal";
+import ConnectionModal from "../components/ConnectionModal";
+import type { ConnectionValues } from "../components/ConnectionModal";
 import type { ToolMode } from "../components/Toolbar";
 import { useDiagram } from "../context/DiagramContext";
 
@@ -22,7 +24,9 @@ export default function N2Diagram() {
   const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
   const dataRef = useRef<N2Data>(new N2Data());
   const [editingElement, setEditingElement] = useState<{ index: number; values: ElementValues } | null>(null);
-  const { n2Data, addElement, removeElement, updateElement, unlinkElement } = useDiagram();
+  const [addConnectionSource, setAddConnectionSource] = useState<string | null>(null);
+  const [editingConnection, setEditingConnection] = useState<ConnectionValues | null>(null);
+  const { n2Data, addElement, removeElement, updateElement, addConnection, removeConnection, updateConnection, unlinkElement } = useDiagram();
 
   useEffect(() => {
     toolModeRef.current = toolMode;
@@ -80,6 +84,7 @@ export default function N2Diagram() {
 
     // Render diagram into the group
     const data = n2Data ?? new N2Data();
+    data.annotate = true;
     data.createDiagram(0, 0, n2);
 
     // Store refs for the add-button effect
@@ -333,6 +338,103 @@ export default function N2Diagram() {
     }
   }, [toolMode, n2Data, removeElement]);
 
+  // Connections mode: clickable coupling points and "+" buttons on diagonal cells
+  useEffect(() => {
+    const n2 = n2GroupRef.current;
+    if (!n2) return;
+
+    n2.selectAll(".connection-hit-area").remove();
+    n2.selectAll(".add-connection-btn").remove();
+
+    if (toolMode !== "connections") return;
+
+    const data = dataRef.current;
+
+    // Add transparent hit areas over coupling circles for click targeting
+    n2.select("#coupling").selectAll<SVGCircleElement, unknown>("circle").each(function () {
+      const circle = d3.select(this);
+      const cx = parseFloat(circle.attr("cx"));
+      const cy = parseFloat(circle.attr("cy"));
+      const source = circle.attr("data-source");
+      const target = circle.attr("data-target");
+      const output = circle.attr("data-output");
+      const input = circle.attr("data-input");
+      if (!source || !target || !output || !input) return;
+
+      n2.append("circle")
+        .attr("class", "connection-hit-area")
+        .attr("cx", cx)
+        .attr("cy", cy)
+        .attr("r", 15)
+        .attr("fill", "transparent")
+        .style("cursor", "pointer")
+        .on("mouseenter", function () {
+          circle.attr("r", 10).attr("stroke-width", 2);
+        })
+        .on("mouseleave", function () {
+          circle.attr("r", 7).attr("stroke-width", 1);
+        })
+        .on("click", (event: MouseEvent) => {
+          event.stopPropagation();
+          setEditingConnection({ sourceId: source, targetId: target, outputName: output, inputName: input });
+        });
+    });
+
+    // "+" buttons on diagonal cells for adding connections
+    const elems = data.disciplines;
+    const btnSize = 16;
+    for (const elem of elems) {
+      const btnGroup = n2
+        .append("g")
+        .attr("class", "add-connection-btn")
+        .attr("transform", `translate(${elem.x + elem.width / 2 - btnSize / 2}, ${elem.y + elem.height / 2 - btnSize / 2})`)
+        .style("cursor", "pointer");
+
+      btnGroup
+        .append("circle")
+        .attr("cx", btnSize / 2)
+        .attr("cy", btnSize / 2)
+        .attr("r", btnSize / 2)
+        .attr("fill", "#dbeafe")
+        .attr("stroke", "#60a5fa")
+        .attr("stroke-width", 1);
+
+      btnGroup
+        .append("line")
+        .attr("x1", btnSize / 2)
+        .attr("y1", btnSize * 0.25)
+        .attr("x2", btnSize / 2)
+        .attr("y2", btnSize * 0.75)
+        .attr("stroke", "#2563eb")
+        .attr("stroke-width", 1.5)
+        .attr("stroke-linecap", "round");
+
+      btnGroup
+        .append("line")
+        .attr("x1", btnSize * 0.25)
+        .attr("y1", btnSize / 2)
+        .attr("x2", btnSize * 0.75)
+        .attr("y2", btnSize / 2)
+        .attr("stroke", "#2563eb")
+        .attr("stroke-width", 1.5)
+        .attr("stroke-linecap", "round");
+
+      btnGroup
+        .on("mouseenter", function () {
+          d3.select(this).select("circle").attr("fill", "#bfdbfe");
+        })
+        .on("mouseleave", function () {
+          d3.select(this).select("circle").attr("fill", "#dbeafe");
+        });
+
+      const elemId = elem.id;
+      btnGroup.on("click", (event: MouseEvent) => {
+        event.stopPropagation();
+        setAddConnectionSource(elemId);
+      });
+    }
+  }, [toolMode, n2Data]);
+
   const handleZoomChange = (newZoom: number) => {
     const svg = svgRef.current;
     const zoomBehavior = zoomBehaviorRef.current;
@@ -422,6 +524,37 @@ export default function N2Diagram() {
         templates={n2Data?.templates ?? []}
         onUnlink={unlinkElement}
       />
+      <ConnectionModal
+        open={addConnectionSource !== null}
+        onClose={() => setAddConnectionSource(null)}
+        onAdd={addConnection}
+        elements={n2Data?.disciplines ?? []}
+        defaultSourceId={addConnectionSource ?? undefined}
+      />
+      <ConnectionModal
+        open={editingConnection !== null}
+        onClose={() => setEditingConnection(null)}
+        onAdd={addConnection}
+        onUpdate={updateConnection}
+        onDelete={removeConnection}
+        mode="edit"
+        initialValues={editingConnection ?? undefined}
+        elements={n2Data?.disciplines ?? []}
+      />
+      {toolMode === "connections" && (
+        <button
+          onClick={() => setAddConnectionSource("")}
+          className="absolute bottom-6 right-6 flex items-center gap-2 rounded-full bg-blue-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg hover:bg-blue-700"
+          aria-label="Add connection"
+          data-testid="add-connection-fab"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          Add Connection
+        </button>
+      )}
     </div>
   );
 }
