@@ -488,7 +488,11 @@ export default function N2Diagram() {
             const count = Math.max(0, processes[processIndex].steps.length - 1);
             for (let k = 0; k < count; k++) {
               const node = paths.nodes()[offset + k];
-              if (node) d3.select(node).attr("stroke-width", 4);
+              if (node) {
+                const sel = d3.select(node);
+                sel.attr("data-original-stroke-width", sel.attr("stroke-width"));
+                sel.attr("stroke-width", 3);
+              }
             }
           })
           .on("mouseleave", () => {
@@ -499,7 +503,11 @@ export default function N2Diagram() {
             const count = Math.max(0, processes[processIndex].steps.length - 1);
             for (let k = 0; k < count; k++) {
               const node = paths.nodes()[offset + k];
-              if (node) d3.select(node).attr("stroke-width", null);
+              if (node) {
+                const sel = d3.select(node);
+                const original = sel.attr("data-original-stroke-width");
+                sel.attr("stroke-width", original);
+              }
             }
           })
           .on("click", (event: MouseEvent) => {
