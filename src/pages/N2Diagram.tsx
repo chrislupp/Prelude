@@ -591,16 +591,8 @@ export default function N2Diagram() {
   // Initialize export frame when entering export mode
   useEffect(() => {
     if (toolMode === "export") {
-      const svg = svgRef.current;
-      const zb = zoomBehaviorRef.current;
-      const n2Node = svg?.querySelector<SVGGElement>("g#n2");
-      if (!n2Node || !svg || !zb) return;
-
-      // Temporarily reset transform to get unscaled bbox
-      const savedTransform = d3.zoomTransform(svg);
-      d3.select(svg).call(zb.transform, d3.zoomIdentity);
-      const bbox = n2Node.getBBox();
-      d3.select(svg).call(zb.transform, savedTransform);
+      const bbox = getDiagramBBox();
+      if (!bbox) return;
 
       const fw = 6.5 * PTS_PER_INCH; // default 6.5 inches
       const fh = 4.5 * PTS_PER_INCH; // default 4.5 inches
@@ -699,15 +691,21 @@ export default function N2Diagram() {
   };
 
   const getDiagramBBox = () => {
-    const svg = svgRef.current;
-    const zb = zoomBehaviorRef.current;
-    const n2Node = svg?.querySelector<SVGGElement>("g#n2");
-    if (!n2Node || !svg || !zb) return null;
-    const savedTransform = d3.zoomTransform(svg);
-    d3.select(svg).call(zb.transform, d3.zoomIdentity);
-    const bbox = n2Node.getBBox();
-    d3.select(svg).call(zb.transform, savedTransform);
-    return bbox;
+    const data = dataRef.current;
+    const elems = data.disciplines;
+    if (elems.length === 0) return null;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const walk = (elements: typeof elems) => {
+      for (const el of elements) {
+        minX = Math.min(minX, el.x);
+        minY = Math.min(minY, el.y);
+        maxX = Math.max(maxX, el.x + el.width);
+        maxY = Math.max(maxY, el.y + el.height);
+        if (el.children.length > 0) walk(el.children);
+      }
+    };
+    walk(elems);
+    return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
   };
 
   const handleAlignH = () => {
