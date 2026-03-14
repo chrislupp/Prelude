@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import * as d3 from "d3";
 import { N2Data } from "mdo-n2";
+import type { N2StyleInput } from "mdo-n2";
 import Toolbar from "../components/Toolbar";
 import { downloadFrameSVG, downloadFramePDF } from "../utils/exportDiagram";
 import ExportControls from "../components/ExportControls";
@@ -41,6 +42,9 @@ export default function N2Diagram() {
   const [figureHeight, setFigureHeight] = useState(4.5);
   const [figureUnit, setFigureUnit] = useState<"in" | "mm" | "cm">("in");
   const [exportFormat, setExportFormat] = useState<ExportFormat>("svg");
+  const [diagramScale, setDiagramScale] = useState(1);
+  const [exportFontSize, setExportFontSize] = useState(14);
+  const originalStyleRef = useRef<N2StyleInput | undefined>(undefined);
   const { n2Data, addElement, removeElement, updateElement, addConnection, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, unlinkElement } = useDiagram();
 
   useEffect(() => {
@@ -598,9 +602,16 @@ export default function N2Diagram() {
     svgSelection.call(zoomBehavior.transform, fitTransform);
   };
 
-  // Initialize export frame when entering export mode
+  // Initialize export frame when entering export mode; restore style on exit
   useEffect(() => {
     if (toolMode === "export") {
+      // Save original style and read current font size
+      const data = dataRef.current;
+      originalStyleRef.current = data.style;
+      const resolved = data.getResolvedStyle();
+      setExportFontSize(resolved.text.fontSize);
+      setDiagramScale(1);
+
       const bbox = getDiagramBBox();
       if (!bbox) return;
 
@@ -618,8 +629,19 @@ export default function N2Diagram() {
       setExportFormat("svg");
     } else {
       setExportFrame(null);
+      // Restore original style on exit
+      if (originalStyleRef.current !== undefined) {
+        const data = dataRef.current;
+        data.style = originalStyleRef.current;
+        originalStyleRef.current = undefined;
+        const n2 = n2GroupRef.current;
+        if (n2) data.redraw(n2);
+      }
     }
   }, [toolMode]);
+
+  // Track font size ref for handler
+  const exportFontSizeRef = useRef(exportFontSize);
 
   // Render SVG export frame overlay
   useEffect(() => {
@@ -708,20 +730,45 @@ export default function N2Diagram() {
       n2.selectAll(".export-overlay").remove();
       n2.selectAll(".export-frame").remove();
     };
-  }, [toolMode, exportFrame]);
+  }, [toolMode, exportFrame, exportFontSize]);
+
+  const computeFrameSize = (w: number, h: number, unit: string, scale: number) => ({
+    w: w * UNIT_TO_INCHES[unit] * PTS_PER_INCH / scale,
+    h: h * UNIT_TO_INCHES[unit] * PTS_PER_INCH / scale,
+  });
 
   const handleExportSizeChange = (w: number, h: number) => {
     setFigureWidth(w);
     setFigureHeight(h);
-    // Resize frame centered on current center
     setExportFrame((prev) => {
       if (!prev) return prev;
-      const newW = w * UNIT_TO_INCHES[figureUnit] * PTS_PER_INCH;
-      const newH = h * UNIT_TO_INCHES[figureUnit] * PTS_PER_INCH;
+      const { w: newW, h: newH } = computeFrameSize(w, h, figureUnit, diagramScale);
       const cx = prev.x + prev.w / 2;
       const cy = prev.y + prev.h / 2;
       return { x: cx - newW / 2, y: cy - newH / 2, w: newW, h: newH };
     });
+  };
+
+  const handleScaleChange = (newScale: number) => {
+    setDiagramScale(newScale);
+    setExportFrame((prev) => {
+      if (!prev) return prev;
+      const { w: newW, h: newH } = computeFrameSize(figureWidth, figureHeight, figureUnit, newScale);
+      const cx = prev.x + prev.w / 2;
+      const cy = prev.y + prev.h / 2;
+      return { x: cx - newW / 2, y: cy - newH / 2, w: newW, h: newH };
+    });
+  };
+
+  const handleFontSizeChange = (size: number) => {
+    exportFontSizeRef.current = size;
+    const data = dataRef.current;
+    const n2 = n2GroupRef.current;
+    if (!n2) return;
+
+    data.style = { ...data.style, text: { ...data.style?.text, fontSize: size } };
+    data.redraw(n2);
+    setExportFontSize(size);
   };
 
   const getDiagramBBox = () => {
@@ -864,9 +911,13 @@ export default function N2Diagram() {
           figureHeight={figureHeight}
           unit={figureUnit}
           format={exportFormat}
+          diagramScale={diagramScale}
+          fontSize={exportFontSize}
           onSizeChange={handleExportSizeChange}
           onUnitChange={setFigureUnit}
           onFormatChange={setExportFormat}
+          onScaleChange={handleScaleChange}
+          onFontSizeChange={handleFontSizeChange}
           onAlignH={handleAlignH}
           onAlignV={handleAlignV}
           onExport={handleExport}

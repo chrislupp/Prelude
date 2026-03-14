@@ -5,9 +5,13 @@ interface ExportControlsProps {
   figureHeight: number;
   unit: "in" | "mm" | "cm";
   format: ExportFormat;
+  diagramScale: number;
+  fontSize: number;
   onSizeChange: (w: number, h: number) => void;
   onUnitChange: (unit: "in" | "mm" | "cm") => void;
   onFormatChange: (format: ExportFormat) => void;
+  onScaleChange: (scale: number) => void;
+  onFontSizeChange: (size: number) => void;
   onAlignH: () => void;
   onAlignV: () => void;
   onExport: () => void;
@@ -31,6 +35,10 @@ export default function ExportControls({
   onSizeChange,
   onUnitChange,
   onFormatChange,
+  diagramScale,
+  fontSize,
+  onScaleChange,
+  onFontSizeChange,
   onAlignH,
   onAlignV,
   onExport,
@@ -103,6 +111,45 @@ export default function ExportControls({
           <option value="mm">mm</option>
           <option value="cm">cm</option>
         </select>
+      </div>
+
+      {/* Scale and font size */}
+      <div className="mb-3 flex items-center gap-2">
+        <div className="flex items-center gap-1">
+          <label className="text-xs text-gray-400" htmlFor="export-scale">Scale</label>
+          <input
+            id="export-scale"
+            type="number"
+            min={0.1}
+            max={3}
+            step={0.1}
+            value={diagramScale}
+            onChange={(e) => {
+              const v = parseFloat(e.target.value);
+              if (!isNaN(v) && v > 0) onScaleChange(v);
+            }}
+            className="w-14 rounded-md border border-gray-200 px-1.5 py-1.5 text-center text-sm text-gray-700 outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400"
+            aria-label="Diagram scale"
+          />
+        </div>
+        <div className="flex items-center gap-1">
+          <label className="text-xs text-gray-400" htmlFor="export-font">Font</label>
+          <input
+            id="export-font"
+            type="number"
+            min={4}
+            max={36}
+            step={1}
+            value={fontSize}
+            onChange={(e) => {
+              const v = parseInt(e.target.value, 10);
+              if (!isNaN(v) && v >= 4) onFontSizeChange(v);
+            }}
+            className="w-14 rounded-md border border-gray-200 px-1.5 py-1.5 text-center text-sm text-gray-700 outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400"
+            aria-label="Font size"
+          />
+          <span className="text-xs text-gray-400">px</span>
+        </div>
       </div>
 
       {/* Align buttons */}
