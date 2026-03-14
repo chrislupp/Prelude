@@ -627,32 +627,16 @@ export default function N2Diagram() {
     if (!n2) return;
 
     // Clean up previous overlay
-    n2.selectAll(".export-defs").remove();
     n2.selectAll(".export-overlay").remove();
     n2.selectAll(".export-frame").remove();
 
     if (toolMode !== "export" || !exportFrame) return;
 
     const { x: fx, y: fy, w: fw, h: fh } = exportFrame;
+    const shadowOff = 2;
 
-    // Insert defs, overlay and page before diagram content so they render behind
-    const defs = n2.insert("defs", ":first-child").attr("class", "export-defs");
-    const filter = defs.append("filter")
-      .attr("id", "export-shadow")
-      .attr("filterUnits", "userSpaceOnUse")
-      .attr("x", fx - 20)
-      .attr("y", fy - 20)
-      .attr("width", fw + 40)
-      .attr("height", fh + 40);
-    filter.append("feDropShadow")
-      .attr("dx", 0)
-      .attr("dy", 1)
-      .attr("stdDeviation", 4)
-      .attr("flood-color", "#000")
-      .attr("flood-opacity", 0.18);
-
-    // Dim overlay with cutout (pasteboard gray) — inserted after defs, before content
-    n2.insert("path", ":nth-child(2)")
+    // Dim overlay with cutout (pasteboard gray) — inserted before content
+    n2.insert("path", ":first-child")
       .attr("class", "export-overlay")
       .attr(
         "d",
@@ -662,7 +646,18 @@ export default function N2Diagram() {
       .attr("fill-rule", "evenodd")
       .attr("pointer-events", "none");
 
-    // Page — white rect with drop shadow and thin border, behind diagram content
+    // Shadow rect — dark offset rect behind the page
+    n2.insert("rect", ":nth-child(2)")
+      .attr("class", "export-frame")
+      .attr("x", fx + shadowOff)
+      .attr("y", fy + shadowOff)
+      .attr("width", fw)
+      .attr("height", fh)
+      .attr("fill", "rgba(0,0,0,0.15)")
+      .attr("rx", 1)
+      .attr("pointer-events", "none");
+
+    // Page — white rect with thin border, behind diagram content
     n2.insert("rect", ":nth-child(3)")
       .attr("class", "export-frame")
       .attr("x", fx)
@@ -673,7 +668,6 @@ export default function N2Diagram() {
       .attr("stroke", "#d1d5db")
       .attr("stroke-width", 0.5)
       .attr("vector-effect", "non-scaling-stroke")
-      .attr("filter", "url(#export-shadow)")
       .attr("pointer-events", "none");
 
     // Invisible drag handle on top of everything — border-only hit area
@@ -711,7 +705,6 @@ export default function N2Diagram() {
     dragHandle.call(dragBehavior);
 
     return () => {
-      n2.selectAll(".export-defs").remove();
       n2.selectAll(".export-overlay").remove();
       n2.selectAll(".export-frame").remove();
     };
