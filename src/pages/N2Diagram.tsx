@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import * as d3 from "d3";
 import { N2Data } from "mdo-n2";
-import type { N2StyleInput, N2Style } from "mdo-n2";
+import type { N2StyleInput } from "mdo-n2";
 import Toolbar from "../components/Toolbar";
 import { downloadFrameSVG, downloadFramePDF } from "../utils/exportDiagram";
 import ExportControls from "../components/ExportControls";
@@ -44,8 +44,7 @@ export default function N2Diagram() {
   const [exportFormat, setExportFormat] = useState<ExportFormat>("svg");
   const [diagramScale, setDiagramScale] = useState(1);
   const [exportFontPt, setExportFontPt] = useState(14);
-  const originalStyleRef = useRef<N2StyleInput | undefined>(undefined);
-  const baseResolvedStyleRef = useRef<N2Style | null>(null);
+  const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
   const { n2Data, addElement, removeElement, updateElement, addConnection, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, unlinkElement } = useDiagram();
 
   useEffect(() => {
@@ -608,9 +607,8 @@ export default function N2Diagram() {
     if (toolMode === "export") {
       // Save original style and read current font size
       const data = dataRef.current;
-      originalStyleRef.current = data.style;
+      originalStyleRef.current = { saved: true, style: data.style };
       const resolved = data.getResolvedStyle();
-      baseResolvedStyleRef.current = resolved;
       setExportFontPt(resolved.text.fontSize);
       setDiagramScale(1);
 
@@ -631,50 +629,23 @@ export default function N2Diagram() {
       setExportFormat("svg");
     } else {
       setExportFrame(null);
-      // Restore original style on exit
-      if (originalStyleRef.current !== undefined) {
+      // Restore original style and redraw on exit
+      if (originalStyleRef.current.saved) {
         const data = dataRef.current;
-        data.style = originalStyleRef.current;
-        originalStyleRef.current = undefined;
+        data.style = originalStyleRef.current.style;
+        originalStyleRef.current = { saved: false, style: undefined };
         const n2 = n2GroupRef.current;
         if (n2) data.redraw(n2);
       }
     }
   }, [toolMode]);
 
-  // Apply scaled dimensions + font size and redraw diagram
-  const applyExportStyleAndRedraw = (fontPt: number, scale: number) => {
+  // Redraw diagram with a new font size (scale is purely geometric, no redraw needed)
+  const applyFontAndRedraw = (fontPt: number) => {
     const data = dataRef.current;
     const n2 = n2GroupRef.current;
-    const base = baseResolvedStyleRef.current;
-    if (!n2 || !base) return;
-
-    data.style = {
-      ...data.style,
-      text: { ...data.style?.text, fontSize: fontPt },
-      dimensions: {
-        minWidth: base.dimensions.minWidth * scale,
-        maxWidth: base.dimensions.maxWidth * scale,
-        paddingHorizontal: base.dimensions.paddingHorizontal * scale,
-        paddingVertical: base.dimensions.paddingVertical * scale,
-        cornerRadius: base.dimensions.cornerRadius * scale,
-        strokeWidth: base.dimensions.strokeWidth * scale,
-        partitionDashPattern: base.dimensions.partitionDashPattern,
-      },
-      connection: {
-        ...data.style?.connection,
-        lineWidth: base.connection.lineWidth * scale,
-      },
-      couplingPoint: {
-        ...data.style?.couplingPoint,
-        radius: base.couplingPoint.radius * scale,
-        strokeWidth: base.couplingPoint.strokeWidth * scale,
-      },
-      process: {
-        ...data.style?.process,
-        lineWidth: base.process.lineWidth * scale,
-      },
-    };
+    if (!n2) return;
+    data.style = { ...data.style, text: { ...data.style?.text, fontSize: fontPt } };
     data.redraw(n2);
   };
 
@@ -683,16 +654,54 @@ export default function N2Diagram() {
     const n2 = n2GroupRef.current;
     if (!n2) return;
 
-    // Clean up previous overlay
+    // Clean up previous overlay and unwrap scale group
     n2.selectAll(".export-overlay").remove();
     n2.selectAll(".export-frame").remove();
+    const oldScaleGroup = n2.select<SVGGElement>(".export-content-scale");
+    if (!oldScaleGroup.empty()) {
+      // Restore font sizes before unwrapping
+      oldScaleGroup.selectAll("text").style("font-size", `${exportFontPt}px`);
+      const parent = oldScaleGroup.node()!;
+      const n2Node = n2.node()!;
+      while (parent.firstChild) {
+        n2Node.insertBefore(parent.firstChild, parent);
+      }
+      oldScaleGroup.remove();
+    }
 
     if (toolMode !== "export" || !exportFrame) return;
 
     const { x: fx, y: fy, w: fw, h: fh } = exportFrame;
     const shadowOff = 2;
 
-    // Dim overlay with cutout (pasteboard gray) — inserted before content
+    // Wrap all diagram content in a scale group
+    const n2Node = n2.node()!;
+    const scaleGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    scaleGroup.setAttribute("class", "export-content-scale");
+    if (diagramScale !== 1) {
+      // Scale around the frame center so content stays visually centered
+      const cx = fx + fw / 2;
+      const cy = fy + fh / 2;
+      scaleGroup.setAttribute(
+        "transform",
+        `translate(${cx},${cy}) scale(${diagramScale}) translate(${-cx},${-cy})`,
+      );
+    }
+    while (n2Node.firstChild) {
+      scaleGroup.appendChild(n2Node.firstChild);
+    }
+    n2Node.appendChild(scaleGroup);
+
+    // Counter-scale text so font size stays constant on paper.
+    // Always set from exportFontPt (not the element's current value) to avoid
+    // cumulative scaling when the effect re-runs.
+    if (diagramScale !== 1) {
+      scaleGroup.querySelectorAll("text").forEach((textEl) => {
+        textEl.style.fontSize = `${exportFontPt / diagramScale}px`;
+      });
+    }
+
+    // Dim overlay with cutout (pasteboard gray) — before scale group
     n2.insert("path", ":first-child")
       .attr("class", "export-overlay")
       .attr(
@@ -714,7 +723,7 @@ export default function N2Diagram() {
       .attr("rx", 1)
       .attr("pointer-events", "none");
 
-    // Page — white rect with thin border, behind diagram content
+    // Page — white rect with thin border, behind scale group
     n2.insert("rect", ":nth-child(3)")
       .attr("class", "export-frame")
       .attr("x", fx)
@@ -764,8 +773,18 @@ export default function N2Diagram() {
     return () => {
       n2.selectAll(".export-overlay").remove();
       n2.selectAll(".export-frame").remove();
+      const sg = n2.select<SVGGElement>(".export-content-scale");
+      if (!sg.empty()) {
+        sg.selectAll("text").style("font-size", `${exportFontPt}px`);
+        const parent = sg.node()!;
+        const node = n2.node()!;
+        while (parent.firstChild) {
+          node.insertBefore(parent.firstChild, parent);
+        }
+        sg.remove();
+      }
     };
-  }, [toolMode, exportFrame, exportFontPt]);
+  }, [toolMode, exportFrame, exportFontPt, diagramScale]);
 
   const computeFrameSize = (w: number, h: number, unit: string) => ({
     w: w * UNIT_TO_INCHES[unit] * PTS_PER_INCH,
@@ -786,12 +805,12 @@ export default function N2Diagram() {
 
   const handleScaleChange = (newScale: number) => {
     setDiagramScale(newScale);
-    applyExportStyleAndRedraw(exportFontPt, newScale);
+    // No redraw — the overlay effect applies a geometric scale transform
   };
 
   const handleFontSizeChange = (size: number) => {
     setExportFontPt(size);
-    applyExportStyleAndRedraw(size, diagramScale);
+    applyFontAndRedraw(size);
   };
 
   const getDiagramBBox = () => {
@@ -838,9 +857,9 @@ export default function N2Diagram() {
     const hInches = figureHeight * UNIT_TO_INCHES[figureUnit];
     const figureSizePt = { width: wInches * PTS_PER_INCH, height: hInches * PTS_PER_INCH };
     if (exportFormat === "svg") {
-      downloadFrameSVG(dataRef.current, exportFrame, figureSizePt);
+      downloadFrameSVG(dataRef.current, exportFrame, figureSizePt, diagramScale);
     } else {
-      downloadFramePDF(dataRef.current, exportFrame, figureSizePt);
+      downloadFramePDF(dataRef.current, exportFrame, figureSizePt, diagramScale);
     }
   };
 
