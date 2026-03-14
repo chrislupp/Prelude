@@ -113,25 +113,24 @@ export default function ExportControls({
         </select>
       </div>
 
-      {/* Scale and font size */}
+      {/* Scale slider */}
       <div className="mb-3 flex items-center gap-2">
-        <div className="flex items-center gap-1">
-          <label className="text-xs text-gray-400" htmlFor="export-scale">Scale</label>
-          <input
-            id="export-scale"
-            type="number"
-            min={0.1}
-            max={3}
-            step={0.1}
-            value={diagramScale}
-            onChange={(e) => {
-              const v = parseFloat(e.target.value);
-              if (!isNaN(v) && v > 0) onScaleChange(v);
-            }}
-            className="w-14 rounded-md border border-gray-200 px-1.5 py-1.5 text-center text-sm text-gray-700 outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400"
-            aria-label="Diagram scale"
-          />
-        </div>
+        <label className="text-xs text-gray-400" htmlFor="export-scale">Scale</label>
+        <input
+          id="export-scale"
+          type="range"
+          min={10}
+          max={200}
+          value={Math.round(diagramScale * 100)}
+          onChange={(e) => onScaleChange(Number(e.target.value) / 100)}
+          className="h-1 flex-1 cursor-pointer accent-gray-600"
+          aria-label="Diagram scale"
+        />
+        <span className="w-10 text-right text-xs tabular-nums text-gray-500">{Math.round(diagramScale * 100)}%</span>
+      </div>
+
+      {/* Font size */}
+      <div className="mb-3 flex items-center gap-2">
         <div className="flex items-center gap-1">
           <label className="text-xs text-gray-400" htmlFor="export-font">Font</label>
           <input
