@@ -148,7 +148,7 @@ export default function ExportControls({
             className="w-14 rounded-md border border-gray-200 px-1.5 py-1.5 text-center text-sm text-gray-700 outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400"
             aria-label="Font size"
           />
-          <span className="text-xs text-gray-400">px</span>
+          <span className="text-xs text-gray-400">pt</span>
         </div>
       </div>
 

@@ -43,7 +43,7 @@ export default function N2Diagram() {
   const [figureUnit, setFigureUnit] = useState<"in" | "mm" | "cm">("in");
   const [exportFormat, setExportFormat] = useState<ExportFormat>("svg");
   const [diagramScale, setDiagramScale] = useState(1);
-  const [exportFontSize, setExportFontSize] = useState(14);
+  const [exportFontPt, setExportFontPt] = useState(14);
   const originalStyleRef = useRef<N2StyleInput | undefined>(undefined);
   const { n2Data, addElement, removeElement, updateElement, addConnection, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, unlinkElement } = useDiagram();
 
@@ -609,7 +609,7 @@ export default function N2Diagram() {
       const data = dataRef.current;
       originalStyleRef.current = data.style;
       const resolved = data.getResolvedStyle();
-      setExportFontSize(resolved.text.fontSize);
+      setExportFontPt(resolved.text.fontSize);
       setDiagramScale(1);
 
       const bbox = getDiagramBBox();
@@ -640,8 +640,15 @@ export default function N2Diagram() {
     }
   }, [toolMode]);
 
-  // Track font size ref for handler
-  const exportFontSizeRef = useRef(exportFontSize);
+  // Apply internal font size (fontPt / scale) and redraw diagram
+  const applyFontAndRedraw = (fontPt: number, scale: number) => {
+    const data = dataRef.current;
+    const n2 = n2GroupRef.current;
+    if (!n2) return;
+    const internalSize = Math.round(fontPt / scale);
+    data.style = { ...data.style, text: { ...data.style?.text, fontSize: internalSize } };
+    data.redraw(n2);
+  };
 
   // Render SVG export frame overlay
   useEffect(() => {
@@ -730,7 +737,7 @@ export default function N2Diagram() {
       n2.selectAll(".export-overlay").remove();
       n2.selectAll(".export-frame").remove();
     };
-  }, [toolMode, exportFrame, exportFontSize]);
+  }, [toolMode, exportFrame, exportFontPt]);
 
   const computeFrameSize = (w: number, h: number, unit: string, scale: number) => ({
     w: w * UNIT_TO_INCHES[unit] * PTS_PER_INCH / scale,
@@ -751,6 +758,8 @@ export default function N2Diagram() {
 
   const handleScaleChange = (newScale: number) => {
     setDiagramScale(newScale);
+    // Recompute internal font size to keep output pt constant
+    applyFontAndRedraw(exportFontPt, newScale);
     setExportFrame((prev) => {
       if (!prev) return prev;
       const { w: newW, h: newH } = computeFrameSize(figureWidth, figureHeight, figureUnit, newScale);
@@ -761,14 +770,8 @@ export default function N2Diagram() {
   };
 
   const handleFontSizeChange = (size: number) => {
-    exportFontSizeRef.current = size;
-    const data = dataRef.current;
-    const n2 = n2GroupRef.current;
-    if (!n2) return;
-
-    data.style = { ...data.style, text: { ...data.style?.text, fontSize: size } };
-    data.redraw(n2);
-    setExportFontSize(size);
+    setExportFontPt(size);
+    applyFontAndRedraw(size, diagramScale);
   };
 
   const getDiagramBBox = () => {
@@ -912,7 +915,7 @@ export default function N2Diagram() {
           unit={figureUnit}
           format={exportFormat}
           diagramScale={diagramScale}
-          fontSize={exportFontSize}
+          fontSize={exportFontPt}
           onSizeChange={handleExportSizeChange}
           onUnitChange={setFigureUnit}
           onFormatChange={setExportFormat}
