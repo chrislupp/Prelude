@@ -8,6 +8,8 @@ interface ExportControlsProps {
   onSizeChange: (w: number, h: number) => void;
   onUnitChange: (unit: "in" | "mm" | "cm") => void;
   onFormatChange: (format: ExportFormat) => void;
+  onAlignH: () => void;
+  onAlignV: () => void;
   onExport: () => void;
   onCancel: () => void;
 }
@@ -29,6 +31,8 @@ export default function ExportControls({
   onSizeChange,
   onUnitChange,
   onFormatChange,
+  onAlignH,
+  onAlignV,
   onExport,
   onCancel,
 }: ExportControlsProps) {
@@ -99,6 +103,47 @@ export default function ExportControls({
           <option value="mm">mm</option>
           <option value="cm">cm</option>
         </select>
+      </div>
+
+      {/* Align buttons */}
+      <div className="mb-3 flex items-center gap-1">
+        <span className="mr-1 text-xs text-gray-400">Align</span>
+        <button
+          onClick={onAlignH}
+          aria-label="Center horizontally"
+          title="Center diagram horizontally"
+          className="rounded-md border border-gray-200 p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-700"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" className="h-3.5 w-3.5">
+            <line x1="8" y1="1" x2="8" y2="15" />
+            <line x1="3" y1="5" x2="8" y2="5" />
+            <line x1="13" y1="5" x2="8" y2="5" />
+            <polyline points="5,3.5 3,5 5,6.5" />
+            <polyline points="11,3.5 13,5 11,6.5" />
+            <line x1="3" y1="11" x2="8" y2="11" />
+            <line x1="13" y1="11" x2="8" y2="11" />
+            <polyline points="5,9.5 3,11 5,12.5" />
+            <polyline points="11,9.5 13,11 11,12.5" />
+          </svg>
+        </button>
+        <button
+          onClick={onAlignV}
+          aria-label="Center vertically"
+          title="Center diagram vertically"
+          className="rounded-md border border-gray-200 p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-700"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" className="h-3.5 w-3.5">
+            <line x1="1" y1="8" x2="15" y2="8" />
+            <line x1="5" y1="3" x2="5" y2="8" />
+            <line x1="5" y1="13" x2="5" y2="8" />
+            <polyline points="3.5,5 5,3 6.5,5" />
+            <polyline points="3.5,11 5,13 6.5,11" />
+            <line x1="11" y1="3" x2="11" y2="8" />
+            <line x1="11" y1="13" x2="11" y2="8" />
+            <polyline points="9.5,5 11,3 12.5,5" />
+            <polyline points="9.5,11 11,13 12.5,11" />
+          </svg>
+        </button>
       </div>
 
       {/* Action buttons */}

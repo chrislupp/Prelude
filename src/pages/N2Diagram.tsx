@@ -698,6 +698,38 @@ export default function N2Diagram() {
     });
   };
 
+  const getDiagramBBox = () => {
+    const svg = svgRef.current;
+    const zb = zoomBehaviorRef.current;
+    const n2Node = svg?.querySelector<SVGGElement>("g#n2");
+    if (!n2Node || !svg || !zb) return null;
+    const savedTransform = d3.zoomTransform(svg);
+    d3.select(svg).call(zb.transform, d3.zoomIdentity);
+    const bbox = n2Node.getBBox();
+    d3.select(svg).call(zb.transform, savedTransform);
+    return bbox;
+  };
+
+  const handleAlignH = () => {
+    const bbox = getDiagramBBox();
+    if (!bbox) return;
+    setExportFrame((prev) => {
+      if (!prev) return prev;
+      const diagramCx = bbox.x + bbox.width / 2;
+      return { ...prev, x: diagramCx - prev.w / 2 };
+    });
+  };
+
+  const handleAlignV = () => {
+    const bbox = getDiagramBBox();
+    if (!bbox) return;
+    setExportFrame((prev) => {
+      if (!prev) return prev;
+      const diagramCy = bbox.y + bbox.height / 2;
+      return { ...prev, y: diagramCy - prev.h / 2 };
+    });
+  };
+
   const handleExport = () => {
     if (!exportFrame) return;
     const wInches = figureWidth * UNIT_TO_INCHES[figureUnit];
@@ -803,6 +835,8 @@ export default function N2Diagram() {
           onSizeChange={handleExportSizeChange}
           onUnitChange={setFigureUnit}
           onFormatChange={setExportFormat}
+          onAlignH={handleAlignH}
+          onAlignV={handleAlignV}
           onExport={handleExport}
           onCancel={() => setToolMode("pan")}
         />
