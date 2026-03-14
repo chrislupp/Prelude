@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 
-export type ToolMode = "pan" | "select" | "connections" | "processes";
+export type ToolMode = "pan" | "select" | "connections" | "processes" | "export";
 
 interface ToolbarProps {
   zoomLevel?: number;
@@ -9,10 +9,9 @@ interface ToolbarProps {
   onFitToScreen?: () => void;
   activeMode?: ToolMode;
   onModeChange?: (mode: ToolMode) => void;
-  onExport?: () => void;
 }
 
-export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, activeMode = "pan", onModeChange, onExport }: ToolbarProps) {
+export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, activeMode = "pan", onModeChange }: ToolbarProps) {
   const navigate = useNavigate();
   const [zoomOpen, setZoomOpen] = useState(false);
   const [zoomInput, setZoomInput] = useState("");
@@ -227,10 +226,10 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
         </svg>
       </button>
       <button
-        onClick={onExport}
+        onClick={() => onModeChange?.("export")}
         aria-label="Export"
-        title="Export"
-        className="rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+        title="Export (E)"
+        className={`rounded-full p-2 transition ${activeMode === "export" ? "bg-blue-100 text-blue-700" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"}`}
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />

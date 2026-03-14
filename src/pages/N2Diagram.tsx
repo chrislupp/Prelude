@@ -3,9 +3,9 @@ import { useNavigate } from "react-router-dom";
 import * as d3 from "d3";
 import { N2Data } from "mdo-n2";
 import Toolbar from "../components/Toolbar";
-import { downloadSVG, downloadPDF } from "../utils/exportDiagram";
-import ExportModal from "../components/ExportModal";
-import type { ExportFormat } from "../components/ExportModal";
+import { downloadFrameSVG, downloadFramePDF } from "../utils/exportDiagram";
+import ExportControls from "../components/ExportControls";
+import type { ExportFormat } from "../components/ExportControls";
 import AddElementModal from "../components/AddElementModal";
 import type { ElementValues } from "../components/AddElementModal";
 import ConnectionModal from "../components/ConnectionModal";
@@ -14,6 +14,9 @@ import ProcessModal from "../components/ProcessModal";
 import type { ProcessValues } from "../components/ProcessModal";
 import type { ToolMode } from "../components/Toolbar";
 import { useDiagram } from "../context/DiagramContext";
+
+const PTS_PER_INCH = 72;
+const UNIT_TO_INCHES: Record<string, number> = { in: 1, mm: 1 / 25.4, cm: 1 / 2.54 };
 
 type CursorStyle = "default" | "grabbing" | "zoom-in" | "zoom-out";
 
@@ -33,7 +36,11 @@ export default function N2Diagram() {
   const [editingConnection, setEditingConnection] = useState<ConnectionValues | null>(null);
   const [addingProcess, setAddingProcess] = useState(false);
   const [editingProcess, setEditingProcess] = useState<ProcessValues | null>(null);
-  const [exportOpen, setExportOpen] = useState(false);
+  const [exportFrame, setExportFrame] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [figureWidth, setFigureWidth] = useState(6.5);
+  const [figureHeight, setFigureHeight] = useState(4.5);
+  const [figureUnit, setFigureUnit] = useState<"in" | "mm" | "cm">("in");
+  const [exportFormat, setExportFormat] = useState<ExportFormat>("svg");
   const { n2Data, addElement, removeElement, updateElement, addConnection, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, unlinkElement } = useDiagram();
 
   useEffect(() => {
@@ -48,10 +55,15 @@ export default function N2Diagram() {
         e.target instanceof HTMLTextAreaElement ||
         e.target instanceof HTMLSelectElement
       ) return;
+      if (e.key === "Escape" && toolModeRef.current === "export") {
+        setToolMode("pan");
+        return;
+      }
       if (e.key === "a") setToolMode("select");
       if (e.key === "v") setToolMode("pan");
       if (e.key === "c") setToolMode("connections");
       if (e.key === "x") setToolMode("processes");
+      if (e.key === "e") setToolMode("export");
       if (e.key === "t") navigate("/types");
       if (e.shiftKey && (e.key === "+" || e.key === "=")) {
         e.preventDefault();
@@ -106,9 +118,9 @@ export default function N2Diagram() {
       .filter((event) => {
         // Allow programmatic calls (no sourceEvent)
         if (!event) return true;
-        // Block drag-to-pan unless in pan mode
+        // Block drag-to-pan unless in pan or export mode
         if (event.type === "mousedown" || event.type === "touchstart") {
-          return toolModeRef.current === "pan";
+          return toolModeRef.current === "pan" || toolModeRef.current === "export";
         }
         return true;
       })
@@ -576,11 +588,125 @@ export default function N2Diagram() {
     svgSelection.call(zoomBehavior.transform, fitTransform);
   };
 
-  const handleExport = (format: ExportFormat) => {
-    if (format === "svg") {
-      downloadSVG(dataRef.current);
+  // Initialize export frame when entering export mode
+  useEffect(() => {
+    if (toolMode === "export") {
+      const svg = svgRef.current;
+      const zb = zoomBehaviorRef.current;
+      const n2Node = svg?.querySelector<SVGGElement>("g#n2");
+      if (!n2Node || !svg || !zb) return;
+
+      // Temporarily reset transform to get unscaled bbox
+      const savedTransform = d3.zoomTransform(svg);
+      d3.select(svg).call(zb.transform, d3.zoomIdentity);
+      const bbox = n2Node.getBBox();
+      d3.select(svg).call(zb.transform, savedTransform);
+
+      const fw = 6.5 * PTS_PER_INCH; // default 6.5 inches
+      const fh = 4.5 * PTS_PER_INCH; // default 4.5 inches
+      setExportFrame({
+        x: bbox.x + (bbox.width - fw) / 2,
+        y: bbox.y + (bbox.height - fh) / 2,
+        w: fw,
+        h: fh,
+      });
+      setFigureWidth(6.5);
+      setFigureHeight(4.5);
+      setFigureUnit("in");
+      setExportFormat("svg");
     } else {
-      downloadPDF(dataRef.current);
+      setExportFrame(null);
+    }
+  }, [toolMode]);
+
+  // Render SVG export frame overlay
+  useEffect(() => {
+    const n2 = n2GroupRef.current;
+    if (!n2) return;
+
+    // Clean up previous overlay
+    n2.selectAll(".export-overlay").remove();
+    n2.selectAll(".export-frame").remove();
+
+    if (toolMode !== "export" || !exportFrame) return;
+
+    const { x: fx, y: fy, w: fw, h: fh } = exportFrame;
+
+    // Dim overlay with cutout
+    n2.append("path")
+      .attr("class", "export-overlay")
+      .attr(
+        "d",
+        `M-99999,-99999 H99999 V99999 H-99999 Z M${fx},${fy} V${fy + fh} H${fx + fw} V${fy} Z`,
+      )
+      .attr("fill", "rgba(0,0,0,0.3)")
+      .attr("fill-rule", "evenodd")
+      .attr("pointer-events", "none");
+
+    // Frame border
+    const frameRect = n2
+      .append("rect")
+      .attr("class", "export-frame")
+      .attr("x", fx)
+      .attr("y", fy)
+      .attr("width", fw)
+      .attr("height", fh)
+      .attr("fill", "none")
+      .attr("stroke", "#3b82f6")
+      .attr("stroke-width", 1.5)
+      .attr("stroke-dasharray", "8,4")
+      .attr("vector-effect", "non-scaling-stroke")
+      .attr("pointer-events", "visibleStroke")
+      .style("cursor", "move");
+
+    // Drag behavior on frame
+    const dragBehavior = d3
+      .drag<SVGRectElement, unknown>()
+      .on("drag", (event) => {
+        const svg = svgRef.current;
+        if (!svg) return;
+        const k = d3.zoomTransform(svg).k;
+        setExportFrame((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            x: prev.x + event.dx / k,
+            y: prev.y + event.dy / k,
+          };
+        });
+      });
+
+    frameRect.call(dragBehavior);
+
+    return () => {
+      n2.selectAll(".export-overlay").remove();
+      n2.selectAll(".export-frame").remove();
+    };
+  }, [toolMode, exportFrame]);
+
+  const handleExportSizeChange = (w: number, h: number) => {
+    setFigureWidth(w);
+    setFigureHeight(h);
+    // Resize frame centered on current center
+    setExportFrame((prev) => {
+      if (!prev) return prev;
+      const newW = w * UNIT_TO_INCHES[figureUnit] * PTS_PER_INCH;
+      const newH = h * UNIT_TO_INCHES[figureUnit] * PTS_PER_INCH;
+      const cx = prev.x + prev.w / 2;
+      const cy = prev.y + prev.h / 2;
+      return { x: cx - newW / 2, y: cy - newH / 2, w: newW, h: newH };
+    });
+  };
+
+  const handleExport = () => {
+    if (!exportFrame) return;
+    const wInches = figureWidth * UNIT_TO_INCHES[figureUnit];
+    const hInches = figureHeight * UNIT_TO_INCHES[figureUnit];
+    const figureSizePt = { width: wInches * PTS_PER_INCH, height: hInches * PTS_PER_INCH };
+    if (exportFormat === "svg") {
+      downloadFrameSVG(dataRef.current, exportFrame, figureSizePt);
+    } else {
+      downloadFramePDF(dataRef.current, exportFrame, figureSizePt);
     }
   };
 
@@ -603,7 +729,7 @@ export default function N2Diagram() {
         className="h-full w-full select-none"
         style={{ cursor, background: "#ffffff" }}
       />
-      <Toolbar zoomLevel={zoomLevel} onZoomChange={handleZoomChange} onFitToScreen={handleFitToScreen} activeMode={toolMode} onModeChange={setToolMode} onExport={() => setExportOpen(true)} />
+      <Toolbar zoomLevel={zoomLevel} onZoomChange={handleZoomChange} onFitToScreen={handleFitToScreen} activeMode={toolMode} onModeChange={setToolMode} />
       <AddElementModal
         open={insertIndex !== null}
         onClose={() => setInsertIndex(null)}
@@ -668,11 +794,19 @@ export default function N2Diagram() {
           Add Process
         </button>
       )}
-      <ExportModal
-        open={exportOpen}
-        onClose={() => setExportOpen(false)}
-        onExport={handleExport}
-      />
+      {toolMode === "export" && (
+        <ExportControls
+          figureWidth={figureWidth}
+          figureHeight={figureHeight}
+          unit={figureUnit}
+          format={exportFormat}
+          onSizeChange={handleExportSizeChange}
+          onUnitChange={setFigureUnit}
+          onFormatChange={setExportFormat}
+          onExport={handleExport}
+          onCancel={() => setToolMode("pan")}
+        />
+      )}
       {toolMode === "connections" && (
         <button
           onClick={() => setAddConnectionSource("")}
