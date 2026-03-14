@@ -61,10 +61,11 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
   const [isLinked, setIsLinked] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
-  const supportsIO = IO_SUPPORTED_TYPES.has(type);
+  // Get type from selected template when one is active
+  const selectedTemplate = selectedTemplateId ? templates.find((t) => t.id === selectedTemplateId) : undefined;
+  const effectiveType = selectedTemplate ? selectedTemplate.type : type;
 
-  // Templates matching the current type (add mode only)
-  const matchingTemplates = templates.filter((t) => t.type === type);
+  const supportsIO = IO_SUPPORTED_TYPES.has(effectiveType);
 
   // I/O is read-only when a template is active
   const isTemplateActive = selectedTemplateId !== "" || isLinked;
@@ -109,12 +110,6 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
 
   const handleTypeChange = (newType: string) => {
     setType(newType);
-    // Clear template selection since it may not match the new type
-    if (selectedTemplateId) {
-      setSelectedTemplateId("");
-      setInputs([]);
-      setOutputs([]);
-    }
   };
 
   const handleTemplateChange = (templateId: string) => {
@@ -175,7 +170,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
 
   const handleSubmit = () => {
     if (canSubmit) {
-      onSubmit(name.trim(), id.trim(), type, supportsIO ? inputs : [], supportsIO ? outputs : [], submitTemplateId);
+      onSubmit(name.trim(), id.trim(), effectiveType, supportsIO ? inputs : [], supportsIO ? outputs : [], submitTemplateId);
     }
   };
 
@@ -223,23 +218,8 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           </div>
         )}
 
-        <label className="mb-1 block text-sm font-medium text-gray-600">Type</label>
-        <select
-          value={type}
-          onChange={(e) => handleTypeChange(e.target.value)}
-          disabled={isLinked}
-          className={`mb-3 w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 ${isLinked ? "bg-gray-50 text-gray-500" : ""}`}
-          data-testid="element-type-select"
-        >
-          {ELEMENT_TYPES.map((t) => (
-            <option key={t.value} value={t.value}>
-              {t.label}
-            </option>
-          ))}
-        </select>
-
-        {/* Template selector (add mode only, shown after type, filtered by type) */}
-        {mode === "add" && matchingTemplates.length > 0 && (
+        {/* Template selector (add mode only, shown before type) */}
+        {mode === "add" && templates.length > 0 && (
           <>
             <label className="mb-1 block text-sm font-medium text-gray-600">Template</label>
             <select
@@ -249,9 +229,29 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
               data-testid="template-select"
             >
               <option value="">Custom element</option>
-              {matchingTemplates.map((t) => (
+              {templates.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+
+        {/* Type selector: hidden when a template is selected (template defines the type) */}
+        {!selectedTemplateId && (
+          <>
+            <label className="mb-1 block text-sm font-medium text-gray-600">Type</label>
+            <select
+              value={type}
+              onChange={(e) => handleTypeChange(e.target.value)}
+              disabled={isLinked}
+              className={`mb-3 w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 ${isLinked ? "bg-gray-50 text-gray-500" : ""}`}
+              data-testid="element-type-select"
+            >
+              {ELEMENT_TYPES.map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
                 </option>
               ))}
             </select>

@@ -390,16 +390,17 @@ describe("AddElementModal", () => {
       { id: "t2", name: "Aero Discipline", type: "explicit", inputs: ["mach"], outputs: ["cl"] },
     ] as any[];
 
-    it("shows template selector when type matches available templates", async () => {
+    it("shows template selector when templates exist", async () => {
       renderModal({ templates });
-      // Default type is "explicit" which matches t2
       expect(screen.getByTestId("template-select")).toBeInTheDocument();
     });
 
-    it("does not show template selector when no templates match current type", async () => {
+    it("shows all templates regardless of current type", () => {
       renderModal({ templates });
-      await userEvent.selectOptions(screen.getByTestId("element-type-select"), "group");
-      expect(screen.queryByTestId("template-select")).not.toBeInTheDocument();
+      const select = screen.getByTestId("template-select") as HTMLSelectElement;
+      const options = Array.from(select.options).map((o) => o.value);
+      expect(options).toContain("t1");
+      expect(options).toContain("t2");
     });
 
     it("does not show template selector when no templates at all", () => {
@@ -407,26 +408,8 @@ describe("AddElementModal", () => {
       expect(screen.queryByTestId("template-select")).not.toBeInTheDocument();
     });
 
-    it("filters templates by the selected type", async () => {
-      renderModal({ templates });
-      // Default "explicit" — should show t2 but not t1
-      const select = screen.getByTestId("template-select") as HTMLSelectElement;
-      const options = Array.from(select.options).map((o) => o.value);
-      expect(options).toContain("t2");
-      expect(options).not.toContain("t1");
-
-      // Switch to solver — should show t1 but not t2
-      await userEvent.selectOptions(screen.getByTestId("element-type-select"), "solver");
-      const select2 = screen.getByTestId("template-select") as HTMLSelectElement;
-      const options2 = Array.from(select2.options).map((o) => o.value);
-      expect(options2).toContain("t1");
-      expect(options2).not.toContain("t2");
-    });
-
     it("pre-fills I/O when template is selected", async () => {
       renderModal({ templates });
-      // Select solver type first, then the solver template
-      await userEvent.selectOptions(screen.getByTestId("element-type-select"), "solver");
       await userEvent.selectOptions(screen.getByTestId("template-select"), "t1");
 
       await waitFor(() => {
@@ -435,20 +418,22 @@ describe("AddElementModal", () => {
       });
     });
 
-    it("type selector stays enabled when template is selected", async () => {
+    it("hides type selector when template is selected", async () => {
       renderModal({ templates });
-      await userEvent.selectOptions(screen.getByTestId("element-type-select"), "solver");
       await userEvent.selectOptions(screen.getByTestId("template-select"), "t1");
 
-      const typeSelect = screen.getByTestId("element-type-select") as HTMLSelectElement;
-      expect(typeSelect.disabled).toBe(false);
+      expect(screen.queryByTestId("element-type-select")).not.toBeInTheDocument();
     });
 
-    it("submits with templateId when template is selected", async () => {
+    it("shows type selector when no template is selected", () => {
+      renderModal({ templates });
+      expect(screen.getByTestId("element-type-select")).toBeInTheDocument();
+    });
+
+    it("submits with templateId and template type when template is selected", async () => {
       const onSubmit = vi.fn();
       renderModal({ onSubmit, templates });
 
-      await userEvent.selectOptions(screen.getByTestId("element-type-select"), "solver");
       await userEvent.selectOptions(screen.getByTestId("template-select"), "t1");
       await userEvent.type(screen.getByTestId("element-name-input"), "Instance 1");
       await userEvent.click(screen.getByRole("button", { name: "Add" }));
@@ -458,28 +443,19 @@ describe("AddElementModal", () => {
       );
     });
 
-    it("changing type clears template selection and I/O", async () => {
+    it("restores type selector when template deselected", async () => {
       renderModal({ templates });
 
-      await userEvent.selectOptions(screen.getByTestId("element-type-select"), "solver");
       await userEvent.selectOptions(screen.getByTestId("template-select"), "t1");
+      expect(screen.queryByTestId("element-type-select")).not.toBeInTheDocument();
 
-      await waitFor(() => {
-        expect(screen.getAllByTestId("input-chip")).toHaveLength(2);
-      });
-
-      // Switch to explicit — clears the solver template
-      await userEvent.selectOptions(screen.getByTestId("element-type-select"), "explicit");
-
-      await waitFor(() => {
-        expect(screen.queryByTestId("input-chip")).not.toBeInTheDocument();
-      });
+      await userEvent.selectOptions(screen.getByTestId("template-select"), "");
+      expect(screen.getByTestId("element-type-select")).toBeInTheDocument();
     });
 
     it("resets I/O when template deselected", async () => {
       renderModal({ templates });
 
-      await userEvent.selectOptions(screen.getByTestId("element-type-select"), "solver");
       await userEvent.selectOptions(screen.getByTestId("template-select"), "t1");
       await userEvent.selectOptions(screen.getByTestId("template-select"), "");
 
