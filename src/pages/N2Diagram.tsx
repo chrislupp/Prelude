@@ -199,6 +199,16 @@ export default function N2Diagram() {
     };
   }, [n2Data]);
 
+  // Update SVG background rect when switching to/from export mode
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const bgRect = d3.select(svg).select<SVGRectElement>(":scope > rect");
+    if (!bgRect.empty()) {
+      bgRect.attr("fill", toolMode === "export" ? "#e5e7eb" : "#ffffff");
+    }
+  }, [toolMode]);
+
   // Add/remove "+" buttons when tool mode changes (without re-rendering the diagram)
   useEffect(() => {
     const n2 = n2GroupRef.current;
@@ -617,6 +627,7 @@ export default function N2Diagram() {
     if (!n2) return;
 
     // Clean up previous overlay
+    n2.selectAll(".export-defs").remove();
     n2.selectAll(".export-overlay").remove();
     n2.selectAll(".export-frame").remove();
 
@@ -624,19 +635,49 @@ export default function N2Diagram() {
 
     const { x: fx, y: fy, w: fw, h: fh } = exportFrame;
 
-    // Dim overlay with cutout
-    n2.append("path")
+    // Insert defs, overlay and page before diagram content so they render behind
+    const defs = n2.insert("defs", ":first-child").attr("class", "export-defs");
+    const filter = defs.append("filter")
+      .attr("id", "export-shadow")
+      .attr("filterUnits", "userSpaceOnUse")
+      .attr("x", fx - 20)
+      .attr("y", fy - 20)
+      .attr("width", fw + 40)
+      .attr("height", fh + 40);
+    filter.append("feDropShadow")
+      .attr("dx", 0)
+      .attr("dy", 1)
+      .attr("stdDeviation", 4)
+      .attr("flood-color", "#000")
+      .attr("flood-opacity", 0.18);
+
+    // Dim overlay with cutout (pasteboard gray) — inserted after defs, before content
+    n2.insert("path", ":nth-child(2)")
       .attr("class", "export-overlay")
       .attr(
         "d",
         `M-99999,-99999 H99999 V99999 H-99999 Z M${fx},${fy} V${fy + fh} H${fx + fw} V${fy} Z`,
       )
-      .attr("fill", "rgba(0,0,0,0.3)")
+      .attr("fill", "rgba(0,0,0,0.12)")
       .attr("fill-rule", "evenodd")
       .attr("pointer-events", "none");
 
-    // Frame border
-    const frameRect = n2
+    // Page — white rect with drop shadow and thin border, behind diagram content
+    n2.insert("rect", ":nth-child(3)")
+      .attr("class", "export-frame")
+      .attr("x", fx)
+      .attr("y", fy)
+      .attr("width", fw)
+      .attr("height", fh)
+      .attr("fill", "white")
+      .attr("stroke", "#d1d5db")
+      .attr("stroke-width", 0.5)
+      .attr("vector-effect", "non-scaling-stroke")
+      .attr("filter", "url(#export-shadow)")
+      .attr("pointer-events", "none");
+
+    // Invisible drag handle on top of everything — border-only hit area
+    const dragHandle = n2
       .append("rect")
       .attr("class", "export-frame")
       .attr("x", fx)
@@ -644,14 +685,13 @@ export default function N2Diagram() {
       .attr("width", fw)
       .attr("height", fh)
       .attr("fill", "none")
-      .attr("stroke", "#3b82f6")
-      .attr("stroke-width", 1.5)
-      .attr("stroke-dasharray", "8,4")
+      .attr("stroke", "transparent")
+      .attr("stroke-width", 10)
       .attr("vector-effect", "non-scaling-stroke")
       .attr("pointer-events", "visibleStroke")
       .style("cursor", "move");
 
-    // Drag behavior on frame
+    // Drag behavior on handle
     const dragBehavior = d3
       .drag<SVGRectElement, unknown>()
       .on("drag", (event) => {
@@ -668,9 +708,10 @@ export default function N2Diagram() {
         });
       });
 
-    frameRect.call(dragBehavior);
+    dragHandle.call(dragBehavior);
 
     return () => {
+      n2.selectAll(".export-defs").remove();
       n2.selectAll(".export-overlay").remove();
       n2.selectAll(".export-frame").remove();
     };
@@ -757,7 +798,7 @@ export default function N2Diagram() {
       <svg
         ref={svgRef}
         className="h-full w-full select-none"
-        style={{ cursor, background: "#ffffff" }}
+        style={{ cursor, background: toolMode === "export" ? "#e5e7eb" : "#ffffff" }}
       />
       <Toolbar zoomLevel={zoomLevel} onZoomChange={handleZoomChange} onFitToScreen={handleFitToScreen} activeMode={toolMode} onModeChange={setToolMode} />
       <AddElementModal
