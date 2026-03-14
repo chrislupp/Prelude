@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import * as d3 from "d3";
 import { N2Data } from "mdo-n2";
-import type { N2StyleInput } from "mdo-n2";
+import type { N2StyleInput, N2Style } from "mdo-n2";
 import Toolbar from "../components/Toolbar";
 import { downloadFrameSVG, downloadFramePDF } from "../utils/exportDiagram";
 import ExportControls from "../components/ExportControls";
@@ -45,6 +45,7 @@ export default function N2Diagram() {
   const [diagramScale, setDiagramScale] = useState(1);
   const [exportFontPt, setExportFontPt] = useState(14);
   const originalStyleRef = useRef<N2StyleInput | undefined>(undefined);
+  const baseResolvedStyleRef = useRef<N2Style | null>(null);
   const { n2Data, addElement, removeElement, updateElement, addConnection, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, unlinkElement } = useDiagram();
 
   useEffect(() => {
@@ -609,6 +610,7 @@ export default function N2Diagram() {
       const data = dataRef.current;
       originalStyleRef.current = data.style;
       const resolved = data.getResolvedStyle();
+      baseResolvedStyleRef.current = resolved;
       setExportFontPt(resolved.text.fontSize);
       setDiagramScale(1);
 
@@ -640,13 +642,39 @@ export default function N2Diagram() {
     }
   }, [toolMode]);
 
-  // Apply internal font size (fontPt / scale) and redraw diagram
-  const applyFontAndRedraw = (fontPt: number, scale: number) => {
+  // Apply scaled dimensions + font size and redraw diagram
+  const applyExportStyleAndRedraw = (fontPt: number, scale: number) => {
     const data = dataRef.current;
     const n2 = n2GroupRef.current;
-    if (!n2) return;
-    const internalSize = Math.round(fontPt / scale);
-    data.style = { ...data.style, text: { ...data.style?.text, fontSize: internalSize } };
+    const base = baseResolvedStyleRef.current;
+    if (!n2 || !base) return;
+
+    data.style = {
+      ...data.style,
+      text: { ...data.style?.text, fontSize: fontPt },
+      dimensions: {
+        minWidth: base.dimensions.minWidth * scale,
+        maxWidth: base.dimensions.maxWidth * scale,
+        paddingHorizontal: base.dimensions.paddingHorizontal * scale,
+        paddingVertical: base.dimensions.paddingVertical * scale,
+        cornerRadius: base.dimensions.cornerRadius * scale,
+        strokeWidth: base.dimensions.strokeWidth * scale,
+        partitionDashPattern: base.dimensions.partitionDashPattern,
+      },
+      connection: {
+        ...data.style?.connection,
+        lineWidth: base.connection.lineWidth * scale,
+      },
+      couplingPoint: {
+        ...data.style?.couplingPoint,
+        radius: base.couplingPoint.radius * scale,
+        strokeWidth: base.couplingPoint.strokeWidth * scale,
+      },
+      process: {
+        ...data.style?.process,
+        lineWidth: base.process.lineWidth * scale,
+      },
+    };
     data.redraw(n2);
   };
 
@@ -739,9 +767,9 @@ export default function N2Diagram() {
     };
   }, [toolMode, exportFrame, exportFontPt]);
 
-  const computeFrameSize = (w: number, h: number, unit: string, scale: number) => ({
-    w: w * UNIT_TO_INCHES[unit] * PTS_PER_INCH / scale,
-    h: h * UNIT_TO_INCHES[unit] * PTS_PER_INCH / scale,
+  const computeFrameSize = (w: number, h: number, unit: string) => ({
+    w: w * UNIT_TO_INCHES[unit] * PTS_PER_INCH,
+    h: h * UNIT_TO_INCHES[unit] * PTS_PER_INCH,
   });
 
   const handleExportSizeChange = (w: number, h: number) => {
@@ -749,7 +777,7 @@ export default function N2Diagram() {
     setFigureHeight(h);
     setExportFrame((prev) => {
       if (!prev) return prev;
-      const { w: newW, h: newH } = computeFrameSize(w, h, figureUnit, diagramScale);
+      const { w: newW, h: newH } = computeFrameSize(w, h, figureUnit);
       const cx = prev.x + prev.w / 2;
       const cy = prev.y + prev.h / 2;
       return { x: cx - newW / 2, y: cy - newH / 2, w: newW, h: newH };
@@ -758,20 +786,12 @@ export default function N2Diagram() {
 
   const handleScaleChange = (newScale: number) => {
     setDiagramScale(newScale);
-    // Recompute internal font size to keep output pt constant
-    applyFontAndRedraw(exportFontPt, newScale);
-    setExportFrame((prev) => {
-      if (!prev) return prev;
-      const { w: newW, h: newH } = computeFrameSize(figureWidth, figureHeight, figureUnit, newScale);
-      const cx = prev.x + prev.w / 2;
-      const cy = prev.y + prev.h / 2;
-      return { x: cx - newW / 2, y: cy - newH / 2, w: newW, h: newH };
-    });
+    applyExportStyleAndRedraw(exportFontPt, newScale);
   };
 
   const handleFontSizeChange = (size: number) => {
     setExportFontPt(size);
-    applyFontAndRedraw(size, diagramScale);
+    applyExportStyleAndRedraw(size, diagramScale);
   };
 
   const getDiagramBBox = () => {
