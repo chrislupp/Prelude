@@ -44,7 +44,7 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
   }, [zoomOpen]);
 
   return (
-    <div className="absolute left-4 top-1/2 -translate-y-1/2 flex flex-col gap-1 rounded-full bg-white p-1.5 shadow-lg ring-1 ring-black/5">
+    <div className="absolute left-4 top-1/2 -translate-y-1/2 flex flex-col gap-1 rounded-full bg-white p-1.5 shadow-xl ring-1 ring-gray-300">
       <button
         onClick={() => navigate("/")}
         aria-label="Home"
