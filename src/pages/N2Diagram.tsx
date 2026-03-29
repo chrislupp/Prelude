@@ -9,6 +9,8 @@ import ExportControls from "../components/ExportControls";
 import type { ExportFormat } from "../components/ExportControls";
 import AddElementModal from "../components/AddElementModal";
 import type { ElementValues } from "../components/AddElementModal";
+import AddElementMenu from "../components/AddElementMenu";
+import type { N2Template } from "mdo-n2";
 import ConnectionModal from "../components/ConnectionModal";
 import type { ConnectionValues } from "../components/ConnectionModal";
 import ProcessModal from "../components/ProcessModal";
@@ -30,6 +32,8 @@ export default function N2Diagram() {
   const [toolMode, setToolMode] = useState<ToolMode>("pan");
   const toolModeRef = useRef<ToolMode>(toolMode);
   const [insertIndex, setInsertIndex] = useState<number | null>(null);
+  const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
+  const [selectedTemplate, setSelectedTemplate] = useState<N2Template | null>(null);
   const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
   const dataRef = useRef<N2Data>(new N2Data());
   const [editingElement, setEditingElement] = useState<{ index: number; values: ElementValues } | null>(null);
@@ -294,6 +298,7 @@ export default function N2Diagram() {
       btnGroup.on("click", (event: MouseEvent) => {
         event.stopPropagation();
         setInsertIndex(idx);
+        setMenuAnchor({ x: event.clientX, y: event.clientY });
       });
     }
     // Delete buttons on each element
@@ -866,6 +871,24 @@ export default function N2Diagram() {
   const handleAddElement = (name: string, id: string, type: string, inputs: string[], outputs: string[], templateId?: string) => {
     addElement(name, id, type, insertIndex ?? undefined, inputs, outputs, templateId);
     setInsertIndex(null);
+    setSelectedTemplate(null);
+  };
+
+  const showAddModal = insertIndex !== null && menuAnchor === null;
+
+  const handleMenuSelectCustom = () => {
+    setMenuAnchor(null);
+    setSelectedTemplate(null);
+  };
+
+  const handleMenuSelectTemplate = (tmpl: N2Template) => {
+    setMenuAnchor(null);
+    setSelectedTemplate(tmpl);
+  };
+
+  const handleMenuClose = () => {
+    setMenuAnchor(null);
+    setInsertIndex(null);
   };
 
   const handleEditElement = (name: string, id: string, type: string, inputs: string[], outputs: string[]) => {
@@ -883,12 +906,22 @@ export default function N2Diagram() {
         style={{ cursor, background: toolMode === "export" ? "#e5e7eb" : "#ffffff" }}
       />
       <Toolbar zoomLevel={zoomLevel} onZoomChange={handleZoomChange} onFitToScreen={handleFitToScreen} activeMode={toolMode} onModeChange={setToolMode} />
+      <AddElementMenu
+        open={menuAnchor !== null}
+        onClose={handleMenuClose}
+        onSelectCustom={handleMenuSelectCustom}
+        onSelectTemplate={handleMenuSelectTemplate}
+        templates={n2Data?.templates ?? []}
+        anchorX={menuAnchor?.x ?? 0}
+        anchorY={menuAnchor?.y ?? 0}
+      />
       <AddElementModal
-        open={insertIndex !== null}
-        onClose={() => setInsertIndex(null)}
+        open={showAddModal}
+        onClose={() => { setInsertIndex(null); setSelectedTemplate(null); }}
         onSubmit={handleAddElement}
         existingIds={n2Data?.disciplines.map((d) => d.id) ?? []}
-        templates={n2Data?.templates ?? []}
+        templates={selectedTemplate ? [selectedTemplate] : []}
+        preselectedTemplateId={selectedTemplate?.id}
       />
       <AddElementModal
         open={editingElement !== null}

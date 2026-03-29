@@ -46,9 +46,10 @@ interface AddElementModalProps {
   existingIds?: string[];
   templates?: N2Template[];
   onUnlink?: (elementId: string) => void;
+  preselectedTemplateId?: string;
 }
 
-export default function AddElementModal({ open, onClose, onSubmit, mode = "add", initialValues, existingIds = [], templates = [], onUnlink }: AddElementModalProps) {
+export default function AddElementModal({ open, onClose, onSubmit, mode = "add", initialValues, existingIds = [], templates = [], onUnlink, preselectedTemplateId }: AddElementModalProps) {
   const [name, setName] = useState("");
   const [id, setId] = useState("");
   const [type, setType] = useState<string>("explicit");
@@ -89,14 +90,14 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         setIdManuallyEdited(false);
         setInputs([]);
         setOutputs([]);
-        setSelectedTemplateId("");
+        setSelectedTemplateId(preselectedTemplateId ?? "");
         setIsLinked(false);
       }
       setInputText("");
       setOutputText("");
       requestAnimationFrame(() => nameInputRef.current?.focus());
     }
-  }, [open, mode, initialValues]);
+  }, [open, mode, initialValues, preselectedTemplateId]);
 
   // When a template is selected in add mode, populate I/O from template
   useEffect(() => {
@@ -218,8 +219,8 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           </div>
         )}
 
-        {/* Template selector (add mode only, shown before type) */}
-        {mode === "add" && templates.length > 0 && (
+        {/* Template selector (add mode only, shown before type, hidden when preselected) */}
+        {mode === "add" && templates.length > 0 && !preselectedTemplateId && (
           <>
             <label className="mb-1 block text-sm font-medium text-gray-600">Template</label>
             <select

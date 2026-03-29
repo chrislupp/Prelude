@@ -50,7 +50,7 @@ describe("N2Diagram", () => {
     expect(addBtn).not.toBeInTheDocument();
   });
 
-  it("clicking '+' button opens the add element modal", async () => {
+  it("clicking '+' button opens the add element menu", async () => {
     const { container } = renderDiagram();
     // Switch to select mode
     await act(async () => {
@@ -61,9 +61,10 @@ describe("N2Diagram", () => {
 
     // Click the button
     await act(async () => {
-      addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 100, clientY: 100 }));
     });
 
-    expect(screen.getByText("Add Element")).toBeInTheDocument();
+    expect(screen.getByTestId("add-element-menu")).toBeInTheDocument();
+    expect(screen.getByText("Custom Element")).toBeInTheDocument();
   });
 });

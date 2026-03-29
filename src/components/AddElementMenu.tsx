@@ -1,0 +1,163 @@
+import { useState, useEffect, useRef, useCallback } from "react";
+import type { N2Template } from "mdo-n2";
+
+const TYPE_LABELS: Record<string, string> = {
+  explicit: "Explicit",
+  implicit: "Implicit",
+  solver: "Solver",
+  driver: "Driver",
+  datablock: "Datablock",
+};
+
+interface AddElementMenuProps {
+  open: boolean;
+  onClose: () => void;
+  onSelectCustom: () => void;
+  onSelectTemplate: (template: N2Template) => void;
+  templates: N2Template[];
+  anchorX: number;
+  anchorY: number;
+}
+
+// Item at index 0 is "Custom Element" (null template), rest are templates
+type Item = { type: "custom" } | { type: "template"; template: N2Template };
+
+export default function AddElementMenu({ open, onClose, onSelectCustom, onSelectTemplate, templates, anchorX, anchorY }: AddElementMenuProps) {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [search, setSearch] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const query = search.toLowerCase();
+  const filtered = templates.filter(
+    (t) => t.name.toLowerCase().includes(query) || t.type.toLowerCase().includes(query),
+  );
+
+  // Build the flat item list
+  const items: Item[] = [];
+  if (!search) items.push({ type: "custom" });
+  for (const tmpl of filtered) items.push({ type: "template", template: tmpl });
+
+  // Reset active index when search or open changes
+  useEffect(() => {
+    if (open) {
+      setSearch("");
+      setActiveIndex(0);
+      requestAnimationFrame(() => searchRef.current?.focus());
+    }
+  }, [open]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [search]);
+
+  // Scroll active item into view
+  useEffect(() => {
+    if (!listRef.current) return;
+    const el = listRef.current.children[activeIndex] as HTMLElement | undefined;
+    el?.scrollIntoView({ block: "nearest" });
+  }, [activeIndex]);
+
+  const selectItem = useCallback((item: Item) => {
+    if (item.type === "custom") onSelectCustom();
+    else onSelectTemplate(item.template);
+  }, [onSelectCustom, onSelectTemplate]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        onClose();
+      }
+    };
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, [open, onClose]);
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") {
+      onClose();
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveIndex((i) => Math.min(i + 1, items.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveIndex((i) => Math.max(i - 1, 0));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (items[activeIndex]) selectItem(items[activeIndex]);
+    }
+  };
+
+  if (!open) return null;
+
+  return (
+    <div
+      ref={menuRef}
+      className="fixed z-50 flex w-56 flex-col rounded-lg border bg-white py-1 shadow-lg"
+      style={{ left: anchorX, top: anchorY, maxHeight: "min(400px, 60vh)" }}
+      data-testid="add-element-menu"
+      onKeyDown={handleKeyDown}
+    >
+      {templates.length > 0 && (
+        <div className="px-2 pt-1 pb-1">
+          <input
+            ref={searchRef}
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search types..."
+            className="w-full rounded border border-gray-200 px-2 py-1.5 text-sm focus:border-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-400"
+            data-testid="template-search"
+          />
+        </div>
+      )}
+      <div className="overflow-y-auto" ref={listRef}>
+        {items.map((item, i) => {
+          const isActive = i === activeIndex;
+          const bg = isActive ? "bg-blue-50" : "";
+          if (item.type === "custom") {
+            return (
+              <button
+                key="__custom__"
+                onClick={onSelectCustom}
+                onMouseEnter={() => setActiveIndex(i)}
+                className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 ${bg}`}
+                data-testid="add-custom-element"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-400">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+                Custom Element
+              </button>
+            );
+          }
+          const tmpl = item.template;
+          // Insert divider before first template when custom is shown
+          const showDivider = i === 1 && items[0].type === "custom";
+          return (
+            <div key={tmpl.id}>
+              {showDivider && <div className="my-1 border-t" />}
+              <button
+                onClick={() => onSelectTemplate(tmpl)}
+                onMouseEnter={() => setActiveIndex(i)}
+                className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 ${bg}`}
+                data-testid="add-from-template"
+              >
+                <span>{tmpl.name}</span>
+                <span className="ml-2 shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-500">
+                  {TYPE_LABELS[tmpl.type] ?? tmpl.type}
+                </span>
+              </button>
+            </div>
+          );
+        })}
+        {search && filtered.length === 0 && (
+          <p className="px-3 py-2 text-sm text-gray-400">No matches</p>
+        )}
+      </div>
+    </div>
+  );
+}
