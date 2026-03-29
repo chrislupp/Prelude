@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { useDiagram } from "../context/DiagramContext";
 import TemplateModal from "../components/TemplateModal";
 import type { TemplateValues } from "../components/TemplateModal";
+import { loadSavedTemplates, saveTemplate, deleteSavedTemplate } from "../utils/savedTemplates";
+import type { N2Template } from "mdo-n2";
 
 const TYPE_LABELS: Record<string, string> = {
   explicit: "Explicit",
@@ -30,6 +32,24 @@ export default function TypeEditor() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<{ id: string; values: TemplateValues } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string; instanceCount: number } | null>(null);
+  const [savedTemplates, setSavedTemplates] = useState<N2Template[]>([]);
+  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
+  const [confirmDeleteSaved, setConfirmDeleteSaved] = useState<{ id: string; name: string } | null>(null);
+
+  // Load saved templates on mount
+  useEffect(() => {
+    loadSavedTemplates().then((templates) => {
+      setSavedTemplates(templates);
+      setSavedIds(new Set(templates.map((t) => t.id)));
+    }).catch((e) => console.error("Failed to load saved templates:", e));
+  }, []);
+
+  const refreshSaved = () => {
+    loadSavedTemplates().then((templates) => {
+      setSavedTemplates(templates);
+      setSavedIds(new Set(templates.map((t) => t.id)));
+    }).catch((e) => console.error("Failed to load saved templates:", e));
+  };
 
   // Escape key navigates back to diagram (unless a modal is open)
   useEffect(() => {
@@ -39,16 +59,16 @@ export default function TypeEditor() {
         e.target instanceof HTMLTextAreaElement ||
         e.target instanceof HTMLSelectElement
       ) return;
-      if (e.key === "Escape" && !showAddModal && !editingTemplate && !confirmDelete) {
+      if (e.key === "Escape" && !showAddModal && !editingTemplate && !confirmDelete && !confirmDeleteSaved) {
         navigate("/diagram");
       }
-      if (e.key === "n" && !showAddModal && !editingTemplate && !confirmDelete) {
+      if (e.key === "n" && !showAddModal && !editingTemplate && !confirmDelete && !confirmDeleteSaved) {
         setShowAddModal(true);
       }
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [navigate, showAddModal, editingTemplate, confirmDelete]);
+  }, [navigate, showAddModal, editingTemplate, confirmDelete, confirmDeleteSaved]);
 
   const templates = n2Data?.templates ?? [];
   const disciplines = n2Data?.disciplines ?? [];
@@ -82,6 +102,77 @@ export default function TypeEditor() {
     }
   };
 
+  const handleSave = async (tmpl: N2Template) => {
+    await saveTemplate(tmpl);
+    refreshSaved();
+  };
+
+  const handleDeleteSaved = async () => {
+    if (confirmDeleteSaved) {
+      await deleteSavedTemplate(confirmDeleteSaved.id);
+      setConfirmDeleteSaved(null);
+      refreshSaved();
+    }
+  };
+
+  const handleAddToDiagram = (tmpl: N2Template) => {
+    let name = tmpl.name;
+    if (existingNames.includes(name)) {
+      let n = 2;
+      while (existingNames.includes(`${tmpl.name} (${n})`)) n++;
+      name = `${tmpl.name} (${n})`;
+    }
+    addTemplate(name, tmpl.type, [...tmpl.inputs], [...tmpl.outputs]);
+  };
+
+  const renderTemplateCard = (tmpl: N2Template, options: {
+    instanceCount?: number;
+    actions: React.ReactNode;
+  }) => (
+    <div
+      key={tmpl.id}
+      className="rounded-lg border bg-white p-4 shadow-sm"
+      data-testid="template-card"
+    >
+      <div className="mb-2 flex items-start justify-between">
+        <div>
+          <h3 className="font-medium text-gray-800" data-testid="template-card-name">{tmpl.name}</h3>
+          <span className="mt-0.5 inline-block rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600" data-testid="template-card-type">
+            {TYPE_LABELS[tmpl.type] ?? tmpl.type}
+          </span>
+        </div>
+        {options.instanceCount !== undefined && (
+          <span className="text-xs text-gray-400" data-testid="template-card-instances">
+            {options.instanceCount} {options.instanceCount === 1 ? "instance" : "instances"}
+          </span>
+        )}
+      </div>
+
+      {tmpl.inputs.length > 0 && (
+        <div className="mb-1 flex flex-wrap gap-1">
+          {tmpl.inputs.map((val) => (
+            <span key={val} className="rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-800">
+              {val}
+            </span>
+          ))}
+        </div>
+      )}
+      {tmpl.outputs.length > 0 && (
+        <div className="mb-2 flex flex-wrap gap-1">
+          {tmpl.outputs.map((val) => (
+            <span key={val} className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800">
+              {val}
+            </span>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-3 flex gap-2 border-t pt-3">
+        {options.actions}
+      </div>
+    </div>
+  );
+
   return (
     <div className="flex h-full flex-col bg-gray-50">
       <div className="flex items-center justify-between border-b bg-white px-6 py-4">
@@ -104,82 +195,95 @@ export default function TypeEditor() {
       </div>
 
       <div className="flex-1 overflow-auto p-6">
-        {templates.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 text-gray-400" data-testid="empty-state">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="mb-3 h-12 w-12">
-              <rect x="3" y="3" width="7" height="7" />
-              <rect x="14" y="3" width="7" height="7" />
-              <rect x="3" y="14" width="7" height="7" />
-              <rect x="14" y="14" width="7" height="7" />
-            </svg>
-            <p className="text-sm">No element types defined yet</p>
-            <p className="mt-1 text-xs">Create reusable element blueprints to speed up diagram building</p>
-          </div>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {templates.map((tmpl) => {
-              const instanceCount = countLinkedElements(disciplines, tmpl.id);
-              return (
-                <div
-                  key={tmpl.id}
-                  className="rounded-lg border bg-white p-4 shadow-sm"
-                  data-testid="template-card"
-                >
-                  <div className="mb-2 flex items-start justify-between">
-                    <div>
-                      <h3 className="font-medium text-gray-800" data-testid="template-card-name">{tmpl.name}</h3>
-                      <span className="mt-0.5 inline-block rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600" data-testid="template-card-type">
-                        {TYPE_LABELS[tmpl.type] ?? tmpl.type}
-                      </span>
-                    </div>
-                    <span className="text-xs text-gray-400" data-testid="template-card-instances">
-                      {instanceCount} {instanceCount === 1 ? "instance" : "instances"}
-                    </span>
-                  </div>
+        {/* Diagram Types Section */}
+        <div className="mb-8">
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">Diagram Types</h2>
+          {templates.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-gray-400" data-testid="empty-state">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="mb-3 h-12 w-12">
+                <rect x="3" y="3" width="7" height="7" />
+                <rect x="14" y="3" width="7" height="7" />
+                <rect x="3" y="14" width="7" height="7" />
+                <rect x="14" y="14" width="7" height="7" />
+              </svg>
+              <p className="text-sm">No element types defined yet</p>
+              <p className="mt-1 text-xs">Create reusable element blueprints to speed up diagram building</p>
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {templates.map((tmpl) => {
+                const instanceCount = countLinkedElements(disciplines, tmpl.id);
+                const isSaved = savedIds.has(tmpl.id);
+                return renderTemplateCard(tmpl, {
+                  instanceCount,
+                  actions: (
+                    <>
+                      <button
+                        onClick={() =>
+                          setEditingTemplate({
+                            id: tmpl.id,
+                            values: { name: tmpl.name, type: tmpl.type, inputs: [...tmpl.inputs], outputs: [...tmpl.outputs] },
+                          })
+                        }
+                        className="rounded px-3 py-1 text-xs text-gray-600 hover:bg-gray-100"
+                        data-testid="edit-type-btn"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => handleDeleteClick(tmpl.id, tmpl.name)}
+                        className="rounded px-3 py-1 text-xs text-red-600 hover:bg-red-50"
+                        data-testid="delete-type-btn"
+                      >
+                        Delete
+                      </button>
+                      <button
+                        onClick={() => handleSave(tmpl)}
+                        className={`ml-auto rounded px-3 py-1 text-xs ${
+                          isSaved
+                            ? "text-green-600 hover:bg-green-50"
+                            : "text-blue-600 hover:bg-blue-50"
+                        }`}
+                        data-testid="save-type-btn"
+                      >
+                        {isSaved ? "Saved" : "Save"}
+                      </button>
+                    </>
+                  ),
+                });
+              })}
+            </div>
+          )}
+        </div>
 
-                  {tmpl.inputs.length > 0 && (
-                    <div className="mb-1 flex flex-wrap gap-1">
-                      {tmpl.inputs.map((val) => (
-                        <span key={val} className="rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-800">
-                          {val}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  {tmpl.outputs.length > 0 && (
-                    <div className="mb-2 flex flex-wrap gap-1">
-                      {tmpl.outputs.map((val) => (
-                        <span key={val} className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800">
-                          {val}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="mt-3 flex gap-2 border-t pt-3">
-                    <button
-                      onClick={() =>
-                        setEditingTemplate({
-                          id: tmpl.id,
-                          values: { name: tmpl.name, type: tmpl.type, inputs: [...tmpl.inputs], outputs: [...tmpl.outputs] },
-                        })
-                      }
-                      className="rounded px-3 py-1 text-xs text-gray-600 hover:bg-gray-100"
-                      data-testid="edit-type-btn"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => handleDeleteClick(tmpl.id, tmpl.name)}
-                      className="rounded px-3 py-1 text-xs text-red-600 hover:bg-red-50"
-                      data-testid="delete-type-btn"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+        {/* Saved Types Section */}
+        {savedTemplates.length > 0 && (
+          <div>
+            <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">Saved Types</h2>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {savedTemplates.map((tmpl) =>
+                renderTemplateCard(tmpl, {
+                  actions: (
+                    <>
+                      <button
+                        onClick={() => handleAddToDiagram(tmpl)}
+                        className="rounded px-3 py-1 text-xs text-blue-600 hover:bg-blue-50"
+                        data-testid="add-to-diagram-btn"
+                      >
+                        Add to Diagram
+                      </button>
+                      <button
+                        onClick={() => setConfirmDeleteSaved({ id: tmpl.id, name: tmpl.name })}
+                        className="rounded px-3 py-1 text-xs text-red-600 hover:bg-red-50"
+                        data-testid="delete-saved-type-btn"
+                      >
+                        Delete
+                      </button>
+                    </>
+                  ),
+                })
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -225,6 +329,39 @@ export default function TypeEditor() {
                 onClick={handleConfirmDelete}
                 className="rounded bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
                 data-testid="confirm-delete-btn"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmDeleteSaved && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+          onClick={() => setConfirmDeleteSaved(null)}
+          data-testid="delete-saved-confirm-backdrop"
+        >
+          <div
+            className="w-80 rounded-lg bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="mb-2 font-semibold text-gray-800">Delete Saved Type</h3>
+            <p className="mb-4 text-sm text-gray-600">
+              This will permanently remove "{confirmDeleteSaved.name}" from your saved types.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setConfirmDeleteSaved(null)}
+                className="rounded px-4 py-2 text-sm text-gray-600 hover:bg-gray-100"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDeleteSaved}
+                className="rounded bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
+                data-testid="confirm-delete-saved-btn"
               >
                 Delete
               </button>
