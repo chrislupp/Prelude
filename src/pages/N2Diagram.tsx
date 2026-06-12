@@ -50,6 +50,8 @@ export default function N2Diagram() {
   const dataRef = useRef<N2Data>(new N2Data());
   const [editingElement, setEditingElement] = useState<{ id: string; values: ElementValues } | null>(null);
   const [connCell, setConnCell] = useState<{ sourceId: string; targetId: string; x: number; y: number } | null>(null);
+  const [hoverConn, setHoverConn] = useState<{ x: number; y: number; sourceId: string; targetId: string } | null>(null);
+  const [pinnedConns, setPinnedConns] = useState<{ sourceId: string; targetId: string; dx?: number; dy?: number }[]>([]);
   const [editingProcess, setEditingProcess] = useState<ProcessValues | null>(null);
   const [draftSteps, setDraftSteps] = useState<string[]>([]);
   const [draftArrow, setDraftArrow] = useState(true);
@@ -518,6 +520,166 @@ export default function N2Diagram() {
       }
     }
   }, [toolMode, n2Data, addConnectionAutoVars]);
+
+  // Pan (view) mode: hover a coupling point to inspect its variables,
+  // click to pin the inspection card onto the diagram.
+  useEffect(() => {
+    const n2 = n2GroupRef.current;
+    if (!n2) return;
+
+    n2.selectAll(".connection-inspect").remove();
+
+    if (toolMode !== "pan") return;
+
+    const data = dataRef.current;
+    const leaves = walkElements(data.disciplines)
+      .map(({ el }) => el)
+      .filter((el) => !CONTAINER_TYPES.has(el.type));
+    const byId = new Map(leaves.map((el) => [el.id, el]));
+
+    type Pair = { src: N2Element; tgt: N2Element; conns: { outputName: string; inputName: string }[] };
+    const pairs: Pair[] = [];
+    for (const src of leaves) {
+      const byTarget = new Map<string, { outputName: string; inputName: string }[]>();
+      for (const c of src.conn) {
+        const list = byTarget.get(c.targetElementId) ?? [];
+        list.push({ outputName: c.outputName, inputName: c.inputName });
+        byTarget.set(c.targetElementId, list);
+      }
+      for (const [targetId, conns] of byTarget) {
+        const tgt = byId.get(targetId);
+        if (tgt) pairs.push({ src, tgt, conns });
+      }
+    }
+
+    // The coupling point sits at the connection elbow: (target cx, source cy)
+    const elbow = (p: Pair) => ({ x: p.tgt.x + p.tgt.width / 2, y: p.src.y + p.src.height / 2 });
+    const isPinned = (p: Pair) => pinnedConns.some((q) => q.sourceId === p.src.id && q.targetId === p.tgt.id);
+
+    // Pinned cards first so hover/click targets stay on top
+    for (const pin of pinnedConns) {
+      const pair = pairs.find((p) => p.src.id === pin.sourceId && p.tgt.id === pin.targetId);
+      if (!pair) continue;
+      const { x, y } = elbow(pair);
+      const title = `${pair.src.name} → ${pair.tgt.name}`;
+      const lines = pair.conns.map((c) => `${c.outputName} → ${c.inputName}`);
+      const lineH = 14;
+      const w = Math.max(title.length * 6.5, ...lines.map((l) => l.length * 6.2)) + 38;
+      const h = 26 + lines.length * lineH + 6;
+      let cdx = pin.dx ?? 12;
+      let cdy = pin.dy ?? 12;
+      // Leader line drawn under the card ties it back to its coupling point
+      const leader = n2
+        .append("line")
+        .attr("class", "connection-inspect")
+        .attr("x1", x)
+        .attr("y1", y)
+        .attr("x2", x + cdx + w / 2)
+        .attr("y2", y + cdy + h / 2)
+        .attr("stroke", "#64748b")
+        .attr("stroke-width", 1)
+        .attr("stroke-dasharray", "3 3");
+      n2.append("circle")
+        .attr("class", "connection-inspect")
+        .attr("cx", x)
+        .attr("cy", y)
+        .attr("r", 6)
+        .attr("fill", "none")
+        .attr("stroke", "#3b82f6")
+        .attr("stroke-width", 1.5);
+      const card = n2
+        .append("g")
+        .attr("class", "connection-inspect")
+        .attr("transform", `translate(${x + cdx}, ${y + cdy})`);
+      card.style("cursor", "grab").call(
+        d3
+          .drag<SVGGElement, unknown>()
+          .on("start", (event) => {
+            (event.sourceEvent as Event).stopPropagation();
+            card.style("cursor", "grabbing");
+          })
+          .on("drag", (event) => {
+            cdx += event.dx;
+            cdy += event.dy;
+            card.attr("transform", `translate(${x + cdx}, ${y + cdy})`);
+            leader.attr("x2", x + cdx + w / 2).attr("y2", y + cdy + h / 2);
+          })
+          .on("end", () => {
+            card.style("cursor", "grab");
+            // A redraw on plain clicks would detach the close button mid-click
+            if (cdx === (pin.dx ?? 12) && cdy === (pin.dy ?? 12)) return;
+            setPinnedConns((p) =>
+              p.map((q) => (q.sourceId === pair.src.id && q.targetId === pair.tgt.id ? { ...q, dx: cdx, dy: cdy } : q)),
+            );
+          }),
+      );
+      card
+        .append("rect")
+        .attr("width", w)
+        .attr("height", h)
+        .attr("rx", 6)
+        .attr("fill", "#0b1220")
+        .attr("fill-opacity", 0.92)
+        .attr("stroke", "#334155");
+      card
+        .append("text")
+        .attr("x", 10)
+        .attr("y", 17)
+        .attr("fill", "#e2e8f0")
+        .attr("font-size", 11)
+        .attr("font-weight", 600)
+        .text(title);
+      lines.forEach((l, i) => {
+        card
+          .append("text")
+          .attr("x", 10)
+          .attr("y", 34 + i * lineH)
+          .attr("fill", "#93c5fd")
+          .attr("font-size", 10)
+          .attr("font-family", "ui-monospace, SFMono-Regular, Menlo, monospace")
+          .text(l);
+      });
+      const close = card
+        .append("g")
+        .attr("transform", `translate(${w - 14}, 13)`)
+        .style("cursor", "pointer")
+        .on("click", (event: MouseEvent) => {
+          event.stopPropagation();
+          setPinnedConns((p) => p.filter((q) => !(q.sourceId === pair.src.id && q.targetId === pair.tgt.id)));
+        });
+      close.append("circle").attr("r", 7).attr("fill", "transparent");
+      close
+        .append("path")
+        .attr("d", "M -3 -3 L 3 3 M 3 -3 L -3 3")
+        .attr("stroke", "#94a3b8")
+        .attr("stroke-width", 1.5)
+        .attr("stroke-linecap", "round");
+    }
+
+    for (const pair of pairs) {
+      n2.append("circle")
+        .attr("class", "connection-inspect connection-inspect-target")
+        .attr("cx", elbow(pair).x)
+        .attr("cy", elbow(pair).y)
+        .attr("r", 12)
+        .attr("fill", "transparent")
+        .style("cursor", "pointer")
+        .on("mouseenter", (event: MouseEvent) => {
+          if (isPinned(pair)) return;
+          setHoverConn({ x: event.clientX, y: event.clientY, sourceId: pair.src.id, targetId: pair.tgt.id });
+        })
+        .on("mouseleave", () => setHoverConn(null))
+        .on("click", (event: MouseEvent) => {
+          event.stopPropagation();
+          setHoverConn(null);
+          setPinnedConns((p) =>
+            p.some((q) => q.sourceId === pair.src.id && q.targetId === pair.tgt.id)
+              ? p.filter((q) => !(q.sourceId === pair.src.id && q.targetId === pair.tgt.id))
+              : [...p, { sourceId: pair.src.id, targetId: pair.tgt.id }],
+          );
+        });
+    }
+  }, [toolMode, n2Data, pinnedConns]);
 
   // Processes mode: clickable process paths
   useEffect(() => {
@@ -1142,6 +1304,35 @@ export default function N2Diagram() {
         anchorY={connCell?.y ?? 0}
         allVariables={allVariables}
       />
+      {toolMode === "pan" && hoverConn && n2Data && (() => {
+        const src = n2Data.findElement(hoverConn.sourceId);
+        const tgt = n2Data.findElement(hoverConn.targetId);
+        if (!src || !tgt) return null;
+        const conns = src.conn.filter((c) => c.targetElementId === tgt.id);
+        return (
+          <div
+            className="pointer-events-none fixed z-50 rounded-lg border border-chrome-700 bg-chrome-900/95 px-3 py-2 shadow-xl shadow-black/40 backdrop-blur"
+            style={{ left: hoverConn.x + 14, top: hoverConn.y + 14 }}
+            data-testid="connection-inspect-tooltip"
+          >
+            <p className="text-xs font-semibold text-chrome-100">
+              {src.name}
+              <span className="mx-1 text-accent-400">→</span>
+              {tgt.name}
+            </p>
+            <ul className="mt-1 space-y-0.5">
+              {conns.map((c) => (
+                <li key={`${c.outputName}→${c.inputName}`} className="font-mono text-[11px] text-accent-300">
+                  {c.outputName}
+                  <span className="mx-1 text-chrome-400">→</span>
+                  {c.inputName}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1 text-[10px] text-chrome-400">Click to pin</p>
+          </div>
+        );
+      })()}
       <ProcessModal
         open={editingProcess !== null}
         onClose={() => setEditingProcess(null)}
