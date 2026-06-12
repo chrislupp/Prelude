@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import * as d3 from "d3";
 import { N2Data } from "mdo-n2";
-import type { N2StyleInput } from "mdo-n2";
+import type { N2StyleInput, N2Element } from "mdo-n2";
 import Toolbar from "../components/Toolbar";
 import { downloadFrameSVG, downloadFramePDF } from "../utils/exportDiagram";
 import ExportControls from "../components/ExportControls";
@@ -23,6 +23,17 @@ const UNIT_TO_INCHES: Record<string, number> = { in: 1, mm: 1 / 25.4, cm: 1 / 2.
 
 type CursorStyle = "default" | "grabbing" | "zoom-in" | "zoom-out";
 
+const CONTAINER_TYPES = new Set(["group", "partition"]);
+
+function walkElements(elems: N2Element[], parentId: string | null = null): { el: N2Element; parentId: string | null }[] {
+  const out: { el: N2Element; parentId: string | null }[] = [];
+  for (const el of elems) {
+    out.push({ el, parentId });
+    out.push(...walkElements(el.children, el.id));
+  }
+  return out;
+}
+
 export default function N2Diagram() {
   const navigate = useNavigate();
   const svgRef = useRef<SVGSVGElement>(null);
@@ -36,7 +47,7 @@ export default function N2Diagram() {
   const [selectedTemplate, setSelectedTemplate] = useState<N2Template | null>(null);
   const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
   const dataRef = useRef<N2Data>(new N2Data());
-  const [editingElement, setEditingElement] = useState<{ index: number; values: ElementValues } | null>(null);
+  const [editingElement, setEditingElement] = useState<{ id: string; values: ElementValues } | null>(null);
   const [connCell, setConnCell] = useState<{ sourceId: string; targetId: string; x: number; y: number } | null>(null);
   const [addingProcess, setAddingProcess] = useState(false);
   const [editingProcess, setEditingProcess] = useState<ProcessValues | null>(null);
@@ -48,7 +59,7 @@ export default function N2Diagram() {
   const [diagramScale, setDiagramScale] = useState(1);
   const [exportFontPt, setExportFontPt] = useState(14);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
-  const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElement, updateElement, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
+  const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
   const undoRef = useRef(undo);
   undoRef.current = undo;
   const redoRef = useRef(redo);
@@ -270,6 +281,27 @@ export default function N2Diagram() {
     const elems = data.disciplines;
     const btnSize = 18;
 
+    // Click-to-edit handles go in first so add/delete buttons stay clickable on
+    // top of them; containers before their children so children stay clickable too
+    const allElems = walkElements(data.disciplines);
+    for (const { el: elem, parentId } of allElems) {
+      n2.append("rect")
+        .attr("class", "edit-click-handle")
+        .attr("x", elem.x)
+        .attr("y", elem.y)
+        .attr("width", elem.width)
+        .attr("height", elem.height)
+        .attr("fill", "transparent")
+        .style("cursor", "pointer")
+        .on("click", (event: MouseEvent) => {
+          event.stopPropagation();
+          setEditingElement({
+            id: elem.id,
+            values: { name: elem.name, id: elem.id, type: elem.type, inputs: [...elem.inputs], outputs: [...elem.outputs], templateId: elem.templateId, parentId },
+          });
+        });
+    }
+
     // Compute gap positions: before first, between each pair, after last
     const gaps: { x: number; y: number; index: number }[] = [];
 
@@ -339,10 +371,9 @@ export default function N2Diagram() {
         setMenuAnchor({ x: event.clientX, y: event.clientY });
       });
     }
-    // Delete buttons on each element
+    // Delete buttons cover every element, nested ones included
     const delSize = 14;
-    for (let i = 0; i < elems.length; i++) {
-      const elem = elems[i];
+    for (const { el: elem } of allElems) {
       const delGroup = n2
         .append("g")
         .attr("class", "delete-element-btn")
@@ -388,32 +419,13 @@ export default function N2Diagram() {
           d3.select(this).select("circle").attr("fill", "#fecaca");
         });
 
-      const idx = i;
       delGroup.on("click", (event: MouseEvent) => {
         event.stopPropagation();
-        removeElement(idx);
+        if (elem.children.length > 0 && !window.confirm(`Delete "${elem.name}" and its ${elem.children.length} nested element(s)?`)) return;
+        removeElementById(elem.id);
       });
     }
-    // Click-to-edit handles on each element
-    for (let i = 0; i < elems.length; i++) {
-      const elem = elems[i];
-      n2.append("rect")
-        .attr("class", "edit-click-handle")
-        .attr("x", elem.x)
-        .attr("y", elem.y)
-        .attr("width", elem.width)
-        .attr("height", elem.height)
-        .attr("fill", "transparent")
-        .style("cursor", "pointer")
-        .on("click", (event: MouseEvent) => {
-          event.stopPropagation();
-          setEditingElement({
-            index: i,
-            values: { name: elem.name, id: elem.id, type: elem.type, inputs: [...elem.inputs], outputs: [...elem.outputs], templateId: elem.templateId },
-          });
-        });
-    }
-  }, [toolMode, n2Data, removeElement]);
+  }, [toolMode, n2Data, removeElementById]);
 
   // Connections mode: every off-diagonal cell is a click target.
   // Click an empty cell to connect source (row) → target (column); when the
@@ -429,7 +441,10 @@ export default function N2Diagram() {
     if (toolMode !== "connections") return;
 
     const data = dataRef.current;
-    const elems = data.disciplines;
+    // Containers don't carry I/O — the connection matrix is built from leaf elements
+    const elems = walkElements(data.disciplines)
+      .map(({ el }) => el)
+      .filter((el) => !CONTAINER_TYPES.has(el.type));
 
     for (let i = 0; i < elems.length; i++) {
       for (let j = 0; j < elems.length; j++) {
@@ -889,8 +904,8 @@ export default function N2Diagram() {
     }
   };
 
-  const handleAddElement = (name: string, id: string, type: string, inputs: string[], outputs: string[], templateId?: string) => {
-    addElement(name, id, type, insertIndex ?? undefined, inputs, outputs, templateId);
+  const handleAddElement = (name: string, id: string, type: string, inputs: string[], outputs: string[], templateId?: string, parentId?: string | null) => {
+    addElement(name, id, type, parentId ? undefined : insertIndex ?? undefined, inputs, outputs, templateId, parentId ?? undefined);
     setInsertIndex(null);
     setSelectedTemplate(null);
   };
@@ -912,12 +927,25 @@ export default function N2Diagram() {
     setInsertIndex(null);
   };
 
-  const handleEditElement = (name: string, id: string, type: string, inputs: string[], outputs: string[]) => {
+  const handleEditElement = (name: string, id: string, type: string, inputs: string[], outputs: string[], _templateId?: string, parentId?: string | null) => {
     if (editingElement) {
-      updateElement(editingElement.index, name, id, type, inputs, outputs);
+      updateElementById(editingElement.id, name, id, type, inputs, outputs, parentId);
       setEditingElement(null);
     }
   };
+
+  const allElementEntries = n2Data ? walkElements(n2Data.disciplines) : [];
+  const allIds = allElementEntries.map(({ el }) => el.id);
+  const containerOptions = allElementEntries
+    .filter(({ el }) => CONTAINER_TYPES.has(el.type))
+    .map(({ el }) => ({ id: el.id, name: el.name }));
+  // When editing, an element can't be placed inside itself or its own subtree
+  const editContainerOptions = (() => {
+    if (!editingElement) return containerOptions;
+    const self = allElementEntries.find(({ el }) => el.id === editingElement.id);
+    const excluded = new Set(self ? [self.el.id, ...walkElements(self.el.children).map(({ el }) => el.id)] : []);
+    return containerOptions.filter((c) => !excluded.has(c.id));
+  })();
 
   return (
     <div className="relative h-full w-full">
@@ -940,9 +968,10 @@ export default function N2Diagram() {
         open={showAddModal}
         onClose={() => { setInsertIndex(null); setSelectedTemplate(null); }}
         onSubmit={handleAddElement}
-        existingIds={n2Data?.disciplines.map((d) => d.id) ?? []}
+        existingIds={allIds}
         templates={selectedTemplate ? [selectedTemplate] : []}
         preselectedTemplateId={selectedTemplate?.id}
+        containers={containerOptions}
       />
       <AddElementModal
         open={editingElement !== null}
@@ -950,9 +979,10 @@ export default function N2Diagram() {
         onSubmit={handleEditElement}
         mode="edit"
         initialValues={editingElement?.values}
-        existingIds={n2Data?.disciplines.map((d) => d.id) ?? []}
+        existingIds={allIds}
         templates={n2Data?.templates ?? []}
         onUnlink={unlinkElement}
+        containers={editContainerOptions}
       />
       <ConnectionPopover
         open={connCell !== null}

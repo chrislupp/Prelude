@@ -82,7 +82,7 @@ describe("AddElementModal", () => {
     await userEvent.type(screen.getByTestId("element-name-input"), "Newton");
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
 
-    expect(onSubmit).toHaveBeenCalledWith("Newton", "newton", "solver", [], [], undefined);
+    expect(onSubmit).toHaveBeenCalledWith("Newton", "newton", "solver", [], [], undefined, null);
   });
 
   it("calls onClose on Cancel click", async () => {
@@ -118,7 +118,7 @@ describe("AddElementModal", () => {
     await userEvent.type(screen.getByTestId("element-name-input"), "Structures");
     await userEvent.keyboard("{Enter}");
 
-    expect(onSubmit).toHaveBeenCalledWith("Structures", "structures", "explicit", [], [], undefined);
+    expect(onSubmit).toHaveBeenCalledWith("Structures", "structures", "explicit", [], [], undefined, null);
   });
 
   describe("duplicate ID validation", () => {
@@ -319,7 +319,7 @@ describe("AddElementModal", () => {
 
       await userEvent.click(screen.getByRole("button", { name: "Add" }));
 
-      expect(onSubmit).toHaveBeenCalledWith("Aero", "aero", "explicit", ["velocity", "altitude"], ["drag"], undefined);
+      expect(onSubmit).toHaveBeenCalledWith("Aero", "aero", "explicit", ["velocity", "altitude"], ["drag"], undefined, null);
     });
 
     it("submits empty I/O arrays for unsupported types", async () => {
@@ -335,7 +335,7 @@ describe("AddElementModal", () => {
 
       await userEvent.click(screen.getByRole("button", { name: "Add" }));
 
-      expect(onSubmit).toHaveBeenCalledWith("MyGroup", "mygroup", "group", [], [], undefined);
+      expect(onSubmit).toHaveBeenCalledWith("MyGroup", "mygroup", "group", [], [], undefined, null);
     });
 
     it("pre-populates I/O in edit mode", async () => {
@@ -439,7 +439,7 @@ describe("AddElementModal", () => {
       await userEvent.click(screen.getByRole("button", { name: "Add" }));
 
       expect(onSubmit).toHaveBeenCalledWith(
-        "Instance 1", "instance_1", "solver", ["velocity", "altitude"], ["drag", "lift"], "t1",
+        "Instance 1", "instance_1", "solver", ["velocity", "altitude"], ["drag", "lift"], "t1", null,
       );
     });
 

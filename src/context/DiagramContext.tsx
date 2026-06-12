@@ -19,9 +19,10 @@ interface DiagramContextValue {
   setFilePath: (path: string | null) => void;
   dirty: boolean;
   markSaved: () => void;
-  addElement: (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], templateId?: string) => void;
-  removeElement: (index: number) => void;
-  updateElement: (index: number, name: string, id: string, type: string, inputs?: string[], outputs?: string[]) => void;
+  addElement: (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], templateId?: string, parentId?: string) => void;
+  removeElementById: (elementId: string) => void;
+  /** Updates an element anywhere in the tree; newParentId moves it (null = top level, undefined = keep). */
+  updateElementById: (elementId: string, name: string, id: string, type: string, inputs?: string[], outputs?: string[], newParentId?: string | null) => void;
   addConnection: (sourceId: string, targetId: string, outputName: string, inputName: string) => void;
   /** Adds the connection, creating the output/input variables if they don't exist yet */
   addConnectionAutoVars: (sourceId: string, targetId: string, outputName: string, inputName: string) => void;
@@ -65,6 +66,16 @@ function findAllElements(disciplines: N2Element[]): N2Element[] {
   };
   walk(disciplines);
   return result;
+}
+
+/** Returns the array (top-level or a container's children) holding the element. */
+function findContainingArray(disciplines: N2Element[], elementId: string): N2Element[] | null {
+  if (disciplines.some((e) => e.id === elementId)) return disciplines;
+  for (const el of disciplines) {
+    const found = findContainingArray(el.children, elementId);
+    if (found) return found;
+  }
+  return null;
 }
 
 export function DiagramProvider({ children }: { children: ReactNode }) {
@@ -126,35 +137,40 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   const canRedo = futureRef.current.length > 0;
 
   const addElement = useCallback(
-    (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], templateId?: string) => {
+    (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], templateId?: string, parentId?: string) => {
       const current = n2Data ?? new N2Data();
       const elem = new N2Element(name, id, type);
       if (templateId) elem.templateId = templateId;
       if (inputs) inputs.forEach((v) => elem.addInput(v));
       if (outputs) outputs.forEach((v) => elem.addOutput(v));
-      if (index !== undefined && index >= 0 && index <= current.disciplines.length) {
-        current.disciplines.splice(index, 0, elem);
+      const parent = parentId ? findAllElements(current.disciplines).find((e) => e.id === parentId) : undefined;
+      const target = parent ? parent.children : current.disciplines;
+      if (index !== undefined && index >= 0 && index <= target.length) {
+        target.splice(index, 0, elem);
       } else {
-        current.disciplines.push(elem);
+        target.push(elem);
       }
       commit(current);
     },
     [n2Data, commit],
   );
 
-  const removeElement = useCallback(
-    (index: number) => {
-      if (!n2Data || index < 0 || index >= n2Data.disciplines.length) return;
-      n2Data.disciplines.splice(index, 1);
+  const removeElementById = useCallback(
+    (elementId: string) => {
+      if (!n2Data) return;
+      const arr = findContainingArray(n2Data.disciplines, elementId);
+      if (!arr) return;
+      arr.splice(arr.findIndex((e) => e.id === elementId), 1);
       commit(n2Data);
     },
     [n2Data, commit],
   );
 
-  const updateElement = useCallback(
-    (index: number, name: string, id: string, type: string, inputs?: string[], outputs?: string[]) => {
-      if (!n2Data || index < 0 || index >= n2Data.disciplines.length) return;
-      const elem = n2Data.disciplines[index];
+  const updateElementById = useCallback(
+    (elementId: string, name: string, id: string, type: string, inputs?: string[], outputs?: string[], newParentId?: string | null) => {
+      if (!n2Data) return;
+      const elem = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
+      if (!elem) return;
       elem.name = name;
       elem.id = id;
       elem.type = type;
@@ -165,6 +181,16 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       if (outputs) {
         [...elem.outputs].forEach((v) => elem.removeOutput(v));
         outputs.forEach((v) => elem.addOutput(v));
+      }
+      if (newParentId !== undefined) {
+        const currentArr = findContainingArray(n2Data.disciplines, elem.id)!;
+        const newParent = newParentId ? findAllElements(n2Data.disciplines).find((e) => e.id === newParentId) : undefined;
+        const targetArr = newParent ? newParent.children : n2Data.disciplines;
+        // Reject moves into the element's own subtree
+        if (targetArr !== currentArr && (!newParent || !findAllElements(elem.children).some((e) => e.id === newParent.id)) && newParent?.id !== elem.id) {
+          currentArr.splice(currentArr.findIndex((e) => e.id === elem.id), 1);
+          targetArr.push(elem);
+        }
       }
       commit(n2Data);
     },
@@ -318,7 +344,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElement, updateElement, addConnection, addConnectionAutoVars, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, addConnection, addConnectionAutoVars, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
       {children}
     </DiagramContext.Provider>
   );

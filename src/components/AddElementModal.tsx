@@ -35,21 +35,24 @@ export interface ElementValues {
   inputs?: string[];
   outputs?: string[];
   templateId?: string;
+  parentId?: string | null;
 }
 
 interface AddElementModalProps {
   open: boolean;
   onClose: () => void;
-  onSubmit: (name: string, id: string, type: string, inputs: string[], outputs: string[], templateId?: string) => void;
+  onSubmit: (name: string, id: string, type: string, inputs: string[], outputs: string[], templateId?: string, parentId?: string | null) => void;
   mode?: "add" | "edit";
   initialValues?: ElementValues;
   existingIds?: string[];
   templates?: N2Template[];
   onUnlink?: (elementId: string) => void;
   preselectedTemplateId?: string;
+  /** Group/partition elements this element may be placed inside (excluding itself and its subtree). */
+  containers?: { id: string; name: string }[];
 }
 
-export default function AddElementModal({ open, onClose, onSubmit, mode = "add", initialValues, existingIds = [], templates = [], onUnlink, preselectedTemplateId }: AddElementModalProps) {
+export default function AddElementModal({ open, onClose, onSubmit, mode = "add", initialValues, existingIds = [], templates = [], onUnlink, preselectedTemplateId, containers = [] }: AddElementModalProps) {
   const [name, setName] = useState("");
   const [id, setId] = useState("");
   const [type, setType] = useState<string>("explicit");
@@ -60,6 +63,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
   const [outputText, setOutputText] = useState("");
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
   const [isLinked, setIsLinked] = useState(false);
+  const [parentId, setParentId] = useState<string>("");
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   // Get type from selected template when one is active
@@ -83,6 +87,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         setOutputs(initialValues.outputs ? [...initialValues.outputs] : []);
         setSelectedTemplateId("");
         setIsLinked(!!initialValues.templateId);
+        setParentId(initialValues.parentId ?? "");
       } else {
         setName("");
         setId("");
@@ -92,6 +97,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         setOutputs([]);
         setSelectedTemplateId(preselectedTemplateId ?? "");
         setIsLinked(false);
+        setParentId("");
       }
       setInputText("");
       setOutputText("");
@@ -171,7 +177,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
 
   const handleSubmit = () => {
     if (canSubmit) {
-      onSubmit(name.trim(), id.trim(), effectiveType, supportsIO ? inputs : [], supportsIO ? outputs : [], submitTemplateId);
+      onSubmit(name.trim(), id.trim(), effectiveType, supportsIO ? inputs : [], supportsIO ? outputs : [], submitTemplateId, parentId || null);
     }
   };
 
@@ -292,6 +298,25 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           <p className="mb-3 text-xs text-red-400" data-testid="duplicate-id-error">
             An element with ID "{trimmedId}" already exists
           </p>
+        )}
+
+        {containers.length > 0 && (
+          <>
+            <label className="mb-1 block text-sm font-medium text-chrome-300">Place inside</label>
+            <select
+              value={parentId}
+              onChange={(e) => setParentId(e.target.value)}
+              className="mb-3 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+              data-testid="element-parent-select"
+            >
+              <option value="">Top level</option>
+              {containers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </>
         )}
 
         {supportsIO && (
