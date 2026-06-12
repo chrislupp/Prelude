@@ -13,6 +13,8 @@ interface DiagramContextValue {
   removeElement: (index: number) => void;
   updateElement: (index: number, name: string, id: string, type: string, inputs?: string[], outputs?: string[]) => void;
   addConnection: (sourceId: string, targetId: string, outputName: string, inputName: string) => void;
+  /** Adds the connection, creating the output/input variables if they don't exist yet */
+  addConnectionAutoVars: (sourceId: string, targetId: string, outputName: string, inputName: string) => void;
   removeConnection: (sourceId: string, targetId: string, outputName: string, inputName: string) => void;
   updateConnection: (oldSourceId: string, oldTargetId: string, oldOutput: string, oldInput: string, newSourceId: string, newTargetId: string, newOutput: string, newInput: string) => void;
   addProcess: (steps: string[], arrow?: boolean) => void;
@@ -106,6 +108,21 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       const allElems = findAllElements(n2Data.disciplines);
       const source = allElems.find((e) => e.id === sourceId);
       if (!source) return;
+      source.addConnection(targetId, outputName, inputName);
+      setN2Data(cloneN2Data(n2Data));
+    },
+    [n2Data],
+  );
+
+  const addConnectionAutoVars = useCallback(
+    (sourceId: string, targetId: string, outputName: string, inputName: string) => {
+      if (!n2Data) return;
+      const allElems = findAllElements(n2Data.disciplines);
+      const source = allElems.find((e) => e.id === sourceId);
+      const target = allElems.find((e) => e.id === targetId);
+      if (!source || !target) return;
+      source.addOutput(outputName);
+      target.addInput(inputName);
       source.addConnection(targetId, outputName, inputName);
       setN2Data(cloneN2Data(n2Data));
     },
@@ -232,7 +249,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, addElement, removeElement, updateElement, addConnection, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, addElement, removeElement, updateElement, addConnection, addConnectionAutoVars, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement }}>
       {children}
     </DiagramContext.Provider>
   );

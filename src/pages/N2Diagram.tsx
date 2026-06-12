@@ -11,8 +11,7 @@ import AddElementModal from "../components/AddElementModal";
 import type { ElementValues } from "../components/AddElementModal";
 import AddElementMenu from "../components/AddElementMenu";
 import type { N2Template } from "mdo-n2";
-import ConnectionModal from "../components/ConnectionModal";
-import type { ConnectionValues } from "../components/ConnectionModal";
+import ConnectionPopover from "../components/ConnectionPopover";
 import ProcessModal from "../components/ProcessModal";
 import type { ProcessValues } from "../components/ProcessModal";
 import type { ToolMode } from "../components/Toolbar";
@@ -37,8 +36,7 @@ export default function N2Diagram() {
   const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
   const dataRef = useRef<N2Data>(new N2Data());
   const [editingElement, setEditingElement] = useState<{ index: number; values: ElementValues } | null>(null);
-  const [addConnectionSource, setAddConnectionSource] = useState<string | null>(null);
-  const [editingConnection, setEditingConnection] = useState<ConnectionValues | null>(null);
+  const [connCell, setConnCell] = useState<{ sourceId: string; targetId: string; x: number; y: number } | null>(null);
   const [addingProcess, setAddingProcess] = useState(false);
   const [editingProcess, setEditingProcess] = useState<ProcessValues | null>(null);
   const [exportFrame, setExportFrame] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
@@ -49,7 +47,7 @@ export default function N2Diagram() {
   const [diagramScale, setDiagramScale] = useState(1);
   const [exportFontPt, setExportFontPt] = useState(14);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
-  const { n2Data, addElement, removeElement, updateElement, addConnection, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, unlinkElement } = useDiagram();
+  const { n2Data, addElement, removeElement, updateElement, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement } = useDiagram();
 
   useEffect(() => {
     toolModeRef.current = toolMode;
@@ -377,102 +375,85 @@ export default function N2Diagram() {
     }
   }, [toolMode, n2Data, removeElement]);
 
-  // Connections mode: clickable coupling points and "+" buttons on diagonal cells
+  // Connections mode: every off-diagonal cell is a click target.
+  // Click an empty cell to connect source (row) → target (column); when the
+  // variable pair is unambiguous the connection is created instantly,
+  // otherwise (and for existing couplings) a popover opens on the cell.
   useEffect(() => {
     const n2 = n2GroupRef.current;
     if (!n2) return;
 
-    n2.selectAll(".connection-hit-area").remove();
-    n2.selectAll(".add-connection-btn").remove();
+    n2.selectAll(".connection-cell").remove();
+    n2.selectAll(".connection-cell-highlight").remove();
 
     if (toolMode !== "connections") return;
 
     const data = dataRef.current;
-
-    // Add transparent hit areas over coupling circles for click targeting
-    n2.select("#coupling").selectAll<SVGCircleElement, unknown>("circle").each(function () {
-      const circle = d3.select(this);
-      const cx = parseFloat(circle.attr("cx"));
-      const cy = parseFloat(circle.attr("cy"));
-      const source = circle.attr("data-source");
-      const target = circle.attr("data-target");
-      const output = circle.attr("data-output");
-      const input = circle.attr("data-input");
-      if (!source || !target || !output || !input) return;
-
-      n2.append("circle")
-        .attr("class", "connection-hit-area")
-        .attr("cx", cx)
-        .attr("cy", cy)
-        .attr("r", 15)
-        .attr("fill", "transparent")
-        .style("cursor", "pointer")
-        .on("mouseenter", function () {
-          circle.attr("r", 10).attr("stroke-width", 2);
-        })
-        .on("mouseleave", function () {
-          circle.attr("r", 7).attr("stroke-width", 1);
-        })
-        .on("click", (event: MouseEvent) => {
-          event.stopPropagation();
-          setEditingConnection({ sourceId: source, targetId: target, outputName: output, inputName: input });
-        });
-    });
-
-    // "+" buttons on diagonal cells for adding connections
     const elems = data.disciplines;
-    const btnSize = 16;
-    for (const elem of elems) {
-      const btnGroup = n2
-        .append("g")
-        .attr("class", "add-connection-btn")
-        .attr("transform", `translate(${elem.x + elem.width / 2 - btnSize / 2}, ${elem.y + elem.height / 2 - btnSize / 2})`)
-        .style("cursor", "pointer");
 
-      btnGroup
-        .append("circle")
-        .attr("cx", btnSize / 2)
-        .attr("cy", btnSize / 2)
-        .attr("r", btnSize / 2)
-        .attr("fill", "#dbeafe")
-        .attr("stroke", "#60a5fa")
-        .attr("stroke-width", 1);
+    for (let i = 0; i < elems.length; i++) {
+      for (let j = 0; j < elems.length; j++) {
+        if (i === j) continue;
+        const src = elems[i];
+        const tgt = elems[j];
+        // Cell (row i, col j): row band from source, column band from target
+        const cellX = tgt.x;
+        const cellY = src.y;
+        const cellW = tgt.width;
+        const cellH = src.height;
 
-      btnGroup
-        .append("line")
-        .attr("x1", btnSize / 2)
-        .attr("y1", btnSize * 0.25)
-        .attr("x2", btnSize / 2)
-        .attr("y2", btnSize * 0.75)
-        .attr("stroke", "#2563eb")
-        .attr("stroke-width", 1.5)
-        .attr("stroke-linecap", "round");
+        const cell = n2
+          .append("rect")
+          .attr("class", "connection-cell")
+          .attr("x", cellX)
+          .attr("y", cellY)
+          .attr("width", cellW)
+          .attr("height", cellH)
+          .attr("fill", "transparent")
+          .style("cursor", "pointer");
 
-      btnGroup
-        .append("line")
-        .attr("x1", btnSize * 0.25)
-        .attr("y1", btnSize / 2)
-        .attr("x2", btnSize * 0.75)
-        .attr("y2", btnSize / 2)
-        .attr("stroke", "#2563eb")
-        .attr("stroke-width", 1.5)
-        .attr("stroke-linecap", "round");
+        cell.append("title").text(`${src.name} → ${tgt.name}`);
 
-      btnGroup
-        .on("mouseenter", function () {
-          d3.select(this).select("circle").attr("fill", "#bfdbfe");
-        })
-        .on("mouseleave", function () {
-          d3.select(this).select("circle").attr("fill", "#dbeafe");
-        });
-
-      const elemId = elem.id;
-      btnGroup.on("click", (event: MouseEvent) => {
-        event.stopPropagation();
-        setAddConnectionSource(elemId);
-      });
+        cell
+          .on("mouseenter", function () {
+            d3.select(this)
+              .attr("fill", "rgba(59,130,246,0.08)")
+              .attr("stroke", "#3b82f6")
+              .attr("stroke-width", 1.5)
+              .attr("stroke-dasharray", "4 3");
+            // Highlight the source row element and target column element
+            const hl = n2.append("g").attr("class", "connection-cell-highlight").attr("pointer-events", "none");
+            for (const el of [src, tgt]) {
+              hl.append("rect")
+                .attr("x", el.x)
+                .attr("y", el.y)
+                .attr("width", el.width)
+                .attr("height", el.height)
+                .attr("fill", "rgba(59,130,246,0.10)")
+                .attr("rx", el.radius);
+            }
+          })
+          .on("mouseleave", function () {
+            d3.select(this)
+              .attr("fill", "transparent")
+              .attr("stroke", null)
+              .attr("stroke-width", null)
+              .attr("stroke-dasharray", null);
+            n2.selectAll(".connection-cell-highlight").remove();
+          })
+          .on("click", (event: MouseEvent) => {
+            event.stopPropagation();
+            const existing = src.conn.filter((c) => c.targetElementId === tgt.id);
+            // Instant create when there's exactly one possible variable pair
+            if (existing.length === 0 && src.outputs.length === 1 && tgt.inputs.length === 1) {
+              addConnectionAutoVars(src.id, tgt.id, src.outputs[0], tgt.inputs[0]);
+              return;
+            }
+            setConnCell({ sourceId: src.id, targetId: tgt.id, x: event.clientX, y: event.clientY });
+          });
+      }
     }
-  }, [toolMode, n2Data]);
+  }, [toolMode, n2Data, addConnectionAutoVars]);
 
   // Processes mode: clickable process paths
   useEffect(() => {
@@ -933,22 +914,23 @@ export default function N2Diagram() {
         templates={n2Data?.templates ?? []}
         onUnlink={unlinkElement}
       />
-      <ConnectionModal
-        open={addConnectionSource !== null}
-        onClose={() => setAddConnectionSource(null)}
-        onAdd={addConnection}
-        elements={n2Data?.disciplines ?? []}
-        defaultSourceId={addConnectionSource ?? undefined}
-      />
-      <ConnectionModal
-        open={editingConnection !== null}
-        onClose={() => setEditingConnection(null)}
-        onAdd={addConnection}
-        onUpdate={updateConnection}
-        onDelete={removeConnection}
-        mode="edit"
-        initialValues={editingConnection ?? undefined}
-        elements={n2Data?.disciplines ?? []}
+      <ConnectionPopover
+        open={connCell !== null}
+        onClose={() => setConnCell(null)}
+        source={connCell ? n2Data?.disciplines.find((d) => d.id === connCell.sourceId) ?? null : null}
+        target={connCell ? n2Data?.disciplines.find((d) => d.id === connCell.targetId) ?? null : null}
+        connections={
+          connCell
+            ? (n2Data?.disciplines
+                .find((d) => d.id === connCell.sourceId)
+                ?.conn.filter((c) => c.targetElementId === connCell.targetId)
+                .map((c) => ({ outputName: c.outputName, inputName: c.inputName })) ?? [])
+            : []
+        }
+        onAdd={(out, inp) => connCell && addConnectionAutoVars(connCell.sourceId, connCell.targetId, out, inp)}
+        onRemove={(out, inp) => connCell && removeConnection(connCell.sourceId, connCell.targetId, out, inp)}
+        anchorX={connCell?.x ?? 0}
+        anchorY={connCell?.y ?? 0}
       />
       <ProcessModal
         open={addingProcess}
@@ -1000,18 +982,9 @@ export default function N2Diagram() {
         />
       )}
       {toolMode === "connections" && (
-        <button
-          onClick={() => setAddConnectionSource("")}
-          className="absolute bottom-6 right-6 flex items-center gap-2 rounded-full bg-blue-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg hover:bg-blue-700"
-          aria-label="Add connection"
-          data-testid="add-connection-fab"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-          Add Connection
-        </button>
+        <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 rounded-full bg-gray-900/80 px-4 py-2 text-xs text-white shadow-lg">
+          Click a cell to connect <span className="font-semibold">row → column</span>
+        </div>
       )}
     </div>
   );
