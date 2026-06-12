@@ -53,6 +53,8 @@ export default function N2Diagram() {
   const [editingProcess, setEditingProcess] = useState<ProcessValues | null>(null);
   const [draftSteps, setDraftSteps] = useState<string[]>([]);
   const [draftArrow, setDraftArrow] = useState(true);
+  const draftStepsRef = useRef(draftSteps);
+  draftStepsRef.current = draftSteps;
   const [exportFrame, setExportFrame] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [figureWidth, setFigureWidth] = useState(6.5);
   const [figureHeight, setFigureHeight] = useState(4.5);
@@ -108,6 +110,11 @@ export default function N2Diagram() {
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
+        // Mid-draft, Cmd+Z takes back the last clicked step, not a diagram edit
+        if (!e.shiftKey && toolModeRef.current === "processes" && draftStepsRef.current.length > 0) {
+          setDraftSteps((s) => s.slice(0, -1));
+          return;
+        }
         if (e.shiftKey) redoRef.current();
         else undoRef.current();
         return;
@@ -649,6 +656,7 @@ export default function N2Diagram() {
         .attr("y", el.y)
         .attr("width", el.width)
         .attr("height", el.height)
+        .attr("rx", el.radius)
         .attr("fill", "transparent")
         .style("cursor", "pointer")
         .on("mouseenter", function () {
@@ -674,13 +682,18 @@ export default function N2Diagram() {
       .map((id) => data.findElement(id))
       .filter((el): el is N2Element => el !== null);
 
-    if (stepElems.length >= 2) {
-      const d = stepElems
-        .map((el, i) => `${i === 0 ? "M" : "L"} ${el.x + el.width / 2} ${el.y + el.height / 2}`)
-        .join(" ");
+    // Preview uses the same orthogonal routing as mdo-n2's renderProcess
+    for (let i = 0; i < stepElems.length - 1; i++) {
+      const src = stepElems[i];
+      const tgt = stepElems[i + 1];
+      const srcCx = src.x + src.width / 2;
+      const srcCy = src.y + src.height / 2;
+      const tgtCx = tgt.x + tgt.width / 2;
+      const tgtCy = tgt.y + tgt.height / 2;
+      const tgtEdgeY = tgtCy > srcCy ? tgt.y : tgt.y + tgt.height;
       overlay
         .append("path")
-        .attr("d", d)
+        .attr("d", `M ${srcCx},${srcCy} L ${tgtCx},${srcCy} L ${tgtCx},${tgtEdgeY}`)
         .attr("fill", "none")
         .attr("stroke", "#3b82f6")
         .attr("stroke-width", 1.5)

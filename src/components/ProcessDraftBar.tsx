@@ -66,6 +66,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
           >
             Cancel
           </button>
+          <span className="shrink-0 text-[10px] text-chrome-400">⌫ / ⌘Z undo step</span>
         </>
       )}
     </div>
