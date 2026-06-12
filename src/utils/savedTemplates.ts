@@ -2,7 +2,7 @@ import { exists, mkdir, readDir, readTextFile, writeTextFile, remove } from "@ta
 import { homeDir, join } from "@tauri-apps/api/path";
 import { N2Template } from "mdo-n2";
 
-const CONFIG_DIR = ".stargazer";
+const CONFIG_DIR = ".prelude";
 const TEMPLATES_DIR = "templates";
 
 async function templatesPath(): Promise<string> {

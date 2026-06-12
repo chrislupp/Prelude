@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Stargazer is an Augmented N2 Diagram Editor — a Tauri 2 desktop app for creating, editing, and visualizing N2 (Design Structure Matrix) diagrams used in multidisciplinary design optimization (MDO). Licensed under AGPL-3.0.
+Prelude is an Augmented N2 Diagram Editor — a Tauri 2 desktop app for creating, editing, and visualizing N2 (Design Structure Matrix) diagrams used in multidisciplinary design optimization (MDO). Licensed under AGPL-3.0.
 
 ## Commands
 

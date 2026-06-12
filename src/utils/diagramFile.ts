@@ -118,7 +118,7 @@ const MAX_RECENT = 6;
 
 async function recentFilePath(): Promise<string> {
   const { homeDir, join } = await import("@tauri-apps/api/path");
-  return join(await homeDir(), ".stargazer", "recent.json");
+  return join(await homeDir(), ".prelude", "recent.json");
 }
 
 export async function loadRecentFiles(): Promise<string[]> {
@@ -139,7 +139,7 @@ export async function addRecentFile(path: string): Promise<void> {
   try {
     const { exists, mkdir, writeTextFile } = await import("@tauri-apps/plugin-fs");
     const { homeDir, join } = await import("@tauri-apps/api/path");
-    const dir = await join(await homeDir(), ".stargazer");
+    const dir = await join(await homeDir(), ".prelude");
     if (!(await exists(dir))) await mkdir(dir, { recursive: true });
     const current = await loadRecentFiles();
     const updated = [path, ...current.filter((p) => p !== path)].slice(0, MAX_RECENT);

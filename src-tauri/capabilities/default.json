@@ -17,8 +17,8 @@
     {
       "identifier": "fs:scope",
       "allow": [
-        "$HOME/.stargazer",
-        "$HOME/.stargazer/**"
+        "$HOME/.prelude",
+        "$HOME/.prelude/**"
       ]
     }
   ]

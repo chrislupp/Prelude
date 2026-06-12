@@ -30,7 +30,7 @@ function renderHome(onData?: (data: unknown) => void) {
 describe("Home", () => {
   it("renders title and subtitle", () => {
     renderHome();
-    expect(screen.getByText("Stargazer")).toBeInTheDocument();
+    expect(screen.getByText("Prelude")).toBeInTheDocument();
     expect(screen.getByText("N2 Diagram Editor")).toBeInTheDocument();
   });
 
@@ -90,7 +90,7 @@ describe("Home", () => {
     });
 
     // Should still be on home page
-    expect(screen.getByText("Stargazer")).toBeInTheDocument();
+    expect(screen.getByText("Prelude")).toBeInTheDocument();
     alertSpy.mockRestore();
   });
 

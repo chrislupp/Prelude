@@ -4,7 +4,7 @@ import { validateInput, convert, N2Data } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { useDiagram } from "../context/DiagramContext";
 import { isTauri, openDiagramDialog, readDiagramFile, loadRecentFiles, applyExtraFields } from "../utils/diagramFile";
-import logo from "../assets/stargazer_icon.svg";
+import logo from "../assets/prelude_logo.svg";
 
 // Deterministic pseudo-random starfield so the backdrop is stable per launch
 const STARS = Array.from({ length: 90 }, (_, i) => {
@@ -158,14 +158,14 @@ export default function Home() {
         <img
           src={logo}
           alt=""
-          className="rise-in h-24 w-24"
-          style={{ animationDelay: "0ms", filter: "drop-shadow(0 0 24px rgba(0,178,169,0.35))" }}
+          className="rise-in h-20 w-auto"
+          style={{ animationDelay: "0ms", filter: "drop-shadow(0 0 24px rgba(99,82,210,0.4))" }}
         />
         <h1
           className="rise-in mt-5 text-5xl font-bold tracking-tight text-chrome-100"
           style={{ animationDelay: "80ms" }}
         >
-          Stargazer
+          Prelude
         </h1>
         <p
           className="rise-in mt-2 font-mono text-sm tracking-[0.25em] text-accent-400 uppercase"
