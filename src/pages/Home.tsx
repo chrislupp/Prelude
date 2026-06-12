@@ -56,7 +56,7 @@ export default function Home() {
   return (
     <div className="flex h-screen w-screen items-center justify-center bg-gray-50">
       <div className="flex flex-col items-center gap-8">
-        <h1 className="text-4xl font-bold text-gray-800">Catinaccio</h1>
+        <h1 className="text-4xl font-bold text-gray-800">Stargazer</h1>
         <p className="text-gray-500">N2 Diagram Editor</p>
         <div className="flex gap-4">
           <button

@@ -21,7 +21,7 @@ function renderAt(path: string) {
 describe("App routing", () => {
   it("renders Home page at /", () => {
     renderAt("/");
-    expect(screen.getByText("Catinaccio")).toBeInTheDocument();
+    expect(screen.getByText("Stargazer")).toBeInTheDocument();
   });
 
   it("renders N2Diagram at /diagram", () => {

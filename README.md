@@ -1,2 +1,2 @@
-# Catinaccio
+# Stargazer
 Augmented N2 editor.

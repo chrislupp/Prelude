@@ -17,8 +17,8 @@
     {
       "identifier": "fs:scope",
       "allow": [
-        "$HOME/.catinaccio",
-        "$HOME/.catinaccio/**"
+        "$HOME/.stargazer",
+        "$HOME/.stargazer/**"
       ]
     }
   ]
