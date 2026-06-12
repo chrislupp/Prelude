@@ -1,8 +1,26 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { validateInput, convert, N2Data } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { useDiagram } from "../context/DiagramContext";
+import logo from "../assets/stargazer_icon.svg";
+
+// Deterministic pseudo-random starfield so the backdrop is stable per launch
+const STARS = Array.from({ length: 90 }, (_, i) => {
+  const h = Math.sin(i * 127.1) * 43758.5453;
+  const r = (n: number) => {
+    const v = Math.sin(i * 311.7 + n * 74.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  return {
+    x: (h - Math.floor(h)) * 100,
+    y: r(1) * 100,
+    size: 1 + r(2) * 1.6,
+    delay: r(3) * 6,
+    duration: 3 + r(4) * 5,
+    bright: r(5) > 0.8,
+  };
+});
 
 export default function Home() {
   const navigate = useNavigate();
@@ -17,6 +35,17 @@ export default function Home() {
   const handleOpen = () => {
     fileInputRef.current?.click();
   };
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "n") handleNew();
+      if (e.key === "o") handleOpen();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -54,24 +83,111 @@ export default function Home() {
   };
 
   return (
-    <div className="flex h-screen w-screen items-center justify-center bg-gray-50">
-      <div className="flex flex-col items-center gap-8">
-        <h1 className="text-4xl font-bold text-gray-800">Stargazer</h1>
-        <p className="text-gray-500">N2 Diagram Editor</p>
-        <div className="flex gap-4">
+    <div className="relative flex h-screen w-screen items-center justify-center overflow-hidden bg-chrome-950">
+      {/* Night-sky gradient */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(120% 90% at 50% 110%, #0d2240 0%, #0b1526 45%, #0b0e14 100%)",
+        }}
+      />
+      {/* Starfield */}
+      <div className="pointer-events-none absolute inset-0" aria-hidden>
+        {STARS.map((s, i) => (
+          <span
+            key={i}
+            className="absolute rounded-full"
+            style={{
+              left: `${s.x}%`,
+              top: `${s.y}%`,
+              width: s.size,
+              height: s.size,
+              background: s.bright ? "var(--color-star)" : "#c2cad4",
+              animation: `twinkle ${s.duration}s ease-in-out ${s.delay}s infinite`,
+            }}
+          />
+        ))}
+      </div>
+      {/* Faint N2 diagonal motif */}
+      <svg
+        className="pointer-events-none absolute -right-24 -top-24 h-[28rem] w-[28rem] opacity-[0.05]"
+        viewBox="0 0 200 200"
+        aria-hidden
+      >
+        {[0, 1, 2, 3].map((i) => (
+          <rect key={i} x={i * 45 + 5} y={i * 45 + 5} width="40" height="22" rx="6" fill="none" stroke="#fff" strokeWidth="1.5" />
+        ))}
+        <path d="M70 16 H115 V61" fill="none" stroke="#fff" strokeWidth="1.5" />
+        <circle cx="115" cy="16" r="4" fill="#fff" />
+        <path d="M50 106 H25 V72" fill="none" stroke="#fff" strokeWidth="1.5" />
+        <circle cx="25" cy="106" r="4" fill="#fff" />
+      </svg>
+
+      <div className="relative flex flex-col items-center">
+        <img
+          src={logo}
+          alt=""
+          className="rise-in h-24 w-24"
+          style={{ animationDelay: "0ms", filter: "drop-shadow(0 0 24px rgba(0,178,169,0.35))" }}
+        />
+        <h1
+          className="rise-in mt-5 text-5xl font-bold tracking-tight text-chrome-100"
+          style={{ animationDelay: "80ms" }}
+        >
+          Stargazer
+        </h1>
+        <p
+          className="rise-in mt-2 font-mono text-sm tracking-[0.25em] text-accent-400 uppercase"
+          style={{ animationDelay: "140ms" }}
+        >
+          N2 Diagram Editor
+        </p>
+
+        <div className="rise-in mt-12 flex gap-4" style={{ animationDelay: "220ms" }}>
           <button
             onClick={handleNew}
-            className="rounded-lg bg-blue-600 px-8 py-3 text-lg font-medium text-white shadow-md transition hover:bg-blue-700 hover:shadow-lg"
+            aria-label="New"
+            className="group flex w-56 flex-col items-start gap-3 rounded-xl border border-chrome-700 bg-chrome-900/80 p-5 text-left backdrop-blur transition hover:border-accent-500/60 hover:bg-chrome-800"
           >
-            New
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-500/15 text-accent-400 transition group-hover:bg-accent-500/25">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-5 w-5">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+            </span>
+            <span className="text-base font-semibold text-chrome-100">New</span>
+            <span className="flex w-full items-center justify-between text-xs text-chrome-400">
+              Start a blank diagram
+              <kbd className="rounded border border-chrome-700 bg-chrome-950 px-1.5 py-0.5 font-mono text-[10px] text-chrome-300">N</kbd>
+            </span>
           </button>
+
           <button
             onClick={handleOpen}
-            className="rounded-lg border-2 border-blue-600 bg-white px-8 py-3 text-lg font-medium text-blue-600 shadow-md transition hover:bg-blue-50 hover:shadow-lg"
+            aria-label="Open"
+            className="group flex w-56 flex-col items-start gap-3 rounded-xl border border-chrome-700 bg-chrome-900/80 p-5 text-left backdrop-blur transition hover:border-accent-500/60 hover:bg-chrome-800"
           >
-            Open
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-500/15 text-accent-400 transition group-hover:bg-accent-500/25">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+              </svg>
+            </span>
+            <span className="text-base font-semibold text-chrome-100">Open</span>
+            <span className="flex w-full items-center justify-between text-xs text-chrome-400">
+              Load a diagram JSON
+              <kbd className="rounded border border-chrome-700 bg-chrome-950 px-1.5 py-0.5 font-mono text-[10px] text-chrome-300">O</kbd>
+            </span>
           </button>
         </div>
+
+        <p
+          className="rise-in mt-14 font-mono text-[11px] text-chrome-400/70"
+          style={{ animationDelay: "320ms" }}
+        >
+          v0.1.0 · AGPL-3.0
+        </p>
+
         <input
           ref={fileInputRef}
           type="file"

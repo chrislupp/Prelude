@@ -1,1 +1,64 @@
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-sans/700.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  /* Instrument chrome — graphite shell around the white canvas */
+  --color-chrome-950: #0b0e14;
+  --color-chrome-900: #11151d;
+  --color-chrome-800: #1a2029;
+  --color-chrome-700: #252d39;
+  --color-chrome-600: #333d4d;
+  --color-chrome-400: #5b6878;
+  --color-chrome-300: #8b97a7;
+  --color-chrome-200: #c2cad4;
+  --color-chrome-100: #e8ecf0;
+
+  /* Accent: partition teal from the augmented-N2 palette */
+  --color-accent-600: #008f88;
+  --color-accent-500: #00b2a9;
+  --color-accent-400: #2cc8c0;
+  --color-accent-300: #7fdedb;
+
+  /* Star highlight for the launch screen */
+  --color-star: #ffd87a;
+}
+
+html,
+body {
+  font-family: var(--font-sans);
+}
+
+/* Launch-screen entrance: staggered rise via animation-delay */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.rise-in {
+  animation: rise-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+

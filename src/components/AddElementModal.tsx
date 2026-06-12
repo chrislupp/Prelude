@@ -190,28 +190,28 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
       onClick={onClose}
       onKeyDown={handleKeyDown}
       data-testid="add-element-backdrop"
     >
       <div
-        className="w-96 rounded-lg bg-white p-6 shadow-xl"
+        className="w-96 rounded-xl border border-chrome-700 bg-chrome-900 p-6 shadow-2xl shadow-black/50"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="mb-4 text-lg font-semibold text-gray-800">
+        <h2 className="mb-4 text-lg font-semibold text-chrome-100">
           {isEdit ? "Edit Element" : "Add Element"}
         </h2>
 
         {/* Linked template banner (edit mode) */}
         {isEdit && isLinked && linkedTemplateName && (
-          <div className="mb-3 flex items-center justify-between rounded bg-purple-50 px-3 py-2" data-testid="linked-template-banner">
-            <span className="text-sm text-purple-700">
+          <div className="mb-3 flex items-center justify-between rounded-md bg-purple-500/15 px-3 py-2" data-testid="linked-template-banner">
+            <span className="text-sm text-purple-300">
               Linked to <strong>{linkedTemplateName}</strong>
             </span>
             <button
               onClick={handleUnlink}
-              className="rounded px-2 py-1 text-xs text-purple-600 hover:bg-purple-100"
+              className="rounded px-2 py-1 text-xs text-purple-300 hover:bg-purple-500/20"
               data-testid="unlink-btn"
             >
               Unlink
@@ -222,11 +222,11 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         {/* Template selector (add mode only, shown before type, hidden when preselected) */}
         {mode === "add" && templates.length > 0 && !preselectedTemplateId && (
           <>
-            <label className="mb-1 block text-sm font-medium text-gray-600">Template</label>
+            <label className="mb-1 block text-sm font-medium text-chrome-300">Template</label>
             <select
               value={selectedTemplateId}
               onChange={(e) => handleTemplateChange(e.target.value)}
-              className="mb-3 w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="mb-3 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
               data-testid="template-select"
             >
               <option value="">Custom element</option>
@@ -242,12 +242,12 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         {/* Type selector: hidden when a template is selected (template defines the type) */}
         {!selectedTemplateId && (
           <>
-            <label className="mb-1 block text-sm font-medium text-gray-600">Type</label>
+            <label className="mb-1 block text-sm font-medium text-chrome-300">Type</label>
             <select
               value={type}
               onChange={(e) => handleTypeChange(e.target.value)}
               disabled={isLinked}
-              className={`mb-3 w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 ${isLinked ? "bg-gray-50 text-gray-500" : ""}`}
+              className={`mb-3 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 ${isLinked ? "opacity-60" : ""}`}
               data-testid="element-type-select"
             >
               {ELEMENT_TYPES.map((t) => (
@@ -259,7 +259,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           </>
         )}
 
-        <label className="mb-1 block text-sm font-medium text-gray-600">Name</label>
+        <label className="mb-1 block text-sm font-medium text-chrome-300">Name</label>
         <input
           ref={nameInputRef}
           type="text"
@@ -272,11 +272,11 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
             }
           }}
           placeholder="e.g. Aerodynamics"
-          className="mb-3 w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="mb-3 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
           data-testid="element-name-input"
         />
 
-        <label className="mb-1 block text-sm font-medium text-gray-600">ID</label>
+        <label className="mb-1 block text-sm font-medium text-chrome-300">ID</label>
         <input
           type="text"
           value={id}
@@ -285,18 +285,18 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
             setIdManuallyEdited(true);
           }}
           placeholder="e.g. aero"
-          className={`w-full rounded border px-3 py-2 text-sm focus:outline-none focus:ring-1 ${isDuplicateId ? "border-red-400 focus:border-red-500 focus:ring-red-500" : "border-gray-300 focus:border-blue-500 focus:ring-blue-500"} ${isDuplicateId ? "mb-1" : "mb-4"}`}
+          className={`w-full rounded-md border bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${isDuplicateId ? "border-red-500/70 focus:border-red-500 focus:ring-red-500" : "border-chrome-700 focus:border-accent-500 focus:ring-accent-500"} ${isDuplicateId ? "mb-1" : "mb-4"}`}
           data-testid="element-id-input"
         />
         {isDuplicateId && (
-          <p className="mb-3 text-xs text-red-600" data-testid="duplicate-id-error">
+          <p className="mb-3 text-xs text-red-400" data-testid="duplicate-id-error">
             An element with ID "{trimmedId}" already exists
           </p>
         )}
 
         {supportsIO && (
           <>
-            <label className="mb-1 block text-sm font-medium text-gray-600">Inputs</label>
+            <label className="mb-1 block text-sm font-medium text-chrome-300">Inputs</label>
             {isTemplateActive ? (
               <div className="mb-3" data-testid="inputs-section">
                 {inputs.length > 0 ? (
@@ -304,7 +304,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                     {inputs.map((val) => (
                       <span
                         key={val}
-                        className="rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-800"
+                        className="rounded-full bg-sky-500/15 px-2 py-0.5 font-mono text-xs text-sky-300"
                         data-testid="input-chip"
                       >
                         {val}
@@ -312,7 +312,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-gray-400">None</p>
+                  <p className="text-xs text-chrome-400">None</p>
                 )}
               </div>
             ) : (
@@ -322,14 +322,14 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                     {inputs.map((val) => (
                       <span
                         key={val}
-                        className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-800"
+                        className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 font-mono text-xs text-sky-300"
                         data-testid="input-chip"
                       >
                         {val}
                         <button
                           type="button"
                           onClick={() => handleRemoveInput(val)}
-                          className="text-blue-600 hover:text-blue-900"
+                          className="text-sky-400 hover:text-sky-200"
                           aria-label={`Remove input ${val}`}
                         >
                           ×
@@ -351,13 +351,13 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                       }
                     }}
                     placeholder="Add input..."
-                    className="flex-1 rounded border border-gray-300 px-2 py-1 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    className="flex-1 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
                     data-testid="input-text"
                   />
                   <button
                     type="button"
                     onClick={handleAddInput}
-                    className="rounded bg-blue-100 px-2 py-1 text-sm text-blue-700 hover:bg-blue-200"
+                    className="rounded-md bg-sky-500/15 px-2 py-1 text-sm text-sky-300 hover:bg-sky-500/25"
                     data-testid="add-input-btn"
                   >
                     +
@@ -366,7 +366,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
               </div>
             )}
 
-            <label className="mb-1 block text-sm font-medium text-gray-600">Outputs</label>
+            <label className="mb-1 block text-sm font-medium text-chrome-300">Outputs</label>
             {isTemplateActive ? (
               <div className="mb-4" data-testid="outputs-section">
                 {outputs.length > 0 ? (
@@ -374,7 +374,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                     {outputs.map((val) => (
                       <span
                         key={val}
-                        className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800"
+                        className="rounded-full bg-accent-500/15 px-2 py-0.5 font-mono text-xs text-accent-300"
                         data-testid="output-chip"
                       >
                         {val}
@@ -382,7 +382,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-gray-400">None</p>
+                  <p className="text-xs text-chrome-400">None</p>
                 )}
               </div>
             ) : (
@@ -392,14 +392,14 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                     {outputs.map((val) => (
                       <span
                         key={val}
-                        className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800"
+                        className="inline-flex items-center gap-1 rounded-full bg-accent-500/15 px-2 py-0.5 font-mono text-xs text-accent-300"
                         data-testid="output-chip"
                       >
                         {val}
                         <button
                           type="button"
                           onClick={() => handleRemoveOutput(val)}
-                          className="text-green-600 hover:text-green-900"
+                          className="text-accent-400 hover:text-accent-300"
                           aria-label={`Remove output ${val}`}
                         >
                           ×
@@ -421,13 +421,13 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                       }
                     }}
                     placeholder="Add output..."
-                    className="flex-1 rounded border border-gray-300 px-2 py-1 text-sm focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500"
+                    className="flex-1 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
                     data-testid="output-text"
                   />
                   <button
                     type="button"
                     onClick={handleAddOutput}
-                    className="rounded bg-green-100 px-2 py-1 text-sm text-green-700 hover:bg-green-200"
+                    className="rounded-md bg-accent-500/15 px-2 py-1 text-sm text-accent-300 hover:bg-accent-500/25"
                     data-testid="add-output-btn"
                   >
                     +
@@ -441,14 +441,14 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         <div className="flex justify-end gap-2">
           <button
             onClick={onClose}
-            className="rounded px-4 py-2 text-sm text-gray-600 hover:bg-gray-100"
+            className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
           >
             Cancel
           </button>
           <button
             onClick={handleSubmit}
             disabled={!canSubmit}
-            className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isEdit ? "Save" : "Add"}
           </button>

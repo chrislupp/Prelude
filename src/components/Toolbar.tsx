@@ -11,6 +11,9 @@ interface ToolbarProps {
   onModeChange?: (mode: ToolMode) => void;
 }
 
+const btn = "rounded-lg p-2 text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100";
+const btnActive = "rounded-lg p-2 bg-accent-500/20 text-accent-400 transition-colors";
+
 export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, activeMode = "pan", onModeChange }: ToolbarProps) {
   const navigate = useNavigate();
   const [zoomOpen, setZoomOpen] = useState(false);
@@ -44,26 +47,26 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
   }, [zoomOpen]);
 
   return (
-    <div className="absolute left-4 top-1/2 -translate-y-1/2 flex flex-col gap-1 rounded-full bg-white p-1.5 shadow-xl ring-1 ring-gray-300">
+    <div className="absolute left-4 top-1/2 flex -translate-y-1/2 flex-col gap-1 rounded-2xl border border-chrome-700 bg-chrome-900/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur">
       <button
         onClick={() => navigate("/")}
         aria-label="Home"
         title="Home"
-        className="rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+        className={btn}
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <path d="M3 12L12 3l9 9" />
           <path d="M9 21V12h6v9" />
         </svg>
       </button>
-      <hr className="mx-2 border-gray-200" />
+      <hr className="mx-2 border-chrome-700" />
       <div className="relative">
         <button
           ref={zoomButtonRef}
           onClick={() => setZoomOpen(!zoomOpen)}
           aria-label="Zoom"
           title="Zoom"
-          className="rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+          className={btn}
         >
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
             <circle cx="11" cy="11" r="8" />
@@ -73,13 +76,13 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
         {zoomOpen && (
           <div
             ref={zoomPanelRef}
-            className="absolute left-full top-1/2 ml-2 -translate-y-1/2 flex items-center gap-2 rounded-full bg-white px-3 py-2 shadow-lg ring-1 ring-black/5"
+            className="absolute left-full top-1/2 ml-2 flex -translate-y-1/2 items-center gap-2 rounded-xl border border-chrome-700 bg-chrome-900/95 px-3 py-2 shadow-2xl shadow-black/40 backdrop-blur"
           >
             <button
               aria-label="Zoom out"
               title="Zoom out (Shift+Minus)"
               onClick={() => onZoomChange?.(Math.max(0.3, zoomLevel / 1.2))}
-              className="rounded-full p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+              className="rounded-md p-1 text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
             >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
                 <line x1="5" y1="12" x2="19" y2="12" />
@@ -92,13 +95,13 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
               value={zoomPercent}
               onChange={(e) => onZoomChange?.(Number(e.target.value) / 100)}
               aria-label="Zoom level"
-              className="h-1 w-24 cursor-pointer accent-gray-600"
+              className="h-1 w-24 cursor-pointer accent-accent-500"
             />
             <button
               aria-label="Zoom in"
               title="Zoom in (Shift+Plus)"
               onClick={() => onZoomChange?.(Math.min(5, zoomLevel * 1.2))}
-              className="rounded-full p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+              className="rounded-md p-1 text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
             >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
                 <line x1="12" y1="5" x2="12" y2="19" />
@@ -123,13 +126,13 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
                 }
               }}
               onBlur={() => setZoomInput(String(zoomPercent))}
-              className="w-10 rounded bg-transparent text-center text-xs text-gray-500 outline-none focus:ring-1 focus:ring-gray-300"
+              className="w-10 rounded bg-transparent text-center font-mono text-xs text-chrome-200 outline-none focus:ring-1 focus:ring-accent-500"
             />
-            <span className="text-xs text-gray-400">%</span>
+            <span className="font-mono text-xs text-chrome-400">%</span>
             <button
               aria-label="Reset zoom"
               onClick={() => onZoomChange?.(1)}
-              className="rounded-full p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+              className="rounded-md p-1 text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
               title="Reset to 100%"
             >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
@@ -144,7 +147,7 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
         aria-label="Fit to screen"
         title="Fit to screen"
         onClick={onFitToScreen}
-        className="rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+        className={btn}
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <path d="M8 3H5a2 2 0 0 0-2 2v3" />
@@ -153,12 +156,12 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
           <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
         </svg>
       </button>
-      <hr className="mx-2 border-gray-200" />
+      <hr className="mx-2 border-chrome-700" />
       <button
         onClick={() => navigate("/types")}
         aria-label="Types"
         title="Element Types (T)"
-        className="rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+        className={btn}
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <rect x="3" y="3" width="7" height="7" />
@@ -171,7 +174,7 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
         aria-label="Pan"
         title="Pan (V)"
         onClick={() => onModeChange?.("pan")}
-        className={`rounded-full p-2 transition ${activeMode === "pan" ? "bg-blue-100 text-blue-700" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"}`}
+        className={activeMode === "pan" ? btnActive : btn}
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z" />
@@ -182,7 +185,7 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
         aria-label="Select"
         title="Edit Mode (A)"
         onClick={() => onModeChange?.("select")}
-        className={`rounded-full p-2 transition ${activeMode === "select" ? "bg-blue-100 text-blue-700" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"}`}
+        className={activeMode === "select" ? btnActive : btn}
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z" />
@@ -193,7 +196,7 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
         aria-label="Edit connections"
         title="Edit connections (C)"
         onClick={() => onModeChange?.("connections")}
-        className={`rounded-full p-2 transition ${activeMode === "connections" ? "bg-blue-100 text-blue-700" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"}`}
+        className={activeMode === "connections" ? btnActive : btn}
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <line x1="4" y1="8" x2="14" y2="8" />
@@ -205,7 +208,7 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
         aria-label="Edit processes"
         title="Edit processes (X)"
         onClick={() => onModeChange?.("processes")}
-        className={`rounded-full p-2 transition ${activeMode === "processes" ? "bg-blue-100 text-blue-700" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"}`}
+        className={activeMode === "processes" ? btnActive : btn}
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <line x1="4" y1="8" x2="14" y2="8" />
@@ -213,11 +216,11 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
           <polyline points="11,17 14,20 17,17" />
         </svg>
       </button>
-      <hr className="mx-2 border-gray-200" />
+      <hr className="mx-2 border-chrome-700" />
       <button
         aria-label="Save"
         title="Save"
-        className="rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+        className={btn}
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
@@ -229,7 +232,7 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
         onClick={() => onModeChange?.("export")}
         aria-label="Export"
         title="Export (E)"
-        className={`rounded-full p-2 transition ${activeMode === "export" ? "bg-blue-100 text-blue-700" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"}`}
+        className={activeMode === "export" ? btnActive : btn}
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -237,11 +240,11 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
           <line x1="12" y1="15" x2="12" y2="3" />
         </svg>
       </button>
-      <hr className="mx-2 border-gray-200" />
+      <hr className="mx-2 border-chrome-700" />
       <button
         aria-label="Diagram settings"
         title="Diagram settings"
-        className="rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+        className={btn}
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <circle cx="12" cy="12" r="3" />

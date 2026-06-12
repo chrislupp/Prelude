@@ -951,7 +951,7 @@ export default function N2Diagram() {
       {toolMode === "processes" && (
         <button
           onClick={() => setAddingProcess(true)}
-          className="absolute bottom-6 right-6 flex items-center gap-2 rounded-full bg-blue-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg hover:bg-blue-700"
+          className="absolute bottom-6 right-6 flex items-center gap-2 rounded-full bg-accent-500 px-4 py-2.5 text-sm font-medium text-chrome-950 shadow-lg shadow-black/30 hover:bg-accent-400"
           aria-label="Add process"
           data-testid="add-process-fab"
         >
@@ -982,8 +982,8 @@ export default function N2Diagram() {
         />
       )}
       {toolMode === "connections" && (
-        <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 rounded-full bg-gray-900/80 px-4 py-2 text-xs text-white shadow-lg">
-          Click a cell to connect <span className="font-semibold">row → column</span>
+        <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 rounded-full border border-chrome-700 bg-chrome-900/90 px-4 py-2 text-xs text-chrome-200 shadow-lg shadow-black/30 backdrop-blur">
+          Click a cell to connect <span className="font-semibold text-accent-400">row → column</span>
         </div>
       )}
     </div>

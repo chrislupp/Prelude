@@ -131,18 +131,18 @@ export default function TypeEditor() {
   }) => (
     <div
       key={tmpl.id}
-      className="rounded-lg border bg-white p-4 shadow-sm"
+      className="rounded-xl border border-chrome-700 bg-chrome-900 p-4 shadow-lg shadow-black/20"
       data-testid="template-card"
     >
       <div className="mb-2 flex items-start justify-between">
         <div>
-          <h3 className="font-medium text-gray-800" data-testid="template-card-name">{tmpl.name}</h3>
-          <span className="mt-0.5 inline-block rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600" data-testid="template-card-type">
+          <h3 className="font-medium text-chrome-100" data-testid="template-card-name">{tmpl.name}</h3>
+          <span className="mt-0.5 inline-block rounded bg-chrome-800 px-2 py-0.5 font-mono text-xs text-chrome-300" data-testid="template-card-type">
             {TYPE_LABELS[tmpl.type] ?? tmpl.type}
           </span>
         </div>
         {options.instanceCount !== undefined && (
-          <span className="text-xs text-gray-400" data-testid="template-card-instances">
+          <span className="text-xs text-chrome-400" data-testid="template-card-instances">
             {options.instanceCount} {options.instanceCount === 1 ? "instance" : "instances"}
           </span>
         )}
@@ -151,7 +151,7 @@ export default function TypeEditor() {
       {tmpl.inputs.length > 0 && (
         <div className="mb-1 flex flex-wrap gap-1">
           {tmpl.inputs.map((val) => (
-            <span key={val} className="rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-800">
+            <span key={val} className="rounded-full bg-sky-500/15 px-2 py-0.5 font-mono text-xs text-sky-300">
               {val}
             </span>
           ))}
@@ -160,33 +160,33 @@ export default function TypeEditor() {
       {tmpl.outputs.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-1">
           {tmpl.outputs.map((val) => (
-            <span key={val} className="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800">
+            <span key={val} className="rounded-full bg-accent-500/15 px-2 py-0.5 font-mono text-xs text-accent-300">
               {val}
             </span>
           ))}
         </div>
       )}
 
-      <div className="mt-3 flex gap-2 border-t pt-3">
+      <div className="mt-3 flex gap-2 border-t border-chrome-700 pt-3">
         {options.actions}
       </div>
     </div>
   );
 
   return (
-    <div className="flex h-full flex-col bg-gray-50">
-      <div className="flex items-center justify-between border-b bg-white px-6 py-4">
-        <h1 className="text-xl font-semibold text-gray-800">Element Types</h1>
+    <div className="flex h-full flex-col bg-chrome-950">
+      <div className="flex items-center justify-between border-b border-chrome-700 bg-chrome-900 px-6 py-4">
+        <h1 className="text-xl font-semibold text-chrome-100">Element Types</h1>
         <div className="flex gap-2">
           <button
             onClick={() => navigate("/diagram")}
-            className="rounded px-4 py-2 text-sm text-gray-600 hover:bg-gray-100"
+            className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
           >
             Back to Diagram
           </button>
           <button
             onClick={() => setShowAddModal(true)}
-            className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400"
             data-testid="add-type-btn"
           >
             Add Type
@@ -197,9 +197,9 @@ export default function TypeEditor() {
       <div className="flex-1 overflow-auto p-6">
         {/* Diagram Types Section */}
         <div className="mb-8">
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">Diagram Types</h2>
+          <h2 className="mb-3 font-mono text-sm font-semibold uppercase tracking-wide text-chrome-400">Diagram Types</h2>
           {templates.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-gray-400" data-testid="empty-state">
+            <div className="flex flex-col items-center justify-center py-16 text-chrome-400" data-testid="empty-state">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="mb-3 h-12 w-12">
                 <rect x="3" y="3" width="7" height="7" />
                 <rect x="14" y="3" width="7" height="7" />
@@ -225,14 +225,14 @@ export default function TypeEditor() {
                             values: { name: tmpl.name, type: tmpl.type, inputs: [...tmpl.inputs], outputs: [...tmpl.outputs] },
                           })
                         }
-                        className="rounded px-3 py-1 text-xs text-gray-600 hover:bg-gray-100"
+                        className="rounded px-3 py-1 text-xs text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
                         data-testid="edit-type-btn"
                       >
                         Edit
                       </button>
                       <button
                         onClick={() => handleDeleteClick(tmpl.id, tmpl.name)}
-                        className="rounded px-3 py-1 text-xs text-red-600 hover:bg-red-50"
+                        className="rounded px-3 py-1 text-xs text-red-400 hover:bg-red-500/15"
                         data-testid="delete-type-btn"
                       >
                         Delete
@@ -241,8 +241,8 @@ export default function TypeEditor() {
                         onClick={() => handleSave(tmpl)}
                         className={`ml-auto rounded px-3 py-1 text-xs ${
                           isSaved
-                            ? "text-green-600 hover:bg-green-50"
-                            : "text-blue-600 hover:bg-blue-50"
+                            ? "text-accent-400 hover:bg-accent-500/15"
+                            : "text-sky-400 hover:bg-sky-500/15"
                         }`}
                         data-testid="save-type-btn"
                       >
@@ -259,7 +259,7 @@ export default function TypeEditor() {
         {/* Saved Types Section */}
         {savedTemplates.length > 0 && (
           <div>
-            <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">Saved Types</h2>
+            <h2 className="mb-3 font-mono text-sm font-semibold uppercase tracking-wide text-chrome-400">Saved Types</h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {savedTemplates.map((tmpl) =>
                 renderTemplateCard(tmpl, {
@@ -267,14 +267,14 @@ export default function TypeEditor() {
                     <>
                       <button
                         onClick={() => handleAddToDiagram(tmpl)}
-                        className="rounded px-3 py-1 text-xs text-blue-600 hover:bg-blue-50"
+                        className="rounded px-3 py-1 text-xs text-sky-400 hover:bg-sky-500/15"
                         data-testid="add-to-diagram-btn"
                       >
                         Add to Diagram
                       </button>
                       <button
                         onClick={() => setConfirmDeleteSaved({ id: tmpl.id, name: tmpl.name })}
-                        className="rounded px-3 py-1 text-xs text-red-600 hover:bg-red-50"
+                        className="rounded px-3 py-1 text-xs text-red-400 hover:bg-red-500/15"
                         data-testid="delete-saved-type-btn"
                       >
                         Delete
@@ -306,28 +306,28 @@ export default function TypeEditor() {
 
       {confirmDelete && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
           onClick={() => setConfirmDelete(null)}
           data-testid="delete-confirm-backdrop"
         >
           <div
-            className="w-80 rounded-lg bg-white p-6 shadow-xl"
+            className="w-80 rounded-xl border border-chrome-700 bg-chrome-900 p-6 shadow-2xl shadow-black/50"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="mb-2 font-semibold text-gray-800">Delete Type</h3>
-            <p className="mb-4 text-sm text-gray-600">
+            <h3 className="mb-2 font-semibold text-chrome-100">Delete Type</h3>
+            <p className="mb-4 text-sm text-chrome-300">
               This will unlink {confirmDelete.instanceCount} {confirmDelete.instanceCount === 1 ? "element" : "elements"} from "{confirmDelete.name}". The elements will keep their current values but become independent.
             </p>
             <div className="flex justify-end gap-2">
               <button
                 onClick={() => setConfirmDelete(null)}
-                className="rounded px-4 py-2 text-sm text-gray-600 hover:bg-gray-100"
+                className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
               >
                 Cancel
               </button>
               <button
                 onClick={handleConfirmDelete}
-                className="rounded bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
+                className="rounded-md bg-red-500 px-4 py-2 text-sm font-medium text-white hover:bg-red-400"
                 data-testid="confirm-delete-btn"
               >
                 Delete
@@ -339,28 +339,28 @@ export default function TypeEditor() {
 
       {confirmDeleteSaved && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
           onClick={() => setConfirmDeleteSaved(null)}
           data-testid="delete-saved-confirm-backdrop"
         >
           <div
-            className="w-80 rounded-lg bg-white p-6 shadow-xl"
+            className="w-80 rounded-xl border border-chrome-700 bg-chrome-900 p-6 shadow-2xl shadow-black/50"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="mb-2 font-semibold text-gray-800">Delete Saved Type</h3>
-            <p className="mb-4 text-sm text-gray-600">
+            <h3 className="mb-2 font-semibold text-chrome-100">Delete Saved Type</h3>
+            <p className="mb-4 text-sm text-chrome-300">
               This will permanently remove "{confirmDeleteSaved.name}" from your saved types.
             </p>
             <div className="flex justify-end gap-2">
               <button
                 onClick={() => setConfirmDeleteSaved(null)}
-                className="rounded px-4 py-2 text-sm text-gray-600 hover:bg-gray-100"
+                className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
               >
                 Cancel
               </button>
               <button
                 onClick={handleDeleteSaved}
-                className="rounded bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
+                className="rounded-md bg-red-500 px-4 py-2 text-sm font-medium text-white hover:bg-red-400"
                 data-testid="confirm-delete-saved-btn"
               >
                 Delete

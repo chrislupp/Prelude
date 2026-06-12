@@ -87,17 +87,17 @@ function VarCombo({ value, onChange, options, placeholder, autoFocus, onCommit, 
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 100)}
         onKeyDown={handleKeyDown}
-        className="w-full rounded border border-gray-300 px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+        className="w-full rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1.5 font-mono text-sm text-chrome-100 placeholder:font-sans placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
         data-testid={testId}
       />
       {isNew && (
-        <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 rounded bg-emerald-50 px-1 text-[10px] font-medium uppercase tracking-wide text-emerald-600">
+        <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 rounded bg-accent-500/15 px-1 text-[10px] font-medium uppercase tracking-wide text-accent-400">
           new
         </span>
       )}
       {open && filtered.length > 0 && (
         <div
-          className="absolute left-0 top-full z-10 mt-1 max-h-36 w-full overflow-y-auto rounded-md border border-gray-200 bg-white py-1 shadow-lg"
+          className="absolute left-0 top-full z-10 mt-1 max-h-36 w-full overflow-y-auto rounded-md border border-chrome-700 bg-chrome-900 py-1 shadow-lg shadow-black/40"
           data-testid={`${testId}-options`}
         >
           {filtered.map((o, i) => (
@@ -109,7 +109,7 @@ function VarCombo({ value, onChange, options, placeholder, autoFocus, onCommit, 
                 pick(o);
               }}
               onMouseEnter={() => setActiveIndex(i)}
-              className={`block w-full truncate px-2 py-1 text-left text-sm text-gray-700 ${i === activeIndex ? "bg-blue-50" : ""}`}
+              className={`block w-full truncate px-2 py-1 text-left font-mono text-sm text-chrome-200 ${i === activeIndex ? "bg-accent-500/15 text-accent-300" : ""}`}
             >
               {o}
             </button>
@@ -193,7 +193,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
   return (
     <div
       ref={popoverRef}
-      className="fixed z-50 w-80 rounded-lg border border-gray-200 bg-white p-3 shadow-xl"
+      className="fixed z-50 w-80 rounded-xl border border-chrome-700 bg-chrome-900/95 p-3 shadow-2xl shadow-black/50 backdrop-blur"
       style={{ left: pos.x, top: pos.y }}
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();
@@ -201,15 +201,15 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
       data-testid="connection-popover"
     >
       <div className="mb-2 flex items-center justify-between">
-        <p className="truncate text-sm font-semibold text-gray-800" data-testid="connection-popover-title">
+        <p className="truncate text-sm font-semibold text-chrome-100" data-testid="connection-popover-title">
           {source.name}
-          <span className="mx-1.5 text-gray-400">→</span>
+          <span className="mx-1.5 text-accent-400">→</span>
           {target.name}
         </p>
         <button
           onClick={onClose}
           aria-label="Close"
-          className="rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+          className="rounded p-0.5 text-chrome-400 hover:bg-chrome-800 hover:text-chrome-200"
         >
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-4 w-4">
             <line x1="18" y1="6" x2="6" y2="18" />
@@ -223,17 +223,17 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
           {connections.map((c) => (
             <li
               key={`${c.outputName}→${c.inputName}`}
-              className="group flex items-center justify-between rounded bg-gray-50 px-2 py-1 text-sm text-gray-700"
+              className="group flex items-center justify-between rounded-md bg-chrome-800/70 px-2 py-1 font-mono text-sm text-chrome-200"
             >
               <span className="truncate">
                 {c.outputName}
-                <span className="mx-1 text-gray-400">→</span>
+                <span className="mx-1 text-accent-400">→</span>
                 {c.inputName}
               </span>
               <button
                 onClick={() => onRemove(c.outputName, c.inputName)}
                 aria-label={`Remove connection ${c.outputName} to ${c.inputName}`}
-                className="ml-2 shrink-0 rounded p-0.5 text-gray-300 hover:bg-red-50 hover:text-red-600 group-hover:text-gray-400"
+                className="ml-2 shrink-0 rounded p-0.5 text-chrome-600 hover:bg-red-500/15 hover:text-red-400 group-hover:text-chrome-400"
                 data-testid="remove-connection-btn"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-3.5 w-3.5">
@@ -256,7 +256,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
           onCommit={handleAdd}
           testId="output-combo"
         />
-        <span className="shrink-0 text-gray-400">→</span>
+        <span className="shrink-0 text-accent-400">→</span>
         <VarCombo
           value={inputName}
           onChange={setInputName}
@@ -269,7 +269,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
           onClick={handleAdd}
           disabled={!canAdd}
           aria-label="Add connection"
-          className="shrink-0 rounded bg-blue-600 p-1.5 text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
+          className="shrink-0 rounded-md bg-accent-500 p-1.5 text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-40"
           data-testid="add-connection-btn"
         >
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-4 w-4">
@@ -279,11 +279,11 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
         </button>
       </div>
       {isDuplicate && (
-        <p className="mt-1.5 text-xs text-amber-600" data-testid="duplicate-msg">
+        <p className="mt-1.5 text-xs text-amber-400" data-testid="duplicate-msg">
           This connection already exists.
         </p>
       )}
-      <p className="mt-2 text-[11px] text-gray-400">
+      <p className="mt-2 text-[11px] text-chrome-400">
         Type a new name to create a variable · Enter to add · Esc to close
       </p>
     </div>

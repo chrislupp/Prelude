@@ -95,7 +95,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
   return (
     <div
       ref={menuRef}
-      className="fixed z-50 flex w-56 flex-col rounded-lg border bg-white py-1 shadow-lg"
+      className="fixed z-50 flex w-56 flex-col rounded-xl border border-chrome-700 bg-chrome-900/95 py-1 shadow-2xl shadow-black/50 backdrop-blur"
       style={{ left: anchorX, top: anchorY, maxHeight: "min(400px, 60vh)" }}
       data-testid="add-element-menu"
       onKeyDown={handleKeyDown}
@@ -108,7 +108,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search types..."
-            className="w-full rounded border border-gray-200 px-2 py-1.5 text-sm focus:border-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-400"
+            className="w-full rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1.5 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
             data-testid="template-search"
           />
         </div>
@@ -116,17 +116,17 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
       <div className="overflow-y-auto" ref={listRef}>
         {items.map((item, i) => {
           const isActive = i === activeIndex;
-          const bg = isActive ? "bg-blue-50" : "";
+          const bg = isActive ? "bg-accent-500/15 text-accent-300" : "";
           if (item.type === "custom") {
             return (
               <button
                 key="__custom__"
                 onClick={onSelectCustom}
                 onMouseEnter={() => setActiveIndex(i)}
-                className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 ${bg}`}
+                className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-chrome-200 hover:bg-chrome-800 ${bg}`}
                 data-testid="add-custom-element"
               >
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-gray-400">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-chrome-400">
                   <line x1="12" y1="5" x2="12" y2="19" />
                   <line x1="5" y1="12" x2="19" y2="12" />
                 </svg>
@@ -139,15 +139,15 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
           const showDivider = i === 1 && items[0].type === "custom";
           return (
             <div key={tmpl.id}>
-              {showDivider && <div className="my-1 border-t" />}
+              {showDivider && <div className="my-1 border-t border-chrome-700" />}
               <button
                 onClick={() => onSelectTemplate(tmpl)}
                 onMouseEnter={() => setActiveIndex(i)}
-                className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 ${bg}`}
+                className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm text-chrome-200 hover:bg-chrome-800 ${bg}`}
                 data-testid="add-from-template"
               >
                 <span>{tmpl.name}</span>
-                <span className="ml-2 shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-500">
+                <span className="ml-2 shrink-0 rounded bg-chrome-800 px-1.5 py-0.5 font-mono text-xs text-chrome-300">
                   {TYPE_LABELS[tmpl.type] ?? tmpl.type}
                 </span>
               </button>
@@ -155,7 +155,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
           );
         })}
         {search && filtered.length === 0 && (
-          <p className="px-3 py-2 text-sm text-gray-400">No matches</p>
+          <p className="px-3 py-2 text-sm text-chrome-400">No matches</p>
         )}
       </div>
     </div>
