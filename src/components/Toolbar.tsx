@@ -12,12 +12,16 @@ interface ToolbarProps {
   onSave?: () => void;
   dirty?: boolean;
   onHome?: () => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
 }
 
 const btn = "rounded-lg p-2 text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100";
 const btnActive = "rounded-lg p-2 bg-accent-500/20 text-accent-400 transition-colors";
 
-export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, activeMode = "pan", onModeChange, onSave, dirty = false, onHome }: ToolbarProps) {
+export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, activeMode = "pan", onModeChange, onSave, dirty = false, onHome, onUndo, onRedo, canUndo = false, canRedo = false }: ToolbarProps) {
   const navigate = useNavigate();
   const [zoomOpen, setZoomOpen] = useState(false);
   const [zoomInput, setZoomInput] = useState("");
@@ -220,6 +224,30 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
         </svg>
       </button>
       <hr className="mx-2 border-chrome-700" />
+      <button
+        aria-label="Undo"
+        title="Undo (⌘Z)"
+        onClick={onUndo}
+        disabled={!canUndo}
+        className={`${btn} disabled:pointer-events-none disabled:opacity-30`}
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+          <path d="M9 14L4 9l5-5" />
+          <path d="M4 9h10a6 6 0 0 1 6 6v1" />
+        </svg>
+      </button>
+      <button
+        aria-label="Redo"
+        title="Redo (⇧⌘Z)"
+        onClick={onRedo}
+        disabled={!canRedo}
+        className={`${btn} disabled:pointer-events-none disabled:opacity-30`}
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+          <path d="M15 14l5-5-5-5" />
+          <path d="M20 9H10a6 6 0 0 0-6 6v1" />
+        </svg>
+      </button>
       <button
         aria-label="Save"
         title="Save (⌘S)"

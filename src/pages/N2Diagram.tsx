@@ -48,7 +48,11 @@ export default function N2Diagram() {
   const [diagramScale, setDiagramScale] = useState(1);
   const [exportFontPt, setExportFontPt] = useState(14);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
-  const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElement, updateElement, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement } = useDiagram();
+  const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElement, updateElement, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
+  const undoRef = useRef(undo);
+  undoRef.current = undo;
+  const redoRef = useRef(redo);
+  redoRef.current = redo;
 
   useEffect(() => {
     toolModeRef.current = toolMode;
@@ -87,6 +91,12 @@ export default function N2Diagram() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         handleSaveRef.current(e.shiftKey);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redoRef.current();
+        else undoRef.current();
         return;
       }
       // Don't let modifier combos (e.g. Cmd+C) trigger single-key tool shortcuts
@@ -916,7 +926,7 @@ export default function N2Diagram() {
         className="h-full w-full select-none"
         style={{ cursor, background: toolMode === "export" ? "#e5e7eb" : "#ffffff" }}
       />
-      <Toolbar zoomLevel={zoomLevel} onZoomChange={handleZoomChange} onFitToScreen={handleFitToScreen} activeMode={toolMode} onModeChange={setToolMode} onSave={() => handleSave(false)} dirty={dirty} onHome={handleHome} />
+      <Toolbar zoomLevel={zoomLevel} onZoomChange={handleZoomChange} onFitToScreen={handleFitToScreen} activeMode={toolMode} onModeChange={setToolMode} onSave={() => handleSave(false)} dirty={dirty} onHome={handleHome} onUndo={undo} onRedo={redo} canUndo={canUndo} canRedo={canRedo} />
       <AddElementMenu
         open={menuAnchor !== null}
         onClose={handleMenuClose}

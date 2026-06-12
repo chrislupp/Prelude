@@ -1,10 +1,15 @@
-import { createContext, useContext, useState, useCallback } from "react";
+import { createContext, useContext, useState, useCallback, useRef } from "react";
 import type { ReactNode } from "react";
-import { N2Data, N2Element, N2Template } from "mdo-n2";
+import { N2Data, N2Element, N2Template, convert } from "mdo-n2";
+import type { N2Input } from "mdo-n2";
+import { serializeN2Data, applyExtraFields } from "../utils/diagramFile";
+import type { DiagramJSON } from "../utils/diagramFile";
 
 function cloneN2Data(original: N2Data): N2Data {
   return Object.assign(new N2Data(), original);
 }
+
+const MAX_HISTORY = 100;
 
 interface DiagramContextValue {
   n2Data: N2Data | null;
@@ -29,6 +34,10 @@ interface DiagramContextValue {
   updateTemplate: (templateId: string, name: string, type: string, inputs: string[], outputs: string[]) => void;
   removeTemplate: (templateId: string) => void;
   unlinkElement: (elementId: string) => void;
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
 }
 
 const DiagramContext = createContext<DiagramContextValue | null>(null);
@@ -63,17 +72,58 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   const [filePath, setFilePath] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
 
+  // Undo/redo history: snapshots are plain JSON (via serializeN2Data) because
+  // mutators modify N2Data in place, so object references can't serve as history.
+  const pastRef = useRef<DiagramJSON[]>([]);
+  const futureRef = useRef<DiagramJSON[]>([]);
+  const snapshotRef = useRef<DiagramJSON | null>(null);
+
   const setN2Data = useCallback((data: N2Data | null) => {
     _setN2Data(data);
     setDirty(false);
+    pastRef.current = [];
+    futureRef.current = [];
+    snapshotRef.current = data ? serializeN2Data(data) : null;
   }, []);
 
   const markSaved = useCallback(() => setDirty(false), []);
 
   const commit = useCallback((data: N2Data) => {
+    if (snapshotRef.current) {
+      pastRef.current.push(snapshotRef.current);
+      if (pastRef.current.length > MAX_HISTORY) pastRef.current.shift();
+    }
+    futureRef.current = [];
+    snapshotRef.current = serializeN2Data(data);
     _setN2Data(cloneN2Data(data));
     setDirty(true);
   }, []);
+
+  const restore = useCallback((json: DiagramJSON) => {
+    const { data } = convert(json as N2Input);
+    applyExtraFields(data, json);
+    snapshotRef.current = json;
+    _setN2Data(data);
+    setDirty(true);
+  }, []);
+
+  const undo = useCallback(() => {
+    const prev = pastRef.current.pop();
+    if (!prev) return;
+    if (snapshotRef.current) futureRef.current.push(snapshotRef.current);
+    restore(prev);
+  }, [restore]);
+
+  const redo = useCallback(() => {
+    const next = futureRef.current.pop();
+    if (!next) return;
+    if (snapshotRef.current) pastRef.current.push(snapshotRef.current);
+    restore(next);
+  }, [restore]);
+
+  // Recomputed on every render; undo/redo/commit all trigger a render via setState
+  const canUndo = pastRef.current.length > 0;
+  const canRedo = futureRef.current.length > 0;
 
   const addElement = useCallback(
     (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], templateId?: string) => {
@@ -268,7 +318,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElement, updateElement, addConnection, addConnectionAutoVars, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElement, updateElement, addConnection, addConnectionAutoVars, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
       {children}
     </DiagramContext.Provider>
   );
