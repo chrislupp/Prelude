@@ -77,6 +77,26 @@ describe("ConnectionPopover", () => {
     expect(options).not.toHaveTextContent("lift");
   });
 
+  it("suggests diagram-wide variables beyond the element's own", async () => {
+    const user = userEvent.setup();
+    renderPopover({ allVariables: ["mach", "altitude", "lift"] });
+    await user.click(screen.getByTestId("output-combo"));
+    const options = screen.getByTestId("output-combo-options");
+    expect(options).toHaveTextContent("mach");
+    expect(options).toHaveTextContent("altitude");
+    await user.type(screen.getByTestId("output-combo"), "ma");
+    expect(options).toHaveTextContent("mach");
+    expect(options).not.toHaveTextContent("altitude");
+  });
+
+  it("suggests the typed output name on the input side", async () => {
+    const user = userEvent.setup();
+    renderPopover();
+    await user.type(screen.getByTestId("output-combo"), "lift");
+    await user.click(screen.getByTestId("input-combo"));
+    expect(screen.getByTestId("input-combo-options")).toHaveTextContent("lift");
+  });
+
   it("flags new variable names and still allows adding them", async () => {
     const user = userEvent.setup();
     const props = renderPopover();

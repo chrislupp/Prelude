@@ -130,9 +130,11 @@ interface ConnectionPopoverProps {
   onRemove: (outputName: string, inputName: string) => void;
   anchorX: number;
   anchorY: number;
+  /** All variable names known anywhere in the diagram, suggested after the element's own */
+  allVariables?: string[];
 }
 
-export default function ConnectionPopover({ open, onClose, source, target, connections, onAdd, onRemove, anchorX, anchorY }: ConnectionPopoverProps) {
+export default function ConnectionPopover({ open, onClose, source, target, connections, onAdd, onRemove, anchorX, anchorY, allVariables = [] }: ConnectionPopoverProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
   const [outputName, setOutputName] = useState("");
   const [inputName, setInputName] = useState("");
@@ -180,6 +182,11 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
 
   const out = outputName.trim();
   const inp = inputName.trim();
+  // Own variables first, then everything else known in the diagram; the
+  // input side also suggests the chosen output name since coupling
+  // variables usually keep their name across a connection.
+  const outputOptions = [...new Set([...source.outputs, ...allVariables])];
+  const inputOptions = [...new Set([...(out ? [out] : []), ...target.inputs, ...allVariables])];
   const isDuplicate = connections.some((c) => c.outputName === out && c.inputName === inp);
   const canAdd = out !== "" && inp !== "" && !isDuplicate;
 
@@ -250,7 +257,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
         <VarCombo
           value={outputName}
           onChange={setOutputName}
-          options={source.outputs}
+          options={outputOptions}
           placeholder="output"
           autoFocus
           onCommit={handleAdd}
@@ -260,7 +267,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
         <VarCombo
           value={inputName}
           onChange={setInputName}
-          options={target.inputs}
+          options={inputOptions}
           placeholder="input"
           onCommit={handleAdd}
           testId="input-combo"
