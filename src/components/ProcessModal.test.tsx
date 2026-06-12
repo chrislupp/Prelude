@@ -17,28 +17,26 @@ const propulsion = makeElement("Propulsion", "propulsion");
 const elements = [aero, structures, propulsion];
 
 function renderModal(props: Partial<React.ComponentProps<typeof ProcessModal>> = {}) {
-  const defaultProps = { open: true, onClose: noop, onAdd: noop, elements, ...props };
+  const defaultProps = {
+    open: true,
+    onClose: noop,
+    onUpdate: noop,
+    onDelete: noop,
+    initialValues: { index: 0, steps: ["aero", "structures"], arrow: true },
+    elements,
+    ...props,
+  };
   return render(<ProcessModal {...defaultProps} />);
 }
 
 describe("ProcessModal", () => {
   it("renders nothing when closed", () => {
     renderModal({ open: false });
-    expect(screen.queryByText("Add Process")).not.toBeInTheDocument();
+    expect(screen.queryByText("Edit Process")).not.toBeInTheDocument();
   });
 
-  it("renders add mode when open", () => {
+  it("renders edit title when open", () => {
     renderModal();
-    expect(screen.getByText("Add Process")).toBeInTheDocument();
-    expect(screen.getByTestId("step-select-0")).toBeInTheDocument();
-    expect(screen.getByTestId("step-select-1")).toBeInTheDocument();
-  });
-
-  it("renders edit mode title", () => {
-    renderModal({
-      mode: "edit",
-      initialValues: { index: 0, steps: ["aero", "structures"], arrow: true },
-    });
     expect(screen.getByText("Edit Process")).toBeInTheDocument();
   });
 
@@ -61,7 +59,6 @@ describe("ProcessModal", () => {
 
   it("can remove a step", async () => {
     renderModal();
-    // Add a third step first
     await userEvent.click(screen.getByTestId("add-step-btn"));
     expect(screen.getByTestId("step-select-2")).toBeInTheDocument();
 
@@ -71,50 +68,57 @@ describe("ProcessModal", () => {
 
   it("cannot remove steps below minimum of 2", () => {
     renderModal();
-    const removeBtn0 = screen.getByTestId("remove-step-0");
-    const removeBtn1 = screen.getByTestId("remove-step-1");
-    expect(removeBtn0).toBeDisabled();
-    expect(removeBtn1).toBeDisabled();
+    expect(screen.getByTestId("remove-step-0")).toBeDisabled();
+    expect(screen.getByTestId("remove-step-1")).toBeDisabled();
   });
 
-  it("Add button is disabled until all steps are selected", async () => {
-    renderModal();
-    const addBtn = screen.getByRole("button", { name: "Add" });
-    expect(addBtn).toBeDisabled();
+  it("pre-populates fields from initial values", async () => {
+    renderModal({
+      initialValues: { index: 2, steps: ["propulsion", "aero", "structures"], arrow: false },
+    });
 
-    await userEvent.selectOptions(screen.getByTestId("step-select-0"), "aero");
-    expect(addBtn).toBeDisabled();
-
-    await userEvent.selectOptions(screen.getByTestId("step-select-1"), "structures");
-    expect(addBtn).toBeEnabled();
+    await waitFor(() => {
+      expect((screen.getByTestId("step-select-0") as HTMLSelectElement).value).toBe("propulsion");
+      expect((screen.getByTestId("step-select-1") as HTMLSelectElement).value).toBe("aero");
+      expect((screen.getByTestId("step-select-2") as HTMLSelectElement).value).toBe("structures");
+      expect((screen.getByTestId("arrow-checkbox") as HTMLInputElement).checked).toBe(false);
+    });
   });
 
-  it("calls onAdd with correct values", async () => {
-    const onAdd = vi.fn();
-    renderModal({ onAdd });
+  it("calls onUpdate with correct values", async () => {
+    const onUpdate = vi.fn();
+    renderModal({
+      initialValues: { index: 1, steps: ["aero", "structures"], arrow: true },
+      onUpdate,
+    });
 
-    await userEvent.selectOptions(screen.getByTestId("step-select-0"), "aero");
-    await userEvent.selectOptions(screen.getByTestId("step-select-1"), "structures");
-    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    await userEvent.selectOptions(screen.getByTestId("step-select-1"), "propulsion");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(onAdd).toHaveBeenCalledWith(["aero", "structures"], true);
+    expect(onUpdate).toHaveBeenCalledWith(1, ["aero", "propulsion"], true);
   });
 
-  it("arrow checkbox toggles", async () => {
-    const onAdd = vi.fn();
-    renderModal({ onAdd });
+  it("submits on Enter", async () => {
+    const onUpdate = vi.fn();
+    renderModal({ onUpdate });
 
-    const checkbox = screen.getByTestId("arrow-checkbox") as HTMLInputElement;
-    expect(checkbox.checked).toBe(true);
+    await userEvent.click(screen.getByTestId("step-select-0"));
+    await userEvent.keyboard("{Enter}");
+    expect(onUpdate).toHaveBeenCalledWith(0, ["aero", "structures"], true);
+  });
 
-    await userEvent.click(checkbox);
-    expect(checkbox.checked).toBe(false);
+  it("calls onDelete when Delete button is clicked", async () => {
+    const onDelete = vi.fn();
+    const onClose = vi.fn();
+    renderModal({
+      initialValues: { index: 3, steps: ["aero", "structures"], arrow: true },
+      onDelete,
+      onClose,
+    });
 
-    await userEvent.selectOptions(screen.getByTestId("step-select-0"), "aero");
-    await userEvent.selectOptions(screen.getByTestId("step-select-1"), "structures");
-    await userEvent.click(screen.getByRole("button", { name: "Add" }));
-
-    expect(onAdd).toHaveBeenCalledWith(["aero", "structures"], false);
+    await userEvent.click(screen.getByTestId("delete-process-btn"));
+    expect(onDelete).toHaveBeenCalledWith(3);
+    expect(onClose).toHaveBeenCalled();
   });
 
   it("calls onClose on backdrop click", async () => {
@@ -132,75 +136,5 @@ describe("ProcessModal", () => {
     await userEvent.click(screen.getByTestId("step-select-0"));
     await userEvent.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalled();
-  });
-
-  it("submits on Enter when valid", async () => {
-    const onAdd = vi.fn();
-    renderModal({ onAdd });
-
-    await userEvent.selectOptions(screen.getByTestId("step-select-0"), "aero");
-    await userEvent.selectOptions(screen.getByTestId("step-select-1"), "structures");
-    await userEvent.keyboard("{Enter}");
-
-    expect(onAdd).toHaveBeenCalledWith(["aero", "structures"], true);
-  });
-
-  describe("edit mode", () => {
-    it("shows Delete button only in edit mode", () => {
-      renderModal({
-        mode: "edit",
-        initialValues: { index: 0, steps: ["aero", "structures"], arrow: true },
-        onDelete: noop,
-      });
-      expect(screen.getByTestId("delete-process-btn")).toBeInTheDocument();
-    });
-
-    it("does not show Delete button in add mode", () => {
-      renderModal();
-      expect(screen.queryByTestId("delete-process-btn")).not.toBeInTheDocument();
-    });
-
-    it("pre-populates fields in edit mode", async () => {
-      renderModal({
-        mode: "edit",
-        initialValues: { index: 2, steps: ["propulsion", "aero", "structures"], arrow: false },
-      });
-
-      await waitFor(() => {
-        expect((screen.getByTestId("step-select-0") as HTMLSelectElement).value).toBe("propulsion");
-        expect((screen.getByTestId("step-select-1") as HTMLSelectElement).value).toBe("aero");
-        expect((screen.getByTestId("step-select-2") as HTMLSelectElement).value).toBe("structures");
-        expect((screen.getByTestId("arrow-checkbox") as HTMLInputElement).checked).toBe(false);
-      });
-    });
-
-    it("calls onUpdate with correct values", async () => {
-      const onUpdate = vi.fn();
-      renderModal({
-        mode: "edit",
-        initialValues: { index: 1, steps: ["aero", "structures"], arrow: true },
-        onUpdate,
-      });
-
-      await userEvent.selectOptions(screen.getByTestId("step-select-1"), "propulsion");
-      await userEvent.click(screen.getByRole("button", { name: "Save" }));
-
-      expect(onUpdate).toHaveBeenCalledWith(1, ["aero", "propulsion"], true);
-    });
-
-    it("calls onDelete when Delete button is clicked", async () => {
-      const onDelete = vi.fn();
-      const onClose = vi.fn();
-      renderModal({
-        mode: "edit",
-        initialValues: { index: 3, steps: ["aero", "structures"], arrow: true },
-        onDelete,
-        onClose,
-      });
-
-      await userEvent.click(screen.getByTestId("delete-process-btn"));
-      expect(onDelete).toHaveBeenCalledWith(3);
-      expect(onClose).toHaveBeenCalled();
-    });
   });
 });

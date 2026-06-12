@@ -1,0 +1,73 @@
+export interface DraftStep {
+  id: string;
+  name: string;
+}
+
+interface ProcessDraftBarProps {
+  steps: DraftStep[];
+  arrow: boolean;
+  onArrowChange: (arrow: boolean) => void;
+  onRemoveStep: (index: number) => void;
+  onCommit: () => void;
+  onCancel: () => void;
+}
+
+export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveStep, onCommit, onCancel }: ProcessDraftBarProps) {
+  return (
+    <div
+      className="fixed bottom-6 left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-xl border border-chrome-700 bg-chrome-900/95 px-4 py-2.5 shadow-2xl shadow-black/50 backdrop-blur"
+      data-testid="process-draft-bar"
+    >
+      {steps.length === 0 ? (
+        <p className="text-sm text-chrome-300">
+          Click elements in order to define a process
+          <span className="ml-2 text-xs text-chrome-400">· click a process line to edit · Esc to leave</span>
+        </p>
+      ) : (
+        <>
+          <div className="flex max-w-[50vw] items-center gap-1.5 overflow-x-auto" data-testid="process-draft-steps">
+            {steps.map((step, i) => (
+              <span key={`${step.id}-${i}`} className="flex shrink-0 items-center gap-1.5">
+                {i > 0 && <span className="text-accent-400">→</span>}
+                <button
+                  onClick={() => onRemoveStep(i)}
+                  title="Remove step"
+                  className="group flex items-center gap-1 rounded-md bg-chrome-800 px-2 py-1 text-sm text-chrome-200 hover:bg-red-500/15 hover:text-red-300"
+                  data-testid={`draft-step-${i}`}
+                >
+                  <span className="font-mono text-[10px] text-accent-400 group-hover:text-red-400">{i + 1}</span>
+                  {step.name}
+                </button>
+              </span>
+            ))}
+          </div>
+          <label className="flex shrink-0 items-center gap-1.5 text-xs text-chrome-300">
+            <input
+              type="checkbox"
+              checked={arrow}
+              onChange={(e) => onArrowChange(e.target.checked)}
+              className="rounded accent-accent-500"
+              data-testid="draft-arrow-checkbox"
+            />
+            Arrows
+          </label>
+          <button
+            onClick={onCommit}
+            disabled={steps.length < 2}
+            className="shrink-0 rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-40"
+            data-testid="draft-commit-btn"
+          >
+            Add process ⏎
+          </button>
+          <button
+            onClick={onCancel}
+            className="shrink-0 rounded-md px-2 py-1.5 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
+            data-testid="draft-cancel-btn"
+          >
+            Cancel
+          </button>
+        </>
+      )}
+    </div>
+  );
+}

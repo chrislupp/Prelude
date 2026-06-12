@@ -14,6 +14,7 @@ import type { N2Template } from "mdo-n2";
 import ConnectionPopover from "../components/ConnectionPopover";
 import ProcessModal from "../components/ProcessModal";
 import type { ProcessValues } from "../components/ProcessModal";
+import ProcessDraftBar from "../components/ProcessDraftBar";
 import type { ToolMode } from "../components/Toolbar";
 import { useDiagram } from "../context/DiagramContext";
 import { saveDiagramFile } from "../utils/diagramFile";
@@ -49,8 +50,9 @@ export default function N2Diagram() {
   const dataRef = useRef<N2Data>(new N2Data());
   const [editingElement, setEditingElement] = useState<{ id: string; values: ElementValues } | null>(null);
   const [connCell, setConnCell] = useState<{ sourceId: string; targetId: string; x: number; y: number } | null>(null);
-  const [addingProcess, setAddingProcess] = useState(false);
   const [editingProcess, setEditingProcess] = useState<ProcessValues | null>(null);
+  const [draftSteps, setDraftSteps] = useState<string[]>([]);
+  const [draftArrow, setDraftArrow] = useState(true);
   const [exportFrame, setExportFrame] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [figureWidth, setFigureWidth] = useState(6.5);
   const [figureHeight, setFigureHeight] = useState(4.5);
@@ -591,6 +593,129 @@ export default function N2Diagram() {
     }
   }, [toolMode, n2Data]);
 
+  // Processes mode: click elements in order to draft a new process.
+  // Numbered badges and a dashed preview path show the sequence; the
+  // draft bar (and Enter) commits it.
+  useEffect(() => {
+    if (toolMode !== "processes" && draftSteps.length > 0) setDraftSteps([]);
+  }, [toolMode, draftSteps.length]);
+
+  const commitDraft = () => {
+    if (draftSteps.length < 2) return;
+    addProcess(draftSteps, draftArrow);
+    setDraftSteps([]);
+  };
+  const commitDraftRef = useRef(commitDraft);
+  commitDraftRef.current = commitDraft;
+
+  useEffect(() => {
+    if (toolMode !== "processes") return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        commitDraftRef.current();
+      } else if (e.key === "Backspace") {
+        e.preventDefault();
+        setDraftSteps((s) => s.slice(0, -1));
+      } else if (e.key === "Escape") {
+        setDraftSteps([]);
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [toolMode]);
+
+  useEffect(() => {
+    const n2 = n2GroupRef.current;
+    if (!n2) return;
+
+    n2.selectAll(".process-step-target").remove();
+    n2.selectAll(".process-draft").remove();
+
+    if (toolMode !== "processes") return;
+
+    const data = dataRef.current;
+    // Parents first so nested elements stay clickable on top
+    for (const { el } of walkElements(data.disciplines)) {
+      n2.append("rect")
+        .attr("class", "process-step-target")
+        .attr("x", el.x)
+        .attr("y", el.y)
+        .attr("width", el.width)
+        .attr("height", el.height)
+        .attr("fill", "transparent")
+        .style("cursor", "pointer")
+        .on("mouseenter", function () {
+          d3.select(this).attr("fill", "rgba(59,130,246,0.10)");
+        })
+        .on("mouseleave", function () {
+          d3.select(this).attr("fill", "transparent");
+        })
+        .on("click", (event: MouseEvent) => {
+          event.stopPropagation();
+          // The same element twice in a row is never a valid sequence
+          setDraftSteps((s) => (s[s.length - 1] === el.id ? s : [...s, el.id]));
+        });
+    }
+
+    // Existing process lines must stay clickable above the step targets
+    n2.selectAll(".process-hit-area").raise();
+
+    if (draftSteps.length === 0) return;
+
+    const overlay = n2.append("g").attr("class", "process-draft").attr("pointer-events", "none");
+    const stepElems = draftSteps
+      .map((id) => data.findElement(id))
+      .filter((el): el is N2Element => el !== null);
+
+    if (stepElems.length >= 2) {
+      const d = stepElems
+        .map((el, i) => `${i === 0 ? "M" : "L"} ${el.x + el.width / 2} ${el.y + el.height / 2}`)
+        .join(" ");
+      overlay
+        .append("path")
+        .attr("d", d)
+        .attr("fill", "none")
+        .attr("stroke", "#3b82f6")
+        .attr("stroke-width", 1.5)
+        .attr("stroke-dasharray", "5 4")
+        .attr("opacity", 0.7);
+    }
+
+    // Numbered badges; repeat visits to an element shift right so they stack
+    const visits = new Map<string, number>();
+    stepElems.forEach((el, i) => {
+      const k = visits.get(el.id) ?? 0;
+      visits.set(el.id, k + 1);
+      const cx = el.x + 11 + k * 20;
+      const cy = el.y + 11;
+      overlay
+        .append("circle")
+        .attr("cx", cx)
+        .attr("cy", cy)
+        .attr("r", 9)
+        .attr("fill", "#3b82f6")
+        .attr("stroke", "#ffffff")
+        .attr("stroke-width", 1.5);
+      overlay
+        .append("text")
+        .attr("x", cx)
+        .attr("y", cy)
+        .attr("text-anchor", "middle")
+        .attr("dominant-baseline", "central")
+        .attr("fill", "#ffffff")
+        .attr("font-size", 10)
+        .attr("font-weight", 600)
+        .text(i + 1);
+    });
+  }, [toolMode, n2Data, draftSteps]);
+
   const handleZoomChange = (newZoom: number) => {
     const svg = svgRef.current;
     const zoomBehavior = zoomBehaviorRef.current;
@@ -1005,34 +1130,25 @@ export default function N2Diagram() {
         allVariables={allVariables}
       />
       <ProcessModal
-        open={addingProcess}
-        onClose={() => setAddingProcess(false)}
-        onAdd={addProcess}
-        elements={n2Data?.disciplines ?? []}
-      />
-      <ProcessModal
         open={editingProcess !== null}
         onClose={() => setEditingProcess(null)}
-        onAdd={addProcess}
         onUpdate={updateProcess}
         onDelete={removeProcess}
-        mode="edit"
         initialValues={editingProcess ?? undefined}
-        elements={n2Data?.disciplines ?? []}
+        elements={allElementEntries.map(({ el }) => el)}
       />
       {toolMode === "processes" && (
-        <button
-          onClick={() => setAddingProcess(true)}
-          className="absolute bottom-6 right-6 flex items-center gap-2 rounded-full bg-accent-500 px-4 py-2.5 text-sm font-medium text-chrome-950 shadow-lg shadow-black/30 hover:bg-accent-400"
-          aria-label="Add process"
-          data-testid="add-process-fab"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-          Add Process
-        </button>
+        <ProcessDraftBar
+          steps={draftSteps.map((id) => {
+            const el = allElementEntries.find(({ el }) => el.id === id)?.el;
+            return { id, name: el?.name ?? id };
+          })}
+          arrow={draftArrow}
+          onArrowChange={setDraftArrow}
+          onRemoveStep={(i) => setDraftSteps((s) => s.filter((_, k) => k !== i))}
+          onCommit={commitDraft}
+          onCancel={() => setDraftSteps([])}
+        />
       )}
       {toolMode === "export" && (
         <ExportControls

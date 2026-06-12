@@ -10,35 +10,26 @@ export interface ProcessValues {
 interface ProcessModalProps {
   open: boolean;
   onClose: () => void;
-  onAdd: (steps: string[], arrow?: boolean) => void;
-  onUpdate?: (index: number, steps: string[], arrow?: boolean) => void;
-  onDelete?: (index: number) => void;
-  mode?: "add" | "edit";
+  onUpdate: (index: number, steps: string[], arrow?: boolean) => void;
+  onDelete: (index: number) => void;
   initialValues?: ProcessValues;
   elements: N2Element[];
 }
 
-export default function ProcessModal({ open, onClose, onAdd, onUpdate, onDelete, mode = "add", initialValues, elements }: ProcessModalProps) {
+export default function ProcessModal({ open, onClose, onUpdate, onDelete, initialValues, elements }: ProcessModalProps) {
   const [steps, setSteps] = useState<string[]>(["", ""]);
   const [arrow, setArrow] = useState(true);
   const firstSelectRef = useRef<HTMLSelectElement>(null);
 
-  const isEdit = mode === "edit";
-
   useEffect(() => {
-    if (open) {
-      if (isEdit && initialValues) {
-        setSteps([...initialValues.steps]);
-        setArrow(initialValues.arrow);
-      } else {
-        setSteps(["", ""]);
-        setArrow(true);
-      }
+    if (open && initialValues) {
+      setSteps([...initialValues.steps]);
+      setArrow(initialValues.arrow);
       requestAnimationFrame(() => firstSelectRef.current?.focus());
     }
-  }, [open, mode, initialValues]);
+  }, [open, initialValues]);
 
-  if (!open) return null;
+  if (!open || !initialValues) return null;
 
   const canSubmit = steps.length >= 2 && steps.every((s) => s !== "");
 
@@ -59,19 +50,13 @@ export default function ProcessModal({ open, onClose, onAdd, onUpdate, onDelete,
 
   const handleSubmit = () => {
     if (!canSubmit) return;
-    if (isEdit && initialValues && onUpdate) {
-      onUpdate(initialValues.index, steps, arrow);
-    } else {
-      onAdd(steps, arrow);
-    }
+    onUpdate(initialValues.index, steps, arrow);
     onClose();
   };
 
   const handleDelete = () => {
-    if (isEdit && initialValues && onDelete) {
-      onDelete(initialValues.index);
-      onClose();
-    }
+    onDelete(initialValues.index);
+    onClose();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -93,9 +78,7 @@ export default function ProcessModal({ open, onClose, onAdd, onUpdate, onDelete,
         className="w-96 rounded-xl border border-chrome-700 bg-chrome-900 p-6 shadow-2xl shadow-black/50"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="mb-4 text-lg font-semibold text-chrome-100">
-          {isEdit ? "Edit Process" : "Add Process"}
-        </h2>
+        <h2 className="mb-4 text-lg font-semibold text-chrome-100">Edit Process</h2>
 
         <label className="mb-2 block text-sm font-medium text-chrome-300">Steps</label>
         <div className="mb-3 space-y-2" data-testid="steps-list">
@@ -149,17 +132,13 @@ export default function ProcessModal({ open, onClose, onAdd, onUpdate, onDelete,
         </label>
 
         <div className="flex justify-between">
-          <div>
-            {isEdit && (
-              <button
-                onClick={handleDelete}
-                className="rounded-md bg-red-500/15 px-4 py-2 text-sm font-medium text-red-400 hover:bg-red-500/25"
-                data-testid="delete-process-btn"
-              >
-                Delete
-              </button>
-            )}
-          </div>
+          <button
+            onClick={handleDelete}
+            className="rounded-md bg-red-500/15 px-4 py-2 text-sm font-medium text-red-400 hover:bg-red-500/25"
+            data-testid="delete-process-btn"
+          >
+            Delete
+          </button>
           <div className="flex gap-2">
             <button
               onClick={onClose}
@@ -172,7 +151,7 @@ export default function ProcessModal({ open, onClose, onAdd, onUpdate, onDelete,
               disabled={!canSubmit}
               className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isEdit ? "Save" : "Add"}
+              Save
             </button>
           </div>
         </div>
