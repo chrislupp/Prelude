@@ -503,4 +503,76 @@ describe("AddElementModal", () => {
       expect(screen.queryByTestId("linked-template-banner")).not.toBeInTheDocument();
     });
   });
+
+  it("preselects the parent container from defaultParentId in add mode", () => {
+    renderModal({
+      containers: [{ id: "grp", name: "Group 1" }],
+      defaultParentId: "grp",
+    });
+    expect((screen.getByTestId("element-parent-select") as HTMLSelectElement).value).toBe("grp");
+  });
+
+  describe("member editing", () => {
+    const groupValues = { name: "Group 1", id: "group_1", type: "group" };
+    const memberEditing = {
+      members: [
+        { id: "aero", name: "Aerodynamics" },
+        { id: "struct", name: "Structures" },
+      ],
+      addable: [{ id: "prop", name: "Propulsion" }],
+      onAdd: noop,
+      onRemove: noop,
+    };
+
+    it("shows member chips for the container's children", () => {
+      renderModal({ mode: "edit", initialValues: groupValues, memberEditing });
+      const chips = screen.getAllByTestId("member-chip");
+      expect(chips.map((c) => c.textContent)).toEqual(["Aerodynamics×", "Structures×"]);
+    });
+
+    it("removing a member calls onRemove with its id", async () => {
+      const onRemove = vi.fn();
+      renderModal({ mode: "edit", initialValues: groupValues, memberEditing: { ...memberEditing, onRemove } });
+      await userEvent.click(screen.getByLabelText("Remove member Aerodynamics"));
+      expect(onRemove).toHaveBeenCalledWith("aero");
+    });
+
+    it("adding a member via the dropdown calls onAdd and resets the select", async () => {
+      const onAdd = vi.fn();
+      renderModal({ mode: "edit", initialValues: groupValues, memberEditing: { ...memberEditing, onAdd } });
+      const addBtn = screen.getByTestId("member-add-btn");
+      expect(addBtn).toBeDisabled();
+      await userEvent.selectOptions(screen.getByTestId("member-add-select"), "prop");
+      expect(addBtn).toBeEnabled();
+      await userEvent.click(addBtn);
+      expect(onAdd).toHaveBeenCalledWith("prop");
+      expect((screen.getByTestId("member-add-select") as HTMLSelectElement).value).toBe("");
+    });
+
+    it("shows the empty hint when the container has no members", () => {
+      renderModal({
+        mode: "edit",
+        initialValues: groupValues,
+        memberEditing: { ...memberEditing, members: [] },
+      });
+      expect(screen.getByText("Empty — add elements below")).toBeInTheDocument();
+      expect(screen.queryByTestId("member-chip")).not.toBeInTheDocument();
+    });
+
+    it("restricts the type select to container types while members exist", () => {
+      renderModal({ mode: "edit", initialValues: groupValues, memberEditing });
+      const select = screen.getByTestId("element-type-select") as HTMLSelectElement;
+      expect(Array.from(select.options).map((o) => o.value)).toEqual(["group", "partition"]);
+    });
+
+    it("keeps all type options when the container is empty", () => {
+      renderModal({
+        mode: "edit",
+        initialValues: groupValues,
+        memberEditing: { ...memberEditing, members: [] },
+      });
+      const select = screen.getByTestId("element-type-select") as HTMLSelectElement;
+      expect(select.options.length).toBe(7);
+    });
+  });
 });

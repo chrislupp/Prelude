@@ -144,3 +144,95 @@ describe("nested element operations", () => {
     expect(result.current.n2Data?.disciplines).toEqual([]);
   });
 });
+
+describe("wrapInContainer / moveElement", () => {
+  function setupThree() {
+    const hook = renderHook(() => useDiagram(), { wrapper });
+    act(() => hook.result.current.setN2Data(new N2Data()));
+    act(() => hook.result.current.addElement("Optimizer", "opt", "driver"));
+    act(() => hook.result.current.addElement("Aerodynamics", "aero", "explicit"));
+    act(() => hook.result.current.addElement("Structures", "struct", "explicit"));
+    return hook;
+  }
+
+  it("wraps siblings in a new group at the first element's position", () => {
+    const { result } = setupThree();
+    act(() => result.current.wrapInContainer(["aero", "struct"], "group", "Group 1", "group_1"));
+    expect(result.current.n2Data?.disciplines.map((d) => d.id)).toEqual(["opt", "group_1"]);
+    const grp = result.current.n2Data?.disciplines[1];
+    expect(grp?.type).toBe("group");
+    expect(grp?.children.map((c) => c.id)).toEqual(["aero", "struct"]);
+  });
+
+  it("wraps siblings in a partition identically", () => {
+    const { result } = setupThree();
+    act(() => result.current.wrapInContainer(["opt", "aero"], "partition", "Partition 1", "part_1"));
+    expect(result.current.n2Data?.disciplines.map((d) => d.id)).toEqual(["part_1", "struct"]);
+    expect(result.current.n2Data?.disciplines[0].type).toBe("partition");
+  });
+
+  it("wraps non-siblings by moving them all into the new container", () => {
+    const { result } = setupThree();
+    act(() => result.current.wrapInContainer(["aero", "struct"], "group", "Group 1", "group_1"));
+    // opt is top-level, aero is inside group_1 — the wrap pulls both into group_2
+    act(() => result.current.wrapInContainer(["opt", "aero"], "group", "Group 2", "group_2"));
+    expect(result.current.n2Data?.disciplines.map((d) => d.id)).toEqual(["group_2", "group_1"]);
+    const g2 = result.current.n2Data?.disciplines[0];
+    expect(g2?.children.map((c) => c.id)).toEqual(["opt", "aero"]);
+    expect(result.current.n2Data?.disciplines[1].children.map((c) => c.id)).toEqual(["struct"]);
+  });
+
+  it("wrapping a container together with its own child only moves the container", () => {
+    const { result } = setupThree();
+    act(() => result.current.wrapInContainer(["aero", "struct"], "group", "Group 1", "group_1"));
+    act(() => result.current.wrapInContainer(["group_1", "aero"], "partition", "Partition 1", "part_1"));
+    const part = result.current.n2Data?.disciplines[1];
+    expect(result.current.n2Data?.disciplines.map((d) => d.id)).toEqual(["opt", "part_1"]);
+    expect(part?.children.map((c) => c.id)).toEqual(["group_1"]);
+    expect(part?.children[0].children.map((c) => c.id)).toEqual(["aero", "struct"]);
+  });
+
+  it("undoes a wrap in one step", () => {
+    const { result } = setupThree();
+    act(() => result.current.wrapInContainer(["aero", "struct"], "group", "Group 1", "group_1"));
+    act(() => result.current.undo());
+    expect(result.current.n2Data?.disciplines.map((d) => d.id)).toEqual(["opt", "aero", "struct"]);
+  });
+
+  it("moves an element into and out of a container", () => {
+    const { result } = setupThree();
+    act(() => result.current.wrapInContainer(["aero"], "group", "Group 1", "group_1"));
+    act(() => result.current.moveElement("struct", "group_1"));
+    expect(result.current.n2Data?.disciplines.map((d) => d.id)).toEqual(["opt", "group_1"]);
+    expect(result.current.n2Data?.disciplines[1].children.map((c) => c.id)).toEqual(["aero", "struct"]);
+
+    act(() => result.current.moveElement("aero", null));
+    expect(result.current.n2Data?.disciplines.map((d) => d.id)).toEqual(["opt", "group_1", "aero"]);
+    expect(result.current.n2Data?.disciplines[1].children.map((c) => c.id)).toEqual(["struct"]);
+  });
+
+  it("unwraps a container, promoting children to its position", () => {
+    const { result } = setupThree();
+    act(() => result.current.wrapInContainer(["aero", "struct"], "group", "Group 1", "group_1"));
+    act(() => result.current.unwrapContainer("group_1"));
+    expect(result.current.n2Data?.disciplines.map((d) => d.id)).toEqual(["opt", "aero", "struct"]);
+  });
+
+  it("undoes an unwrap in one step", () => {
+    const { result } = setupThree();
+    act(() => result.current.wrapInContainer(["aero", "struct"], "group", "Group 1", "group_1"));
+    act(() => result.current.unwrapContainer("group_1"));
+    act(() => result.current.undo());
+    expect(result.current.n2Data?.disciplines.map((d) => d.id)).toEqual(["opt", "group_1"]);
+    expect(result.current.n2Data?.disciplines[1].children.map((c) => c.id)).toEqual(["aero", "struct"]);
+  });
+
+  it("rejects moving a container into its own subtree", () => {
+    const { result } = setupThree();
+    act(() => result.current.wrapInContainer(["aero", "struct"], "group", "Group 1", "group_1"));
+    act(() => result.current.wrapInContainer(["aero"], "group", "Group 2", "group_2"));
+    const before = result.current.n2Data?.disciplines.map((d) => d.id);
+    act(() => result.current.moveElement("group_1", "group_2"));
+    expect(result.current.n2Data?.disciplines.map((d) => d.id)).toEqual(before);
+  });
+});

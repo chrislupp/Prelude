@@ -1,0 +1,64 @@
+export interface SelectedElement {
+  id: string;
+  name: string;
+}
+
+interface SelectionBarProps {
+  selected: SelectedElement[];
+  onWrap: (type: "group" | "partition") => void;
+  onRemoveSelection: (id: string) => void;
+  onClear: () => void;
+}
+
+export default function SelectionBar({ selected, onWrap, onRemoveSelection, onClear }: SelectionBarProps) {
+  return (
+    <div
+      className="fixed bottom-6 left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-xl border border-chrome-700 bg-chrome-900/95 px-4 py-2.5 shadow-2xl shadow-black/50 backdrop-blur"
+      data-testid="selection-bar"
+    >
+      {selected.length === 0 ? (
+        <p className="text-sm text-chrome-300">
+          ⌘-click elements to select them
+          <span className="ml-2 text-xs text-chrome-400">· wrap a selection in a group or partition</span>
+        </p>
+      ) : (
+        <>
+          <div className="flex max-w-[45vw] items-center gap-1.5 overflow-x-auto" data-testid="selection-chips">
+            {selected.map((el) => (
+              <button
+                key={el.id}
+                onClick={() => onRemoveSelection(el.id)}
+                title="Remove from selection"
+                className="flex shrink-0 items-center gap-1 rounded-md bg-chrome-800 px-2 py-1 text-sm text-chrome-200 hover:bg-red-500/15 hover:text-red-300"
+                data-testid={`selection-chip-${el.id}`}
+              >
+                {el.name}
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={() => onWrap("group")}
+            className="shrink-0 rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-chrome-950 hover:bg-accent-400"
+            data-testid="wrap-group-btn"
+          >
+            Group ⌘G
+          </button>
+          <button
+            onClick={() => onWrap("partition")}
+            className="shrink-0 rounded-md bg-accent-500/20 px-3 py-1.5 text-sm font-medium text-accent-300 hover:bg-accent-500/30"
+            data-testid="wrap-partition-btn"
+          >
+            Partition ⇧⌘G
+          </button>
+          <button
+            onClick={onClear}
+            className="shrink-0 rounded-md px-2 py-1.5 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
+            data-testid="selection-clear-btn"
+          >
+            Clear
+          </button>
+        </>
+      )}
+    </div>
+  );
+}

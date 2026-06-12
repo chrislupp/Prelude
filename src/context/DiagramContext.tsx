@@ -23,6 +23,11 @@ interface DiagramContextValue {
   removeElementById: (elementId: string) => void;
   /** Updates an element anywhere in the tree; newParentId moves it (null = top level, undefined = keep). */
   updateElementById: (elementId: string, name: string, id: string, type: string, inputs?: string[], outputs?: string[], newParentId?: string | null) => void;
+  /** Moves an element into a container (null = top level). Rejects moves into the element's own subtree. */
+  moveElement: (elementId: string, newParentId: string | null) => void;
+  /** Wraps sibling elements in a new group/partition placed where the first one was. */
+  wrapInContainer: (elementIds: string[], type: "group" | "partition", name: string, id: string) => void;
+  unwrapContainer: (elementId: string) => void;
   addConnection: (sourceId: string, targetId: string, outputName: string, inputName: string) => void;
   /** Adds the connection, creating the output/input variables if they don't exist yet */
   addConnectionAutoVars: (sourceId: string, targetId: string, outputName: string, inputName: string) => void;
@@ -197,6 +202,68 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     [n2Data, commit],
   );
 
+  const moveElement = useCallback(
+    (elementId: string, newParentId: string | null) => {
+      if (!n2Data) return;
+      const elem = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
+      if (!elem) return;
+      const currentArr = findContainingArray(n2Data.disciplines, elementId)!;
+      const newParent = newParentId ? findAllElements(n2Data.disciplines).find((e) => e.id === newParentId) : undefined;
+      if (newParentId && !newParent) return;
+      const targetArr = newParent ? newParent.children : n2Data.disciplines;
+      if (targetArr === currentArr) return;
+      // Reject moves into the element's own subtree
+      if (newParent && (newParent.id === elem.id || findAllElements(elem.children).some((e) => e.id === newParent.id))) return;
+      currentArr.splice(currentArr.findIndex((e) => e.id === elem.id), 1);
+      targetArr.push(elem);
+      commit(n2Data);
+    },
+    [n2Data, commit],
+  );
+
+  const wrapInContainer = useCallback(
+    (elementIds: string[], type: "group" | "partition", name: string, id: string) => {
+      if (!n2Data || elementIds.length === 0) return;
+      const ids = new Set(elementIds);
+      // Collect selected elements in document order, skipping descendants of
+      // other selected elements (they come along with their ancestor)
+      const roots: N2Element[] = [];
+      const collect = (els: N2Element[]) => {
+        for (const el of els) {
+          if (ids.has(el.id)) roots.push(el);
+          else collect(el.children);
+        }
+      };
+      collect(n2Data.disciplines);
+      if (roots.length === 0) return;
+      // The container takes the place of the first selected element
+      const anchorArr = findContainingArray(n2Data.disciplines, roots[0].id)!;
+      const insertAt = anchorArr.findIndex((e) => e.id === roots[0].id);
+      const container = new N2Element(name, id, type);
+      for (const r of roots) {
+        const arr = findContainingArray(n2Data.disciplines, r.id)!;
+        arr.splice(arr.findIndex((e) => e.id === r.id), 1);
+        container.children.push(r);
+      }
+      anchorArr.splice(Math.min(insertAt, anchorArr.length), 0, container);
+      commit(n2Data);
+    },
+    [n2Data, commit],
+  );
+
+  const unwrapContainer = useCallback(
+    (elementId: string) => {
+      if (!n2Data) return;
+      const elem = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
+      if (!elem) return;
+      const arr = findContainingArray(n2Data.disciplines, elementId)!;
+      // The container's children take its place, preserving order
+      arr.splice(arr.findIndex((e) => e.id === elementId), 1, ...elem.children);
+      commit(n2Data);
+    },
+    [n2Data, commit],
+  );
+
   const addConnection = useCallback(
     (sourceId: string, targetId: string, outputName: string, inputName: string) => {
       if (!n2Data) return;
@@ -344,7 +411,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, addConnection, addConnectionAutoVars, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, addConnection, addConnectionAutoVars, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
       {children}
     </DiagramContext.Provider>
   );

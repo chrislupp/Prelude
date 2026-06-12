@@ -15,6 +15,7 @@ import ConnectionPopover from "../components/ConnectionPopover";
 import ProcessModal from "../components/ProcessModal";
 import type { ProcessValues } from "../components/ProcessModal";
 import ProcessDraftBar from "../components/ProcessDraftBar";
+import SelectionBar from "../components/SelectionBar";
 import type { ToolMode } from "../components/Toolbar";
 import { useDiagram } from "../context/DiagramContext";
 import { saveDiagramFile } from "../utils/diagramFile";
@@ -44,11 +45,16 @@ export default function N2Diagram() {
   const [toolMode, setToolMode] = useState<ToolMode>("pan");
   const toolModeRef = useRef<ToolMode>(toolMode);
   const [insertIndex, setInsertIndex] = useState<number | null>(null);
+  const [insertParentId, setInsertParentId] = useState<string | null>(null);
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
   const [selectedTemplate, setSelectedTemplate] = useState<N2Template | null>(null);
   const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
   const dataRef = useRef<N2Data>(new N2Data());
   const [editingElement, setEditingElement] = useState<{ id: string; values: ElementValues } | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string; count: number; x: number; y: number } | null>(null);
+  const selectedIdsRef = useRef(selectedIds);
+  selectedIdsRef.current = selectedIds;
   const [connCell, setConnCell] = useState<{ sourceId: string; targetId: string; x: number; y: number } | null>(null);
   const [hoverConn, setHoverConn] = useState<{ x: number; y: number; sourceId: string; targetId: string } | null>(null);
   const [pinnedConns, setPinnedConns] = useState<{ sourceId: string; targetId: string; dx?: number; dy?: number }[]>([]);
@@ -65,7 +71,7 @@ export default function N2Diagram() {
   const [diagramScale, setDiagramScale] = useState(1);
   const [exportFontPt, setExportFontPt] = useState(14);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
-  const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
+  const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
   const undoRef = useRef(undo);
   undoRef.current = undo;
   const redoRef = useRef(redo);
@@ -73,6 +79,7 @@ export default function N2Diagram() {
 
   useEffect(() => {
     toolModeRef.current = toolMode;
+    if (toolMode !== "select") setSelectedIds([]);
   }, [toolMode]);
 
   const handleSave = async (saveAs = false) => {
@@ -96,6 +103,20 @@ export default function N2Diagram() {
   };
   const handleHomeRef = useRef(handleHome);
   handleHomeRef.current = handleHome;
+
+  const wrapSelection = (type: "group" | "partition") => {
+    const ids = selectedIdsRef.current;
+    if (ids.length === 0 || !n2Data) return;
+    const entries = walkElements(n2Data.disciplines);
+    if (entries.filter(({ el }) => ids.includes(el.id)).length === 0) return;
+    const existingIds = entries.map(({ el }) => el.id);
+    let n = 1;
+    while (existingIds.includes(`${type}_${n}`)) n++;
+    wrapInContainer(ids, type, `${type === "group" ? "Group" : "Partition"} ${n}`, `${type}_${n}`);
+    setSelectedIds([]);
+  };
+  const wrapSelectionRef = useRef(wrapSelection);
+  wrapSelectionRef.current = wrapSelection;
 
   // Keyboard shortcuts for tool modes and zoom
   useEffect(() => {
@@ -121,8 +142,17 @@ export default function N2Diagram() {
         else undoRef.current();
         return;
       }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "g") {
+        e.preventDefault();
+        if (toolModeRef.current === "select") wrapSelectionRef.current(e.shiftKey ? "partition" : "group");
+        return;
+      }
       // Don't let modifier combos (e.g. Cmd+C) trigger single-key tool shortcuts
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "Escape" && toolModeRef.current === "select" && selectedIdsRef.current.length > 0) {
+        setSelectedIds([]);
+        return;
+      }
       if (e.key === "Escape" && toolModeRef.current === "export") {
         setToolMode("pan");
         return;
@@ -283,8 +313,11 @@ export default function N2Diagram() {
     if (!n2) return;
 
     n2.selectAll(".add-element-btn").remove();
+    n2.selectAll(".add-target-outline").remove();
     n2.selectAll(".delete-element-btn").remove();
     n2.selectAll(".edit-click-handle").remove();
+    n2.selectAll(".select-highlight").remove();
+    if (svgRef.current) d3.select(svgRef.current).on("mousemove.addgap", null);
 
     if (toolMode !== "select") return;
 
@@ -306,6 +339,11 @@ export default function N2Diagram() {
         .style("cursor", "pointer")
         .on("click", (event: MouseEvent) => {
           event.stopPropagation();
+          // Cmd/Ctrl+click builds a multi-selection for wrapping in a group/partition
+          if (event.metaKey || event.ctrlKey) {
+            setSelectedIds((s) => (s.includes(elem.id) ? s.filter((i) => i !== elem.id) : [...s, elem.id]));
+            return;
+          }
           setEditingElement({
             id: elem.id,
             values: { name: elem.name, id: elem.id, type: elem.type, inputs: [...elem.inputs], outputs: [...elem.outputs], templateId: elem.templateId, parentId },
@@ -313,111 +351,235 @@ export default function N2Diagram() {
         });
     }
 
-    // Compute gap positions: before first, between each pair, after last
-    const gaps: { x: number; y: number; index: number }[] = [];
+    // Selection highlights sit above the handles but don't intercept clicks
+    for (const { el: elem } of allElems) {
+      if (!selectedIds.includes(elem.id)) continue;
+      n2.append("rect")
+        .attr("class", "select-highlight")
+        .attr("x", elem.x)
+        .attr("y", elem.y)
+        .attr("width", elem.width)
+        .attr("height", elem.height)
+        .attr("rx", elem.radius)
+        .attr("fill", "rgba(0,178,169,0.08)")
+        .attr("stroke", "#00b2a9")
+        .attr("stroke-width", 2)
+        .attr("pointer-events", "none");
+    }
 
+    // Insertion points live on the top-level diagonal only; placing an element
+    // inside a group is an explicit choice via the modal's "Place inside".
+    // The one exception: empty containers get a center "+" so they aren't dead ends.
+    const gaps: { x: number; y: number; index: number; parentId: string | null }[] = [];
     if (elems.length === 0) {
-      gaps.push({ x: 0, y: 0, index: 0 });
+      gaps.push({ x: 0, y: 0, index: 0, parentId: null });
     } else {
-      // Before the first element
-      gaps.push({ x: elems[0].x, y: elems[0].y, index: 0 });
-      // Between each pair and after the last
+      gaps.push({ x: elems[0].x, y: elems[0].y, index: 0, parentId: null });
       for (let i = 0; i < elems.length; i++) {
-        gaps.push({
-          x: elems[i].x + elems[i].width,
-          y: elems[i].y + elems[i].height,
-          index: i + 1,
-        });
+        gaps.push({ x: elems[i].x + elems[i].width, y: elems[i].y + elems[i].height, index: i + 1, parentId: null });
+      }
+    }
+    for (const { el } of allElems) {
+      if (!CONTAINER_TYPES.has(el.type)) continue;
+      if (el.children.length === 0) {
+        gaps.push({ x: el.x + el.width / 2, y: el.y + el.height / 2, index: 0, parentId: el.id });
+      } else {
+        // Between consecutive children only — the container's own corners stay
+        // reserved for inserting next to the group at its parent level
+        for (let i = 0; i < el.children.length - 1; i++) {
+          const c = el.children[i];
+          gaps.push({ x: c.x + c.width, y: c.y + c.height, index: i + 1, parentId: el.id });
+        }
       }
     }
 
-    for (const gap of gaps) {
-      const btnGroup = n2
-        .append("g")
-        .attr("class", "add-element-btn")
-        .attr("transform", `translate(${gap.x - btnSize / 2}, ${gap.y - btnSize / 2})`)
-        .style("cursor", "pointer");
+    // A single "+" affordance snaps to the nearest insertion point as the
+    // cursor moves, instead of cluttering the diagonal with one button per gap
+    const targetOutline = n2
+      .append("rect")
+      .attr("class", "add-target-outline")
+      .attr("fill", "none")
+      .attr("stroke", "#00b2a9")
+      .attr("stroke-width", 1.5)
+      .attr("stroke-dasharray", "4 3")
+      .attr("pointer-events", "none")
+      .style("display", "none");
 
-      btnGroup
-        .append("circle")
-        .attr("cx", btnSize / 2)
-        .attr("cy", btnSize / 2)
-        .attr("r", btnSize / 2)
-        .attr("fill", "#e5e7eb")
-        .attr("stroke", "#9ca3af")
-        .attr("stroke-width", 1);
+    const addBtn = n2
+      .append("g")
+      .attr("class", "add-element-btn")
+      .style("cursor", "pointer")
+      .style("display", "none");
 
-      btnGroup
-        .append("line")
-        .attr("x1", btnSize / 2)
-        .attr("y1", btnSize * 0.25)
-        .attr("x2", btnSize / 2)
-        .attr("y2", btnSize * 0.75)
-        .attr("stroke", "#6b7280")
-        .attr("stroke-width", 1.5)
-        .attr("stroke-linecap", "round");
+    // Inner group carries the grow-in animation so the outer group's
+    // translate (repositioning while visible) stays instant
+    const addBtnInner = addBtn.append("g");
 
-      btnGroup
-        .append("line")
-        .attr("x1", btnSize * 0.25)
-        .attr("y1", btnSize / 2)
-        .attr("x2", btnSize * 0.75)
-        .attr("y2", btnSize / 2)
-        .attr("stroke", "#6b7280")
-        .attr("stroke-width", 1.5)
-        .attr("stroke-linecap", "round");
+    addBtnInner
+      .append("circle")
+      .attr("r", btnSize / 2)
+      .attr("fill", "#00b2a9")
+      .attr("stroke", "#ffffff")
+      .attr("stroke-width", 1.5);
 
-      btnGroup
-        .on("mouseenter", function () {
-          d3.select(this).select("circle").attr("fill", "#d1d5db");
-        })
-        .on("mouseleave", function () {
-          d3.select(this).select("circle").attr("fill", "#e5e7eb");
-        });
+    addBtnInner
+      .append("line")
+      .attr("x1", 0)
+      .attr("y1", -btnSize * 0.25)
+      .attr("x2", 0)
+      .attr("y2", btnSize * 0.25)
+      .attr("stroke", "#ffffff")
+      .attr("stroke-width", 1.5)
+      .attr("stroke-linecap", "round");
 
-      const idx = gap.index;
-      btnGroup.on("click", (event: MouseEvent) => {
-        event.stopPropagation();
-        setInsertIndex(idx);
-        setMenuAnchor({ x: event.clientX, y: event.clientY });
+    addBtnInner
+      .append("line")
+      .attr("x1", -btnSize * 0.25)
+      .attr("y1", 0)
+      .attr("x2", btnSize * 0.25)
+      .attr("y2", 0)
+      .attr("stroke", "#ffffff")
+      .attr("stroke-width", 1.5)
+      .attr("stroke-linecap", "round");
+
+    addBtn
+      .on("mouseenter", function () {
+        d3.select(this).select("circle").attr("fill", "#2cc8c0");
+      })
+      .on("mouseleave", function () {
+        d3.select(this).select("circle").attr("fill", "#00b2a9");
+      });
+
+    let activeGap = gaps[0];
+    let addVisible = false;
+    const showAt = (gap: (typeof gaps)[number]) => {
+      // Re-play the grow-in whenever the button appears OR jumps to a new gap,
+      // so every materialization reads as the button growing from its center
+      const grow = !addVisible || activeGap !== gap;
+      activeGap = gap;
+      addBtn.attr("transform", `translate(${gap.x}, ${gap.y})`).style("display", null);
+      if (grow) {
+        addVisible = true;
+        addBtnInner
+          .interrupt()
+          .attr("transform", "scale(0.3)")
+          .style("opacity", 0.4)
+          .transition()
+          .duration(140)
+          .ease(d3.easeCubicOut)
+          .attr("transform", "scale(1)")
+          .style("opacity", 1);
+      }
+      // Inserting into a container is disambiguated by outlining the target
+      const target = gap.parentId ? allElems.find(({ el }) => el.id === gap.parentId) : undefined;
+      if (target) {
+        targetOutline
+          .attr("x", target.el.x)
+          .attr("y", target.el.y)
+          .attr("width", target.el.width)
+          .attr("height", target.el.height)
+          .attr("rx", target.el.radius)
+          .style("display", null);
+      } else {
+        targetOutline.style("display", "none");
+      }
+    };
+
+    addBtn.on("click", (event: MouseEvent) => {
+      event.stopPropagation();
+      setInsertIndex(activeGap.index);
+      setInsertParentId(activeGap.parentId);
+      setMenuAnchor({ x: event.clientX, y: event.clientY });
+    });
+
+    // Delete-button reveal is driven by the same svg-level mousemove as the
+    // "+" (not per-rect mouseenter, which overlapping SVG nodes can steal/delay)
+    const delSize = 14;
+    const delControls: { x: number; y: number; w: number; h: number; show: () => void; hide: () => void }[] = [];
+
+    if (elems.length === 0) {
+      showAt(gaps[0]);
+    } else if (svgRef.current) {
+      d3.select(svgRef.current).on("mousemove.addgap", (event: MouseEvent) => {
+        const node = n2.node();
+        if (!node || !svgRef.current) return;
+        const [px, py] = d3.pointer(event, node);
+        const k = d3.zoomTransform(svgRef.current).k;
+
+        // Innermost element under the pointer gets its delete button; the
+        // button itself sits half outside the element, so include its radius
+        let hovered: (typeof delControls)[number] | null = null;
+        for (const c of delControls) {
+          const onElement = px >= c.x && px <= c.x + c.w && py >= c.y && py <= c.y + c.h;
+          const onButton = Math.hypot(px - (c.x + c.w), py - c.y) <= delSize;
+          if (onElement || onButton) hovered = c;
+        }
+        for (const c of delControls) {
+          if (c === hovered) c.show();
+          else c.hide();
+        }
+
+        let best = gaps[0];
+        let bestD = Infinity;
+        for (const g of gaps) {
+          const d = Math.hypot(g.x - px, g.y - py);
+          if (d < bestD) {
+            bestD = d;
+            best = g;
+          }
+        }
+        // Over an element the "+" only appears right at a corner, so it doesn't
+        // pop up while the user is focused on the element itself
+        const limit = hovered ? 28 : 60;
+        if (bestD * k < limit) {
+          showAt(best);
+        } else {
+          addVisible = false;
+          addBtn.style("display", "none");
+          targetOutline.style("display", "none");
+        }
       });
     }
-    // Delete buttons cover every element, nested ones included
-    const delSize = 14;
+    // Delete buttons cover every element, nested ones included; they stay
+    // hidden until the element (or the button itself) is hovered
     for (const { el: elem } of allElems) {
       const delGroup = n2
         .append("g")
         .attr("class", "delete-element-btn")
         .attr("transform", `translate(${elem.x + elem.width - delSize / 2}, ${elem.y - delSize / 2})`)
-        .style("cursor", "pointer");
+        .style("cursor", "pointer")
+        .style("opacity", 0)
+        .style("pointer-events", "none");
 
-      delGroup
+      // Inner group is drawn around the origin so the grow-in scales from the
+      // button's center; the outer group's translate puts it on the corner
+      const delInner = delGroup.append("g").attr("transform", `translate(${delSize / 2}, ${delSize / 2})`);
+
+      delInner
         .append("circle")
-        .attr("cx", delSize / 2)
-        .attr("cy", delSize / 2)
         .attr("r", delSize / 2)
         .attr("fill", "#fecaca")
         .attr("stroke", "#f87171")
         .attr("stroke-width", 1);
 
       // X mark
-      const pad = delSize * 0.3;
-      delGroup
+      const arm = delSize / 2 - delSize * 0.3;
+      delInner
         .append("line")
-        .attr("x1", pad)
-        .attr("y1", pad)
-        .attr("x2", delSize - pad)
-        .attr("y2", delSize - pad)
+        .attr("x1", -arm)
+        .attr("y1", -arm)
+        .attr("x2", arm)
+        .attr("y2", arm)
         .attr("stroke", "#dc2626")
         .attr("stroke-width", 1.5)
         .attr("stroke-linecap", "round");
 
-      delGroup
+      delInner
         .append("line")
-        .attr("x1", delSize - pad)
-        .attr("y1", pad)
-        .attr("x2", pad)
-        .attr("y2", delSize - pad)
+        .attr("x1", arm)
+        .attr("y1", -arm)
+        .attr("x2", -arm)
+        .attr("y2", arm)
         .attr("stroke", "#dc2626")
         .attr("stroke-width", 1.5)
         .attr("stroke-linecap", "round");
@@ -430,13 +592,53 @@ export default function N2Diagram() {
           d3.select(this).select("circle").attr("fill", "#fecaca");
         });
 
+      let delVisible = false;
+      let delHiding = false;
+      const showDel = () => {
+        delHiding = false;
+        delGroup.interrupt().style("opacity", 1).style("pointer-events", "all");
+        // Only grow-in on a fresh appearance — staying on the element (or
+        // crossing onto the button itself) shouldn't replay the animation
+        if (!delVisible) {
+          delVisible = true;
+          delInner
+            .interrupt()
+            .attr("transform", `translate(${delSize / 2}, ${delSize / 2}) scale(0.3)`)
+            .style("opacity", 0.4)
+            .transition()
+            .duration(140)
+            .ease(d3.easeCubicOut)
+            .attr("transform", `translate(${delSize / 2}, ${delSize / 2}) scale(1)`)
+            .style("opacity", 1);
+        }
+      };
+      const hideDel = () => {
+        if (!delVisible || delHiding) return;
+        delHiding = true;
+        delGroup
+          .interrupt()
+          .transition()
+          .duration(120)
+          .style("opacity", 0)
+          .on("end", () => {
+            delVisible = false;
+            delHiding = false;
+            delGroup.style("pointer-events", "none");
+          });
+      };
+      delControls.push({ x: elem.x, y: elem.y, w: elem.width, h: elem.height, show: showDel, hide: hideDel });
+
       delGroup.on("click", (event: MouseEvent) => {
         event.stopPropagation();
-        if (elem.children.length > 0 && !window.confirm(`Delete "${elem.name}" and its ${elem.children.length} nested element(s)?`)) return;
+        // Deleting a container is a choice: drop just the wrapper, or everything
+        if (elem.children.length > 0) {
+          setPendingDelete({ id: elem.id, name: elem.name, count: elem.children.length, x: event.clientX, y: event.clientY });
+          return;
+        }
         removeElementById(elem.id);
       });
     }
-  }, [toolMode, n2Data, removeElementById]);
+  }, [toolMode, n2Data, removeElementById, selectedIds]);
 
   // Connections mode: every off-diagonal cell is a click target.
   // Click an empty cell to connect source (row) → target (column); when the
@@ -1205,8 +1407,12 @@ export default function N2Diagram() {
   };
 
   const handleAddElement = (name: string, id: string, type: string, inputs: string[], outputs: string[], templateId?: string, parentId?: string | null) => {
-    addElement(name, id, type, parentId ? undefined : insertIndex ?? undefined, inputs, outputs, templateId, parentId ?? undefined);
+    const effectiveParent = parentId ?? undefined;
+    // The clicked gap's index only applies if the user kept that placement
+    const index = effectiveParent === (insertParentId ?? undefined) ? insertIndex ?? undefined : undefined;
+    addElement(name, id, type, index, inputs, outputs, templateId, effectiveParent);
     setInsertIndex(null);
+    setInsertParentId(null);
     setSelectedTemplate(null);
   };
 
@@ -1225,6 +1431,7 @@ export default function N2Diagram() {
   const handleMenuClose = () => {
     setMenuAnchor(null);
     setInsertIndex(null);
+    setInsertParentId(null);
   };
 
   const handleEditElement = (name: string, id: string, type: string, inputs: string[], outputs: string[], _templateId?: string, parentId?: string | null) => {
@@ -1248,6 +1455,33 @@ export default function N2Diagram() {
     return containerOptions.filter((c) => !excluded.has(c.id));
   })();
 
+  const selectedElements = allElementEntries
+    .filter(({ el }) => selectedIds.includes(el.id))
+    .map(({ el }) => ({ id: el.id, name: el.name }));
+
+  // Live member management for the container being edited (applies immediately)
+  const memberEditing = (() => {
+    if (!editingElement) return undefined;
+    const entry = allElementEntries.find(({ el }) => el.id === editingElement.id);
+    if (!entry || !CONTAINER_TYPES.has(entry.el.type)) return undefined;
+    const subtree = new Set([entry.el.id, ...walkElements(entry.el.children).map(({ el }) => el.id)]);
+    const parentOf = new Map(allElementEntries.map(({ el, parentId }) => [el.id, parentId]));
+    const ancestors = new Set<string>();
+    let p = parentOf.get(entry.el.id) ?? null;
+    while (p) {
+      ancestors.add(p);
+      p = parentOf.get(p) ?? null;
+    }
+    return {
+      members: entry.el.children.map((c) => ({ id: c.id, name: c.name })),
+      addable: allElementEntries
+        .filter(({ el }) => !subtree.has(el.id) && !ancestors.has(el.id))
+        .map(({ el }) => ({ id: el.id, name: el.name })),
+      onAdd: (childId: string) => moveElement(childId, entry.el.id),
+      onRemove: (childId: string) => moveElement(childId, entry.parentId),
+    };
+  })();
+
   return (
     <div className="relative h-full w-full">
       <svg
@@ -1267,12 +1501,13 @@ export default function N2Diagram() {
       />
       <AddElementModal
         open={showAddModal}
-        onClose={() => { setInsertIndex(null); setSelectedTemplate(null); }}
+        onClose={() => { setInsertIndex(null); setInsertParentId(null); setSelectedTemplate(null); }}
         onSubmit={handleAddElement}
         existingIds={allIds}
         templates={selectedTemplate ? [selectedTemplate] : []}
         preselectedTemplateId={selectedTemplate?.id}
         containers={containerOptions}
+        defaultParentId={insertParentId ?? undefined}
       />
       <AddElementModal
         open={editingElement !== null}
@@ -1284,6 +1519,7 @@ export default function N2Diagram() {
         templates={n2Data?.templates ?? []}
         onUnlink={unlinkElement}
         containers={editContainerOptions}
+        memberEditing={memberEditing}
       />
       <ConnectionPopover
         open={connCell !== null}
@@ -1341,6 +1577,63 @@ export default function N2Diagram() {
         initialValues={editingProcess ?? undefined}
         elements={allElementEntries.map(({ el }) => el)}
       />
+      {toolMode === "select" && editingElement === null && (
+        <SelectionBar
+          selected={selectedElements}
+          onWrap={(t) => wrapSelectionRef.current(t)}
+          onRemoveSelection={(id) => setSelectedIds((s) => s.filter((i) => i !== id))}
+          onClear={() => setSelectedIds([])}
+        />
+      )}
+      {pendingDelete && (
+        <div
+          className="fixed inset-0 z-50"
+          onClick={() => setPendingDelete(null)}
+          data-testid="delete-choice-backdrop"
+        >
+          <div
+            className="absolute w-64 rounded-xl border border-chrome-700 bg-chrome-900 p-3 shadow-2xl shadow-black/50"
+            style={{
+              left: Math.min(pendingDelete.x, window.innerWidth - 272),
+              top: Math.min(pendingDelete.y + 8, window.innerHeight - 170),
+            }}
+            onClick={(e) => e.stopPropagation()}
+            data-testid="delete-choice-popover"
+          >
+            <p className="mb-2 text-sm text-chrome-200">
+              <strong>{pendingDelete.name}</strong> contains {pendingDelete.count} element{pendingDelete.count === 1 ? "" : "s"}
+            </p>
+            <button
+              onClick={() => {
+                unwrapContainer(pendingDelete.id);
+                setPendingDelete(null);
+              }}
+              className="mb-1.5 w-full rounded-md bg-chrome-800 px-3 py-2 text-left text-sm text-chrome-100 hover:bg-chrome-700"
+              data-testid="delete-ungroup-btn"
+            >
+              Ungroup
+              <span className="block text-xs text-chrome-400">Remove the wrapper, keep its contents</span>
+            </button>
+            <button
+              onClick={() => {
+                removeElementById(pendingDelete.id);
+                setPendingDelete(null);
+              }}
+              className="mb-1.5 w-full rounded-md bg-red-500/10 px-3 py-2 text-left text-sm text-red-300 hover:bg-red-500/20"
+              data-testid="delete-all-btn"
+            >
+              Delete all
+              <span className="block text-xs text-red-400/70">Remove the wrapper and everything inside</span>
+            </button>
+            <button
+              onClick={() => setPendingDelete(null)}
+              className="w-full rounded-md px-3 py-1.5 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
       {toolMode === "processes" && (
         <ProcessDraftBar
           steps={draftSteps.map((id) => {

@@ -50,9 +50,18 @@ interface AddElementModalProps {
   preselectedTemplateId?: string;
   /** Group/partition elements this element may be placed inside (excluding itself and its subtree). */
   containers?: { id: string; name: string }[];
+  /** Pre-selected parent in add mode (e.g. when adding via a gap button inside a container). */
+  defaultParentId?: string;
+  /** Live member management for containers (edit mode); changes apply immediately. */
+  memberEditing?: {
+    members: { id: string; name: string }[];
+    addable: { id: string; name: string }[];
+    onAdd: (elementId: string) => void;
+    onRemove: (elementId: string) => void;
+  };
 }
 
-export default function AddElementModal({ open, onClose, onSubmit, mode = "add", initialValues, existingIds = [], templates = [], onUnlink, preselectedTemplateId, containers = [] }: AddElementModalProps) {
+export default function AddElementModal({ open, onClose, onSubmit, mode = "add", initialValues, existingIds = [], templates = [], onUnlink, preselectedTemplateId, containers = [], defaultParentId, memberEditing }: AddElementModalProps) {
   const [name, setName] = useState("");
   const [id, setId] = useState("");
   const [type, setType] = useState<string>("explicit");
@@ -64,6 +73,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
   const [isLinked, setIsLinked] = useState(false);
   const [parentId, setParentId] = useState<string>("");
+  const [memberToAdd, setMemberToAdd] = useState("");
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   // Get type from selected template when one is active
@@ -97,13 +107,14 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         setOutputs([]);
         setSelectedTemplateId(preselectedTemplateId ?? "");
         setIsLinked(false);
-        setParentId("");
+        setParentId(defaultParentId ?? "");
       }
       setInputText("");
       setOutputText("");
+      setMemberToAdd("");
       requestAnimationFrame(() => nameInputRef.current?.focus());
     }
-  }, [open, mode, initialValues, preselectedTemplateId]);
+  }, [open, mode, initialValues, preselectedTemplateId, defaultParentId]);
 
   // When a template is selected in add mode, populate I/O from template
   useEffect(() => {
@@ -256,7 +267,10 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
               className={`mb-3 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 ${isLinked ? "opacity-60" : ""}`}
               data-testid="element-type-select"
             >
-              {ELEMENT_TYPES.map((t) => (
+              {(memberEditing && memberEditing.members.length > 0
+                ? ELEMENT_TYPES.filter((t) => t.value === "group" || t.value === "partition")
+                : ELEMENT_TYPES
+              ).map((t) => (
                 <option key={t.value} value={t.value}>
                   {t.label}
                 </option>
@@ -316,6 +330,69 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                 </option>
               ))}
             </select>
+          </>
+        )}
+
+        {memberEditing && (
+          <>
+            <label className="mb-1 block text-sm font-medium text-chrome-300">Members</label>
+            <div className="mb-3" data-testid="members-section">
+              {memberEditing.members.length > 0 ? (
+                <div className="mb-1 flex flex-wrap gap-1">
+                  {memberEditing.members.map((m) => (
+                    <span
+                      key={m.id}
+                      className="inline-flex items-center gap-1 rounded-full bg-purple-500/15 px-2 py-0.5 text-xs text-purple-300"
+                      data-testid="member-chip"
+                    >
+                      {m.name}
+                      <button
+                        type="button"
+                        onClick={() => memberEditing.onRemove(m.id)}
+                        className="text-purple-400 hover:text-purple-200"
+                        aria-label={`Remove member ${m.name}`}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="mb-1 text-xs text-chrome-400">Empty — add elements below</p>
+              )}
+              {memberEditing.addable.length > 0 && (
+                <div className="flex gap-1">
+                  <select
+                    value={memberToAdd}
+                    onChange={(e) => setMemberToAdd(e.target.value)}
+                    className="flex-1 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 focus:border-purple-500 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                    data-testid="member-add-select"
+                  >
+                    <option value="">Add element…</option>
+                    {memberEditing.addable.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (memberToAdd) {
+                        memberEditing.onAdd(memberToAdd);
+                        setMemberToAdd("");
+                      }
+                    }}
+                    disabled={!memberToAdd}
+                    className="rounded-md bg-purple-500/15 px-2 py-1 text-sm text-purple-300 hover:bg-purple-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+                    data-testid="member-add-btn"
+                  >
+                    +
+                  </button>
+                </div>
+              )}
+              <p className="mt-1 text-[10px] text-chrome-400">Membership changes apply immediately</p>
+            </div>
           </>
         )}
 
