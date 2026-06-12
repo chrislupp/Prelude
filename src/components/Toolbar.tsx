@@ -9,12 +9,15 @@ interface ToolbarProps {
   onFitToScreen?: () => void;
   activeMode?: ToolMode;
   onModeChange?: (mode: ToolMode) => void;
+  onSave?: () => void;
+  dirty?: boolean;
+  onHome?: () => void;
 }
 
 const btn = "rounded-lg p-2 text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100";
 const btnActive = "rounded-lg p-2 bg-accent-500/20 text-accent-400 transition-colors";
 
-export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, activeMode = "pan", onModeChange }: ToolbarProps) {
+export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, activeMode = "pan", onModeChange, onSave, dirty = false, onHome }: ToolbarProps) {
   const navigate = useNavigate();
   const [zoomOpen, setZoomOpen] = useState(false);
   const [zoomInput, setZoomInput] = useState("");
@@ -49,7 +52,7 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
   return (
     <div className="absolute left-4 top-1/2 flex -translate-y-1/2 flex-col gap-1 rounded-2xl border border-chrome-700 bg-chrome-900/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur">
       <button
-        onClick={() => navigate("/")}
+        onClick={() => (onHome ? onHome() : navigate("/"))}
         aria-label="Home"
         title="Home"
         className={btn}
@@ -219,9 +222,16 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
       <hr className="mx-2 border-chrome-700" />
       <button
         aria-label="Save"
-        title="Save"
-        className={btn}
+        title="Save (⌘S)"
+        onClick={onSave}
+        className={`relative ${btn}`}
       >
+        {dirty && (
+          <span
+            className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent-400"
+            data-testid="dirty-indicator"
+          />
+        )}
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
           <polyline points="17 21 17 13 7 13 7 21" />

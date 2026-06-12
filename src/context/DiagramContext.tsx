@@ -8,7 +8,12 @@ function cloneN2Data(original: N2Data): N2Data {
 
 interface DiagramContextValue {
   n2Data: N2Data | null;
+  /** Replaces the diagram and resets the dirty flag (use for new/open). */
   setN2Data: (data: N2Data | null) => void;
+  filePath: string | null;
+  setFilePath: (path: string | null) => void;
+  dirty: boolean;
+  markSaved: () => void;
   addElement: (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], templateId?: string) => void;
   removeElement: (index: number) => void;
   updateElement: (index: number, name: string, id: string, type: string, inputs?: string[], outputs?: string[]) => void;
@@ -54,7 +59,21 @@ function findAllElements(disciplines: N2Element[]): N2Element[] {
 }
 
 export function DiagramProvider({ children }: { children: ReactNode }) {
-  const [n2Data, setN2Data] = useState<N2Data | null>(null);
+  const [n2Data, _setN2Data] = useState<N2Data | null>(null);
+  const [filePath, setFilePath] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+
+  const setN2Data = useCallback((data: N2Data | null) => {
+    _setN2Data(data);
+    setDirty(false);
+  }, []);
+
+  const markSaved = useCallback(() => setDirty(false), []);
+
+  const commit = useCallback((data: N2Data) => {
+    _setN2Data(cloneN2Data(data));
+    setDirty(true);
+  }, []);
 
   const addElement = useCallback(
     (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], templateId?: string) => {
@@ -68,18 +87,18 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       } else {
         current.disciplines.push(elem);
       }
-      setN2Data(cloneN2Data(current));
+      commit(current);
     },
-    [n2Data],
+    [n2Data, commit],
   );
 
   const removeElement = useCallback(
     (index: number) => {
       if (!n2Data || index < 0 || index >= n2Data.disciplines.length) return;
       n2Data.disciplines.splice(index, 1);
-      setN2Data(cloneN2Data(n2Data));
+      commit(n2Data);
     },
-    [n2Data],
+    [n2Data, commit],
   );
 
   const updateElement = useCallback(
@@ -97,9 +116,9 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
         [...elem.outputs].forEach((v) => elem.removeOutput(v));
         outputs.forEach((v) => elem.addOutput(v));
       }
-      setN2Data(cloneN2Data(n2Data));
+      commit(n2Data);
     },
-    [n2Data],
+    [n2Data, commit],
   );
 
   const addConnection = useCallback(
@@ -109,9 +128,9 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       const source = allElems.find((e) => e.id === sourceId);
       if (!source) return;
       source.addConnection(targetId, outputName, inputName);
-      setN2Data(cloneN2Data(n2Data));
+      commit(n2Data);
     },
-    [n2Data],
+    [n2Data, commit],
   );
 
   const addConnectionAutoVars = useCallback(
@@ -124,9 +143,9 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       source.addOutput(outputName);
       target.addInput(inputName);
       source.addConnection(targetId, outputName, inputName);
-      setN2Data(cloneN2Data(n2Data));
+      commit(n2Data);
     },
-    [n2Data],
+    [n2Data, commit],
   );
 
   const removeConnection = useCallback(
@@ -136,9 +155,9 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       const source = allElems.find((e) => e.id === sourceId);
       if (!source) return;
       source.removeConnection(targetId, outputName, inputName);
-      setN2Data(cloneN2Data(n2Data));
+      commit(n2Data);
     },
-    [n2Data],
+    [n2Data, commit],
   );
 
   const updateConnection = useCallback(
@@ -149,36 +168,36 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       if (oldSource) oldSource.removeConnection(oldTargetId, oldOutput, oldInput);
       const newSource = allElems.find((e) => e.id === newSourceId);
       if (newSource) newSource.addConnection(newTargetId, newOutput, newInput);
-      setN2Data(cloneN2Data(n2Data));
+      commit(n2Data);
     },
-    [n2Data],
+    [n2Data, commit],
   );
 
   const addProcess = useCallback(
     (steps: string[], arrow?: boolean) => {
       const current = n2Data ?? new N2Data();
       current.addProcess(steps, arrow);
-      setN2Data(cloneN2Data(current));
+      commit(current);
     },
-    [n2Data],
+    [n2Data, commit],
   );
 
   const removeProcess = useCallback(
     (index: number) => {
       if (!n2Data || index < 0 || index >= n2Data.processes.length) return;
       n2Data.processes.splice(index, 1);
-      setN2Data(cloneN2Data(n2Data));
+      commit(n2Data);
     },
-    [n2Data],
+    [n2Data, commit],
   );
 
   const updateProcess = useCallback(
     (index: number, steps: string[], arrow?: boolean) => {
       if (!n2Data || index < 0 || index >= n2Data.processes.length) return;
       n2Data.processes[index] = { steps, arrow };
-      setN2Data(cloneN2Data(n2Data));
+      commit(n2Data);
     },
-    [n2Data],
+    [n2Data, commit],
   );
 
   const addTemplate = useCallback(
@@ -189,9 +208,9 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       tmpl.inputs = [...inputs];
       tmpl.outputs = [...outputs];
       current.templates.push(tmpl);
-      setN2Data(cloneN2Data(current));
+      commit(current);
     },
-    [n2Data],
+    [n2Data, commit],
   );
 
   const updateTemplate = useCallback(
@@ -214,9 +233,9 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
           outputs.forEach((v) => el.addOutput(v));
         }
       }
-      setN2Data(cloneN2Data(n2Data));
+      commit(n2Data);
     },
-    [n2Data],
+    [n2Data, commit],
   );
 
   const removeTemplate = useCallback(
@@ -230,9 +249,9 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
         }
       }
       n2Data.templates = n2Data.templates.filter((t) => t.id !== templateId);
-      setN2Data(cloneN2Data(n2Data));
+      commit(n2Data);
     },
-    [n2Data],
+    [n2Data, commit],
   );
 
   const unlinkElement = useCallback(
@@ -242,14 +261,14 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       const el = allElems.find((e) => e.id === elementId);
       if (el) {
         el.templateId = undefined;
-        setN2Data(cloneN2Data(n2Data));
+        commit(n2Data);
       }
     },
-    [n2Data],
+    [n2Data, commit],
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, addElement, removeElement, updateElement, addConnection, addConnectionAutoVars, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElement, updateElement, addConnection, addConnectionAutoVars, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement }}>
       {children}
     </DiagramContext.Provider>
   );

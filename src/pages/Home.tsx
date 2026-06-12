@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { validateInput, convert, N2Data } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { useDiagram } from "../context/DiagramContext";
+import { isTauri, openDiagramDialog, readDiagramFile, loadRecentFiles, applyExtraFields } from "../utils/diagramFile";
 import logo from "../assets/stargazer_icon.svg";
 
 // Deterministic pseudo-random starfield so the backdrop is stable per launch
@@ -24,16 +25,63 @@ const STARS = Array.from({ length: 90 }, (_, i) => {
 
 export default function Home() {
   const navigate = useNavigate();
-  const { setN2Data } = useDiagram();
+  const { setN2Data, setFilePath } = useDiagram();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [recentFiles, setRecentFiles] = useState<string[]>([]);
+
+  useEffect(() => {
+    loadRecentFiles().then(setRecentFiles).catch(() => {});
+  }, []);
 
   const handleNew = () => {
     setN2Data(new N2Data());
+    setFilePath(null);
     navigate("/diagram");
   };
 
-  const handleOpen = () => {
-    fileInputRef.current?.click();
+  const loadContent = (content: string, path: string | null) => {
+    try {
+      const json = JSON.parse(content);
+
+      const validation = validateInput(json);
+      if (!validation.valid) {
+        alert(`Invalid file:\n${validation.errors.join("\n")}`);
+        return;
+      }
+
+      const { data, warnings } = convert(json as N2Input);
+      applyExtraFields(data, json);
+      if (warnings.length > 0) {
+        console.warn("Conversion warnings:", warnings);
+      }
+
+      setN2Data(data);
+      setFilePath(path);
+      navigate("/diagram");
+    } catch (err) {
+      alert(`Failed to load file: ${(err as Error).message}`);
+    }
+  };
+
+  const handleOpen = async () => {
+    if (isTauri()) {
+      try {
+        const result = await openDiagramDialog();
+        if (result) loadContent(result.content, result.path);
+      } catch (err) {
+        alert(`Failed to open file: ${(err as Error).message}`);
+      }
+    } else {
+      fileInputRef.current?.click();
+    }
+  };
+
+  const handleOpenRecent = async (path: string) => {
+    try {
+      loadContent(await readDiagramFile(path), path);
+    } catch (err) {
+      alert(`Failed to open file: ${(err as Error).message}`);
+    }
   };
 
   useEffect(() => {
@@ -53,25 +101,7 @@ export default function Home() {
 
     const reader = new FileReader();
     reader.onload = () => {
-      try {
-        const json = JSON.parse(reader.result as string);
-
-        const validation = validateInput(json);
-        if (!validation.valid) {
-          alert(`Invalid file:\n${validation.errors.join("\n")}`);
-          return;
-        }
-
-        const { data, warnings } = convert(json as N2Input);
-        if (warnings.length > 0) {
-          console.warn("Conversion warnings:", warnings);
-        }
-
-        setN2Data(data);
-        navigate("/diagram");
-      } catch (err) {
-        alert(`Failed to load file: ${(err as Error).message}`);
-      }
+      loadContent(reader.result as string, null);
     };
     reader.onerror = () => {
       alert("Failed to read file");
@@ -180,6 +210,36 @@ export default function Home() {
             </span>
           </button>
         </div>
+
+        {recentFiles.length > 0 && (
+          <div className="rise-in mt-8 w-[29rem]" style={{ animationDelay: "280ms" }} data-testid="recent-files">
+            <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">
+              Recent
+            </p>
+            <ul className="flex flex-col gap-1">
+              {recentFiles.map((path) => (
+                <li key={path}>
+                  <button
+                    onClick={() => handleOpenRecent(path)}
+                    className="group flex w-full items-center gap-2 rounded-lg border border-transparent px-2.5 py-1.5 text-left transition hover:border-chrome-700 hover:bg-chrome-900/80"
+                    title={path}
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 shrink-0 text-chrome-400 group-hover:text-accent-400">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                      <polyline points="14 2 14 8 20 8" />
+                    </svg>
+                    <span className="truncate text-xs text-chrome-300 group-hover:text-chrome-100">
+                      {path.split("/").pop()}
+                    </span>
+                    <span className="ml-auto truncate pl-3 font-mono text-[10px] text-chrome-400/70">
+                      {path.replace(/\/[^/]+$/, "")}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <p
           className="rise-in mt-14 font-mono text-[11px] text-chrome-400/70"

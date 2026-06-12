@@ -16,6 +16,7 @@ import ProcessModal from "../components/ProcessModal";
 import type { ProcessValues } from "../components/ProcessModal";
 import type { ToolMode } from "../components/Toolbar";
 import { useDiagram } from "../context/DiagramContext";
+import { saveDiagramFile } from "../utils/diagramFile";
 
 const PTS_PER_INCH = 72;
 const UNIT_TO_INCHES: Record<string, number> = { in: 1, mm: 1 / 25.4, cm: 1 / 2.54 };
@@ -47,11 +48,33 @@ export default function N2Diagram() {
   const [diagramScale, setDiagramScale] = useState(1);
   const [exportFontPt, setExportFontPt] = useState(14);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
-  const { n2Data, addElement, removeElement, updateElement, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement } = useDiagram();
+  const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElement, updateElement, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement } = useDiagram();
 
   useEffect(() => {
     toolModeRef.current = toolMode;
   }, [toolMode]);
+
+  const handleSave = async (saveAs = false) => {
+    if (!n2Data) return;
+    try {
+      const path = await saveDiagramFile(n2Data, saveAs ? null : filePath);
+      if (path) {
+        setFilePath(path);
+        markSaved();
+      }
+    } catch (err) {
+      alert(`Failed to save: ${(err as Error).message ?? err}`);
+    }
+  };
+  const handleSaveRef = useRef(handleSave);
+  handleSaveRef.current = handleSave;
+
+  const handleHome = () => {
+    if (dirty && !window.confirm("You have unsaved changes. Leave anyway?")) return;
+    navigate("/");
+  };
+  const handleHomeRef = useRef(handleHome);
+  handleHomeRef.current = handleHome;
 
   // Keyboard shortcuts for tool modes and zoom
   useEffect(() => {
@@ -61,6 +84,13 @@ export default function N2Diagram() {
         e.target instanceof HTMLTextAreaElement ||
         e.target instanceof HTMLSelectElement
       ) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        handleSaveRef.current(e.shiftKey);
+        return;
+      }
+      // Don't let modifier combos (e.g. Cmd+C) trigger single-key tool shortcuts
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "Escape" && toolModeRef.current === "export") {
         setToolMode("pan");
         return;
@@ -886,7 +916,7 @@ export default function N2Diagram() {
         className="h-full w-full select-none"
         style={{ cursor, background: toolMode === "export" ? "#e5e7eb" : "#ffffff" }}
       />
-      <Toolbar zoomLevel={zoomLevel} onZoomChange={handleZoomChange} onFitToScreen={handleFitToScreen} activeMode={toolMode} onModeChange={setToolMode} />
+      <Toolbar zoomLevel={zoomLevel} onZoomChange={handleZoomChange} onFitToScreen={handleFitToScreen} activeMode={toolMode} onModeChange={setToolMode} onSave={() => handleSave(false)} dirty={dirty} onHome={handleHome} />
       <AddElementMenu
         open={menuAnchor !== null}
         onClose={handleMenuClose}
