@@ -31,9 +31,28 @@
   --color-star: #ffd87a;
 }
 
+/* Light theme: the chrome ramp inverts (950 stays "page background",
+   100 stays "strongest text") so every component keeps its classes */
+html.light {
+  --color-chrome-950: #eef1f5;
+  --color-chrome-900: #ffffff;
+  --color-chrome-800: #e6eaf0;
+  --color-chrome-700: #d2d9e2;
+  --color-chrome-600: #b3bdc9;
+  --color-chrome-400: #5e6b7c;
+  --color-chrome-300: #46535f;
+  --color-chrome-200: #2b3542;
+  --color-chrome-100: #131a22;
+
+  /* Pale accent tints don't read on white — darken the text-leaning steps */
+  --color-accent-400: #009a92;
+  --color-accent-300: #0a7d77;
+}
+
 html,
 body {
   font-family: var(--font-sans);
+  background-color: var(--color-chrome-950);
 }
 
 /* Launch-screen entrance: staggered rise via animation-delay */

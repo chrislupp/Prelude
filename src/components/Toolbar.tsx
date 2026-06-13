@@ -16,12 +16,13 @@ interface ToolbarProps {
   onRedo?: () => void;
   canUndo?: boolean;
   canRedo?: boolean;
+  onSettings?: () => void;
 }
 
 const btn = "rounded-lg p-2 text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100";
 const btnActive = "rounded-lg p-2 bg-accent-500/20 text-accent-400 transition-colors";
 
-export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, activeMode = "pan", onModeChange, onSave, dirty = false, onHome, onUndo, onRedo, canUndo = false, canRedo = false }: ToolbarProps) {
+export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, activeMode = "pan", onModeChange, onSave, dirty = false, onHome, onUndo, onRedo, canUndo = false, canRedo = false, onSettings }: ToolbarProps) {
   const navigate = useNavigate();
   const [zoomOpen, setZoomOpen] = useState(false);
   const [zoomInput, setZoomInput] = useState("");
@@ -280,8 +281,9 @@ export default function Toolbar({ zoomLevel = 1, onZoomChange, onFitToScreen, ac
       </button>
       <hr className="mx-2 border-chrome-700" />
       <button
-        aria-label="Diagram settings"
-        title="Diagram settings"
+        aria-label="Settings"
+        title="Settings"
+        onClick={onSettings}
         className={btn}
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">

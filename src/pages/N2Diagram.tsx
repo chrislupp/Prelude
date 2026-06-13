@@ -16,6 +16,8 @@ import ProcessModal from "../components/ProcessModal";
 import type { ProcessValues } from "../components/ProcessModal";
 import ProcessDraftBar from "../components/ProcessDraftBar";
 import SelectionBar from "../components/SelectionBar";
+import SettingsModal from "../components/SettingsModal";
+import { useTheme } from "../context/ThemeContext";
 import type { ToolMode } from "../components/Toolbar";
 import { useDiagram } from "../context/DiagramContext";
 import { saveDiagramFile } from "../utils/diagramFile";
@@ -26,6 +28,11 @@ const UNIT_TO_INCHES: Record<string, number> = { in: 1, mm: 1 / 25.4, cm: 1 / 2.
 type CursorStyle = "default" | "grabbing" | "zoom-in" | "zoom-out";
 
 const CONTAINER_TYPES = new Set(["group", "partition"]);
+
+// Canvas tones per theme; the export surround dims so the white export
+// sheet previews the actual (always light) exported artifact
+const CANVAS_BG = { dark: "#0f131a", light: "#ffffff" } as const;
+const EXPORT_BG = { dark: "#1a2029", light: "#e5e7eb" } as const;
 
 function walkElements(elems: N2Element[], parentId: string | null = null): { el: N2Element; parentId: string | null }[] {
   const out: { el: N2Element; parentId: string | null }[] = [];
@@ -72,6 +79,8 @@ export default function N2Diagram() {
   const [exportFontPt, setExportFontPt] = useState(14);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
   const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
+  const { theme } = useTheme();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const undoRef = useRef(undo);
   undoRef.current = undo;
   const redoRef = useRef(redo);
@@ -195,7 +204,7 @@ export default function N2Diagram() {
       .append("rect")
       .attr("width", "100%")
       .attr("height", "100%")
-      .attr("fill", "#ffffff");
+      .attr("fill", CANVAS_BG[theme]);
 
     // Group that receives pan/zoom transform
     const n2 = svgSelection.append("g").attr("id", "n2");
@@ -203,7 +212,21 @@ export default function N2Diagram() {
     // Render diagram into the group
     const data = n2Data ?? new N2Data();
     data.annotate = true;
+    data.isDarkMode = theme === "dark";
     data.createDiagram(0, 0, n2);
+
+    // mdo-n2's default process lines are near-black; lift them onto the dark
+    // canvas unless the diagram carries its own process color
+    const customProcessColor = (data.style as { process?: { lineColor?: string } } | undefined)?.process?.lineColor;
+    if (theme === "dark" && !customProcessColor) {
+      n2.select("#processes")
+        .selectAll<SVGGraphicsElement, unknown>("*")
+        .each(function () {
+          const el = d3.select(this);
+          if (el.attr("stroke") && el.attr("stroke") !== "none") el.attr("stroke", "#c2cad4");
+          if (el.attr("fill") && el.attr("fill") !== "none") el.attr("fill", "#c2cad4");
+        });
+    }
 
     // Store refs for the add-button effect
     n2GroupRef.current = n2;
@@ -295,7 +318,7 @@ export default function N2Diagram() {
     return () => {
       svg.removeEventListener("wheel", handleWheel);
     };
-  }, [n2Data]);
+  }, [n2Data, theme]);
 
   // Update SVG background rect when switching to/from export mode
   useEffect(() => {
@@ -303,9 +326,9 @@ export default function N2Diagram() {
     if (!svg) return;
     const bgRect = d3.select(svg).select<SVGRectElement>(":scope > rect");
     if (!bgRect.empty()) {
-      bgRect.attr("fill", toolMode === "export" ? "#e5e7eb" : "#ffffff");
+      bgRect.attr("fill", toolMode === "export" ? EXPORT_BG[theme] : CANVAS_BG[theme]);
     }
-  }, [toolMode]);
+  }, [toolMode, theme]);
 
   // Add/remove "+" buttons when tool mode changes (without re-rendering the diagram)
   useEffect(() => {
@@ -638,7 +661,7 @@ export default function N2Diagram() {
         removeElementById(elem.id);
       });
     }
-  }, [toolMode, n2Data, removeElementById, selectedIds]);
+  }, [toolMode, n2Data, removeElementById, selectedIds, theme]);
 
   // Connections mode: every off-diagonal cell is a click target.
   // Click an empty cell to connect source (row) → target (column); when the
@@ -721,7 +744,7 @@ export default function N2Diagram() {
           });
       }
     }
-  }, [toolMode, n2Data, addConnectionAutoVars]);
+  }, [toolMode, n2Data, addConnectionAutoVars, theme]);
 
   // Pan (view) mode: hover a coupling point to inspect its variables,
   // click to pin the inspection card onto the diagram.
@@ -820,14 +843,14 @@ export default function N2Diagram() {
         .attr("width", w)
         .attr("height", h)
         .attr("rx", 6)
-        .attr("fill", "#0b1220")
-        .attr("fill-opacity", 0.92)
-        .attr("stroke", "#334155");
+        .attr("fill", theme === "dark" ? "#11151d" : "#ffffff")
+        .attr("fill-opacity", 0.95)
+        .attr("stroke", theme === "dark" ? "#334155" : "#d2d9e2");
       card
         .append("text")
         .attr("x", 10)
         .attr("y", 17)
-        .attr("fill", "#e2e8f0")
+        .attr("fill", theme === "dark" ? "#e2e8f0" : "#1f2937")
         .attr("font-size", 11)
         .attr("font-weight", 600)
         .text(title);
@@ -836,7 +859,7 @@ export default function N2Diagram() {
           .append("text")
           .attr("x", 10)
           .attr("y", 34 + i * lineH)
-          .attr("fill", "#93c5fd")
+          .attr("fill", theme === "dark" ? "#93c5fd" : "#1d4ed8")
           .attr("font-size", 10)
           .attr("font-family", "ui-monospace, SFMono-Regular, Menlo, monospace")
           .text(l);
@@ -881,7 +904,7 @@ export default function N2Diagram() {
           );
         });
     }
-  }, [toolMode, n2Data, pinnedConns]);
+  }, [toolMode, n2Data, pinnedConns, theme]);
 
   // Processes mode: clickable process paths
   useEffect(() => {
@@ -962,7 +985,7 @@ export default function N2Diagram() {
       }
       segmentOffset += segCount;
     }
-  }, [toolMode, n2Data]);
+  }, [toolMode, n2Data, theme]);
 
   // Processes mode: click elements in order to draft a new process.
   // Numbered badges and a dashed preview path show the sequence; the
@@ -1091,7 +1114,7 @@ export default function N2Diagram() {
         .attr("font-weight", 600)
         .text(i + 1);
     });
-  }, [toolMode, n2Data, draftSteps]);
+  }, [toolMode, n2Data, draftSteps, theme]);
 
   const handleZoomChange = (newZoom: number) => {
     const svg = svgRef.current;
@@ -1327,7 +1350,7 @@ export default function N2Diagram() {
         sg.remove();
       }
     };
-  }, [toolMode, exportFrame, exportFontPt, diagramScale]);
+  }, [toolMode, exportFrame, exportFontPt, diagramScale, theme]);
 
   const computeFrameSize = (w: number, h: number, unit: string) => ({
     w: w * UNIT_TO_INCHES[unit] * PTS_PER_INCH,
@@ -1487,9 +1510,10 @@ export default function N2Diagram() {
       <svg
         ref={svgRef}
         className="h-full w-full select-none"
-        style={{ cursor, background: toolMode === "export" ? "#e5e7eb" : "#ffffff" }}
+        style={{ cursor, background: toolMode === "export" ? EXPORT_BG[theme] : CANVAS_BG[theme] }}
       />
-      <Toolbar zoomLevel={zoomLevel} onZoomChange={handleZoomChange} onFitToScreen={handleFitToScreen} activeMode={toolMode} onModeChange={setToolMode} onSave={() => handleSave(false)} dirty={dirty} onHome={handleHome} onUndo={undo} onRedo={redo} canUndo={canUndo} canRedo={canRedo} />
+      <Toolbar zoomLevel={zoomLevel} onZoomChange={handleZoomChange} onFitToScreen={handleFitToScreen} activeMode={toolMode} onModeChange={setToolMode} onSave={() => handleSave(false)} dirty={dirty} onHome={handleHome} onUndo={undo} onRedo={redo} canUndo={canUndo} canRedo={canRedo} onSettings={() => setSettingsOpen(true)} />
+      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
       <AddElementMenu
         open={menuAnchor !== null}
         onClose={handleMenuClose}

@@ -3,7 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { validateInput, convert, N2Data } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { useDiagram } from "../context/DiagramContext";
+import { useTheme } from "../context/ThemeContext";
 import { isTauri, openDiagramDialog, readDiagramFile, loadRecentFiles, applyExtraFields } from "../utils/diagramFile";
+import SettingsModal from "../components/SettingsModal";
 import logo from "../assets/prelude_logo.svg";
 
 // Deterministic pseudo-random starfield so the backdrop is stable per launch
@@ -26,8 +28,12 @@ const STARS = Array.from({ length: 90 }, (_, i) => {
 export default function Home() {
   const navigate = useNavigate();
   const { setN2Data, setFilePath } = useDiagram();
+  const { theme } = useTheme();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [recentFiles, setRecentFiles] = useState<string[]>([]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsOpenRef = useRef(settingsOpen);
+  settingsOpenRef.current = settingsOpen;
 
   useEffect(() => {
     loadRecentFiles().then(setRecentFiles).catch(() => {});
@@ -87,6 +93,7 @@ export default function Home() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (settingsOpenRef.current) return;
       if (e.key === "n") handleNew();
       if (e.key === "o") handleOpen();
     };
@@ -114,45 +121,63 @@ export default function Home() {
 
   return (
     <div className="relative flex h-screen w-screen items-center justify-center overflow-hidden bg-chrome-950">
-      {/* Night-sky gradient */}
+      {/* Sky gradient: night for dark, hazy morning for light */}
       <div
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            "radial-gradient(120% 90% at 50% 110%, #0d2240 0%, #0b1526 45%, #0b0e14 100%)",
+            theme === "dark"
+              ? "radial-gradient(120% 90% at 50% 110%, #0d2240 0%, #0b1526 45%, #0b0e14 100%)"
+              : "radial-gradient(120% 90% at 50% 110%, #dce7f3 0%, #e8eef5 45%, #eef1f5 100%)",
         }}
       />
-      {/* Starfield */}
-      <div className="pointer-events-none absolute inset-0" aria-hidden>
-        {STARS.map((s, i) => (
-          <span
-            key={i}
-            className="absolute rounded-full"
-            style={{
-              left: `${s.x}%`,
-              top: `${s.y}%`,
-              width: s.size,
-              height: s.size,
-              background: s.bright ? "var(--color-star)" : "#c2cad4",
-              animation: `twinkle ${s.duration}s ease-in-out ${s.delay}s infinite`,
-            }}
-          />
-        ))}
-      </div>
+      {/* Starfield only comes out at night */}
+      {theme === "dark" && (
+        <div className="pointer-events-none absolute inset-0" aria-hidden>
+          {STARS.map((s, i) => (
+            <span
+              key={i}
+              className="absolute rounded-full"
+              style={{
+                left: `${s.x}%`,
+                top: `${s.y}%`,
+                width: s.size,
+                height: s.size,
+                background: s.bright ? "var(--color-star)" : "#c2cad4",
+                animation: `twinkle ${s.duration}s ease-in-out ${s.delay}s infinite`,
+              }}
+            />
+          ))}
+        </div>
+      )}
       {/* Faint N2 diagonal motif */}
       <svg
-        className="pointer-events-none absolute -right-24 -top-24 h-[28rem] w-[28rem] opacity-[0.05]"
+        className="pointer-events-none absolute -right-24 -top-24 h-[28rem] w-[28rem] text-chrome-100 opacity-[0.05]"
         viewBox="0 0 200 200"
         aria-hidden
       >
         {[0, 1, 2, 3].map((i) => (
-          <rect key={i} x={i * 45 + 5} y={i * 45 + 5} width="40" height="22" rx="6" fill="none" stroke="#fff" strokeWidth="1.5" />
+          <rect key={i} x={i * 45 + 5} y={i * 45 + 5} width="40" height="22" rx="6" fill="none" stroke="currentColor" strokeWidth="1.5" />
         ))}
-        <path d="M70 16 H115 V61" fill="none" stroke="#fff" strokeWidth="1.5" />
-        <circle cx="115" cy="16" r="4" fill="#fff" />
-        <path d="M50 106 H25 V72" fill="none" stroke="#fff" strokeWidth="1.5" />
-        <circle cx="25" cy="106" r="4" fill="#fff" />
+        <path d="M70 16 H115 V61" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        <circle cx="115" cy="16" r="4" fill="currentColor" />
+        <path d="M50 106 H25 V72" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        <circle cx="25" cy="106" r="4" fill="currentColor" />
       </svg>
+
+      {/* App settings */}
+      <button
+        onClick={() => setSettingsOpen(true)}
+        aria-label="Settings"
+        title="Settings"
+        className="absolute right-4 top-4 rounded-lg p-2 text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      </button>
+      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
 
       <div className="relative flex flex-col items-center">
         <img

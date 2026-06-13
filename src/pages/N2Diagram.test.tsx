@@ -3,14 +3,17 @@ import { render, screen, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { DiagramProvider } from "../context/DiagramContext";
+import { ThemeProvider } from "../context/ThemeContext";
 import N2Diagram from "./N2Diagram";
 
 function renderDiagram() {
   return render(
     <MemoryRouter>
-      <DiagramProvider>
-        <N2Diagram />
-      </DiagramProvider>
+      <ThemeProvider>
+        <DiagramProvider>
+          <N2Diagram />
+        </DiagramProvider>
+      </ThemeProvider>
     </MemoryRouter>,
   );
 }

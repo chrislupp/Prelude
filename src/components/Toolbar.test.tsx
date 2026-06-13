@@ -23,7 +23,7 @@ describe("Toolbar", () => {
     expect(screen.getByRole("button", { name: "Edit connections" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Export" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Diagram settings" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
   });
 
   it("navigates to / when Home button is clicked", async () => {
