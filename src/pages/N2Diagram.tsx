@@ -34,6 +34,86 @@ const CONTAINER_TYPES = new Set(["group", "partition"]);
 const CANVAS_BG = { dark: "#0f131a", light: "#ffffff" } as const;
 const EXPORT_BG = { dark: "#1a2029", light: "#e5e7eb" } as const;
 
+// Maps each mdo-n2 type color (tuned for a white sheet) to a lighter tint of
+// the same hue that stays legible on the dark canvas.
+const DARK_TYPE_TINTS: Record<string, string> = {
+  "#00274c": "#a9c7e8", // explicit / group (navy)
+  "#2f65a7": "#8fb8e6", // implicit (blue)
+  "#702082": "#d7a6e6", // driver (purple)
+  "#575294": "#aba6e0", // solver (periwinkle)
+  "#9a3324": "#e6a092", // datablock (rust)
+  "#00b2a9": "#5fd6ce", // partition (teal)
+};
+
+function normalizeColor(c: string | null | undefined): string | null {
+  if (!c) return null;
+  const m = c.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (m) return "#" + [1, 2, 3].map((i) => Number(m[i]).toString(16).padStart(2, "0")).join("");
+  return c.toLowerCase();
+}
+
+const DARK_LABEL = "#e8ecf0";
+// mdo-n2's near-black process color is invisible on the dark canvas. Use a
+// medium grey that reads against the background yet stays clearly distinct from
+// the data-coupling lines.
+const PROCESS_DARK_COLOR = "#eef1f5";
+// mdo-n2's default coupling-line grey (#d1d3d4) is a touch bright on the dark
+// canvas; nudge it darker while keeping it clearly lighter than the process grey.
+const CONNECTION_DEFAULT_COLOR = "#d1d3d4";
+const CONNECTION_DARK_COLOR = "#7c828b";
+
+function themeConnectionLinesForDark(n2: d3.Selection<SVGGElement, unknown, null, undefined>) {
+  n2.select("#connections").selectAll<SVGElement, unknown>("polyline, path, line").each(function () {
+    const el = d3.select(this);
+    if (normalizeColor(el.attr("stroke")) === CONNECTION_DEFAULT_COLOR) {
+      el.attr("stroke", CONNECTION_DARK_COLOR);
+    }
+  });
+}
+
+function themeProcessLinesForDark(n2: d3.Selection<SVGGElement, unknown, null, undefined>) {
+  const recolorStroke = (node: SVGElement & { style: CSSStyleDeclaration }) => {
+    const el = d3.select(node);
+    if (node.style.stroke && node.style.stroke !== "none") node.style.stroke = PROCESS_DARK_COLOR;
+    if (el.attr("stroke") && el.attr("stroke") !== "none") el.attr("stroke", PROCESS_DARK_COLOR);
+  };
+  const recolorFill = (node: SVGElement & { style: CSSStyleDeclaration }) => {
+    const el = d3.select(node);
+    if (node.style.fill && node.style.fill !== "none") node.style.fill = PROCESS_DARK_COLOR;
+    if (el.attr("fill") && el.attr("fill") !== "none") el.attr("fill", PROCESS_DARK_COLOR);
+  };
+  // Process line segments
+  n2.select("#processes").selectAll<SVGElement, unknown>("path, line, polyline").each(function () {
+    recolorStroke(this as SVGElement & { style: CSSStyleDeclaration });
+  });
+  // The arrowhead marker is a filled path in <defs>, outside #processes
+  n2.select("defs").select("#process-arrow").selectAll<SVGElement, unknown>("path").each(function () {
+    recolorFill(this as SVGElement & { style: CSSStyleDeclaration });
+  });
+}
+
+function lightenElementColors(n2: d3.Selection<SVGGElement, unknown, null, undefined>) {
+  n2.selectAll<SVGTextElement, unknown>("text").each(function () {
+    if (this.closest("#processes")) return;
+    const current = normalizeColor(this.style.fill || d3.select(this).attr("fill"));
+    // Only recolor the dark, white-background type colors; leave anything
+    // already light (e.g. connection variable labels) untouched.
+    if (current && DARK_TYPE_TINTS[current]) {
+      d3.select(this).style("fill", DARK_LABEL).attr("fill", DARK_LABEL);
+    }
+  });
+  n2.selectAll<SVGGraphicsElement, unknown>("rect, path, line, polyline, polygon, ellipse, circle").each(function () {
+    if (this.closest("#processes")) return;
+    const el = d3.select(this);
+    const stroke = this.style.stroke || el.attr("stroke");
+    const tint = DARK_TYPE_TINTS[normalizeColor(stroke) ?? ""];
+    if (tint) {
+      if (this.style.stroke) this.style.stroke = tint;
+      else el.attr("stroke", tint);
+    }
+  });
+}
+
 function walkElements(elems: N2Element[], parentId: string | null = null): { el: N2Element; parentId: string | null }[] {
   const out: { el: N2Element; parentId: string | null }[] = [];
   for (const el of elems) {
@@ -215,17 +295,19 @@ export default function N2Diagram() {
     data.isDarkMode = theme === "dark";
     data.createDiagram(0, 0, n2);
 
-    // mdo-n2's default process lines are near-black; lift them onto the dark
-    // canvas unless the diagram carries its own process color
-    const customProcessColor = (data.style as { process?: { lineColor?: string } } | undefined)?.process?.lineColor;
-    if (theme === "dark" && !customProcessColor) {
-      n2.select("#processes")
-        .selectAll<SVGGraphicsElement, unknown>("*")
-        .each(function () {
-          const el = d3.select(this);
-          if (el.attr("stroke") && el.attr("stroke") !== "none") el.attr("stroke", "#c2cad4");
-          if (el.attr("fill") && el.attr("fill") !== "none") el.attr("fill", "#c2cad4");
-        });
+    // mdo-n2's default process lines (and their arrowheads) are near-black, so
+    // they vanish on the dark canvas. Recolor them to a warm amber distinct
+    // from the grey data-coupling lines.
+    if (theme === "dark") {
+      themeProcessLinesForDark(n2);
+      themeConnectionLinesForDark(n2);
+    }
+
+    // mdo-n2 colors element labels and outlines with type colors tuned for a
+    // white background; on the dark canvas they are near-invisible. Lift each
+    // to a legible tint that keeps the type's hue.
+    if (theme === "dark") {
+      lightenElementColors(n2);
     }
 
     // Store refs for the add-button effect
