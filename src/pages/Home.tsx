@@ -4,7 +4,8 @@ import { validateInput, convert, N2Data } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { useDiagram } from "../context/DiagramContext";
 import { useTheme } from "../context/ThemeContext";
-import { isTauri, openDiagramDialog, readDiagramFile, loadRecentFiles, applyExtraFields } from "../utils/diagramFile";
+import { openDiagramDialog, readDiagramFile, loadRecentFiles, applyExtraFields } from "../utils/diagramFile";
+import { isElectron } from "../utils/desktop";
 import SettingsModal from "../components/SettingsModal";
 import logo from "../assets/prelude_logo.svg";
 
@@ -70,7 +71,7 @@ export default function Home() {
   };
 
   const handleOpen = async () => {
-    if (isTauri()) {
+    if (isElectron()) {
       try {
         const result = await openDiagramDialog();
         if (result) loadContent(result.content, result.path);

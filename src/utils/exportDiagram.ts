@@ -1,12 +1,11 @@
 import { exportSVG } from "mdo-n2";
 import type { N2Data } from "mdo-n2";
-import { save } from "@tauri-apps/plugin-dialog";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
-import { invoke } from "@tauri-apps/api/core";
 import { create } from "d3";
+import { saveDialog, writeTextFile, writeBinaryFile } from "./desktop";
+import { svgToPdfBytes } from "./svgToPdf";
 
 export async function downloadSVG(data: N2Data) {
-  const filePath = await save({
+  const filePath = await saveDialog({
     title: "Export SVG",
     defaultPath: "n2-diagram.svg",
     filters: [{ name: "SVG Image", extensions: ["svg"] }],
@@ -18,7 +17,7 @@ export async function downloadSVG(data: N2Data) {
 }
 
 export async function downloadPDF(data: N2Data) {
-  const filePath = await save({
+  const filePath = await saveDialog({
     title: "Export PDF",
     defaultPath: "n2-diagram.pdf",
     filters: [{ name: "PDF Document", extensions: ["pdf"] }],
@@ -26,7 +25,7 @@ export async function downloadPDF(data: N2Data) {
   if (!filePath) return;
 
   const svgString = exportSVG(data, { padding: 50, background: "#ffffff" });
-  await invoke("svg_to_pdf", { svg: svgString, path: filePath });
+  await writeBinaryFile(filePath, await svgToPdfBytes(svgString));
 }
 
 interface ExportFrame {
@@ -102,7 +101,7 @@ export async function downloadFrameSVG(
   figureSizePt: FigureSize,
   diagramScale = 1,
 ): Promise<void> {
-  const filePath = await save({
+  const filePath = await saveDialog({
     title: "Export SVG",
     defaultPath: "n2-diagram.svg",
     filters: [{ name: "SVG Image", extensions: ["svg"] }],
@@ -119,7 +118,7 @@ export async function downloadFramePDF(
   figureSizePt: FigureSize,
   diagramScale = 1,
 ): Promise<void> {
-  const filePath = await save({
+  const filePath = await saveDialog({
     title: "Export PDF",
     defaultPath: "n2-diagram.pdf",
     filters: [{ name: "PDF Document", extensions: ["pdf"] }],
@@ -127,5 +126,5 @@ export async function downloadFramePDF(
   if (!filePath) return;
 
   const svgString = renderFrameSVG(data, frame, figureSizePt, diagramScale);
-  await invoke("svg_to_pdf", { svg: svgString, path: filePath });
+  await writeBinaryFile(filePath, await svgToPdfBytes(svgString));
 }

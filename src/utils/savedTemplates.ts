@@ -1,5 +1,4 @@
-import { exists, mkdir, readDir, readTextFile, writeTextFile, remove } from "@tauri-apps/plugin-fs";
-import { homeDir, join } from "@tauri-apps/api/path";
+import { exists, mkdir, readDir, readTextFile, writeTextFile, remove, homeDir, join } from "./desktop";
 import { N2Template } from "mdo-n2";
 
 const CONFIG_DIR = ".prelude";
@@ -13,7 +12,7 @@ async function templatesPath(): Promise<string> {
 async function ensureTemplatesDir(): Promise<string> {
   const dir = await templatesPath();
   if (!(await exists(dir))) {
-    await mkdir(dir, { recursive: true });
+    await mkdir(dir);
   }
   return dir;
 }

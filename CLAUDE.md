@@ -4,22 +4,24 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Prelude is an Augmented N2 Diagram Editor — a Tauri 2 desktop app for creating, editing, and visualizing N2 (Design Structure Matrix) diagrams used in multidisciplinary design optimization (MDO). Licensed under AGPL-3.0.
+Prelude is an Augmented N2 Diagram Editor — an Electron desktop app for creating, editing, and visualizing N2 (Design Structure Matrix) diagrams used in multidisciplinary design optimization (MDO). Licensed under AGPL-3.0.
 
 ## Commands
 
-- `npm run dev` — Start Vite dev server (port 1420)
-- `npm run build` — TypeScript check + Vite production build
+- `npm run dev` — Launch the Electron app with electron-vite (HMR renderer)
+- `npm run build` — TypeScript check + electron-vite production build (main/preload/renderer)
+- `npm run package` — Build then produce installers via electron-builder (AppImage/deb, dmg, nsis)
 - `npm test` — Run all tests (Vitest with jsdom)
-- `npm run tauri dev` — Launch the full Tauri desktop app
 
 Tests are colocated with source files as `*.test.tsx`. There is no single-test filter configured; use `npx vitest run src/path/to/File.test.tsx` to run a specific test file.
 
 ## Architecture
 
-**Frontend**: React 19 + TypeScript, built with Vite, styled with Tailwind CSS 4. Uses HashRouter for Tauri compatibility.
+**Frontend (renderer)**: React 19 + TypeScript, built with Vite (via electron-vite), styled with Tailwind CSS 4. Uses HashRouter so production `file://` loading works.
 
-**Backend**: Rust (Tauri 2), located in `src-tauri/`. Minimal backend — currently just the Tauri shell with a `greet` command.
+**Desktop shell (Electron)**: `electron/main.ts` creates the BrowserWindow and registers `ipcMain` handlers for native file dialogs, filesystem access, and path utilities. `electron/preload.ts` exposes those over a typed `window.electronAPI` via `contextBridge` (`contextIsolation: true`, `nodeIntegration: false`). The renderer never touches Node directly — all native calls go through `src/utils/desktop.ts`, which wraps `window.electronAPI` and provides `isElectron()`.
+
+**PDF export** is pure-JS in the renderer: `src/utils/svgToPdf.ts` uses `jspdf` + `svg2pdf.js` to turn an SVG string into PDF bytes, then writes them via the `writeBinaryFile` IPC bridge. No native/Rust toolchain.
 
 **Visualization**: D3.js renders N2 diagrams as SVGs. The `N2Diagram` page owns all D3 zoom/pan logic via refs (`svgRef`, `zoomBehaviorRef`).
 

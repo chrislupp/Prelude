@@ -1,5 +1,16 @@
 import { N2Data, N2Element } from "mdo-n2";
 import type { N2Input, N2DisciplineInput, N2ConnectionInput } from "mdo-n2";
+import {
+  isElectron,
+  saveDialog,
+  openDialog,
+  readTextFile,
+  writeTextFile,
+  exists,
+  mkdir,
+  homeDir,
+  join,
+} from "./desktop";
 
 export interface DiagramJSON extends N2Input {
   processes?: { steps: string[]; arrow?: boolean }[];
@@ -60,17 +71,13 @@ export function applyExtraFields(data: N2Data, json: unknown): void {
   }
 }
 
-export function isTauri(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-}
-
 const JSON_FILTER = [{ name: "N2 Diagram", extensions: ["json"] }];
 
 /** Opens a save dialog (unless a path is given) and writes the diagram. Returns the saved path, or null if cancelled. */
 export async function saveDiagramFile(data: N2Data, path?: string | null): Promise<string | null> {
   const content = JSON.stringify(serializeN2Data(data), null, 2);
 
-  if (!isTauri()) {
+  if (!isElectron()) {
     const blob = new Blob([content], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -81,12 +88,9 @@ export async function saveDiagramFile(data: N2Data, path?: string | null): Promi
     return path ?? "diagram.json";
   }
 
-  const { save } = await import("@tauri-apps/plugin-dialog");
-  const { writeTextFile } = await import("@tauri-apps/plugin-fs");
-
   let target = path ?? null;
   if (!target) {
-    target = await save({ filters: JSON_FILTER, defaultPath: "diagram.json" });
+    target = await saveDialog({ filters: JSON_FILTER, defaultPath: "diagram.json" });
     if (!target) return null;
     if (!target.endsWith(".json")) target += ".json";
   }
@@ -97,10 +101,7 @@ export async function saveDiagramFile(data: N2Data, path?: string | null): Promi
 
 /** Opens a file dialog and reads the chosen diagram. Returns null if cancelled. */
 export async function openDiagramDialog(): Promise<{ path: string; content: string } | null> {
-  const { open } = await import("@tauri-apps/plugin-dialog");
-  const { readTextFile } = await import("@tauri-apps/plugin-fs");
-
-  const path = await open({ filters: JSON_FILTER, multiple: false });
+  const path = await openDialog({ filters: JSON_FILTER });
   if (typeof path !== "string") return null;
   const content = await readTextFile(path);
   await addRecentFile(path);
@@ -108,7 +109,6 @@ export async function openDiagramDialog(): Promise<{ path: string; content: stri
 }
 
 export async function readDiagramFile(path: string): Promise<string> {
-  const { readTextFile } = await import("@tauri-apps/plugin-fs");
   const content = await readTextFile(path);
   await addRecentFile(path);
   return content;
@@ -117,14 +117,12 @@ export async function readDiagramFile(path: string): Promise<string> {
 const MAX_RECENT = 6;
 
 async function recentFilePath(): Promise<string> {
-  const { homeDir, join } = await import("@tauri-apps/api/path");
   return join(await homeDir(), ".prelude", "recent.json");
 }
 
 export async function loadRecentFiles(): Promise<string[]> {
-  if (!isTauri()) return [];
+  if (!isElectron()) return [];
   try {
-    const { exists, readTextFile } = await import("@tauri-apps/plugin-fs");
     const file = await recentFilePath();
     if (!(await exists(file))) return [];
     const list = JSON.parse(await readTextFile(file));
@@ -135,12 +133,10 @@ export async function loadRecentFiles(): Promise<string[]> {
 }
 
 export async function addRecentFile(path: string): Promise<void> {
-  if (!isTauri()) return;
+  if (!isElectron()) return;
   try {
-    const { exists, mkdir, writeTextFile } = await import("@tauri-apps/plugin-fs");
-    const { homeDir, join } = await import("@tauri-apps/api/path");
     const dir = await join(await homeDir(), ".prelude");
-    if (!(await exists(dir))) await mkdir(dir, { recursive: true });
+    if (!(await exists(dir))) await mkdir(dir, true);
     const current = await loadRecentFiles();
     const updated = [path, ...current.filter((p) => p !== path)].slice(0, MAX_RECENT);
     await writeTextFile(await join(dir, "recent.json"), JSON.stringify(updated, null, 2));

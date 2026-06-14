@@ -1,0 +1,49 @@
+import { jsPDF } from "jspdf";
+import "svg2pdf.js";
+
+/** Reads an SVG's intrinsic pixel size, falling back to its viewBox. */
+function svgSize(svg: SVGSVGElement): { width: number; height: number } {
+  const w = parseFloat(svg.getAttribute("width") ?? "");
+  const h = parseFloat(svg.getAttribute("height") ?? "");
+  if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) return { width: w, height: h };
+
+  const vb = svg.getAttribute("viewBox");
+  if (vb) {
+    const [, , vw, vh] = vb.split(/[\s,]+/).map(Number);
+    if (Number.isFinite(vw) && Number.isFinite(vh) && vw > 0 && vh > 0) return { width: vw, height: vh };
+  }
+  return { width: 800, height: 600 };
+}
+
+/**
+ * Renders an SVG string to PDF bytes entirely in the renderer (no native code).
+ * svg2pdf.js needs the SVG mounted in a live DOM to resolve geometry/styles, so
+ * the element is attached off-screen for the duration of the conversion.
+ */
+export async function svgToPdfBytes(svgString: string): Promise<Uint8Array> {
+  const parsed = new DOMParser().parseFromString(svgString, "image/svg+xml");
+  const svg = document.importNode(parsed.documentElement, true) as unknown as SVGSVGElement;
+
+  const { width, height } = svgSize(svg);
+
+  const holder = document.createElement("div");
+  holder.style.position = "fixed";
+  holder.style.left = "-100000px";
+  holder.style.top = "0";
+  holder.style.opacity = "0";
+  holder.style.pointerEvents = "none";
+  holder.appendChild(svg);
+  document.body.appendChild(holder);
+
+  try {
+    const doc = new jsPDF({
+      orientation: width >= height ? "landscape" : "portrait",
+      unit: "pt",
+      format: [width, height],
+    });
+    await doc.svg(svg, { x: 0, y: 0, width, height });
+    return new Uint8Array(doc.output("arraybuffer"));
+  } finally {
+    document.body.removeChild(holder);
+  }
+}

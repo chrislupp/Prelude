@@ -10,19 +10,18 @@ vi.mock("mdo-n2", async () => {
   };
 });
 
-const mockSave = vi.fn();
-vi.mock("@tauri-apps/plugin-dialog", () => ({
-  save: (...args: unknown[]) => mockSave(...args),
-}));
-
+const mockSaveDialog = vi.fn();
 const mockWriteTextFile = vi.fn();
-vi.mock("@tauri-apps/plugin-fs", () => ({
+const mockWriteBinaryFile = vi.fn();
+vi.mock("./desktop", () => ({
+  saveDialog: (...args: unknown[]) => mockSaveDialog(...args),
   writeTextFile: (...args: unknown[]) => mockWriteTextFile(...args),
+  writeBinaryFile: (...args: unknown[]) => mockWriteBinaryFile(...args),
 }));
 
-const mockInvoke = vi.fn();
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: (...args: unknown[]) => mockInvoke(...args),
+const mockSvgToPdfBytes = vi.fn();
+vi.mock("./svgToPdf", () => ({
+  svgToPdfBytes: (...args: unknown[]) => mockSvgToPdfBytes(...args),
 }));
 
 beforeEach(() => {
@@ -31,13 +30,13 @@ beforeEach(() => {
 
 describe("downloadSVG", () => {
   it("shows save dialog and writes SVG file", async () => {
-    mockSave.mockResolvedValue("/tmp/diagram.svg");
+    mockSaveDialog.mockResolvedValue("/tmp/diagram.svg");
     mockWriteTextFile.mockResolvedValue(undefined);
 
     const data = new N2Data();
     await downloadSVG(data);
 
-    expect(mockSave).toHaveBeenCalledWith(expect.objectContaining({
+    expect(mockSaveDialog).toHaveBeenCalledWith(expect.objectContaining({
       defaultPath: "n2-diagram.svg",
       filters: [{ name: "SVG Image", extensions: ["svg"] }],
     }));
@@ -48,7 +47,7 @@ describe("downloadSVG", () => {
   });
 
   it("does nothing when user cancels the dialog", async () => {
-    mockSave.mockResolvedValue(null);
+    mockSaveDialog.mockResolvedValue(null);
 
     const data = new N2Data();
     await downloadSVG(data);
@@ -58,29 +57,30 @@ describe("downloadSVG", () => {
 });
 
 describe("downloadPDF", () => {
-  it("shows save dialog and invokes Rust svg_to_pdf command", async () => {
-    mockSave.mockResolvedValue("/tmp/diagram.pdf");
-    mockInvoke.mockResolvedValue(undefined);
+  it("shows save dialog and writes PDF bytes from the SVG", async () => {
+    mockSaveDialog.mockResolvedValue("/tmp/diagram.pdf");
+    const bytes = new Uint8Array([1, 2, 3]);
+    mockSvgToPdfBytes.mockResolvedValue(bytes);
+    mockWriteBinaryFile.mockResolvedValue(undefined);
 
     const data = new N2Data();
     await downloadPDF(data);
 
-    expect(mockSave).toHaveBeenCalledWith(expect.objectContaining({
+    expect(mockSaveDialog).toHaveBeenCalledWith(expect.objectContaining({
       defaultPath: "n2-diagram.pdf",
       filters: [{ name: "PDF Document", extensions: ["pdf"] }],
     }));
-    expect(mockInvoke).toHaveBeenCalledWith("svg_to_pdf", {
-      svg: expect.stringContaining("<svg"),
-      path: "/tmp/diagram.pdf",
-    });
+    expect(mockSvgToPdfBytes).toHaveBeenCalledWith(expect.stringContaining("<svg"));
+    expect(mockWriteBinaryFile).toHaveBeenCalledWith("/tmp/diagram.pdf", bytes);
   });
 
   it("does nothing when user cancels the dialog", async () => {
-    mockSave.mockResolvedValue(null);
+    mockSaveDialog.mockResolvedValue(null);
 
     const data = new N2Data();
     await downloadPDF(data);
 
-    expect(mockInvoke).not.toHaveBeenCalled();
+    expect(mockSvgToPdfBytes).not.toHaveBeenCalled();
+    expect(mockWriteBinaryFile).not.toHaveBeenCalled();
   });
 });
