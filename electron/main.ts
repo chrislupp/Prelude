@@ -7,12 +7,19 @@ import { promises as fs } from "node:fs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
+// Runtime app icon. In dev it lives in the repo's build/ dir; when packaged
+// it's copied into the app's resources (see electron-builder extraResources).
+const iconPath = app.isPackaged
+  ? join(process.resourcesPath, "icon.png")
+  : join(__dirname, "../../build/icon.png");
+
 function createWindow(): void {
   const win = new BrowserWindow({
     title: "Prelude",
     width: 1280,
     height: 860,
     show: false,
+    icon: iconPath,
     webPreferences: {
       preload: join(__dirname, "../preload/preload.js"),
       contextIsolation: true,
@@ -79,6 +86,12 @@ function registerIpc(): void {
 }
 
 app.whenReady().then(() => {
+  // macOS ignores the BrowserWindow icon and uses the dock icon instead.
+  // The packaged .app already carries icon.icns, so this only matters in dev.
+  if (process.platform === "darwin" && !app.isPackaged) {
+    app.dock?.setIcon(iconPath);
+  }
+
   registerIpc();
   createWindow();
 
