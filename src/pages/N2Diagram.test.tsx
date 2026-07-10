@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
+import { useLayoutEffect } from "react";
 import { render, screen, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { DiagramProvider } from "../context/DiagramContext";
+import { N2Data, N2Element } from "mdo-n2";
+import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import N2Diagram from "./N2Diagram";
 
@@ -11,6 +13,25 @@ function renderDiagram() {
     <MemoryRouter>
       <ThemeProvider>
         <DiagramProvider>
+          <N2Diagram />
+        </DiagramProvider>
+      </ThemeProvider>
+    </MemoryRouter>,
+  );
+}
+
+function LoadDiagram({ data }: { data: N2Data }) {
+  const { setN2Data } = useDiagram();
+  useLayoutEffect(() => setN2Data(data), [data, setN2Data]);
+  return null;
+}
+
+function renderDiagramWithData(data: N2Data) {
+  return render(
+    <MemoryRouter>
+      <ThemeProvider>
+        <DiagramProvider>
+          <LoadDiagram data={data} />
           <N2Diagram />
         </DiagramProvider>
       </ThemeProvider>
@@ -69,5 +90,33 @@ describe("N2Diagram", () => {
 
     expect(screen.getByTestId("add-element-menu")).toBeInTheDocument();
     expect(screen.getByText("Custom Element")).toBeInTheDocument();
+  });
+
+  it("keeps nodes above existing process paths so they can start another process", async () => {
+    const data = new N2Data();
+    data.disciplines.push(
+      new N2Element("A", "a", "explicit"),
+      new N2Element("B", "b", "explicit"),
+    );
+    data.addProcess(["a", "b"], true);
+
+    const { container } = renderDiagramWithData(data);
+    await act(async () => {
+      await userEvent.keyboard("x");
+    });
+
+    const processHitArea = container.querySelector(".process-hit-area");
+    const nodeTargets = container.querySelectorAll(".process-step-target");
+    expect(processHitArea).toBeInTheDocument();
+    expect(nodeTargets).toHaveLength(2);
+
+    // Later SVG siblings receive pointer events first where shapes overlap.
+    expect(processHitArea!.compareDocumentPosition(nodeTargets[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await act(async () => {
+      nodeTargets[0].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(screen.getByTestId("draft-step-0")).toHaveTextContent("A");
+    expect(screen.queryByTestId("process-modal-backdrop")).not.toBeInTheDocument();
   });
 });

@@ -1141,8 +1141,11 @@ export default function N2Diagram() {
         });
     }
 
-    // Existing process lines must stay clickable above the step targets
-    n2.selectAll(".process-hit-area").raise();
+    // Keep element targets above process hit areas. Process paths start at an
+    // element's center, so raising their wide, invisible hit areas would steal
+    // clicks from nodes that already belong to a process and prevent those
+    // nodes from being reused in a new process. The portions of each path
+    // outside elements remain available for opening the process editor.
 
     if (draftSteps.length === 0) return;
 
