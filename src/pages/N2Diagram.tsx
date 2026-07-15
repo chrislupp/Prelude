@@ -1082,10 +1082,10 @@ export default function N2Diagram() {
         .attr("stroke", "#ffffff")
         .attr("stroke-width", 1);
 
-      // Chevron points down when expanded (will fold up), right when collapsed
+      // Chevron points left when expanded (will fold in), right when collapsed
       tglInner
         .append("path")
-        .attr("d", collapsed ? "M -1.5 -3 L 1.5 0 L -1.5 3" : "M -3 -1.5 L 0 1.5 L 3 -1.5")
+        .attr("d", collapsed ? "M -1.5 -3 L 1.5 0 L -1.5 3" : "M 1.5 -3 L -1.5 0 L 1.5 3")
         .attr("fill", "none")
         .attr("stroke", "#ffffff")
         .attr("stroke-width", 1.5)
