@@ -23,6 +23,7 @@ function serializeElement(el: N2Element, connections: N2ConnectionInput[]): N2Di
     type: el.type as N2DisciplineInput["type"],
   };
   if (el.templateId) disc.templateId = el.templateId;
+  if (el.collapsed) disc.collapsed = true;
   if (el.inputs.length > 0) disc.inputs = [...el.inputs];
   if (el.outputs.length > 0) disc.outputs = [...el.outputs];
   if (el.children.length > 0) {

@@ -120,3 +120,59 @@ describe("N2Diagram", () => {
     expect(screen.queryByTestId("process-modal-backdrop")).not.toBeInTheDocument();
   });
 });
+
+describe("collapse/expand", () => {
+  function makeGrouped() {
+    const data = new N2Data();
+    const grp = new N2Element("Group", "grp", "group");
+    grp.children.push(new N2Element("A", "a", "explicit"), new N2Element("B", "b", "explicit"));
+    data.disciplines.push(grp, new N2Element("C", "c", "explicit"));
+    return data;
+  }
+
+  it("shows a collapse toggle only for containers in pan (view) mode", () => {
+    // Pan is the default mode — the toggle is a view control, not an edit one
+    const { container } = renderDiagramWithData(makeGrouped());
+    expect(container.querySelectorAll(".collapse-toggle-btn")).toHaveLength(1);
+  });
+
+  it("does not show the collapse toggle in select mode", async () => {
+    const { container } = renderDiagramWithData(makeGrouped());
+    await act(async () => {
+      await userEvent.keyboard("a");
+    });
+    expect(container.querySelectorAll(".collapse-toggle-btn")).toHaveLength(0);
+  });
+
+  it("clicking the toggle collapses the group and hides its children", async () => {
+    const { container } = renderDiagramWithData(makeGrouped());
+    expect(container.querySelector("rect#a")).toBeInTheDocument();
+
+    const tgl = container.querySelector(".collapse-toggle-btn") as SVGGElement;
+    await act(async () => {
+      tgl.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    // hidden children are not rendered; the group renders as a collapsed cell
+    expect(container.querySelector("rect#a")).not.toBeInTheDocument();
+    expect(container.querySelector("rect#grp")).toBeInTheDocument();
+
+    // clicking again expands
+    const tgl2 = container.querySelector(".collapse-toggle-btn") as SVGGElement;
+    await act(async () => {
+      tgl2.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container.querySelector("rect#a")).toBeInTheDocument();
+  });
+
+  it("omits connection cells for elements hidden by a collapsed group", async () => {
+    const data = makeGrouped();
+    data.disciplines[0].collapsed = true;
+    const { container } = renderDiagramWithData(data);
+    await act(async () => {
+      await userEvent.keyboard("c");
+    });
+    // The only visible leaf is "c" — no off-diagonal cells exist
+    expect(container.querySelectorAll(".connection-cell")).toHaveLength(0);
+  });
+});

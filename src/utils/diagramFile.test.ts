@@ -61,3 +61,24 @@ describe("serializeN2Data", () => {
     expect(json).toEqual({ disciplines: [{ id: "a", name: "A", type: "explicit" }] });
   });
 });
+
+describe("collapsed state", () => {
+  it("serializes the collapsed flag and round-trips it", () => {
+    const { data } = convert(sample);
+    data.disciplines[2].collapsed = true;
+    const json = serializeN2Data(data);
+
+    expect(json.disciplines[2].collapsed).toBe(true);
+    expect(json.disciplines[0].collapsed).toBeUndefined();
+    expect(validateInput(json).valid).toBe(true);
+
+    const { data: data2 } = convert(json as N2Input);
+    expect(data2.disciplines[2].collapsed).toBe(true);
+  });
+
+  it("omits the flag for expanded containers", () => {
+    const { data } = convert(sample);
+    const json = serializeN2Data(data);
+    expect(json.disciplines[2].collapsed).toBeUndefined();
+  });
+});

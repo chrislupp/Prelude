@@ -236,3 +236,32 @@ describe("wrapInContainer / moveElement", () => {
     expect(result.current.n2Data?.disciplines.map((d) => d.id)).toEqual(before);
   });
 });
+
+describe("toggleCollapsed", () => {
+  it("collapses and expands a container, and is undoable", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("Group", "grp", "group"));
+    act(() => result.current.addElement("A", "a", "explicit", undefined, [], [], undefined, "grp"));
+
+    act(() => result.current.toggleCollapsed("grp"));
+    expect(result.current.n2Data?.disciplines[0].collapsed).toBe(true);
+    expect(result.current.dirty).toBe(true);
+
+    act(() => result.current.toggleCollapsed("grp"));
+    expect(result.current.n2Data?.disciplines[0].collapsed).toBeFalsy();
+
+    act(() => result.current.undo());
+    expect(result.current.n2Data?.disciplines[0].collapsed).toBe(true);
+    act(() => result.current.undo());
+    expect(result.current.n2Data?.disciplines[0].collapsed).toBeFalsy();
+    act(() => result.current.redo());
+    expect(result.current.n2Data?.disciplines[0].collapsed).toBe(true);
+  });
+
+  it("is a no-op for non-container elements", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("A", "a", "explicit"));
+    act(() => result.current.toggleCollapsed("a"));
+    expect(result.current.n2Data?.disciplines[0].collapsed).toBeFalsy();
+  });
+});

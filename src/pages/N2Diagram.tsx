@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import * as d3 from "d3";
-import { N2Data } from "mdo-n2";
+import { N2Data, isCollapsedContainer, buildVisibilityMap, remapProcessSteps } from "mdo-n2";
 import type { N2StyleInput, N2Element } from "mdo-n2";
 import Toolbar from "../components/Toolbar";
 import { downloadFrameSVG, downloadFramePDF } from "../utils/exportDiagram";
@@ -123,6 +123,63 @@ function walkElements(elems: N2Element[], parentId: string | null = null): { el:
   return out;
 }
 
+/**
+ * Hover-reveal behavior for on-canvas corner buttons: grow-in on a fresh
+ * appearance, fade-out on leave. `inner` must be the centered child group.
+ */
+function makeHoverReveal(
+  group: d3.Selection<SVGGElement, unknown, null, undefined>,
+  inner: d3.Selection<SVGGElement, unknown, null, undefined>,
+  size: number,
+) {
+  let visible = false;
+  let hiding = false;
+  const base = `translate(${size / 2}, ${size / 2})`;
+  const show = () => {
+    hiding = false;
+    group.interrupt().style("opacity", 1).style("pointer-events", "all");
+    // Only grow-in on a fresh appearance — staying on the element (or
+    // crossing onto the button itself) shouldn't replay the animation
+    if (!visible) {
+      visible = true;
+      inner
+        .interrupt()
+        .attr("transform", `${base} scale(0.3)`)
+        .style("opacity", 0.4)
+        .transition()
+        .duration(140)
+        .ease(d3.easeCubicOut)
+        .attr("transform", `${base} scale(1)`)
+        .style("opacity", 1);
+    }
+  };
+  const hide = () => {
+    if (!visible || hiding) return;
+    hiding = true;
+    group
+      .interrupt()
+      .transition()
+      .duration(120)
+      .style("opacity", 0)
+      .on("end", () => {
+        visible = false;
+        hiding = false;
+        group.style("pointer-events", "none");
+      });
+  };
+  return { show, hide };
+}
+
+/** Like walkElements, but skips the hidden descendants of collapsed containers. */
+function walkVisibleElements(elems: N2Element[], parentId: string | null = null): { el: N2Element; parentId: string | null }[] {
+  const out: { el: N2Element; parentId: string | null }[] = [];
+  for (const el of elems) {
+    out.push({ el, parentId });
+    if (!isCollapsedContainer(el)) out.push(...walkVisibleElements(el.children, el.id));
+  }
+  return out;
+}
+
 export default function N2Diagram() {
   const navigate = useNavigate();
   const svgRef = useRef<SVGSVGElement>(null);
@@ -143,7 +200,7 @@ export default function N2Diagram() {
   const selectedIdsRef = useRef(selectedIds);
   selectedIdsRef.current = selectedIds;
   const [connCell, setConnCell] = useState<{ sourceId: string; targetId: string; x: number; y: number } | null>(null);
-  const [hoverConn, setHoverConn] = useState<{ x: number; y: number; sourceId: string; targetId: string } | null>(null);
+  const [hoverConn, setHoverConn] = useState<{ x: number; y: number; sourceId: string; targetId: string; conns: { outputName: string; inputName: string }[] } | null>(null);
   const [pinnedConns, setPinnedConns] = useState<{ sourceId: string; targetId: string; dx?: number; dy?: number }[]>([]);
   const [editingProcess, setEditingProcess] = useState<ProcessValues | null>(null);
   const [draftSteps, setDraftSteps] = useState<string[]>([]);
@@ -158,7 +215,7 @@ export default function N2Diagram() {
   const [diagramScale, setDiagramScale] = useState(1);
   const [exportFontPt, setExportFontPt] = useState(14);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
-  const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
+  const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
   const { theme } = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const undoRef = useRef(undo);
@@ -170,6 +227,14 @@ export default function N2Diagram() {
     toolModeRef.current = toolMode;
     if (toolMode !== "select") setSelectedIds([]);
   }, [toolMode]);
+
+  // Drop selected elements that were hidden (collapse) or removed
+  useEffect(() => {
+    if (!n2Data || selectedIds.length === 0) return;
+    const vis = buildVisibilityMap(n2Data.disciplines);
+    const visible = selectedIds.filter((id) => vis.get(id) === id);
+    if (visible.length !== selectedIds.length) setSelectedIds(visible);
+  }, [n2Data, selectedIds]);
 
   const handleSave = async (saveAs = false) => {
     if (!n2Data) return;
@@ -432,7 +497,7 @@ export default function N2Diagram() {
 
     // Click-to-edit handles go in first so add/delete buttons stay clickable on
     // top of them; containers before their children so children stay clickable too
-    const allElems = walkElements(data.disciplines);
+    const allElems = walkVisibleElements(data.disciplines);
     for (const { el: elem, parentId } of allElems) {
       n2.append("rect")
         .attr("class", "edit-click-handle")
@@ -486,6 +551,8 @@ export default function N2Diagram() {
     }
     for (const { el } of allElems) {
       if (!CONTAINER_TYPES.has(el.type)) continue;
+      // No insertion points inside a collapsed container — its interior is hidden
+      if (isCollapsedContainer(el)) continue;
       if (el.children.length === 0) {
         gaps.push({ x: el.x + el.width / 2, y: el.y + el.height / 2, index: 0, parentId: el.id });
       } else {
@@ -597,10 +664,12 @@ export default function N2Diagram() {
       setMenuAnchor({ x: event.clientX, y: event.clientY });
     });
 
-    // Delete-button reveal is driven by the same svg-level mousemove as the
-    // "+" (not per-rect mouseenter, which overlapping SVG nodes can steal/delay)
+    // Corner-button reveal (delete, collapse toggle) is driven by the same
+    // svg-level mousemove as the "+" (not per-rect mouseenter, which
+    // overlapping SVG nodes can steal/delay). All buttons of the innermost
+    // hovered element show together; each has its own off-corner hit circle.
     const delSize = 14;
-    const delControls: { x: number; y: number; w: number; h: number; show: () => void; hide: () => void }[] = [];
+    const delControls: { id: string; x: number; y: number; w: number; h: number; onButton: (px: number, py: number) => boolean; show: () => void; hide: () => void }[] = [];
 
     if (elems.length === 0) {
       showAt(gaps[0]);
@@ -611,16 +680,15 @@ export default function N2Diagram() {
         const [px, py] = d3.pointer(event, node);
         const k = d3.zoomTransform(svgRef.current).k;
 
-        // Innermost element under the pointer gets its delete button; the
-        // button itself sits half outside the element, so include its radius
-        let hovered: (typeof delControls)[number] | null = null;
+        // Innermost element under the pointer gets its corner buttons; the
+        // buttons sit half outside the element, so include their hit circles
+        let hoveredId: string | null = null;
         for (const c of delControls) {
           const onElement = px >= c.x && px <= c.x + c.w && py >= c.y && py <= c.y + c.h;
-          const onButton = Math.hypot(px - (c.x + c.w), py - c.y) <= delSize;
-          if (onElement || onButton) hovered = c;
+          if (onElement || c.onButton(px, py)) hoveredId = c.id;
         }
         for (const c of delControls) {
-          if (c === hovered) c.show();
+          if (hoveredId !== null && c.id === hoveredId) c.show();
           else c.hide();
         }
 
@@ -635,7 +703,7 @@ export default function N2Diagram() {
         }
         // Over an element the "+" only appears right at a corner, so it doesn't
         // pop up while the user is focused on the element itself
-        const limit = hovered ? 28 : 60;
+        const limit = hoveredId !== null ? 28 : 60;
         if (bestD * k < limit) {
           showAt(best);
         } else {
@@ -697,41 +765,17 @@ export default function N2Diagram() {
           d3.select(this).select("circle").attr("fill", "#fecaca");
         });
 
-      let delVisible = false;
-      let delHiding = false;
-      const showDel = () => {
-        delHiding = false;
-        delGroup.interrupt().style("opacity", 1).style("pointer-events", "all");
-        // Only grow-in on a fresh appearance — staying on the element (or
-        // crossing onto the button itself) shouldn't replay the animation
-        if (!delVisible) {
-          delVisible = true;
-          delInner
-            .interrupt()
-            .attr("transform", `translate(${delSize / 2}, ${delSize / 2}) scale(0.3)`)
-            .style("opacity", 0.4)
-            .transition()
-            .duration(140)
-            .ease(d3.easeCubicOut)
-            .attr("transform", `translate(${delSize / 2}, ${delSize / 2}) scale(1)`)
-            .style("opacity", 1);
-        }
-      };
-      const hideDel = () => {
-        if (!delVisible || delHiding) return;
-        delHiding = true;
-        delGroup
-          .interrupt()
-          .transition()
-          .duration(120)
-          .style("opacity", 0)
-          .on("end", () => {
-            delVisible = false;
-            delHiding = false;
-            delGroup.style("pointer-events", "none");
-          });
-      };
-      delControls.push({ x: elem.x, y: elem.y, w: elem.width, h: elem.height, show: showDel, hide: hideDel });
+      const delReveal = makeHoverReveal(delGroup, delInner, delSize);
+      delControls.push({
+        id: elem.id,
+        x: elem.x,
+        y: elem.y,
+        w: elem.width,
+        h: elem.height,
+        onButton: (px, py) => Math.hypot(px - (elem.x + elem.width), py - elem.y) <= delSize,
+        show: delReveal.show,
+        hide: delReveal.hide,
+      });
 
       delGroup.on("click", (event: MouseEvent) => {
         event.stopPropagation();
@@ -759,8 +803,9 @@ export default function N2Diagram() {
     if (toolMode !== "connections") return;
 
     const data = dataRef.current;
-    // Containers don't carry I/O — the connection matrix is built from leaf elements
-    const elems = walkElements(data.disciplines)
+    // Containers don't carry I/O — the connection matrix is built from visible
+    // leaf elements. Members of a collapsed group must be expanded to edit.
+    const elems = walkVisibleElements(data.disciplines)
       .map(({ el }) => el)
       .filter((el) => !CONTAINER_TYPES.has(el.type));
 
@@ -839,25 +884,36 @@ export default function N2Diagram() {
     if (toolMode !== "pan") return;
 
     const data = dataRef.current;
-    const leaves = walkElements(data.disciplines)
-      .map(({ el }) => el)
-      .filter((el) => !CONTAINER_TYPES.has(el.type));
-    const byId = new Map(leaves.map((el) => [el.id, el]));
+    // Walk the FULL tree — connections live on sources that may be hidden
+    // inside a collapsed group; those aggregate onto the group's coupling point.
+    const all = walkElements(data.disciplines).map(({ el }) => el);
+    const byId = new Map(all.map((el) => [el.id, el]));
+    const vis = buildVisibilityMap(data.disciplines);
 
     type Pair = { src: N2Element; tgt: N2Element; conns: { outputName: string; inputName: string }[] };
-    const pairs: Pair[] = [];
-    for (const src of leaves) {
-      const byTarget = new Map<string, { outputName: string; inputName: string }[]>();
-      for (const c of src.conn) {
-        const list = byTarget.get(c.targetElementId) ?? [];
-        list.push({ outputName: c.outputName, inputName: c.inputName });
-        byTarget.set(c.targetElementId, list);
-      }
-      for (const [targetId, conns] of byTarget) {
-        const tgt = byId.get(targetId);
-        if (tgt) pairs.push({ src, tgt, conns });
+    const pairMap = new Map<string, Pair>();
+    for (const el of all) {
+      for (const c of el.conn) {
+        const srcRep = vis.get(el.id) ?? el.id;
+        const tgtRep = vis.get(c.targetElementId) ?? c.targetElementId;
+        if (srcRep === tgtRep) continue; // fully inside one collapsed group
+        const src = byId.get(srcRep);
+        const tgt = byId.get(tgtRep);
+        if (!src || !tgt) continue;
+        if (CONTAINER_TYPES.has(src.type) && !isCollapsedContainer(src)) continue;
+        if (CONTAINER_TYPES.has(tgt.type) && !isCollapsedContainer(tgt)) continue;
+        const key = `${srcRep}\u0000${tgtRep}`;
+        let pair = pairMap.get(key);
+        if (!pair) {
+          pair = { src, tgt, conns: [] };
+          pairMap.set(key, pair);
+        }
+        if (!pair.conns.some((q) => q.outputName === c.outputName && q.inputName === c.inputName)) {
+          pair.conns.push({ outputName: c.outputName, inputName: c.inputName });
+        }
       }
     }
+    const pairs = [...pairMap.values()];
 
     // The coupling point sits at the connection elbow: (target cx, source cy)
     const elbow = (p: Pair) => ({ x: p.tgt.x + p.tgt.width / 2, y: p.src.y + p.src.height / 2 });
@@ -973,7 +1029,7 @@ export default function N2Diagram() {
         .style("cursor", "pointer")
         .on("mouseenter", (event: MouseEvent) => {
           if (isPinned(pair)) return;
-          setHoverConn({ x: event.clientX, y: event.clientY, sourceId: pair.src.id, targetId: pair.tgt.id });
+          setHoverConn({ x: event.clientX, y: event.clientY, sourceId: pair.src.id, targetId: pair.tgt.id, conns: pair.conns });
         })
         .on("mouseleave", () => setHoverConn(null))
         .on("click", (event: MouseEvent) => {
@@ -988,6 +1044,95 @@ export default function N2Diagram() {
     }
   }, [toolMode, n2Data, pinnedConns, theme]);
 
+  // Pan (view) mode: hover-revealed collapse/expand toggle on groups and
+  // partitions — collapsing is view manipulation, so it lives here rather
+  // than in the editing modes.
+  useEffect(() => {
+    const n2 = n2GroupRef.current;
+    if (!n2) return;
+
+    n2.selectAll(".collapse-toggle-btn").remove();
+    if (svgRef.current) d3.select(svgRef.current).on("mousemove.collapsetgl", null);
+
+    if (toolMode !== "pan") return;
+
+    const data = dataRef.current;
+    const btnSize = 14;
+    const controls: { el: N2Element; show: () => void; hide: () => void }[] = [];
+
+    for (const { el } of walkVisibleElements(data.disciplines)) {
+      if (!CONTAINER_TYPES.has(el.type)) continue;
+      const collapsed = isCollapsedContainer(el);
+
+      // Teal chevron button half outside the container's top-right corner
+      const tglGroup = n2
+        .append("g")
+        .attr("class", "collapse-toggle-btn")
+        .attr("transform", `translate(${el.x + el.width - btnSize / 2}, ${el.y - btnSize / 2})`)
+        .style("cursor", "pointer")
+        .style("opacity", 0)
+        .style("pointer-events", "none");
+
+      const tglInner = tglGroup.append("g").attr("transform", `translate(${btnSize / 2}, ${btnSize / 2})`);
+
+      tglInner
+        .append("circle")
+        .attr("r", btnSize / 2)
+        .attr("fill", "#00b2a9")
+        .attr("stroke", "#ffffff")
+        .attr("stroke-width", 1);
+
+      // Chevron points down when expanded (will fold up), right when collapsed
+      tglInner
+        .append("path")
+        .attr("d", collapsed ? "M -1.5 -3 L 1.5 0 L -1.5 3" : "M -3 -1.5 L 0 1.5 L 3 -1.5")
+        .attr("fill", "none")
+        .attr("stroke", "#ffffff")
+        .attr("stroke-width", 1.5)
+        .attr("stroke-linecap", "round")
+        .attr("stroke-linejoin", "round");
+
+      tglGroup
+        .on("mouseenter", function () {
+          d3.select(this).select("circle").attr("fill", "#2cc8c0");
+        })
+        .on("mouseleave", function () {
+          d3.select(this).select("circle").attr("fill", "#00b2a9");
+        });
+
+      const reveal = makeHoverReveal(tglGroup, tglInner, btnSize);
+      controls.push({ el, show: reveal.show, hide: reveal.hide });
+
+      // Keep a press on the button from starting a canvas pan
+      tglGroup.on("mousedown", (event: MouseEvent) => event.stopPropagation());
+      tglGroup.on("click", (event: MouseEvent) => {
+        event.stopPropagation();
+        toggleCollapsed(el.id);
+      });
+    }
+
+    if (controls.length > 0 && svgRef.current) {
+      d3.select(svgRef.current).on("mousemove.collapsetgl", (event: MouseEvent) => {
+        const node = n2.node();
+        if (!node) return;
+        const [px, py] = d3.pointer(event, node);
+
+        // Innermost hovered container wins (walk order: parents before children);
+        // the button sits half outside the corner, so include its hit circle
+        let hovered: (typeof controls)[number] | null = null;
+        for (const c of controls) {
+          const onElement = px >= c.el.x && px <= c.el.x + c.el.width && py >= c.el.y && py <= c.el.y + c.el.height;
+          const onButton = Math.hypot(px - (c.el.x + c.el.width), py - c.el.y) <= btnSize;
+          if (onElement || onButton) hovered = c;
+        }
+        for (const c of controls) {
+          if (c === hovered) c.show();
+          else c.hide();
+        }
+      });
+    }
+  }, [toolMode, n2Data, toggleCollapsed, theme]);
+
   // Processes mode: clickable process paths
   useEffect(() => {
     const n2 = n2GroupRef.current;
@@ -1001,12 +1146,14 @@ export default function N2Diagram() {
     const processes = data.processes;
     if (!processes.length) return;
 
-    // Each process renders (steps.length - 1) path segments.
-    // Build a map from cumulative segment index to process index.
+    // Each process renders (steps.length - 1) path segments — counted on the
+    // steps mdo-n2 actually drew, which are remapped through collapsed groups.
+    const vis = buildVisibilityMap(data.disciplines);
+    const drawnSteps = processes.map((p) => remapProcessSteps(p.steps, vis));
     const paths = n2.select("#processes").selectAll<SVGPathElement, unknown>("path");
     let segmentOffset = 0;
     for (let pi = 0; pi < processes.length; pi++) {
-      const segCount = Math.max(0, processes[pi].steps.length - 1);
+      const segCount = Math.max(0, drawnSteps[pi].length - 1);
       for (let si = 0; si < segCount; si++) {
         const pathIndex = segmentOffset + si;
         const pathNode = paths.nodes()[pathIndex];
@@ -1028,9 +1175,9 @@ export default function N2Diagram() {
             // Highlight all segments of this process
             let offset = 0;
             for (let k = 0; k < processIndex; k++) {
-              offset += Math.max(0, processes[k].steps.length - 1);
+              offset += Math.max(0, drawnSteps[k].length - 1);
             }
-            const count = Math.max(0, processes[processIndex].steps.length - 1);
+            const count = Math.max(0, drawnSteps[processIndex].length - 1);
             for (let k = 0; k < count; k++) {
               const node = paths.nodes()[offset + k];
               if (node) {
@@ -1043,9 +1190,9 @@ export default function N2Diagram() {
           .on("mouseleave", () => {
             let offset = 0;
             for (let k = 0; k < processIndex; k++) {
-              offset += Math.max(0, processes[k].steps.length - 1);
+              offset += Math.max(0, drawnSteps[k].length - 1);
             }
-            const count = Math.max(0, processes[processIndex].steps.length - 1);
+            const count = Math.max(0, drawnSteps[processIndex].length - 1);
             for (let k = 0; k < count; k++) {
               const node = paths.nodes()[offset + k];
               if (node) {
@@ -1118,7 +1265,7 @@ export default function N2Diagram() {
 
     const data = dataRef.current;
     // Parents first so nested elements stay clickable on top
-    for (const { el } of walkElements(data.disciplines)) {
+    for (const { el } of walkVisibleElements(data.disciplines)) {
       n2.append("rect")
         .attr("class", "process-step-target")
         .attr("x", el.x)
@@ -1150,7 +1297,9 @@ export default function N2Diagram() {
     if (draftSteps.length === 0) return;
 
     const overlay = n2.append("g").attr("class", "process-draft").attr("pointer-events", "none");
-    const stepElems = draftSteps
+    // Steps are clicked on visible elements, but map through the visibility
+    // map defensively in case a collapse happened mid-draft (e.g. via undo)
+    const stepElems = remapProcessSteps(draftSteps, buildVisibilityMap(data.disciplines))
       .map((id) => data.findElement(id))
       .filter((el): el is N2Element => el !== null);
 
@@ -1653,7 +1802,9 @@ export default function N2Diagram() {
         const src = n2Data.findElement(hoverConn.sourceId);
         const tgt = n2Data.findElement(hoverConn.targetId);
         if (!src || !tgt) return null;
-        const conns = src.conn.filter((c) => c.targetElementId === tgt.id);
+        // Variable pairs come from the hover state — for a collapsed group they
+        // aggregate connections of hidden members, which src.conn can't provide
+        const conns = hoverConn.conns;
         return (
           <div
             className="pointer-events-none fixed z-50 rounded-lg border border-chrome-700 bg-chrome-900/95 px-3 py-2 shadow-xl shadow-black/40 backdrop-blur"

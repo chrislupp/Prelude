@@ -28,6 +28,8 @@ interface DiagramContextValue {
   /** Wraps sibling elements in a new group/partition placed where the first one was. */
   wrapInContainer: (elementIds: string[], type: "group" | "partition", name: string, id: string) => void;
   unwrapContainer: (elementId: string) => void;
+  /** Toggles the collapsed state of a group/partition (no-op for other types). */
+  toggleCollapsed: (elementId: string) => void;
   addConnection: (sourceId: string, targetId: string, outputName: string, inputName: string) => void;
   /** Adds the connection, creating the output/input variables if they don't exist yet */
   addConnectionAutoVars: (sourceId: string, targetId: string, outputName: string, inputName: string) => void;
@@ -264,6 +266,17 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     [n2Data, commit],
   );
 
+  const toggleCollapsed = useCallback(
+    (elementId: string) => {
+      if (!n2Data) return;
+      const elem = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
+      if (!elem || (elem.type !== "group" && elem.type !== "partition")) return;
+      elem.collapsed = !elem.collapsed;
+      commit(n2Data);
+    },
+    [n2Data, commit],
+  );
+
   const addConnection = useCallback(
     (sourceId: string, targetId: string, outputName: string, inputName: string) => {
       if (!n2Data) return;
@@ -411,7 +424,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, addConnection, addConnectionAutoVars, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, addConnection, addConnectionAutoVars, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
       {children}
     </DiagramContext.Provider>
   );
