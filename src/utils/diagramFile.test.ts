@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { validateInput, convert } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { serializeN2Data, applyExtraFields } from "./diagramFile";
+import type { N2DataWithViews } from "./diagramFile";
 
 const sample: N2Input & { processes?: { steps: string[]; arrow?: boolean }[] } = {
   templates: [{ id: "aero_tmpl", name: "Aero", type: "explicit", inputs: ["x"], outputs: ["L"] }],
@@ -80,5 +81,37 @@ describe("collapsed state", () => {
     const { data } = convert(sample);
     const json = serializeN2Data(data);
     expect(json.disciplines[2].collapsed).toBeUndefined();
+  });
+});
+
+describe("saved views persistence", () => {
+  it("round-trips views through serialize → convert + applyExtraFields", () => {
+    const { data } = convert(sample);
+    (data as N2DataWithViews).views = [
+      { id: "view_1", name: "Overview", transform: { k: 1.5, x: -20, y: 30 }, collapsedIds: ["grp"] },
+    ];
+
+    const json = serializeN2Data(data);
+    expect(json.views).toHaveLength(1);
+    expect(validateInput(json).valid).toBe(true);
+
+    const { data: data2 } = convert(json as N2Input);
+    applyExtraFields(data2, json);
+    expect((data2 as N2DataWithViews).views).toEqual([
+      { id: "view_1", name: "Overview", transform: { k: 1.5, x: -20, y: 30 }, collapsedIds: ["grp"] },
+    ]);
+  });
+
+  it("drops malformed view entries on load", () => {
+    const { data } = convert(sample);
+    applyExtraFields(data, {
+      disciplines: [],
+      views: [
+        { id: "ok", name: "Fine", transform: { k: 1, x: 0, y: 0 }, collapsedIds: [] },
+        { id: "bad", name: "No transform", collapsedIds: [] },
+        { id: 5, name: "Bad id", transform: { k: 1, x: 0, y: 0 }, collapsedIds: [] },
+      ],
+    });
+    expect((data as N2DataWithViews).views?.map((v) => v.id)).toEqual(["ok"]);
   });
 });

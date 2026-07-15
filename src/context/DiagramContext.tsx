@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { N2Data, N2Element, N2Template, convert } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { serializeN2Data, applyExtraFields } from "../utils/diagramFile";
-import type { DiagramJSON } from "../utils/diagramFile";
+import type { DiagramJSON, SavedView, N2DataWithViews } from "../utils/diagramFile";
 
 function cloneN2Data(original: N2Data): N2Data {
   return Object.assign(new N2Data(), original);
@@ -30,6 +30,13 @@ interface DiagramContextValue {
   unwrapContainer: (elementId: string) => void;
   /** Toggles the collapsed state of a group/partition (no-op for other types). */
   toggleCollapsed: (elementId: string) => void;
+  /** Saved views (camera + collapse state); persisted in the diagram file. */
+  views: SavedView[];
+  addView: (name: string, transform: { k: number; x: number; y: number }, collapsedIds: string[]) => void;
+  renameView: (viewId: string, name: string) => void;
+  removeView: (viewId: string) => void;
+  /** Sets each container's collapsed flag to match the set exactly. Returns true if anything changed (and was committed). */
+  applyViewCollapse: (collapsedIds: string[]) => boolean;
   addConnection: (sourceId: string, targetId: string, outputName: string, inputName: string) => void;
   /** Adds the connection, creating the output/input variables if they don't exist yet */
   addConnectionAutoVars: (sourceId: string, targetId: string, outputName: string, inputName: string) => void;
@@ -277,6 +284,63 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     [n2Data, commit],
   );
 
+  const views = (n2Data as N2DataWithViews | null)?.views ?? [];
+
+  const addView = useCallback(
+    (name: string, transform: { k: number; x: number; y: number }, collapsedIds: string[]) => {
+      if (!n2Data) return;
+      const data = n2Data as N2DataWithViews;
+      const existing = data.views ?? [];
+      const ids = new Set(existing.map((v) => v.id));
+      let n = 1;
+      while (ids.has(`view_${n}`)) n++;
+      data.views = [...existing, { id: `view_${n}`, name, transform: { ...transform }, collapsedIds: [...collapsedIds] }];
+      commit(n2Data);
+    },
+    [n2Data, commit],
+  );
+
+  const renameView = useCallback(
+    (viewId: string, name: string) => {
+      if (!n2Data) return;
+      const data = n2Data as N2DataWithViews;
+      if (!data.views?.some((v) => v.id === viewId)) return;
+      data.views = data.views.map((v) => (v.id === viewId ? { ...v, name } : v));
+      commit(n2Data);
+    },
+    [n2Data, commit],
+  );
+
+  const removeView = useCallback(
+    (viewId: string) => {
+      if (!n2Data) return;
+      const data = n2Data as N2DataWithViews;
+      if (!data.views?.some((v) => v.id === viewId)) return;
+      data.views = data.views.filter((v) => v.id !== viewId);
+      commit(n2Data);
+    },
+    [n2Data, commit],
+  );
+
+  const applyViewCollapse = useCallback(
+    (collapsedIds: string[]) => {
+      if (!n2Data) return false;
+      const wanted = new Set(collapsedIds);
+      let changed = false;
+      for (const el of findAllElements(n2Data.disciplines)) {
+        if (el.type !== "group" && el.type !== "partition") continue;
+        const target = wanted.has(el.id);
+        if ((el.collapsed ?? false) !== target) {
+          el.collapsed = target;
+          changed = true;
+        }
+      }
+      if (changed) commit(n2Data);
+      return changed;
+    },
+    [n2Data, commit],
+  );
+
   const addConnection = useCallback(
     (sourceId: string, targetId: string, outputName: string, inputName: string) => {
       if (!n2Data) return;
@@ -424,7 +488,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, addConnection, addConnectionAutoVars, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, views, addView, renameView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
       {children}
     </DiagramContext.Provider>
   );

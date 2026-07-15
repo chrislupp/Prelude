@@ -176,3 +176,37 @@ describe("collapse/expand", () => {
     expect(container.querySelectorAll(".connection-cell")).toHaveLength(0);
   });
 });
+
+describe("views panel", () => {
+  function makeViewData() {
+    const data = new N2Data();
+    const grp = new N2Element("Group", "grp", "group");
+    grp.children.push(new N2Element("A", "a", "explicit"));
+    data.disciplines.push(grp, new N2Element("B", "b", "explicit"));
+    (data as N2Data & { views?: unknown }).views = [
+      { id: "view_1", name: "Collapsed", transform: { k: 1, x: 0, y: 0 }, collapsedIds: ["grp"] },
+    ];
+    return data;
+  }
+
+  it("shows the Views pill in pan mode only", async () => {
+    renderDiagramWithData(makeViewData());
+    expect(screen.getByTestId("views-pill")).toBeInTheDocument();
+    await act(async () => {
+      await userEvent.keyboard("a");
+    });
+    expect(screen.queryByTestId("views-pill")).not.toBeInTheDocument();
+  });
+
+  it("pressing a digit applies the saved view's collapse state", async () => {
+    const { container } = renderDiagramWithData(makeViewData());
+    expect(container.querySelector("rect#a")).toBeInTheDocument();
+
+    await act(async () => {
+      await userEvent.keyboard("1");
+    });
+
+    expect(container.querySelector("rect#a")).not.toBeInTheDocument();
+    expect(container.querySelector("rect#grp")).toBeInTheDocument();
+  });
+});

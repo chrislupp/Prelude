@@ -16,6 +16,8 @@ import ProcessModal from "../components/ProcessModal";
 import type { ProcessValues } from "../components/ProcessModal";
 import ProcessDraftBar from "../components/ProcessDraftBar";
 import SelectionBar from "../components/SelectionBar";
+import ViewsPanel from "../components/ViewsPanel";
+import type { SavedView } from "../utils/diagramFile";
 import SettingsModal from "../components/SettingsModal";
 import { useTheme } from "../context/ThemeContext";
 import type { ToolMode } from "../components/Toolbar";
@@ -215,7 +217,7 @@ export default function N2Diagram() {
   const [diagramScale, setDiagramScale] = useState(1);
   const [exportFontPt, setExportFontPt] = useState(14);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
-  const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
+  const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, views, addView, renameView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
   const { theme } = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const undoRef = useRef(undo);
@@ -257,6 +259,34 @@ export default function N2Diagram() {
   };
   const handleHomeRef = useRef(handleHome);
   handleHomeRef.current = handleHome;
+
+  // A view whose collapse state differs triggers a full redraw; the camera
+  // transition is deferred through this ref and played after the redraw.
+  const pendingViewTransformRef = useRef<d3.ZoomTransform | null>(null);
+
+  const captureView = (name: string) => {
+    if (!svgRef.current || !n2Data) return;
+    const t = d3.zoomTransform(svgRef.current);
+    const collapsedIds = walkElements(n2Data.disciplines)
+      .filter(({ el }) => isCollapsedContainer(el))
+      .map(({ el }) => el.id);
+    addView(name, { k: t.k, x: t.x, y: t.y }, collapsedIds);
+  };
+
+  const applySavedView = (view: SavedView) => {
+    const target = d3.zoomIdentity.translate(view.transform.x, view.transform.y).scale(view.transform.k);
+    if (applyViewCollapse(view.collapsedIds)) {
+      pendingViewTransformRef.current = target;
+    } else if (svgRef.current && zoomBehaviorRef.current) {
+      const svgSelection = d3.select(svgRef.current);
+      svgSelection.interrupt();
+      svgSelection.transition().duration(700).call(zoomBehaviorRef.current.transform, target);
+    }
+  };
+  const applySavedViewRef = useRef(applySavedView);
+  applySavedViewRef.current = applySavedView;
+  const viewsRef = useRef(views);
+  viewsRef.current = views;
 
   const wrapSelection = (type: "group" | "partition") => {
     const ids = selectedIdsRef.current;
@@ -310,6 +340,15 @@ export default function N2Diagram() {
       if (e.key === "Escape" && toolModeRef.current === "export") {
         setToolMode("pan");
         return;
+      }
+      // Digits jump to the Nth saved view (view manipulation → pan mode only)
+      if (toolModeRef.current === "pan" && /^[1-9]$/.test(e.key)) {
+        const view = viewsRef.current[Number(e.key) - 1];
+        if (view) {
+          e.preventDefault();
+          applySavedViewRef.current(view);
+          return;
+        }
       }
       if (e.key === "a") setToolMode("select");
       if (e.key === "v") setToolMode("pan");
@@ -431,6 +470,14 @@ export default function N2Diagram() {
         n2.attr("transform", centerTransform.toString());
         (svg as unknown as { __zoom: d3.ZoomTransform }).__zoom = centerTransform;
       }
+    }
+
+    // A saved view was applied with a collapse change: the redraw has landed,
+    // now glide the camera to the view's transform
+    const pendingView = pendingViewTransformRef.current;
+    if (pendingView) {
+      pendingViewTransformRef.current = null;
+      svgSelection.transition().duration(700).call(zoomBehavior.transform, pendingView);
     }
 
     // Remove d3.zoom's built-in wheel handler so we can fully control it
@@ -1837,6 +1884,18 @@ export default function N2Diagram() {
         initialValues={editingProcess ?? undefined}
         elements={allElementEntries.map(({ el }) => el)}
       />
+      {toolMode === "pan" && (
+        <ViewsPanel
+          views={views}
+          onSave={captureView}
+          onLoad={(id) => {
+            const view = views.find((v) => v.id === id);
+            if (view) applySavedView(view);
+          }}
+          onRename={renameView}
+          onDelete={removeView}
+        />
+      )}
       {toolMode === "select" && editingElement === null && (
         <SelectionBar
           selected={selectedElements}

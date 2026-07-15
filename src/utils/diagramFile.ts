@@ -12,8 +12,20 @@ import {
   join,
 } from "./desktop";
 
+/** A saved way of looking at the diagram: camera transform + collapse state. */
+export interface SavedView {
+  id: string;
+  name: string;
+  transform: { k: number; x: number; y: number };
+  collapsedIds: string[];
+}
+
+/** N2Data extended with the app-level saved views that ride along with it. */
+export type N2DataWithViews = N2Data & { views?: SavedView[] };
+
 export interface DiagramJSON extends N2Input {
   processes?: { steps: string[]; arrow?: boolean }[];
+  views?: SavedView[];
 }
 
 function serializeElement(el: N2Element, connections: N2ConnectionInput[]): N2DisciplineInput {
@@ -57,10 +69,32 @@ export function serializeN2Data(data: N2Data): DiagramJSON {
     json.processes = data.processes.map((p) => ({ steps: [...p.steps], arrow: p.arrow }));
   }
   if (data.style) json.style = data.style as Record<string, unknown>;
+  const views = (data as N2DataWithViews).views;
+  if (views && views.length > 0) {
+    json.views = views.map((v) => ({
+      id: v.id,
+      name: v.name,
+      transform: { ...v.transform },
+      collapsedIds: [...v.collapsedIds],
+    }));
+  }
   return json;
 }
 
-/** Restores fields that mdo-n2's convert() doesn't handle (processes). */
+function isValidView(v: unknown): v is SavedView {
+  const view = v as SavedView;
+  return (
+    typeof view?.id === "string" &&
+    typeof view?.name === "string" &&
+    typeof view?.transform?.k === "number" &&
+    typeof view?.transform?.x === "number" &&
+    typeof view?.transform?.y === "number" &&
+    Array.isArray(view?.collapsedIds) &&
+    view.collapsedIds.every((id) => typeof id === "string")
+  );
+}
+
+/** Restores fields that mdo-n2's convert() doesn't handle (processes, views). */
 export function applyExtraFields(data: N2Data, json: unknown): void {
   const obj = json as DiagramJSON;
   if (Array.isArray(obj.processes)) {
@@ -69,6 +103,15 @@ export function applyExtraFields(data: N2Data, json: unknown): void {
         data.addProcess([...p.steps], p.arrow);
       }
     }
+  }
+  if (Array.isArray(obj.views)) {
+    const views = obj.views.filter(isValidView).map((v) => ({
+      id: v.id,
+      name: v.name,
+      transform: { ...v.transform },
+      collapsedIds: [...v.collapsedIds],
+    }));
+    if (views.length > 0) (data as N2DataWithViews).views = views;
   }
 }
 

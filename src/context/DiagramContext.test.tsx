@@ -265,3 +265,58 @@ describe("toggleCollapsed", () => {
     expect(result.current.n2Data?.disciplines[0].collapsed).toBeFalsy();
   });
 });
+
+describe("saved views", () => {
+  const t = { k: 2, x: -10, y: 20 };
+
+  it("adds, renames, and removes views", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("Group", "grp", "group"));
+    act(() => result.current.addView("Overview", t, []));
+    act(() => result.current.addView("Detail", t, ["grp"]));
+
+    expect(result.current.views.map((v) => v.name)).toEqual(["Overview", "Detail"]);
+    expect(result.current.views[1].collapsedIds).toEqual(["grp"]);
+
+    act(() => result.current.renameView(result.current.views[0].id, "Big picture"));
+    expect(result.current.views[0].name).toBe("Big picture");
+
+    act(() => result.current.removeView(result.current.views[0].id));
+    expect(result.current.views.map((v) => v.name)).toEqual(["Detail"]);
+  });
+
+  it("survives undo/redo and marks the diagram dirty", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("A", "a", "explicit"));
+    act(() => result.current.markSaved());
+    act(() => result.current.addView("Overview", t, []));
+    expect(result.current.dirty).toBe(true);
+
+    act(() => result.current.undo());
+    expect(result.current.views).toEqual([]);
+    act(() => result.current.redo());
+    expect(result.current.views.map((v) => v.name)).toEqual(["Overview"]);
+  });
+
+  it("applyViewCollapse sets the exact collapse state and reports changes", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("G1", "g1", "group"));
+    act(() => result.current.addElement("G2", "g2", "group"));
+    act(() => result.current.addElement("A", "a", "explicit", undefined, [], [], undefined, "g1"));
+    act(() => result.current.toggleCollapsed("g2"));
+
+    let changed = false;
+    act(() => {
+      changed = result.current.applyViewCollapse(["g1"]);
+    });
+    expect(changed).toBe(true);
+    expect(result.current.n2Data?.disciplines[0].collapsed).toBe(true);
+    expect(result.current.n2Data?.disciplines[1].collapsed).toBe(false);
+
+    // Same state again: nothing changes, no commit
+    act(() => {
+      changed = result.current.applyViewCollapse(["g1"]);
+    });
+    expect(changed).toBe(false);
+  });
+});
