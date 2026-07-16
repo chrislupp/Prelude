@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import AddElementModal from "./AddElementModal";
 
@@ -186,11 +186,10 @@ describe("AddElementModal", () => {
       });
 
       const idInput = screen.getByTestId("element-id-input");
-      await userEvent.clear(idInput);
-      // paste instead of per-keystroke typing: under full-suite load the
-      // keystroke simulation occasionally drops a character and flakes
-      await userEvent.click(idInput);
-      await userEvent.paste("structures");
+      // A single synchronous change event: keystroke/clipboard simulation
+      // flakes under full-suite load, and the duplicate check only cares
+      // about the resulting value
+      fireEvent.change(idInput, { target: { value: "structures" } });
 
       expect(await screen.findByTestId("duplicate-id-error")).toHaveTextContent(
         'An element with ID "structures" already exists',

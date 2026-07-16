@@ -18,7 +18,7 @@ import ProcessDraftBar from "../components/ProcessDraftBar";
 import SelectionBar from "../components/SelectionBar";
 import ViewsPanel from "../components/ViewsPanel";
 import type { SavedView } from "../utils/diagramFile";
-import { captureGeometry, morphDiagram } from "../utils/diagramMorph";
+import { captureGeometry, morphDiagram, appleEase } from "../utils/diagramMorph";
 import type { DiagramGeometry } from "../utils/diagramMorph";
 import SettingsModal from "../components/SettingsModal";
 import { useTheme } from "../context/ThemeContext";
@@ -287,7 +287,7 @@ export default function N2Diagram() {
     } else if (svgRef.current && zoomBehaviorRef.current) {
       const svgSelection = d3.select(svgRef.current);
       svgSelection.interrupt();
-      svgSelection.transition().duration(700).call(zoomBehaviorRef.current.transform, target);
+      svgSelection.transition().duration(700).ease(appleEase).call(zoomBehaviorRef.current.transform, target);
     }
   };
   const applySavedViewRef = useRef(applySavedView);
@@ -423,7 +423,7 @@ export default function N2Diagram() {
 
     // Morph the fresh render from the previous layout when a collapse toggle
     // or view load asked for it (theme changes and edits redraw instantly)
-    const nextGeometry = captureGeometry(data);
+    const nextGeometry = captureGeometry(data, n2);
     const morphMs = morphDurationRef.current;
     morphDurationRef.current = null;
     if (morphMs && lastGeometryRef.current) {
@@ -494,7 +494,7 @@ export default function N2Diagram() {
     const pendingView = pendingViewTransformRef.current;
     if (pendingView) {
       pendingViewTransformRef.current = null;
-      svgSelection.transition().duration(700).call(zoomBehavior.transform, pendingView);
+      svgSelection.transition().duration(700).ease(appleEase).call(zoomBehavior.transform, pendingView);
     }
 
     // Remove d3.zoom's built-in wheel handler so we can fully control it

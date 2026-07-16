@@ -242,10 +242,12 @@ describe("toggleCollapsed", () => {
     const { result } = setup();
     act(() => result.current.addElement("Group", "grp", "group"));
     act(() => result.current.addElement("A", "a", "explicit", undefined, [], [], undefined, "grp"));
+    act(() => result.current.markSaved());
 
     act(() => result.current.toggleCollapsed("grp"));
     expect(result.current.n2Data?.disciplines[0].collapsed).toBe(true);
-    expect(result.current.dirty).toBe(true);
+    // View manipulation is undoable but doesn't demand a save (like code folding)
+    expect(result.current.dirty).toBe(false);
 
     act(() => result.current.toggleCollapsed("grp"));
     expect(result.current.n2Data?.disciplines[0].collapsed).toBeFalsy();
@@ -304,6 +306,7 @@ describe("saved views", () => {
     act(() => result.current.addElement("G2", "g2", "group"));
     act(() => result.current.addElement("A", "a", "explicit", undefined, [], [], undefined, "g1"));
     act(() => result.current.toggleCollapsed("g2"));
+    act(() => result.current.markSaved());
 
     let changed = false;
     act(() => {
@@ -312,6 +315,7 @@ describe("saved views", () => {
     expect(changed).toBe(true);
     expect(result.current.n2Data?.disciplines[0].collapsed).toBe(true);
     expect(result.current.n2Data?.disciplines[1].collapsed).toBe(false);
+    expect(result.current.dirty).toBe(false);
 
     // Same state again: nothing changes, no commit
     act(() => {

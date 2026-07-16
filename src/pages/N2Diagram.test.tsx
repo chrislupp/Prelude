@@ -227,7 +227,7 @@ describe("layout morph", () => {
       tgl.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     // Two hidden children -> two exiting ghosts animating into the group cell
-    expect(container.querySelectorAll("rect.morph-ghost")).toHaveLength(2);
+    expect(container.querySelectorAll(".morph-ghost")).toHaveLength(2);
   });
 
   it("does not morph on redraws that were not collapse/view changes", async () => {
@@ -259,9 +259,10 @@ describe("morph end state", () => {
       tgl.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    // Let the 400ms morph transitions run to completion
+    // Let the 400ms morph (plus enter stagger) run to completion, with
+    // generous margin — d3 timers drift when the suite runs under load
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 800));
+      await new Promise((r) => setTimeout(r, 1500));
     });
 
     const a = container.querySelector("rect#a")!;

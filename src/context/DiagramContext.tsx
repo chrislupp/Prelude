@@ -113,7 +113,10 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
 
   const markSaved = useCallback(() => setDirty(false), []);
 
-  const commit = useCallback((data: N2Data) => {
+  // markDirty=false is for view manipulation (collapse/expand, applying a
+  // view): like code folding in an editor, it's undoable and written on the
+  // next real save, but doesn't by itself demand one.
+  const commit = useCallback((data: N2Data, markDirty = true) => {
     if (snapshotRef.current) {
       pastRef.current.push(snapshotRef.current);
       if (pastRef.current.length > MAX_HISTORY) pastRef.current.shift();
@@ -121,7 +124,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     futureRef.current = [];
     snapshotRef.current = serializeN2Data(data);
     _setN2Data(cloneN2Data(data));
-    setDirty(true);
+    if (markDirty) setDirty(true);
   }, []);
 
   const restore = useCallback((json: DiagramJSON) => {
@@ -279,7 +282,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       const elem = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
       if (!elem || (elem.type !== "group" && elem.type !== "partition")) return;
       elem.collapsed = !elem.collapsed;
-      commit(n2Data);
+      commit(n2Data, false);
     },
     [n2Data, commit],
   );
@@ -335,7 +338,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
           changed = true;
         }
       }
-      if (changed) commit(n2Data);
+      if (changed) commit(n2Data, false);
       return changed;
     },
     [n2Data, commit],
