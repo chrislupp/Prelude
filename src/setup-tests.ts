@@ -15,6 +15,22 @@ if (!("transform" in SVGElement.prototype)) {
   });
 }
 
+// d3-zoom's defaultExtent reads svg.width.baseVal.value / svg.height.baseVal.value
+// when a zoom transition starts — also missing from jsdom.
+for (const [prop, value] of [
+  ["width", 800],
+  ["height", 600],
+] as const) {
+  if (!(prop in SVGSVGElement.prototype)) {
+    Object.defineProperty(SVGSVGElement.prototype, prop, {
+      configurable: true,
+      get() {
+        return { baseVal: { value } };
+      },
+    });
+  }
+}
+
 afterEach(() => {
   cleanup();
 });

@@ -187,9 +187,12 @@ describe("AddElementModal", () => {
 
       const idInput = screen.getByTestId("element-id-input");
       await userEvent.clear(idInput);
-      await userEvent.type(idInput, "structures");
+      // paste instead of per-keystroke typing: under full-suite load the
+      // keystroke simulation occasionally drops a character and flakes
+      await userEvent.click(idInput);
+      await userEvent.paste("structures");
 
-      expect(screen.getByTestId("duplicate-id-error")).toHaveTextContent(
+      expect(await screen.findByTestId("duplicate-id-error")).toHaveTextContent(
         'An element with ID "structures" already exists',
       );
       expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();

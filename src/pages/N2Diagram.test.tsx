@@ -210,3 +210,64 @@ describe("views panel", () => {
     expect(container.querySelector("rect#grp")).toBeInTheDocument();
   });
 });
+
+describe("layout morph", () => {
+  function makeGrouped() {
+    const data = new N2Data();
+    const grp = new N2Element("Group", "grp", "group");
+    grp.children.push(new N2Element("A", "a", "explicit"), new N2Element("B", "b", "explicit"));
+    data.disciplines.push(grp, new N2Element("C", "c", "explicit"));
+    return data;
+  }
+
+  it("leaves ghost rects morphing into the collapsed cell after a toggle", async () => {
+    const { container } = renderDiagramWithData(makeGrouped());
+    const tgl = container.querySelector(".collapse-toggle-btn") as SVGGElement;
+    await act(async () => {
+      tgl.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    // Two hidden children -> two exiting ghosts animating into the group cell
+    expect(container.querySelectorAll("rect.morph-ghost")).toHaveLength(2);
+  });
+
+  it("does not morph on redraws that were not collapse/view changes", async () => {
+    const { container } = renderDiagramWithData(makeGrouped());
+    const tgl = container.querySelector(".collapse-toggle-btn") as SVGGElement;
+    await act(async () => {
+      tgl.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    // Undo redraws the expanded diagram without a morph request
+    await act(async () => {
+      await userEvent.keyboard("{Meta>}z{/Meta}");
+    });
+    expect(container.querySelectorAll(".morph-ghost")).toHaveLength(0);
+    expect(container.querySelector("rect#a")).toBeInTheDocument();
+  });
+});
+
+describe("morph end state", () => {
+  it("entering children reach their final diagonal layout after expanding", async () => {
+    const data = new N2Data();
+    const grp = new N2Element("Group", "grp", "group");
+    grp.children.push(new N2Element("A", "a", "explicit"), new N2Element("B", "b", "explicit"));
+    grp.collapsed = true;
+    data.disciplines.push(grp);
+
+    const { container } = renderDiagramWithData(data);
+    const tgl = container.querySelector(".collapse-toggle-btn") as SVGGElement;
+    await act(async () => {
+      tgl.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    // Let the 400ms morph transitions run to completion
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 800));
+    });
+
+    const a = container.querySelector("rect#a")!;
+    const b = container.querySelector("rect#b")!;
+    // Diagonal layout: b sits below-right of a, not stacked on the same box
+    expect(Number(b.getAttribute("x"))).toBe(Number(a.getAttribute("x")) + Number(a.getAttribute("width")));
+    expect(Number(b.getAttribute("y"))).toBe(Number(a.getAttribute("y")) + Number(a.getAttribute("height")));
+  });
+});

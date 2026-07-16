@@ -18,6 +18,8 @@ import ProcessDraftBar from "../components/ProcessDraftBar";
 import SelectionBar from "../components/SelectionBar";
 import ViewsPanel from "../components/ViewsPanel";
 import type { SavedView } from "../utils/diagramFile";
+import { captureGeometry, morphDiagram } from "../utils/diagramMorph";
+import type { DiagramGeometry } from "../utils/diagramMorph";
 import SettingsModal from "../components/SettingsModal";
 import { useTheme } from "../context/ThemeContext";
 import type { ToolMode } from "../components/Toolbar";
@@ -263,6 +265,10 @@ export default function N2Diagram() {
   // A view whose collapse state differs triggers a full redraw; the camera
   // transition is deferred through this ref and played after the redraw.
   const pendingViewTransformRef = useRef<d3.ZoomTransform | null>(null);
+  // Layout morph across the next redraw: snapshot of the previous geometry
+  // plus the requested duration (set by collapse toggles and view loads).
+  const lastGeometryRef = useRef<DiagramGeometry | null>(null);
+  const morphDurationRef = useRef<number | null>(null);
 
   const captureView = (name: string) => {
     if (!svgRef.current || !n2Data) return;
@@ -276,6 +282,7 @@ export default function N2Diagram() {
   const applySavedView = (view: SavedView) => {
     const target = d3.zoomIdentity.translate(view.transform.x, view.transform.y).scale(view.transform.k);
     if (applyViewCollapse(view.collapsedIds)) {
+      morphDurationRef.current = 700; // layout morph paces the camera glide
       pendingViewTransformRef.current = target;
     } else if (svgRef.current && zoomBehaviorRef.current) {
       const svgSelection = d3.select(svgRef.current);
@@ -413,6 +420,16 @@ export default function N2Diagram() {
     if (theme === "dark") {
       lightenElementColors(n2);
     }
+
+    // Morph the fresh render from the previous layout when a collapse toggle
+    // or view load asked for it (theme changes and edits redraw instantly)
+    const nextGeometry = captureGeometry(data);
+    const morphMs = morphDurationRef.current;
+    morphDurationRef.current = null;
+    if (morphMs && lastGeometryRef.current) {
+      morphDiagram(n2, lastGeometryRef.current, nextGeometry, morphMs);
+    }
+    lastGeometryRef.current = nextGeometry;
 
     // Store refs for the add-button effect
     n2GroupRef.current = n2;
@@ -1154,6 +1171,7 @@ export default function N2Diagram() {
       tglGroup.on("mousedown", (event: MouseEvent) => event.stopPropagation());
       tglGroup.on("click", (event: MouseEvent) => {
         event.stopPropagation();
+        morphDurationRef.current = 400;
         toggleCollapsed(el.id);
       });
     }
