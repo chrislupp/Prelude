@@ -2,3 +2,22 @@
 
 # Prelude
 Augmented N2 editor.
+
+## Development
+
+This project uses [Bun](https://bun.sh/) as its package manager and script runner.
+
+```sh
+bun install
+bun run dev
+```
+
+Useful commands:
+
+```sh
+bun run test
+bun run build
+bun run package
+```
+
+For a reproducible install in CI, use `bun ci`.

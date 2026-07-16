@@ -2,6 +2,7 @@
   "name": "prelude",
   "private": true,
   "version": "0.1.0",
+  "packageManager": "bun@1.3.14",
   "main": "out/main/main.js",
   "scripts": {
     "dev": "electron-vite dev",
