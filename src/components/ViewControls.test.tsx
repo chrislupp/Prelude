@@ -21,6 +21,7 @@ function renderControls(
     onRename: vi.fn(),
     onDelete: vi.fn(),
     onZoomChange: vi.fn(),
+    onResetView: vi.fn(),
     onFitToScreen: vi.fn(),
   };
   const utils = render(<ViewControls views={views} activeViewId={activeViewId} {...zoom} {...handlers} />);
@@ -61,10 +62,11 @@ describe("ViewControls zoom", () => {
     expect(input).toHaveValue("100");
   });
 
-  it("resets zoom to 100% when reset button is clicked", async () => {
+  it("glides home via onResetView when the home-view button is clicked", async () => {
     const { handlers } = renderControls(twoViews, null, { zoomLevel: 2 });
     await userEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
-    expect(handlers.onZoomChange).toHaveBeenCalledWith(1);
+    expect(handlers.onResetView).toHaveBeenCalledOnce();
+    expect(handlers.onZoomChange).not.toHaveBeenCalled();
   });
 
   it("calls onFitToScreen when fit button is clicked", async () => {

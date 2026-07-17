@@ -14,6 +14,8 @@ interface ViewControlsProps {
   onDelete: (viewId: string) => void;
   zoomLevel?: number;
   onZoomChange?: (zoom: number) => void;
+  /** Glides the camera back to 100% (animated, unlike onZoomChange). */
+  onResetView?: () => void;
   onFitToScreen?: () => void;
 }
 
@@ -28,7 +30,7 @@ const pillBtn = "rounded-md p-1.5 text-chrome-300 transition-colors hover:bg-chr
  * views. Click a row to glide there, "+" captures the current view instantly,
  * the hover actions recapture/rename/delete, double-click renames.
  */
-export default function ViewControls({ views, activeViewId, onSave, onLoad, onUpdate, onRename, onDelete, zoomLevel = 1, onZoomChange, onFitToScreen }: ViewControlsProps) {
+export default function ViewControls({ views, activeViewId, onSave, onLoad, onUpdate, onRename, onDelete, zoomLevel = 1, onZoomChange, onResetView, onFitToScreen }: ViewControlsProps) {
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
@@ -236,7 +238,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
         <button
           aria-label="Reset zoom"
           title="Home view (100%)"
-          onClick={() => onZoomChange?.(1)}
+          onClick={onResetView}
           className={pillBtn}
         >
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">

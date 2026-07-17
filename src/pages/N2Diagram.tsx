@@ -1497,23 +1497,38 @@ export default function N2Diagram() {
     const svg = svgRef.current;
     const zoomBehavior = zoomBehaviorRef.current;
     if (!svg || !zoomBehavior) return;
+    setActiveViewId(null);
     const svgSelection = d3.select(svg);
     svgSelection.call(zoomBehavior.scaleTo, newZoom);
+  };
+
+  // Home view glides back to 100% instead of jumping
+  const handleResetView = () => {
+    const svg = svgRef.current;
+    const zoomBehavior = zoomBehaviorRef.current;
+    if (!svg || !zoomBehavior) return;
+    setActiveViewId(null);
+    const svgSelection = d3.select(svg);
+    svgSelection.interrupt();
+    svgSelection.transition().duration(700).ease(appleEase).call(zoomBehavior.scaleTo, 1);
   };
 
   const handleFitToScreen = () => {
     const svg = svgRef.current;
     const zoomBehavior = zoomBehaviorRef.current;
     if (!svg || !zoomBehavior) return;
+    setActiveViewId(null);
 
     const n2Node = svg.querySelector<SVGGElement>("g#n2");
     if (!n2Node || typeof n2Node.getBBox !== "function") return;
 
-    // Reset transform to identity so getBBox returns unscaled content bounds
+    // Reset transform to identity so getBBox returns unscaled content bounds,
+    // then restore it so the fit can animate from the current camera
     const svgSelection = d3.select(svg);
+    const currentTransform = d3.zoomTransform(svg);
     svgSelection.call(zoomBehavior.transform, d3.zoomIdentity);
-
     const bbox = n2Node.getBBox();
+    svgSelection.call(zoomBehavior.transform, currentTransform);
     if (bbox.width === 0 || bbox.height === 0) return;
 
     const padding = 40;
@@ -1542,7 +1557,8 @@ export default function N2Diagram() {
       )
       .scale(clampedScale);
 
-    svgSelection.call(zoomBehavior.transform, fitTransform);
+    svgSelection.interrupt();
+    svgSelection.transition().duration(700).ease(appleEase).call(zoomBehavior.transform, fitTransform);
   };
 
   // Initialize export frame when entering export mode; restore style on exit
@@ -1913,6 +1929,7 @@ export default function N2Diagram() {
         onDelete={removeView}
         zoomLevel={zoomLevel}
         onZoomChange={handleZoomChange}
+        onResetView={handleResetView}
         onFitToScreen={handleFitToScreen}
       />
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
