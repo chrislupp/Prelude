@@ -32,8 +32,11 @@ interface DiagramContextValue {
   toggleCollapsed: (elementId: string) => void;
   /** Saved views (camera + collapse state); persisted in the diagram file. */
   views: SavedView[];
-  addView: (name: string, transform: { k: number; x: number; y: number }, collapsedIds: string[]) => void;
+  /** Adds a view and returns its generated id (null if there is no diagram). */
+  addView: (name: string, transform: { k: number; x: number; y: number }, collapsedIds: string[]) => string | null;
   renameView: (viewId: string, name: string) => void;
+  /** Recaptures an existing view's camera + collapse state. */
+  updateView: (viewId: string, transform: { k: number; x: number; y: number }, collapsedIds: string[]) => void;
   removeView: (viewId: string) => void;
   /** Sets each container's collapsed flag to match the set exactly. Returns true if anything changed (and was committed). */
   applyViewCollapse: (collapsedIds: string[]) => boolean;
@@ -291,13 +294,26 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
 
   const addView = useCallback(
     (name: string, transform: { k: number; x: number; y: number }, collapsedIds: string[]) => {
-      if (!n2Data) return;
+      if (!n2Data) return null;
       const data = n2Data as N2DataWithViews;
       const existing = data.views ?? [];
       const ids = new Set(existing.map((v) => v.id));
       let n = 1;
       while (ids.has(`view_${n}`)) n++;
-      data.views = [...existing, { id: `view_${n}`, name, transform: { ...transform }, collapsedIds: [...collapsedIds] }];
+      const id = `view_${n}`;
+      data.views = [...existing, { id, name, transform: { ...transform }, collapsedIds: [...collapsedIds] }];
+      commit(n2Data);
+      return id;
+    },
+    [n2Data, commit],
+  );
+
+  const updateView = useCallback(
+    (viewId: string, transform: { k: number; x: number; y: number }, collapsedIds: string[]) => {
+      if (!n2Data) return;
+      const data = n2Data as N2DataWithViews;
+      if (!data.views?.some((v) => v.id === viewId)) return;
+      data.views = data.views.map((v) => (v.id === viewId ? { ...v, transform: { ...transform }, collapsedIds: [...collapsedIds] } : v));
       commit(n2Data);
     },
     [n2Data, commit],
@@ -491,7 +507,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, views, addView, renameView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
       {children}
     </DiagramContext.Provider>
   );

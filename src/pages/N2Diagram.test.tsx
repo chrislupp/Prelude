@@ -297,13 +297,40 @@ describe("views panel", () => {
     return data;
   }
 
-  it("shows the Views pill in pan mode only", async () => {
+  it("opens the views flyout from the bottom-left pill", async () => {
     renderDiagramWithData(makeViewData());
-    expect(screen.getByTestId("views-pill")).toBeInTheDocument();
+    expect(screen.queryByTestId("views-panel")).not.toBeInTheDocument();
     await act(async () => {
-      await userEvent.keyboard("a");
+      await userEvent.click(screen.getByTestId("views-pill"));
     });
-    expect(screen.queryByTestId("views-pill")).not.toBeInTheDocument();
+    expect(screen.getByTestId("views-panel")).toBeInTheDocument();
+    expect(screen.getByText("Collapsed")).toBeInTheDocument();
+  });
+
+  it("keeps the flyout open after loading a view and highlights it", async () => {
+    const { container } = renderDiagramWithData(makeViewData());
+    await act(async () => {
+      await userEvent.click(screen.getByTestId("views-pill"));
+    });
+    await act(async () => {
+      await userEvent.click(screen.getByTestId("views-item-0"));
+    });
+    expect(screen.getByTestId("views-panel")).toBeInTheDocument();
+    expect(screen.getByTestId("views-item-0")).toHaveAttribute("aria-current");
+    // The view's collapse state was applied
+    expect(container.querySelector("rect#a")).not.toBeInTheDocument();
+  });
+
+  it("adds a view instantly from the add row", async () => {
+    renderDiagramWithData(makeViewData());
+    await act(async () => {
+      await userEvent.click(screen.getByTestId("views-pill"));
+    });
+    await act(async () => {
+      await userEvent.click(screen.getByTestId("views-add-btn"));
+    });
+    expect(screen.getByText("View 2")).toBeInTheDocument();
+    expect(screen.getByTestId("views-item-1")).toHaveAttribute("aria-current");
   });
 
   it("pressing a digit applies the saved view's collapse state", async () => {

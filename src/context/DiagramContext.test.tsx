@@ -287,6 +287,21 @@ describe("saved views", () => {
     expect(result.current.views.map((v) => v.name)).toEqual(["Detail"]);
   });
 
+  it("addView returns the generated id and updateView recaptures state", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("Group", "grp", "group"));
+    let id: string | null = null;
+    act(() => {
+      id = result.current.addView("Overview", t, []);
+    });
+    expect(id).toBe(result.current.views[0].id);
+
+    act(() => result.current.updateView(id!, { k: 3, x: 5, y: -5 }, ["grp"]));
+    expect(result.current.views[0].transform).toEqual({ k: 3, x: 5, y: -5 });
+    expect(result.current.views[0].collapsedIds).toEqual(["grp"]);
+    expect(result.current.views[0].name).toBe("Overview");
+  });
+
   it("survives undo/redo and marks the diagram dirty", () => {
     const { result } = setup();
     act(() => result.current.addElement("A", "a", "explicit"));

@@ -17,7 +17,7 @@ import ProcessModal from "../components/ProcessModal";
 import type { ProcessValues } from "../components/ProcessModal";
 import ProcessDraftBar from "../components/ProcessDraftBar";
 import SelectionBar from "../components/SelectionBar";
-import ViewsPanel from "../components/ViewsPanel";
+import ViewControls from "../components/ViewControls";
 import type { SavedView } from "../utils/diagramFile";
 import { captureGeometry, morphDiagram, appleEase } from "../utils/diagramMorph";
 import type { DiagramGeometry } from "../utils/diagramMorph";
@@ -240,7 +240,7 @@ export default function N2Diagram() {
   const [diagramScale, setDiagramScale] = useState(1);
   const [exportFontPt, setExportFontPt] = useState(14);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
-  const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, views, addView, renameView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
+  const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
   const { theme } = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const undoRef = useRef(undo);
@@ -291,17 +291,36 @@ export default function N2Diagram() {
   const lastGeometryRef = useRef<DiagramGeometry | null>(null);
   const morphDurationRef = useRef<number | null>(null);
 
-  const captureView = (name: string) => {
-    if (!svgRef.current || !n2Data) return;
+  // Freeform-style highlight of the view the camera currently shows; cleared
+  // by any manual pan/zoom gesture.
+  const [activeViewId, setActiveViewId] = useState<string | null>(null);
+
+  const currentViewSnapshot = () => {
+    if (!svgRef.current || !n2Data) return null;
     const t = d3.zoomTransform(svgRef.current);
     const collapsedIds = walkElements(n2Data.disciplines)
       .filter(({ el }) => isCollapsedContainer(el))
       .map(({ el }) => el.id);
-    addView(name, { k: t.k, x: t.x, y: t.y }, collapsedIds);
+    return { transform: { k: t.k, x: t.x, y: t.y }, collapsedIds };
+  };
+
+  const captureView = () => {
+    const snap = currentViewSnapshot();
+    if (!snap) return;
+    const id = addView(`View ${views.length + 1}`, snap.transform, snap.collapsedIds);
+    if (id) setActiveViewId(id);
+  };
+
+  const updateSavedView = (viewId: string) => {
+    const snap = currentViewSnapshot();
+    if (!snap) return;
+    updateView(viewId, snap.transform, snap.collapsedIds);
+    setActiveViewId(viewId);
   };
 
   const applySavedView = (view: SavedView) => {
     const target = d3.zoomIdentity.translate(view.transform.x, view.transform.y).scale(view.transform.k);
+    setActiveViewId(view.id);
     if (applyViewCollapse(view.collapsedIds)) {
       morphDurationRef.current = 700; // layout morph paces the camera glide
       pendingViewTransformRef.current = target;
@@ -480,6 +499,8 @@ export default function N2Diagram() {
         setZoomLevel(event.transform.k);
 
         if (event.sourceEvent) {
+          // A manual pan/zoom means the camera no longer matches a saved view
+          setActiveViewId(null);
           if (event.sourceEvent.type === "wheel") {
             setCursor(event.sourceEvent.deltaY < 0 ? "zoom-in" : "zoom-out");
           } else {
@@ -1867,7 +1888,33 @@ export default function N2Diagram() {
         className="h-full w-full select-none"
         style={{ cursor, background: toolMode === "export" ? EXPORT_BG[theme] : CANVAS_BG[theme] }}
       />
-      <Toolbar zoomLevel={zoomLevel} onZoomChange={handleZoomChange} onFitToScreen={handleFitToScreen} activeMode={toolMode} onModeChange={setToolMode} onSave={() => handleSave(false)} dirty={dirty} onHome={handleHome} onUndo={undo} onRedo={redo} canUndo={canUndo} canRedo={canRedo} onSettings={() => setSettingsOpen(true)} />
+      <Toolbar
+        activeMode={toolMode}
+        onModeChange={setToolMode}
+        onSave={() => handleSave(false)}
+        dirty={dirty}
+        onHome={handleHome}
+        onUndo={undo}
+        onRedo={redo}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onSettings={() => setSettingsOpen(true)}
+      />
+      <ViewControls
+        views={views}
+        activeViewId={activeViewId}
+        onSave={captureView}
+        onLoad={(id) => {
+          const view = views.find((v) => v.id === id);
+          if (view) applySavedView(view);
+        }}
+        onUpdate={updateSavedView}
+        onRename={renameView}
+        onDelete={removeView}
+        zoomLevel={zoomLevel}
+        onZoomChange={handleZoomChange}
+        onFitToScreen={handleFitToScreen}
+      />
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
       <AddElementMenu
         open={menuAnchor !== null}
@@ -1988,18 +2035,6 @@ export default function N2Diagram() {
         initialValues={editingProcess ?? undefined}
         elements={allElementEntries.map(({ el }) => el)}
       />
-      {toolMode === "pan" && (
-        <ViewsPanel
-          views={views}
-          onSave={captureView}
-          onLoad={(id) => {
-            const view = views.find((v) => v.id === id);
-            if (view) applySavedView(view);
-          }}
-          onRename={renameView}
-          onDelete={removeView}
-        />
-      )}
       {toolMode === "select" && editingElement === null && (
         <SelectionBar
           selected={selectedElements}
