@@ -1822,7 +1822,6 @@ export default function N2Diagram() {
 
   const allElementEntries = n2Data ? walkElements(n2Data.disciplines) : [];
   const allIds = allElementEntries.map(({ el }) => el.id);
-  const allVariables = [...new Set(allElementEntries.flatMap(({ el }) => [...el.outputs, ...el.inputs]))].sort();
   const containerOptions = allElementEntries
     .filter(({ el }) => CONTAINER_TYPES.has(el.type))
     .map(({ el }) => ({ id: el.id, name: el.name }));
@@ -1918,7 +1917,6 @@ export default function N2Diagram() {
         onRemove={(out, inp) => connCell && removeConnection(connCell.sourceId, connCell.targetId, out, inp)}
         anchorX={connCell?.x ?? 0}
         anchorY={connCell?.y ?? 0}
-        allVariables={allVariables}
       />
       <DriverConnectionsPanel
         open={driverPanel !== null}

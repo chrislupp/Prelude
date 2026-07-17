@@ -45,7 +45,63 @@ describe("ConnectionPopover", () => {
     expect(screen.getByTestId("connection-popover-title")).toHaveTextContent("Structures");
   });
 
-  it("lists existing connections with remove buttons", async () => {
+  it("lists all source outputs on the left and target inputs on the right", () => {
+    renderPopover();
+    const outputs = screen.getByTestId("output-list");
+    expect(outputs).toHaveTextContent("lift");
+    expect(outputs).toHaveTextContent("drag");
+    expect(outputs).not.toHaveTextContent("loads");
+    const inputs = screen.getByTestId("input-list");
+    expect(inputs).toHaveTextContent("loads");
+    expect(inputs).toHaveTextContent("temps");
+    expect(inputs).not.toHaveTextContent("lift");
+  });
+
+  it("wires an output to an input by clicking them in order", async () => {
+    const user = userEvent.setup();
+    const props = renderPopover();
+    await user.click(screen.getByTestId("output-item-lift"));
+    await user.click(screen.getByTestId("input-item-loads"));
+    expect(props.onAdd).toHaveBeenCalledWith("lift", "loads");
+  });
+
+  it("wires in either order: input first, then output", async () => {
+    const user = userEvent.setup();
+    const props = renderPopover();
+    await user.click(screen.getByTestId("input-item-temps"));
+    await user.click(screen.getByTestId("output-item-drag"));
+    expect(props.onAdd).toHaveBeenCalledWith("drag", "temps");
+  });
+
+  it("stays armed after wiring so one output can fan out to several inputs", async () => {
+    const user = userEvent.setup();
+    const props = renderPopover();
+    await user.click(screen.getByTestId("output-item-lift"));
+    await user.click(screen.getByTestId("input-item-loads"));
+    await user.click(screen.getByTestId("input-item-temps"));
+    expect(props.onAdd).toHaveBeenNthCalledWith(1, "lift", "loads");
+    expect(props.onAdd).toHaveBeenNthCalledWith(2, "lift", "temps");
+  });
+
+  it("clicking the armed row again disarms it", async () => {
+    const user = userEvent.setup();
+    const props = renderPopover();
+    await user.click(screen.getByTestId("output-item-lift"));
+    await user.click(screen.getByTestId("output-item-lift"));
+    await user.click(screen.getByTestId("input-item-loads"));
+    expect(props.onAdd).not.toHaveBeenCalled();
+  });
+
+  it("clicking a wired pair removes the connection instead of duplicating it", async () => {
+    const user = userEvent.setup();
+    const props = renderPopover({ connections: [{ outputName: "lift", inputName: "loads" }] });
+    await user.click(screen.getByTestId("output-item-lift"));
+    await user.click(screen.getByTestId("input-item-loads"));
+    expect(props.onRemove).toHaveBeenCalledWith("lift", "loads");
+    expect(props.onAdd).not.toHaveBeenCalled();
+  });
+
+  it("draws a wire per connection and removes it on click", async () => {
     const user = userEvent.setup();
     const props = renderPopover({
       connections: [
@@ -53,93 +109,32 @@ describe("ConnectionPopover", () => {
         { outputName: "drag", inputName: "temps" },
       ],
     });
-    const removeButtons = screen.getAllByTestId("remove-connection-btn");
-    expect(removeButtons).toHaveLength(2);
-    await user.click(removeButtons[0]);
+    expect(screen.getByTestId("wire-lift-loads")).toBeInTheDocument();
+    expect(screen.getByTestId("wire-drag-temps")).toBeInTheDocument();
+    await user.click(screen.getByTestId("wire-lift-loads"));
     expect(props.onRemove).toHaveBeenCalledWith("lift", "loads");
   });
 
-  it("adds a connection from picked suggestions", async () => {
-    const user = userEvent.setup();
-    const props = renderPopover();
-    await user.type(screen.getByTestId("output-combo"), "lift");
-    await user.type(screen.getByTestId("input-combo"), "loads");
-    await user.click(screen.getByTestId("add-connection-btn"));
-    expect(props.onAdd).toHaveBeenCalledWith("lift", "loads");
+  it("shows wired legacy names even when missing from the element's lists", () => {
+    renderPopover({ connections: [{ outputName: "moment", inputName: "twist" }] });
+    expect(screen.getByTestId("output-item-moment")).toBeInTheDocument();
+    expect(screen.getByTestId("input-item-twist")).toBeInTheDocument();
+    expect(screen.getByTestId("wire-moment-twist")).toBeInTheDocument();
   });
 
-  it("shows suggestions filtered by typed text", async () => {
-    const user = userEvent.setup();
+  it("offers no way to add variables — wiring only covers existing ones", () => {
     renderPopover();
-    await user.type(screen.getByTestId("output-combo"), "dr");
-    const options = screen.getByTestId("output-combo-options");
-    expect(options).toHaveTextContent("drag");
-    expect(options).not.toHaveTextContent("lift");
+    expect(screen.getByTestId("connection-popover").querySelector("input[type=text]")).toBeNull();
   });
 
-  it("suggests diagram-wide variables beyond the element's own", async () => {
-    const user = userEvent.setup();
-    renderPopover({ allVariables: ["mach", "altitude", "lift"] });
-    await user.click(screen.getByTestId("output-combo"));
-    const options = screen.getByTestId("output-combo-options");
-    expect(options).toHaveTextContent("mach");
-    expect(options).toHaveTextContent("altitude");
-    await user.type(screen.getByTestId("output-combo"), "ma");
-    expect(options).toHaveTextContent("mach");
-    expect(options).not.toHaveTextContent("altitude");
-  });
-
-  it("suggests the typed output name on the input side", async () => {
-    const user = userEvent.setup();
-    renderPopover();
-    await user.type(screen.getByTestId("output-combo"), "lift");
-    await user.click(screen.getByTestId("input-combo"));
-    expect(screen.getByTestId("input-combo-options")).toHaveTextContent("lift");
-  });
-
-  it("flags new variable names and still allows adding them", async () => {
+  it("Escape disarms first, then closes", async () => {
     const user = userEvent.setup();
     const props = renderPopover();
-    await user.type(screen.getByTestId("output-combo"), "moment");
-    expect(screen.getByText("new")).toBeInTheDocument();
-    await user.type(screen.getByTestId("input-combo"), "loads");
-    await user.click(screen.getByTestId("add-connection-btn"));
-    expect(props.onAdd).toHaveBeenCalledWith("moment", "loads");
-  });
-
-  it("commits with Enter key", async () => {
-    const user = userEvent.setup();
-    const props = renderPopover();
-    await user.type(screen.getByTestId("output-combo"), "lift");
-    await user.type(screen.getByTestId("input-combo"), "loads{Enter}");
-    expect(props.onAdd).toHaveBeenCalledWith("lift", "loads");
-  });
-
-  it("prefills when source has a single output and target a single input", () => {
-    const source = new N2Element("A", "a", "explicit");
-    source.addOutput("only_out");
-    const target = new N2Element("B", "b", "explicit");
-    target.addInput("only_in");
-    renderPopover({ source, target });
-    expect(screen.getByTestId("output-combo")).toHaveValue("only_out");
-    expect(screen.getByTestId("input-combo")).toHaveValue("only_in");
-  });
-
-  it("blocks duplicate connections", async () => {
-    const user = userEvent.setup();
-    const props = renderPopover({ connections: [{ outputName: "lift", inputName: "loads" }] });
-    await user.type(screen.getByTestId("output-combo"), "lift");
-    await user.type(screen.getByTestId("input-combo"), "loads");
-    expect(screen.getByTestId("duplicate-msg")).toBeInTheDocument();
-    expect(screen.getByTestId("add-connection-btn")).toBeDisabled();
-    await user.click(screen.getByTestId("add-connection-btn"));
-    expect(props.onAdd).not.toHaveBeenCalled();
-  });
-
-  it("closes on Escape", async () => {
-    const user = userEvent.setup();
-    const props = renderPopover();
-    await user.type(screen.getByTestId("output-combo"), "{Escape}");
+    await user.click(screen.getByTestId("output-item-lift"));
+    await user.keyboard("{Escape}");
+    expect(props.onClose).not.toHaveBeenCalled();
+    // Nothing armed anymore — the row click above was cancelled
+    await user.keyboard("{Escape}");
     expect(props.onClose).toHaveBeenCalled();
   });
 });
