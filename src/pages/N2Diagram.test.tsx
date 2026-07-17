@@ -121,6 +121,59 @@ describe("N2Diagram", () => {
   });
 });
 
+describe("connection cell hover preview", () => {
+  function makePairCase(connected: boolean) {
+    const data = new N2Data();
+    const aero = new N2Element("Aero", "aero", "explicit");
+    aero.addOutput("loads");
+    const struct = new N2Element("Structures", "struct", "explicit");
+    struct.addInput("loads");
+    if (connected) aero.addConnection("struct", "loads", "loads");
+    data.disciplines.push(aero, struct);
+    return data;
+  }
+
+  async function hoverFirstCell(container: HTMLElement) {
+    const cell = container.querySelector(".connection-cell") as SVGRectElement;
+    await act(async () => {
+      cell.dispatchEvent(new MouseEvent("mouseenter", { bubbles: false }));
+    });
+    return cell;
+  }
+
+  it("previews the connection path as a solid route on empty cells", async () => {
+    const { container } = renderDiagramWithData(makePairCase(false));
+    await act(async () => {
+      await userEvent.keyboard("c");
+    });
+    expect(container.querySelector(".connection-preview")).not.toBeInTheDocument();
+
+    const cell = await hoverFirstCell(container);
+    const path = container.querySelector(".connection-preview path");
+    expect(path).toBeInTheDocument();
+    expect(path).not.toHaveAttribute("stroke-dasharray");
+    expect(container.querySelector(".connection-preview circle")).toBeInTheDocument();
+    // The hovered cell itself stays unstyled — no rectangle highlight
+    expect(cell.getAttribute("stroke")).toBeNull();
+
+    await act(async () => {
+      cell.dispatchEvent(new MouseEvent("mouseleave", { bubbles: false }));
+    });
+    expect(container.querySelector(".connection-preview")).not.toBeInTheDocument();
+  });
+
+  it("highlights the path identically on already-coupled cells", async () => {
+    const { container } = renderDiagramWithData(makePairCase(true));
+    await act(async () => {
+      await userEvent.keyboard("c");
+    });
+    await hoverFirstCell(container);
+    const path = container.querySelector(".connection-preview path");
+    expect(path).toBeInTheDocument();
+    expect(path).not.toHaveAttribute("stroke-dasharray");
+  });
+});
+
 describe("driver connections", () => {
   function makeOptimizerCase() {
     const data = new N2Data();

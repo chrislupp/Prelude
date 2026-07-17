@@ -905,7 +905,7 @@ export default function N2Diagram() {
     if (!n2) return;
 
     n2.selectAll(".connection-cell").remove();
-    n2.selectAll(".connection-cell-highlight").remove();
+    n2.selectAll(".connection-preview").remove();
     n2.selectAll(".driver-connect-target").remove();
 
     if (toolMode !== "connections") return;
@@ -974,31 +974,38 @@ export default function N2Diagram() {
         cell.append("title").text(`${src.name} → ${tgt.name}`);
 
         cell
-          .on("mouseenter", function () {
-            d3.select(this)
-              .attr("fill", "rgba(59,130,246,0.08)")
+          .on("mouseenter", () => {
+            // Trace the route this cell's connection takes (same geometry as
+            // mdo-n2's computeConnectionEndpoints): exit the source's side
+            // edge, elbow at the cell's column center, enter the target's
+            // top/bottom edge. Existing couplings are highlighted in place;
+            // empty cells preview the identical path a click would create.
+            const x1 = src.x < tgt.x ? src.x + src.width : src.x;
+            const y1 = src.y + src.height / 2;
+            const xMid = tgt.x + tgt.width / 2;
+            const y2 = src.x < tgt.x ? tgt.y : tgt.y + tgt.height;
+            const lineWidth = data.style?.connection?.lineWidth ?? 10;
+            const dotRadius = data.style?.couplingPoint?.radius ?? 7;
+
+            const preview = n2.append("g").attr("class", "connection-preview").attr("pointer-events", "none");
+            preview
+              .append("path")
+              .attr("d", `M ${x1},${y1} L ${xMid},${y1} L ${xMid},${y2}`)
+              .attr("fill", "none")
               .attr("stroke", "#3b82f6")
-              .attr("stroke-width", 1.5)
-              .attr("stroke-dasharray", "4 3");
-            // Highlight the source row element and target column element
-            const hl = n2.append("g").attr("class", "connection-cell-highlight").attr("pointer-events", "none");
-            for (const el of [src, tgt]) {
-              hl.append("rect")
-                .attr("x", el.x)
-                .attr("y", el.y)
-                .attr("width", el.width)
-                .attr("height", el.height)
-                .attr("fill", "rgba(59,130,246,0.10)")
-                .attr("rx", el.radius);
-            }
+              .attr("stroke-width", lineWidth)
+              .attr("stroke-linejoin", "round")
+              .attr("opacity", 0.85);
+            preview
+              .append("circle")
+              .attr("cx", xMid)
+              .attr("cy", y1)
+              .attr("r", dotRadius + 1)
+              .attr("fill", "#3b82f6")
+              .attr("opacity", 0.9);
           })
-          .on("mouseleave", function () {
-            d3.select(this)
-              .attr("fill", "transparent")
-              .attr("stroke", null)
-              .attr("stroke-width", null)
-              .attr("stroke-dasharray", null);
-            n2.selectAll(".connection-cell-highlight").remove();
+          .on("mouseleave", () => {
+            n2.selectAll(".connection-preview").remove();
           })
           .on("click", (event: MouseEvent) => {
             event.stopPropagation();
