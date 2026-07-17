@@ -136,6 +136,13 @@ describe("collapse/expand", () => {
     expect(container.querySelectorAll(".collapse-toggle-btn")).toHaveLength(1);
   });
 
+  it("renders group boundaries with a dashed stroke", () => {
+    const { container } = renderDiagramWithData(makeGrouped());
+    const group = container.querySelector("rect#grp") as SVGRectElement;
+    expect(group.style.stroke).toBe("#a9c7e8");
+    expect(group.style.strokeDasharray).toBe("10 10");
+  });
+
   it("does not show the collapse toggle in select mode", async () => {
     const { container } = renderDiagramWithData(makeGrouped());
     await act(async () => {

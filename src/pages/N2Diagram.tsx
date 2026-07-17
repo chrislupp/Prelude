@@ -32,6 +32,8 @@ const UNIT_TO_INCHES: Record<string, number> = { in: 1, mm: 1 / 25.4, cm: 1 / 2.
 type CursorStyle = "default" | "grabbing" | "zoom-in" | "zoom-out";
 
 const CONTAINER_TYPES = new Set(["group", "partition"]);
+const GROUP_DASH_PATTERN = "10 10";
+const GROUP_STROKE_COLOR = "#a9c7e8";
 
 // Canvas tones per theme; the export surround dims so the white export
 // sheet previews the actual (always light) exported artifact
@@ -114,6 +116,23 @@ function lightenElementColors(n2: d3.Selection<SVGGElement, unknown, null, undef
     if (tint) {
       if (this.style.stroke) this.style.stroke = tint;
       else el.attr("stroke", tint);
+    }
+  });
+}
+
+/** Make group boundaries visually distinct from the elements they contain. */
+function dashGroupBoundaries(n2: d3.Selection<SVGGElement, unknown, null, undefined>, data: N2Data) {
+  const groupIds = new Set(
+    walkElements(data.disciplines)
+      .filter(({ el }) => el.type === "group")
+      .map(({ el }) => el.id),
+  );
+
+  n2.selectAll<SVGRectElement, unknown>("g.element-group > rect[id]").each(function () {
+    if (groupIds.has(this.id)) {
+      d3.select(this)
+        .style("stroke", GROUP_STROKE_COLOR)
+        .style("stroke-dasharray", GROUP_DASH_PATTERN);
     }
   });
 }
@@ -405,6 +424,7 @@ export default function N2Diagram() {
     data.annotate = true;
     data.isDarkMode = theme === "dark";
     data.createDiagram(0, 0, n2);
+    dashGroupBoundaries(n2, data);
 
     // mdo-n2's default process lines (and their arrowheads) are near-black, so
     // they vanish on the dark canvas. Recolor them to a warm amber distinct
