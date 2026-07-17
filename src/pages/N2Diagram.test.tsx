@@ -121,6 +121,107 @@ describe("N2Diagram", () => {
   });
 });
 
+describe("driver connections", () => {
+  function makeOptimizerCase() {
+    const data = new N2Data();
+    const opt = new N2Element("Optimizer", "opt", "driver");
+    const struct = new N2Element("Structures", "struct", "explicit");
+    struct.addInput("thickness");
+    struct.addOutput("mass");
+    data.disciplines.push(opt, struct);
+    return data;
+  }
+
+  it("replaces driver pair cells with a click target on the driver itself", async () => {
+    const { container } = renderDiagramWithData(makeOptimizerCase());
+    await act(async () => {
+      await userEvent.keyboard("c");
+    });
+    // No off-diagonal pair cells: the only two elements form a driver pair
+    expect(container.querySelectorAll(".connection-cell")).toHaveLength(0);
+    expect(container.querySelectorAll(".driver-connect-target")).toHaveLength(1);
+  });
+
+  it("opens the namespaced variable panel when the driver is clicked", async () => {
+    const { container } = renderDiagramWithData(makeOptimizerCase());
+    await act(async () => {
+      await userEvent.keyboard("c");
+    });
+    const target = container.querySelector(".driver-connect-target") as SVGRectElement;
+    await act(async () => {
+      target.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 50, clientY: 50 }));
+    });
+
+    expect(screen.getByTestId("driver-connections-panel")).toBeInTheDocument();
+    expect(screen.getByTestId("driver-panel-title")).toHaveTextContent("Optimizer");
+    expect(screen.getByTestId("driven-section")).toHaveTextContent("thickness");
+    expect(screen.getByTestId("feedback-section")).toHaveTextContent("mass");
+  });
+
+  it("checking a driven variable creates a same-name connection from the driver", async () => {
+    const { container } = renderDiagramWithData(makeOptimizerCase());
+    await act(async () => {
+      await userEvent.keyboard("c");
+    });
+    const target = container.querySelector(".driver-connect-target") as SVGRectElement;
+    await act(async () => {
+      target.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 50, clientY: 50 }));
+    });
+    const row = screen.getByTestId("var-row-struct.thickness").querySelector("input") as HTMLInputElement;
+    await act(async () => {
+      await userEvent.click(row);
+    });
+
+    const coupling = container.querySelector('circle[data-source="opt"][data-target="struct"]');
+    expect(coupling).toBeInTheDocument();
+    expect(coupling).toHaveAttribute("data-output", "thickness");
+    expect(coupling).toHaveAttribute("data-input", "thickness");
+  });
+
+  it("checking a feedback variable creates a same-name connection into the driver", async () => {
+    const { container } = renderDiagramWithData(makeOptimizerCase());
+    await act(async () => {
+      await userEvent.keyboard("c");
+    });
+    const target = container.querySelector(".driver-connect-target") as SVGRectElement;
+    await act(async () => {
+      target.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 50, clientY: 50 }));
+    });
+    const row = screen.getByTestId("var-row-struct.mass").querySelector("input") as HTMLInputElement;
+    await act(async () => {
+      await userEvent.click(row);
+    });
+
+    const coupling = container.querySelector('circle[data-source="struct"][data-target="opt"]');
+    expect(coupling).toBeInTheDocument();
+    expect(coupling).toHaveAttribute("data-output", "mass");
+    expect(coupling).toHaveAttribute("data-input", "mass");
+  });
+
+  it("unchecking a driven variable removes the connection", async () => {
+    const data = makeOptimizerCase();
+    const opt = data.disciplines[0];
+    opt.addOutput("thickness");
+    opt.addConnection("struct", "thickness", "thickness");
+
+    const { container } = renderDiagramWithData(data);
+    await act(async () => {
+      await userEvent.keyboard("c");
+    });
+    const target = container.querySelector(".driver-connect-target") as SVGRectElement;
+    await act(async () => {
+      target.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 50, clientY: 50 }));
+    });
+    const row = screen.getByTestId("var-row-struct.thickness").querySelector("input") as HTMLInputElement;
+    expect(row.checked).toBe(true);
+    await act(async () => {
+      await userEvent.click(row);
+    });
+
+    expect(container.querySelector('circle[data-source="opt"][data-target="struct"]')).not.toBeInTheDocument();
+  });
+});
+
 describe("collapse/expand", () => {
   function makeGrouped() {
     const data = new N2Data();

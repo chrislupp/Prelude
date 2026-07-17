@@ -12,6 +12,7 @@ import type { ElementValues } from "../components/AddElementModal";
 import AddElementMenu from "../components/AddElementMenu";
 import type { N2Template } from "mdo-n2";
 import ConnectionPopover from "../components/ConnectionPopover";
+import DriverConnectionsPanel, { isDriverLike } from "../components/DriverConnectionsPanel";
 import ProcessModal from "../components/ProcessModal";
 import type { ProcessValues } from "../components/ProcessModal";
 import ProcessDraftBar from "../components/ProcessDraftBar";
@@ -223,6 +224,7 @@ export default function N2Diagram() {
   const selectedIdsRef = useRef(selectedIds);
   selectedIdsRef.current = selectedIds;
   const [connCell, setConnCell] = useState<{ sourceId: string; targetId: string; x: number; y: number } | null>(null);
+  const [driverPanel, setDriverPanel] = useState<{ driverId: string; x: number; y: number } | null>(null);
   const [hoverConn, setHoverConn] = useState<{ x: number; y: number; sourceId: string; targetId: string; conns: { outputName: string; inputName: string }[] } | null>(null);
   const [pinnedConns, setPinnedConns] = useState<{ sourceId: string; targetId: string; dx?: number; dy?: number }[]>([]);
   const [editingProcess, setEditingProcess] = useState<ProcessValues | null>(null);
@@ -883,6 +885,7 @@ export default function N2Diagram() {
 
     n2.selectAll(".connection-cell").remove();
     n2.selectAll(".connection-cell-highlight").remove();
+    n2.selectAll(".driver-connect-target").remove();
 
     if (toolMode !== "connections") return;
 
@@ -893,11 +896,44 @@ export default function N2Diagram() {
       .map(({ el }) => el)
       .filter((el) => !CONTAINER_TYPES.has(el.type));
 
+    // Driver/solver couplings aren't output→input pairs, so their cells don't
+    // belong in the pair matrix — click the driver itself to pick, by
+    // namespaced variable, what it drives and what feeds back into it.
+    for (const el of elems) {
+      if (!isDriverLike(el)) continue;
+      n2.append("rect")
+        .attr("class", "driver-connect-target")
+        .attr("x", el.x)
+        .attr("y", el.y)
+        .attr("width", el.width)
+        .attr("height", el.height)
+        .attr("rx", el.radius)
+        .attr("fill", "transparent")
+        .style("cursor", "pointer")
+        .on("mouseenter", function () {
+          d3.select(this)
+            .attr("fill", "rgba(59,130,246,0.10)")
+            .attr("stroke", "#3b82f6")
+            .attr("stroke-width", 1.5)
+            .attr("stroke-dasharray", "4 3");
+        })
+        .on("mouseleave", function () {
+          d3.select(this).attr("fill", "transparent").attr("stroke", null).attr("stroke-width", null).attr("stroke-dasharray", null);
+        })
+        .on("click", (event: MouseEvent) => {
+          event.stopPropagation();
+          setDriverPanel({ driverId: el.id, x: event.clientX, y: event.clientY });
+        })
+        .append("title")
+        .text(`Edit ${el.name} couplings`);
+    }
+
     for (let i = 0; i < elems.length; i++) {
       for (let j = 0; j < elems.length; j++) {
         if (i === j) continue;
         const src = elems[i];
         const tgt = elems[j];
+        if (isDriverLike(src) || isDriverLike(tgt)) continue;
         // Cell (row i, col j): row band from source, column band from target
         const cellX = tgt.x;
         const cellY = src.y;
@@ -1009,7 +1045,8 @@ export default function N2Diagram() {
       if (!pair) continue;
       const { x, y } = elbow(pair);
       const title = `${pair.src.name} → ${pair.tgt.name}`;
-      const lines = pair.conns.map((c) => `${c.outputName} → ${c.inputName}`);
+      // Driver connections carry one variable name on both sides — show it once
+      const lines = pair.conns.map((c) => (c.outputName === c.inputName ? c.outputName : `${c.outputName} → ${c.inputName}`));
       const lineH = 14;
       const w = Math.max(title.length * 6.5, ...lines.map((l) => l.length * 6.2)) + 38;
       const h = 26 + lines.length * lineH + 6;
@@ -1867,12 +1904,12 @@ export default function N2Diagram() {
       <ConnectionPopover
         open={connCell !== null}
         onClose={() => setConnCell(null)}
-        source={connCell ? n2Data?.disciplines.find((d) => d.id === connCell.sourceId) ?? null : null}
-        target={connCell ? n2Data?.disciplines.find((d) => d.id === connCell.targetId) ?? null : null}
+        source={connCell ? n2Data?.findElement(connCell.sourceId) ?? null : null}
+        target={connCell ? n2Data?.findElement(connCell.targetId) ?? null : null}
         connections={
           connCell
-            ? (n2Data?.disciplines
-                .find((d) => d.id === connCell.sourceId)
+            ? (n2Data
+                ?.findElement(connCell.sourceId)
                 ?.conn.filter((c) => c.targetElementId === connCell.targetId)
                 .map((c) => ({ outputName: c.outputName, inputName: c.inputName })) ?? [])
             : []
@@ -1882,6 +1919,31 @@ export default function N2Diagram() {
         anchorX={connCell?.x ?? 0}
         anchorY={connCell?.y ?? 0}
         allVariables={allVariables}
+      />
+      <DriverConnectionsPanel
+        open={driverPanel !== null}
+        onClose={() => setDriverPanel(null)}
+        driver={driverPanel ? n2Data?.findElement(driverPanel.driverId) ?? null : null}
+        elements={
+          driverPanel && n2Data
+            ? walkVisibleElements(n2Data.disciplines)
+                .map(({ el }) => el)
+                .filter((el) => !CONTAINER_TYPES.has(el.type) && !isDriverLike(el))
+            : []
+        }
+        incoming={
+          driverPanel && n2Data
+            ? walkElements(n2Data.disciplines).flatMap(({ el }) =>
+                el.conn
+                  .filter((c) => c.targetElementId === driverPanel.driverId && c.outputName === c.inputName)
+                  .map((c) => ({ elementId: el.id, variable: c.outputName })),
+              )
+            : []
+        }
+        onConnect={(sourceId, targetId, name) => addConnectionAutoVars(sourceId, targetId, name, name)}
+        onDisconnect={(sourceId, targetId, name) => removeConnection(sourceId, targetId, name, name)}
+        anchorX={driverPanel?.x ?? 0}
+        anchorY={driverPanel?.y ?? 0}
       />
       {toolMode === "pan" && hoverConn && n2Data && (() => {
         const src = n2Data.findElement(hoverConn.sourceId);
@@ -1904,9 +1966,15 @@ export default function N2Diagram() {
             <ul className="mt-1 space-y-0.5">
               {conns.map((c) => (
                 <li key={`${c.outputName}→${c.inputName}`} className="font-mono text-[11px] text-accent-300">
-                  {c.outputName}
-                  <span className="mx-1 text-chrome-400">→</span>
-                  {c.inputName}
+                  {c.outputName === c.inputName ? (
+                    c.outputName
+                  ) : (
+                    <>
+                      {c.outputName}
+                      <span className="mx-1 text-chrome-400">→</span>
+                      {c.inputName}
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
