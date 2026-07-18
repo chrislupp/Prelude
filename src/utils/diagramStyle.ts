@@ -1,5 +1,6 @@
 import * as d3 from "d3";
-import { N2Data, isCollapsedContainer } from "mdo-n2";
+import { N2Data, N2_DEFAULT_STYLE, isCollapsedContainer } from "mdo-n2";
+import type { N2Style } from "mdo-n2";
 import type { GroupTabAnchor, N2ElementWithTab } from "./diagramFile";
 import type { DiagramGeometry } from "./diagramMorph";
 import { appleEase } from "./diagramMorph";
@@ -110,16 +111,55 @@ function normalizeColor(c: string | null | undefined): string | null {
 
 // ── Dark-canvas recolor ────────────────────────────────────────────────────
 
-function themeConnectionLinesForDark(n2: N2Selection) {
+function hexToRgb(hex: string): [number, number, number] | null {
+  const m = hex.match(/^#([0-9a-f]{6})$/i);
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/**
+ * The legible dark-canvas tint for a white-sheet color: hand-tuned tints for
+ * the stock palette, an HSL lift for custom colors, and colors that are
+ * already light pass through unchanged.
+ */
+export function tintForDarkCanvas(color: string): string {
+  const normalized = normalizeColor(color) ?? color;
+  const handTuned = active.dark.typeTints[normalized];
+  if (handTuned) return handTuned;
+  const rgb = hexToRgb(normalized);
+  if (!rgb) return color;
+  const { h, s, l } = d3.hsl(d3.rgb(...rgb));
+  if (l >= 0.6) return color;
+  return d3.hsl(isNaN(h) ? 0 : h, Math.min(isNaN(s) ? 0 : s, 0.55), 0.75).formatHex();
+}
+
+/** Dark tints keyed by each of the active style's element colors. */
+function buildDarkTints(resolved: N2Style): Record<string, string> {
+  const tints: Record<string, string> = {};
+  const add = (color: string) => {
+    const key = normalizeColor(color);
+    if (key && !(key in tints)) tints[key] = tintForDarkCanvas(color);
+  };
+  for (const { strokeColor } of Object.values(resolved.elements)) add(strokeColor);
+  add(active.container.groupStroke);
+  return tints;
+}
+
+function themeConnectionLinesForDark(n2: N2Selection, resolved: N2Style) {
   const { connectionDefault, connection } = active.dark;
+  // Only the stock light-gray band is glaring on the dark canvas; a custom
+  // connection color is the user's deliberate choice, so it stands.
+  if (normalizeColor(resolved.connection.lineColor) !== connectionDefault) return;
   n2.select("#connections").selectAll<SVGElement, unknown>("polyline, path, line").each(function () {
     const el = d3.select(this);
     if (normalizeColor(el.attr("stroke")) === connectionDefault) el.attr("stroke", connection);
   });
 }
 
-function themeProcessLinesForDark(n2: N2Selection) {
-  const process = active.dark.process;
+function themeProcessLinesForDark(n2: N2Selection, resolved: N2Style) {
+  const stockProcess = normalizeColor(resolved.process.lineColor) === normalizeColor(N2_DEFAULT_STYLE.process.lineColor);
+  const process = stockProcess ? active.dark.process : tintForDarkCanvas(resolved.process.lineColor);
   const recolorStroke = (node: SVGElement & { style: CSSStyleDeclaration }) => {
     const el = d3.select(node);
     if (node.style.stroke && node.style.stroke !== "none") node.style.stroke = process;
@@ -139,8 +179,8 @@ function themeProcessLinesForDark(n2: N2Selection) {
   });
 }
 
-function lightenElementColors(n2: N2Selection) {
-  const { typeTints, label } = active.dark;
+function lightenElementColors(n2: N2Selection, typeTints: Record<string, string>) {
+  const { label } = active.dark;
   n2.selectAll<SVGTextElement, unknown>("text").each(function () {
     if (this.closest("#processes")) return;
     const current = normalizeColor(this.style.fill || d3.select(this).attr("fill"));
@@ -162,11 +202,12 @@ function lightenElementColors(n2: N2Selection) {
   });
 }
 
-/** Lift mdo-n2's white-sheet element colors to legible tints on the dark canvas. */
-export function recolorForDarkCanvas(n2: N2Selection) {
-  themeProcessLinesForDark(n2);
-  themeConnectionLinesForDark(n2);
-  lightenElementColors(n2);
+/** Lift the active style's white-sheet element colors to legible tints on the dark canvas. */
+export function recolorForDarkCanvas(n2: N2Selection, data: N2Data) {
+  const resolved = data.getResolvedStyle();
+  themeProcessLinesForDark(n2, resolved);
+  themeConnectionLinesForDark(n2, resolved);
+  lightenElementColors(n2, buildDarkTints(resolved));
 }
 
 // ── Container boundaries ───────────────────────────────────────────────────
@@ -394,6 +435,6 @@ export function drawContainerTabs(n2: N2Selection, data: N2Data, morph?: GroupTa
  */
 export function applyDiagramStyle(n2: N2Selection, data: N2Data, dark: boolean) {
   styleContainerBoundaries(n2, data);
-  if (dark) recolorForDarkCanvas(n2);
+  if (dark) recolorForDarkCanvas(n2, data);
   drawContainerTabs(n2, data);
 }

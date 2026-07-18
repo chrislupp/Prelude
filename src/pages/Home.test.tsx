@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
+import { DiagramStyleProvider } from "../context/DiagramStyleContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import Home from "./Home";
 
@@ -17,14 +18,16 @@ function renderHome(onData?: (data: unknown) => void) {
   return render(
     <MemoryRouter initialEntries={["/"]}>
       <ThemeProvider>
-        <DiagramProvider>
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/diagram" element={
-              onData ? <DiagramPageSpy onData={onData} /> : <div data-testid="diagram-page" />
-            } />
-          </Routes>
-        </DiagramProvider>
+        <DiagramStyleProvider>
+          <DiagramProvider>
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/diagram" element={
+                onData ? <DiagramPageSpy onData={onData} /> : <div data-testid="diagram-page" />
+              } />
+            </Routes>
+          </DiagramProvider>
+        </DiagramStyleProvider>
       </ThemeProvider>
     </MemoryRouter>,
   );

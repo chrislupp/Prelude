@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { DiagramProvider } from "./context/DiagramContext";
+import { DiagramStyleProvider } from "./context/DiagramStyleContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import Home from "./pages/Home";
 import N2Diagram from "./pages/N2Diagram";
@@ -10,12 +11,14 @@ function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <ThemeProvider>
-        <DiagramProvider>
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/diagram" element={<N2Diagram />} />
-          </Routes>
-        </DiagramProvider>
+        <DiagramStyleProvider>
+          <DiagramProvider>
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/diagram" element={<N2Diagram />} />
+            </Routes>
+          </DiagramProvider>
+        </DiagramStyleProvider>
       </ThemeProvider>
     </MemoryRouter>,
   );

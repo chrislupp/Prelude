@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { N2Data, N2Element } from "mdo-n2";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
+import { DiagramStyleProvider } from "../context/DiagramStyleContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import N2Diagram from "./N2Diagram";
 
@@ -12,9 +13,11 @@ function renderDiagram() {
   return render(
     <MemoryRouter>
       <ThemeProvider>
-        <DiagramProvider>
-          <N2Diagram />
-        </DiagramProvider>
+        <DiagramStyleProvider>
+          <DiagramProvider>
+            <N2Diagram />
+          </DiagramProvider>
+        </DiagramStyleProvider>
       </ThemeProvider>
     </MemoryRouter>,
   );
@@ -30,10 +33,12 @@ function renderDiagramWithData(data: N2Data) {
   return render(
     <MemoryRouter>
       <ThemeProvider>
-        <DiagramProvider>
-          <LoadDiagram data={data} />
-          <N2Diagram />
-        </DiagramProvider>
+        <DiagramStyleProvider>
+          <DiagramProvider>
+            <LoadDiagram data={data} />
+            <N2Diagram />
+          </DiagramProvider>
+        </DiagramStyleProvider>
       </ThemeProvider>
     </MemoryRouter>,
   );
@@ -55,6 +60,31 @@ describe("N2Diagram", () => {
     const { container } = renderDiagram();
     const group = container.querySelector("svg > g#n2");
     expect(group).toBeInTheDocument();
+  });
+
+  it("applies the stored diagram style template to element strokes", () => {
+    localStorage.setItem("prelude-theme", "light");
+    localStorage.setItem(
+      "prelude-diagram-style",
+      JSON.stringify({
+        baseId: "classic",
+        custom: true,
+        style: { elements: { explicit: { strokeColor: "#123456" } } },
+        boundary: { groupStroke: "#a9c7e8", groupDash: "10 10" },
+      }),
+    );
+    try {
+      const data = new N2Data();
+      data.disciplines.push(new N2Element("Aero", "aero", "explicit"));
+      const { container } = renderDiagramWithData(data);
+      const strokes = Array.from(container.querySelectorAll("#n2 rect")).map(
+        (r) => (r as SVGRectElement).style.stroke,
+      );
+      expect(strokes.some((s) => s === "#123456" || s === "rgb(18, 52, 86)")).toBe(true);
+    } finally {
+      localStorage.clear();
+      document.documentElement.classList.remove("light");
+    }
   });
 
   it("'+' button appears in select mode", async () => {

@@ -23,6 +23,7 @@ import { captureGeometry, morphDiagram, appleEase } from "../utils/diagramMorph"
 import type { DiagramGeometry } from "../utils/diagramMorph";
 import SettingsModal from "../components/SettingsModal";
 import { useTheme } from "../context/ThemeContext";
+import { useDiagramStyle } from "../context/DiagramStyleContext";
 import type { ToolMode } from "../components/Toolbar";
 import { useDiagram } from "../context/DiagramContext";
 import { saveDiagramFile } from "../utils/diagramFile";
@@ -135,6 +136,7 @@ export default function N2Diagram() {
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
   const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
   const { theme } = useTheme();
+  const { styleInput: diagramStyleInput, boundary: styleBoundary } = useDiagramStyle();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const undoRef = useRef(undo);
   undoRef.current = undo;
@@ -337,12 +339,13 @@ export default function N2Diagram() {
     const data = n2Data ?? new N2Data();
     data.annotate = true;
     data.isDarkMode = theme === "dark";
+    data.style = diagramStyleInput;
     data.createDiagram(0, 0, n2);
     // App-level diagram styling: container boundaries first, then (on the dark
-    // canvas) lift mdo-n2's white-sheet colors to legible tints. Name tabs are
-    // drawn after the morph below so they can ride the layout motion.
+    // canvas) lift the style's white-sheet colors to legible tints. Name tabs
+    // are drawn after the morph below so they can ride the layout motion.
     styleContainerBoundaries(n2, data);
-    if (theme === "dark") recolorForDarkCanvas(n2);
+    if (theme === "dark") recolorForDarkCanvas(n2, data);
 
     // Morph the fresh render from the previous layout when a collapse toggle
     // or view load asked for it (theme changes and edits redraw instantly)
@@ -457,7 +460,7 @@ export default function N2Diagram() {
     return () => {
       svg.removeEventListener("wheel", handleWheel);
     };
-  }, [n2Data, theme]);
+  }, [n2Data, theme, diagramStyleInput, styleBoundary]);
 
   // Update SVG background rect when switching to/from export mode
   useEffect(() => {
