@@ -397,6 +397,21 @@ describe("group name tabs", () => {
     expect(container.querySelector('.group-name-tab[data-group-id="grp"]')).toHaveAttribute("data-anchor", "top-left");
   });
 
+  it("keeps the dashed group styling and tab after an export round-trip", async () => {
+    const { container } = renderDiagramWithData(makeGrouped());
+    // Enter export mode (redraws internally) then leave it
+    await act(async () => {
+      await userEvent.keyboard("e");
+    });
+    await act(async () => {
+      await userEvent.keyboard("{Escape}");
+    });
+    const group = container.querySelector("rect#grp") as SVGRectElement;
+    expect(group.style.stroke).toBe("#a9c7e8");
+    expect(group.style.strokeDasharray).toBe("10 10");
+    expect(container.querySelector('.group-name-tab[data-group-id="grp"]')).toBeInTheDocument();
+  });
+
   it("renders no tab for collapsed groups", () => {
     const data = makeGrouped();
     data.disciplines[0].collapsed = true;

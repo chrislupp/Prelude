@@ -1,0 +1,74 @@
+import { describe, it, expect, vi } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import ExportControls from "./ExportControls";
+
+function renderControls(overrides: Partial<React.ComponentProps<typeof ExportControls>> = {}) {
+  const handlers = {
+    onSizeChange: vi.fn(),
+    onUnitChange: vi.fn(),
+    onFormatChange: vi.fn(),
+    onScaleChange: vi.fn(),
+    onFontSizeChange: vi.fn(),
+    onLinkChange: vi.fn(),
+    onAlignH: vi.fn(),
+    onAlignV: vi.fn(),
+    onExport: vi.fn(),
+    onCancel: vi.fn(),
+  };
+  const props = {
+    figureWidth: 6.5,
+    figureHeight: 4.5,
+    unit: "in" as const,
+    format: "svg" as const,
+    diagramScale: 1,
+    fontSize: 14,
+    linkFontToScale: true,
+    ...handlers,
+    ...overrides,
+  };
+  render(<ExportControls {...props} />);
+  return handlers;
+}
+
+describe("ExportControls font/scale chain", () => {
+  it("shows the chain as pressed when linked and unlinks on click", async () => {
+    const handlers = renderControls({ linkFontToScale: true });
+    const chain = screen.getByLabelText("Link font size to scale");
+    expect(chain).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(chain);
+    expect(handlers.onLinkChange).toHaveBeenCalledWith(false);
+  });
+
+  it("shows the chain as unpressed when unlinked and links on click", async () => {
+    const handlers = renderControls({ linkFontToScale: false });
+    const chain = screen.getByLabelText("Link font size to scale");
+    expect(chain).toHaveAttribute("aria-pressed", "false");
+
+    await userEvent.click(chain);
+    expect(handlers.onLinkChange).toHaveBeenCalledWith(true);
+  });
+
+  it("displays whatever effective font size the parent passes", () => {
+    renderControls({ fontSize: 22 });
+    expect(screen.getByLabelText("Font size")).toHaveValue(22);
+  });
+
+  it("shows a fractional effective size so the user sees non-integer scaling", () => {
+    renderControls({ fontSize: 22.4 });
+    expect(screen.getByLabelText("Font size")).toHaveValue(22.4);
+  });
+
+  it("reports fractional font edits up", () => {
+    const handlers = renderControls({ fontSize: 14 });
+    fireEvent.change(screen.getByLabelText("Font size"), { target: { value: "12.5" } });
+    expect(handlers.onFontSizeChange).toHaveBeenCalledWith(12.5);
+  });
+
+  it("reports the typed value up on font change", () => {
+    const handlers = renderControls({ fontSize: 14 });
+    fireEvent.change(screen.getByLabelText("Font size"), { target: { value: "28" } });
+    expect(handlers.onFontSizeChange).toHaveBeenCalledWith(28);
+  });
+});

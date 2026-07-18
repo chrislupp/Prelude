@@ -18,7 +18,7 @@ import type { ProcessValues } from "../components/ProcessModal";
 import ProcessDraftBar from "../components/ProcessDraftBar";
 import SelectionBar from "../components/SelectionBar";
 import ViewControls from "../components/ViewControls";
-import type { SavedView, GroupTabAnchor, N2ElementWithTab } from "../utils/diagramFile";
+import type { SavedView, N2ElementWithTab } from "../utils/diagramFile";
 import { captureGeometry, morphDiagram, appleEase } from "../utils/diagramMorph";
 import type { DiagramGeometry } from "../utils/diagramMorph";
 import SettingsModal from "../components/SettingsModal";
@@ -26,339 +26,25 @@ import { useTheme } from "../context/ThemeContext";
 import type { ToolMode } from "../components/Toolbar";
 import { useDiagram } from "../context/DiagramContext";
 import { saveDiagramFile } from "../utils/diagramFile";
+import { CONTAINER_TYPES, walkElements, walkVisibleElements } from "../utils/elementTree";
+import {
+  getDiagramStyle,
+  editingAccentAlpha,
+  styleContainerBoundaries,
+  recolorForDarkCanvas,
+  drawContainerTabs,
+  applyDiagramStyle,
+  appendGroupTab,
+  boundaryStroke,
+  nearestTabSlot,
+} from "../utils/diagramStyle";
 
 const PTS_PER_INCH = 72;
 const UNIT_TO_INCHES: Record<string, number> = { in: 1, mm: 1 / 25.4, cm: 1 / 2.54 };
 
 type CursorStyle = "default" | "grabbing" | "zoom-in" | "zoom-out";
 
-const CONTAINER_TYPES = new Set(["group", "partition"]);
-const GROUP_DASH_PATTERN = "10 10";
-const GROUP_STROKE_COLOR = "#a9c7e8";
 
-// Canvas tones per theme; the export surround dims so the white export
-// sheet previews the actual (always light) exported artifact
-const CANVAS_BG = { dark: "#0f131a", light: "#ffffff" } as const;
-const EXPORT_BG = { dark: "#1a2029", light: "#e5e7eb" } as const;
-
-// Maps each mdo-n2 type color (tuned for a white sheet) to a lighter tint of
-// the same hue that stays legible on the dark canvas.
-const DARK_TYPE_TINTS: Record<string, string> = {
-  "#00274c": "#a9c7e8", // explicit / group (navy)
-  "#2f65a7": "#8fb8e6", // implicit (blue)
-  "#702082": "#d7a6e6", // driver (purple)
-  "#575294": "#aba6e0", // solver (periwinkle)
-  "#9a3324": "#e6a092", // datablock (rust)
-  "#00b2a9": "#5fd6ce", // partition (teal)
-};
-
-function normalizeColor(c: string | null | undefined): string | null {
-  if (!c) return null;
-  const m = c.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-  if (m) return "#" + [1, 2, 3].map((i) => Number(m[i]).toString(16).padStart(2, "0")).join("");
-  return c.toLowerCase();
-}
-
-const DARK_LABEL = "#e8ecf0";
-// mdo-n2's near-black process color is invisible on the dark canvas. Use a
-// medium grey that reads against the background yet stays clearly distinct from
-// the data-coupling lines.
-const PROCESS_DARK_COLOR = "#eef1f5";
-// mdo-n2's default coupling-line grey (#d1d3d4) is a touch bright on the dark
-// canvas; nudge it darker while keeping it clearly lighter than the process grey.
-const CONNECTION_DEFAULT_COLOR = "#d1d3d4";
-const CONNECTION_DARK_COLOR = "#7c828b";
-
-function themeConnectionLinesForDark(n2: d3.Selection<SVGGElement, unknown, null, undefined>) {
-  n2.select("#connections").selectAll<SVGElement, unknown>("polyline, path, line").each(function () {
-    const el = d3.select(this);
-    if (normalizeColor(el.attr("stroke")) === CONNECTION_DEFAULT_COLOR) {
-      el.attr("stroke", CONNECTION_DARK_COLOR);
-    }
-  });
-}
-
-function themeProcessLinesForDark(n2: d3.Selection<SVGGElement, unknown, null, undefined>) {
-  const recolorStroke = (node: SVGElement & { style: CSSStyleDeclaration }) => {
-    const el = d3.select(node);
-    if (node.style.stroke && node.style.stroke !== "none") node.style.stroke = PROCESS_DARK_COLOR;
-    if (el.attr("stroke") && el.attr("stroke") !== "none") el.attr("stroke", PROCESS_DARK_COLOR);
-  };
-  const recolorFill = (node: SVGElement & { style: CSSStyleDeclaration }) => {
-    const el = d3.select(node);
-    if (node.style.fill && node.style.fill !== "none") node.style.fill = PROCESS_DARK_COLOR;
-    if (el.attr("fill") && el.attr("fill") !== "none") el.attr("fill", PROCESS_DARK_COLOR);
-  };
-  // Process line segments
-  n2.select("#processes").selectAll<SVGElement, unknown>("path, line, polyline").each(function () {
-    recolorStroke(this as SVGElement & { style: CSSStyleDeclaration });
-  });
-  // The arrowhead marker is a filled path in <defs>, outside #processes
-  n2.select("defs").select("#process-arrow").selectAll<SVGElement, unknown>("path").each(function () {
-    recolorFill(this as SVGElement & { style: CSSStyleDeclaration });
-  });
-}
-
-function lightenElementColors(n2: d3.Selection<SVGGElement, unknown, null, undefined>) {
-  n2.selectAll<SVGTextElement, unknown>("text").each(function () {
-    if (this.closest("#processes")) return;
-    const current = normalizeColor(this.style.fill || d3.select(this).attr("fill"));
-    // Only recolor the dark, white-background type colors; leave anything
-    // already light (e.g. connection variable labels) untouched.
-    if (current && DARK_TYPE_TINTS[current]) {
-      d3.select(this).style("fill", DARK_LABEL).attr("fill", DARK_LABEL);
-    }
-  });
-  n2.selectAll<SVGGraphicsElement, unknown>("rect, path, line, polyline, polygon, ellipse, circle").each(function () {
-    if (this.closest("#processes")) return;
-    const el = d3.select(this);
-    const stroke = this.style.stroke || el.attr("stroke");
-    const tint = DARK_TYPE_TINTS[normalizeColor(stroke) ?? ""];
-    if (tint) {
-      if (this.style.stroke) this.style.stroke = tint;
-      else el.attr("stroke", tint);
-    }
-  });
-}
-
-/** Make group boundaries visually distinct from the elements they contain. */
-function dashGroupBoundaries(n2: d3.Selection<SVGGElement, unknown, null, undefined>, data: N2Data) {
-  const groupIds = new Set(
-    walkElements(data.disciplines)
-      .filter(({ el }) => el.type === "group")
-      .map(({ el }) => el.id),
-  );
-
-  n2.selectAll<SVGRectElement, unknown>("g.element-group > rect[id]").each(function () {
-    if (groupIds.has(this.id)) {
-      d3.select(this)
-        .style("stroke", GROUP_STROKE_COLOR)
-        .style("stroke-dasharray", GROUP_DASH_PATTERN);
-    }
-  });
-}
-
-const GROUP_TAB_INSET = 12; // clears the boundary's rounded corner
-const GROUP_TAB_GAP = 4; // space between the label and the boundary line
-const GROUP_TAB_PAD = 6; // invisible hit padding around the label for dragging
-const GROUP_TAB_FONT_SIZE = 12;
-
-/**
- * Where a group name label docks for each boundary slot: a local frame whose
- * origin is the label's left end and whose +x is the reading direction. `dir`
- * is which side of the boundary line the label sits on (-1 above, +1 below).
- */
-function groupTabPlacement(
-  rect: { x: number; y: number; width: number; height: number },
-  anchor: GroupTabAnchor,
-  labelWidth: number,
-): { transform: string; dir: 1 | -1 } {
-  const { x, y, width: w, height: h } = rect;
-  switch (anchor) {
-    case "top-left":
-      return { transform: `translate(${x + GROUP_TAB_INSET}, ${y})`, dir: -1 };
-    case "top-right":
-      return { transform: `translate(${x + w - GROUP_TAB_INSET - labelWidth}, ${y})`, dir: -1 };
-    case "bottom-left":
-      return { transform: `translate(${x + GROUP_TAB_INSET}, ${y + h})`, dir: 1 };
-    case "bottom-right":
-      return { transform: `translate(${x + w - GROUP_TAB_INSET - labelWidth}, ${y + h})`, dir: 1 };
-    // Side labels rotate with the boundary, reading along the edge
-    case "left":
-      return { transform: `translate(${x}, ${y + h / 2 + labelWidth / 2}) rotate(-90)`, dir: -1 };
-    case "right":
-      return { transform: `translate(${x + w}, ${y + h / 2 - labelWidth / 2}) rotate(90)`, dir: -1 };
-  }
-}
-
-/** The slot whose dock point is closest to a dragged pointer. */
-function nearestTabSlot(rect: { x: number; y: number; width: number; height: number }, px: number, py: number): GroupTabAnchor {
-  const { x, y, width: w, height: h } = rect;
-  const docks: [GroupTabAnchor, number, number][] = [
-    ["top-left", x + w * 0.25, y],
-    ["top-right", x + w * 0.75, y],
-    ["bottom-left", x + w * 0.25, y + h],
-    ["bottom-right", x + w * 0.75, y + h],
-    ["left", x, y + h / 2],
-    ["right", x + w, y + h / 2],
-  ];
-  let best: GroupTabAnchor = docks[0][0];
-  let bestDist = Infinity;
-  for (const [slot, dx, dy] of docks) {
-    const dist = (dx - px) ** 2 + (dy - py) ** 2;
-    if (dist < bestDist) {
-      bestDist = dist;
-      best = slot;
-    }
-  }
-  return best;
-}
-
-/**
- * Appends one group name label docked to the given boundary slot: an italic
- * caption in the group-line color, sitting just outside the edge. The outer
- * group is what morph transitions translate; the inner group carries the slot
- * placement, and a transparent padded rect gives it a comfortable drag target.
- */
-function appendGroupTab(
-  n2: d3.Selection<SVGGElement, unknown, null, undefined>,
-  cls: string,
-  id: string,
-  name: string,
-  rect: { x: number; y: number; width: number; height: number },
-  anchor: GroupTabAnchor,
-  color: string,
-) {
-  const g = n2.append("g").attr("class", cls).attr("data-group-id", id).attr("data-anchor", anchor).attr("pointer-events", "none");
-  const inner = g.append("g");
-  const label = inner
-    .append("text")
-    .attr("text-anchor", "start")
-    .style("font-family", "Arial")
-    .style("font-size", `${GROUP_TAB_FONT_SIZE}px`)
-    .style("font-style", "italic")
-    .style("fill", color)
-    .text(name);
-
-  // Fit the label to its edge, truncating on short ones (measurement is
-  // unavailable in jsdom, where the character estimate keeps sizes stable)
-  const node = label.node();
-  const measure = () =>
-    node && typeof node.getComputedTextLength === "function"
-      ? node.getComputedTextLength()
-      : label.text().length * GROUP_TAB_FONT_SIZE * 0.55;
-  const sideways = anchor === "left" || anchor === "right";
-  const edgeLength = sideways ? rect.height : rect.width;
-  const maxWidth = Math.max(40, edgeLength - GROUP_TAB_INSET * 2);
-  let textWidth = measure();
-  let short = name;
-  while (short.length > 1 && textWidth > maxWidth) {
-    short = short.slice(0, -1);
-    label.text(`${short}…`);
-    textWidth = measure();
-  }
-
-  const { transform, dir } = groupTabPlacement(rect, anchor, textWidth);
-  inner.attr("transform", transform);
-  // dir -1: label above the line (baseline just above it); dir +1: below it
-  label.attr("x", 0).attr("y", dir < 0 ? -GROUP_TAB_GAP : GROUP_TAB_GAP).attr("dominant-baseline", dir < 0 ? "auto" : "hanging");
-
-  const hitTop = dir < 0 ? -(GROUP_TAB_GAP + GROUP_TAB_FONT_SIZE + GROUP_TAB_PAD) : -GROUP_TAB_PAD;
-  inner
-    .insert("rect", "text")
-    .attr("x", -GROUP_TAB_PAD)
-    .attr("y", hitTop)
-    .attr("width", textWidth + GROUP_TAB_PAD * 2)
-    .attr("height", GROUP_TAB_GAP + GROUP_TAB_FONT_SIZE + GROUP_TAB_PAD * 2)
-    .style("fill", "transparent");
-  return g;
-}
-
-/** The final rendered stroke of a boundary rect, so a label matches its line. */
-function boundaryStroke(n2: d3.Selection<SVGGElement, unknown, null, undefined>, id: string): string {
-  const rect = n2.select<SVGRectElement>(`g.element-group > rect#${CSS.escape(id)}`).node();
-  return rect?.style.stroke || GROUP_STROKE_COLOR;
-}
-
-/** Nearest ancestor of `id` with a box in `elements` — where ghosts shrink to. */
-function nearestVisibleAncestor(
-  id: string,
-  parents: Map<string, string | null>,
-  elements: Map<string, { x: number; y: number; width: number; height: number }>,
-) {
-  let p = parents.get(id) ?? null;
-  while (p) {
-    const rect = elements.get(p);
-    if (rect) return rect;
-    p = parents.get(p) ?? null;
-  }
-  return null;
-}
-
-interface GroupTabMorph {
-  prev: DiagramGeometry;
-  next: DiagramGeometry;
-  duration: number;
-}
-
-/**
- * Name tabs on expanded group boundaries. A collapsed group carries its name
- * in the cell itself, so its tab ceases to exist. Across a layout morph:
- * surviving tabs glide with their boundary, fresh tabs fade in behind the
- * layout motion, and vanished tabs shrink toward the collapsed cell as
- * fading ghosts — mirroring morphDiagram's choreography.
- */
-function drawGroupTabs(
-  n2: d3.Selection<SVGGElement, unknown, null, undefined>,
-  data: N2Data,
-  morph?: GroupTabMorph,
-) {
-  n2.selectAll(".group-name-tab").remove();
-
-  const visible = walkVisibleElements(data.disciplines).filter(
-    ({ el }) => CONTAINER_TYPES.has(el.type) && !isCollapsedContainer(el),
-  );
-
-  for (const { el } of visible) {
-    const anchor = (el as N2ElementWithTab).tabAnchor ?? "top-left";
-    const tab = appendGroupTab(n2, "group-name-tab", el.id, el.name, el, anchor, boundaryStroke(n2, el.id));
-    if (!morph) continue;
-    const prevRect = morph.prev.elements.get(el.id);
-    const hadTab = prevRect && !morph.prev.visuals.get(el.id)?.label;
-    if (hadTab) {
-      // Boundary moved: keep the tab glued to it through the morph
-      const dx = prevRect.x - el.x;
-      const dy = prevRect.y - el.y;
-      if (dx || dy) {
-        tab.attr("transform", `translate(${dx}, ${dy})`);
-        tab.transition().duration(morph.duration).ease(appleEase).attr("transform", "translate(0, 0)");
-      }
-    } else {
-      // Newly expanded or newly revealed: fade in behind the layout motion
-      tab.style("opacity", 0);
-      tab
-        .transition()
-        .delay(morph.duration * 0.3)
-        .duration(morph.duration * 0.55)
-        .ease(appleEase)
-        .style("opacity", 1);
-    }
-  }
-
-  if (!morph) return;
-
-  // Ghost tabs for containers that just lost theirs (collapsed or hidden away)
-  const live = new Set(visible.map(({ el }) => el.id));
-  const groupInfo = new Map(
-    walkElements(data.disciplines)
-      .filter(({ el }) => CONTAINER_TYPES.has(el.type))
-      .map(({ el }) => [el.id, { name: el.name, anchor: (el as N2ElementWithTab).tabAnchor ?? "top-left" }] as const),
-  );
-  for (const [id, prevRect] of morph.prev.elements) {
-    const info = groupInfo.get(id);
-    if (info === undefined || live.has(id)) continue;
-    const prevVisual = morph.prev.visuals.get(id);
-    if (prevVisual?.label) continue; // was collapsed: had no tab
-    const ghost = appendGroupTab(n2, "group-tab-ghost", id, info.name, prevRect, info.anchor, prevVisual?.stroke ?? GROUP_STROKE_COLOR);
-    const target = morph.next.elements.get(id) ?? nearestVisibleAncestor(id, morph.prev.parents, morph.next.elements);
-    ghost
-      .transition()
-      .duration(morph.duration * 0.6)
-      .ease(appleEase)
-      .attr("transform", target ? `translate(${target.x - prevRect.x}, ${target.y - prevRect.y})` : "translate(0, 0)")
-      .style("opacity", 0)
-      .remove();
-  }
-}
-
-function walkElements(elems: N2Element[], parentId: string | null = null): { el: N2Element; parentId: string | null }[] {
-  const out: { el: N2Element; parentId: string | null }[] = [];
-  for (const el of elems) {
-    out.push({ el, parentId });
-    out.push(...walkElements(el.children, el.id));
-  }
-  return out;
-}
 
 /**
  * Hover-reveal behavior for on-canvas corner buttons: grow-in on a fresh
@@ -407,15 +93,6 @@ function makeHoverReveal(
   return { show, hide };
 }
 
-/** Like walkElements, but skips the hidden descendants of collapsed containers. */
-function walkVisibleElements(elems: N2Element[], parentId: string | null = null): { el: N2Element; parentId: string | null }[] {
-  const out: { el: N2Element; parentId: string | null }[] = [];
-  for (const el of elems) {
-    out.push({ el, parentId });
-    if (!isCollapsedContainer(el)) out.push(...walkVisibleElements(el.children, el.id));
-  }
-  return out;
-}
 
 export default function N2Diagram() {
   const navigate = useNavigate();
@@ -452,6 +129,9 @@ export default function N2Diagram() {
   const [exportFormat, setExportFormat] = useState<ExportFormat>("svg");
   const [diagramScale, setDiagramScale] = useState(1);
   const [exportFontPt, setExportFontPt] = useState(14);
+  // When linked, the export scale grows the whole diagram uniformly (text
+  // included). When unlinked, text is counter-scaled to hold its point size.
+  const [linkFontToScale, setLinkFontToScale] = useState(true);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
   const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
   const { theme } = useTheme();
@@ -648,7 +328,7 @@ export default function N2Diagram() {
       .append("rect")
       .attr("width", "100%")
       .attr("height", "100%")
-      .attr("fill", CANVAS_BG[theme]);
+      .attr("fill", getDiagramStyle().canvas.bg[theme]);
 
     // Group that receives pan/zoom transform
     const n2 = svgSelection.append("g").attr("id", "n2");
@@ -658,22 +338,11 @@ export default function N2Diagram() {
     data.annotate = true;
     data.isDarkMode = theme === "dark";
     data.createDiagram(0, 0, n2);
-    dashGroupBoundaries(n2, data);
-
-    // mdo-n2's default process lines (and their arrowheads) are near-black, so
-    // they vanish on the dark canvas. Recolor them to a warm amber distinct
-    // from the grey data-coupling lines.
-    if (theme === "dark") {
-      themeProcessLinesForDark(n2);
-      themeConnectionLinesForDark(n2);
-    }
-
-    // mdo-n2 colors element labels and outlines with type colors tuned for a
-    // white background; on the dark canvas they are near-invisible. Lift each
-    // to a legible tint that keeps the type's hue.
-    if (theme === "dark") {
-      lightenElementColors(n2);
-    }
+    // App-level diagram styling: container boundaries first, then (on the dark
+    // canvas) lift mdo-n2's white-sheet colors to legible tints. Name tabs are
+    // drawn after the morph below so they can ride the layout motion.
+    styleContainerBoundaries(n2, data);
+    if (theme === "dark") recolorForDarkCanvas(n2);
 
     // Morph the fresh render from the previous layout when a collapse toggle
     // or view load asked for it (theme changes and edits redraw instantly)
@@ -682,9 +351,9 @@ export default function N2Diagram() {
     morphDurationRef.current = null;
     if (morphMs && lastGeometryRef.current) {
       morphDiagram(n2, lastGeometryRef.current, nextGeometry, morphMs);
-      drawGroupTabs(n2, data, { prev: lastGeometryRef.current, next: nextGeometry, duration: morphMs });
+      drawContainerTabs(n2, data, { prev: lastGeometryRef.current, next: nextGeometry, duration: morphMs });
     } else {
-      drawGroupTabs(n2, data);
+      drawContainerTabs(n2, data);
     }
     lastGeometryRef.current = nextGeometry;
 
@@ -796,7 +465,7 @@ export default function N2Diagram() {
     if (!svg) return;
     const bgRect = d3.select(svg).select<SVGRectElement>(":scope > rect");
     if (!bgRect.empty()) {
-      bgRect.attr("fill", toolMode === "export" ? EXPORT_BG[theme] : CANVAS_BG[theme]);
+      bgRect.attr("fill", toolMode === "export" ? getDiagramStyle().canvas.exportSurround[theme] : getDiagramStyle().canvas.bg[theme]);
     }
   }, [toolMode, theme]);
 
@@ -1149,8 +818,8 @@ export default function N2Diagram() {
         .style("cursor", "pointer")
         .on("mouseenter", function () {
           d3.select(this)
-            .attr("fill", "rgba(59,130,246,0.10)")
-            .attr("stroke", "#3b82f6")
+            .attr("fill", editingAccentAlpha(0.1))
+            .attr("stroke", getDiagramStyle().editingAccent)
             .attr("stroke-width", 1.5)
             .attr("stroke-dasharray", "4 3");
         })
@@ -1208,7 +877,7 @@ export default function N2Diagram() {
               .append("path")
               .attr("d", `M ${x1},${y1} L ${xMid},${y1} L ${xMid},${y2}`)
               .attr("fill", "none")
-              .attr("stroke", "#3b82f6")
+              .attr("stroke", getDiagramStyle().editingAccent)
               .attr("stroke-width", lineWidth)
               .attr("stroke-linejoin", "round")
               .attr("opacity", 0.85);
@@ -1217,7 +886,7 @@ export default function N2Diagram() {
               .attr("cx", xMid)
               .attr("cy", y1)
               .attr("r", dotRadius + 1)
-              .attr("fill", "#3b82f6")
+              .attr("fill", getDiagramStyle().editingAccent)
               .attr("opacity", 0.9);
           })
           .on("mouseleave", () => {
@@ -1365,7 +1034,7 @@ export default function N2Diagram() {
         .attr("cy", y)
         .attr("r", 6)
         .attr("fill", "none")
-        .attr("stroke", "#3b82f6")
+        .attr("stroke", getDiagramStyle().editingAccent)
         .attr("stroke-width", 1.5);
       const card = n2
         .append("g")
@@ -1694,7 +1363,7 @@ export default function N2Diagram() {
         .attr("fill", "transparent")
         .style("cursor", "pointer")
         .on("mouseenter", function () {
-          d3.select(this).attr("fill", "rgba(59,130,246,0.10)");
+          d3.select(this).attr("fill", editingAccentAlpha(0.1));
         })
         .on("mouseleave", function () {
           d3.select(this).attr("fill", "transparent");
@@ -1734,7 +1403,7 @@ export default function N2Diagram() {
         .append("path")
         .attr("d", `M ${srcCx},${srcCy} L ${tgtCx},${srcCy} L ${tgtCx},${tgtEdgeY}`)
         .attr("fill", "none")
-        .attr("stroke", "#3b82f6")
+        .attr("stroke", getDiagramStyle().editingAccent)
         .attr("stroke-width", 1.5)
         .attr("stroke-dasharray", "5 4")
         .attr("opacity", 0.7);
@@ -1752,7 +1421,7 @@ export default function N2Diagram() {
         .attr("cx", cx)
         .attr("cy", cy)
         .attr("r", 9)
-        .attr("fill", "#3b82f6")
+        .attr("fill", getDiagramStyle().editingAccent)
         .attr("stroke", "#ffffff")
         .attr("stroke-width", 1.5);
       overlay
@@ -1836,6 +1505,13 @@ export default function N2Diagram() {
     svgSelection.transition().duration(700).ease(appleEase).call(zoomBehavior.transform, fitTransform);
   };
 
+  // mdo-n2's data.redraw() re-renders with its stock styling: solid navy group
+  // boundaries and no name tabs. Any internal redraw (export exit, font
+  // relayout) must re-apply the app's container styling so groups don't revert.
+  const restyleAfterRedraw = (n2: d3.Selection<SVGGElement, unknown, null, undefined>) => {
+    applyDiagramStyle(n2, dataRef.current, theme === "dark");
+  };
+
   // Initialize export frame when entering export mode; restore style on exit
   useEffect(() => {
     if (toolMode === "export") {
@@ -1845,6 +1521,7 @@ export default function N2Diagram() {
       const resolved = data.getResolvedStyle();
       setExportFontPt(resolved.text.fontSize);
       setDiagramScale(1);
+      setLinkFontToScale(true);
 
       const bbox = getDiagramBBox();
       if (!bbox) return;
@@ -1869,7 +1546,10 @@ export default function N2Diagram() {
         data.style = originalStyleRef.current.style;
         originalStyleRef.current = { saved: false, style: undefined };
         const n2 = n2GroupRef.current;
-        if (n2) data.redraw(n2);
+        if (n2) {
+          data.redraw(n2);
+          restyleAfterRedraw(n2);
+        }
       }
     }
   }, [toolMode]);
@@ -1881,6 +1561,7 @@ export default function N2Diagram() {
     if (!n2) return;
     data.style = { ...data.style, text: { ...data.style?.text, fontSize: fontPt } };
     data.redraw(n2);
+    restyleAfterRedraw(n2);
   };
 
   // Render SVG export frame overlay
@@ -1926,10 +1607,11 @@ export default function N2Diagram() {
     }
     n2Node.appendChild(scaleGroup);
 
-    // Counter-scale text so font size stays constant on paper.
-    // Always set from exportFontPt (not the element's current value) to avoid
-    // cumulative scaling when the effect re-runs.
-    if (diagramScale !== 1) {
+    // When unlinked, counter-scale text so font size stays constant on paper.
+    // When linked, the scale transform grows text with everything else, so
+    // text is left untouched. Always set from exportFontPt (not the element's
+    // current value) to avoid cumulative scaling when the effect re-runs.
+    if (diagramScale !== 1 && !linkFontToScale) {
       scaleGroup.querySelectorAll("text").forEach((textEl) => {
         textEl.style.fontSize = `${exportFontPt / diagramScale}px`;
       });
@@ -2018,7 +1700,7 @@ export default function N2Diagram() {
         sg.remove();
       }
     };
-  }, [toolMode, exportFrame, exportFontPt, diagramScale, theme]);
+  }, [toolMode, exportFrame, exportFontPt, diagramScale, linkFontToScale, theme]);
 
   const computeFrameSize = (w: number, h: number, unit: string) => ({
     w: w * UNIT_TO_INCHES[unit] * PTS_PER_INCH,
@@ -2042,11 +1724,28 @@ export default function N2Diagram() {
     // No redraw — the overlay effect applies a geometric scale transform
   };
 
-  const handleFontSizeChange = (size: number) => {
-    setExportFontPt(size);
-    applyFontAndRedraw(size);
+  // The font field shows the effective on-paper size: when linked, that's the
+  // base font grown by the scale, so it tracks the slider live. Keep one
+  // decimal so a fractional effective size (e.g. 22.4pt) is visible.
+  const displayFontPt = linkFontToScale ? Math.round(exportFontPt * diagramScale * 10) / 10 : exportFontPt;
+
+  const handleFontSizeChange = (value: number) => {
+    if (linkFontToScale) {
+      // Linked: the typed value is an effective size — drive the scale to hit
+      // it, so the whole diagram grows/shrinks proportionally (font included).
+      const base = exportFontPt || 1;
+      setDiagramScale(Math.min(2, Math.max(0.1, value / base)));
+    } else {
+      // Unlinked: a plain point size — relayout at the new base font.
+      const size = Math.max(4, value);
+      setExportFontPt(size);
+      applyFontAndRedraw(size);
+    }
   };
 
+  // Bounds of the CURRENTLY VISIBLE layout — a collapsed container is a single
+  // cell, so its (stale) children are skipped. This keeps the export frame's
+  // centering true to what's on screen rather than a phantom expanded diagram.
   const getDiagramBBox = () => {
     const data = dataRef.current;
     const elems = data.disciplines;
@@ -2058,7 +1757,7 @@ export default function N2Diagram() {
         minY = Math.min(minY, el.y);
         maxX = Math.max(maxX, el.x + el.width);
         maxY = Math.max(maxY, el.y + el.height);
-        if (el.children.length > 0) walk(el.children);
+        if (el.children.length > 0 && !isCollapsedContainer(el)) walk(el.children);
       }
     };
     walk(elems);
@@ -2091,9 +1790,9 @@ export default function N2Diagram() {
     const hInches = figureHeight * UNIT_TO_INCHES[figureUnit];
     const figureSizePt = { width: wInches * PTS_PER_INCH, height: hInches * PTS_PER_INCH };
     if (exportFormat === "svg") {
-      downloadFrameSVG(dataRef.current, exportFrame, figureSizePt, diagramScale);
+      downloadFrameSVG(dataRef.current, exportFrame, figureSizePt, diagramScale, linkFontToScale);
     } else {
-      downloadFramePDF(dataRef.current, exportFrame, figureSizePt, diagramScale);
+      downloadFramePDF(dataRef.current, exportFrame, figureSizePt, diagramScale, linkFontToScale);
     }
   };
 
@@ -2177,7 +1876,7 @@ export default function N2Diagram() {
       <svg
         ref={svgRef}
         className="h-full w-full select-none"
-        style={{ cursor, background: toolMode === "export" ? EXPORT_BG[theme] : CANVAS_BG[theme] }}
+        style={{ cursor, background: toolMode === "export" ? getDiagramStyle().canvas.exportSurround[theme] : getDiagramStyle().canvas.bg[theme] }}
       />
       <Toolbar
         activeMode={toolMode}
@@ -2191,22 +1890,24 @@ export default function N2Diagram() {
         canRedo={canRedo}
         onSettings={() => setSettingsOpen(true)}
       />
-      <ViewControls
-        views={views}
-        activeViewId={activeViewId}
-        onSave={captureView}
-        onLoad={(id) => {
-          const view = views.find((v) => v.id === id);
-          if (view) applySavedView(view);
-        }}
-        onUpdate={updateSavedView}
-        onRename={renameView}
-        onDelete={removeView}
-        zoomLevel={zoomLevel}
-        onZoomChange={handleZoomChange}
-        onResetView={handleResetView}
-        onFitToScreen={handleFitToScreen}
-      />
+      {toolMode !== "export" && (
+        <ViewControls
+          views={views}
+          activeViewId={activeViewId}
+          onSave={captureView}
+          onLoad={(id) => {
+            const view = views.find((v) => v.id === id);
+            if (view) applySavedView(view);
+          }}
+          onUpdate={updateSavedView}
+          onRename={renameView}
+          onDelete={removeView}
+          zoomLevel={zoomLevel}
+          onZoomChange={handleZoomChange}
+          onResetView={handleResetView}
+          onFitToScreen={handleFitToScreen}
+        />
+      )}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
       <AddElementMenu
         open={menuAnchor !== null}
@@ -2404,12 +2105,14 @@ export default function N2Diagram() {
           unit={figureUnit}
           format={exportFormat}
           diagramScale={diagramScale}
-          fontSize={exportFontPt}
+          fontSize={displayFontPt}
+          linkFontToScale={linkFontToScale}
           onSizeChange={handleExportSizeChange}
           onUnitChange={setFigureUnit}
           onFormatChange={setExportFormat}
           onScaleChange={handleScaleChange}
           onFontSizeChange={handleFontSizeChange}
+          onLinkChange={setLinkFontToScale}
           onAlignH={handleAlignH}
           onAlignV={handleAlignV}
           onExport={handleExport}

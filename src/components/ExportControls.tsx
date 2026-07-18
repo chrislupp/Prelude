@@ -7,11 +7,13 @@ interface ExportControlsProps {
   format: ExportFormat;
   diagramScale: number;
   fontSize: number;
+  linkFontToScale: boolean;
   onSizeChange: (w: number, h: number) => void;
   onUnitChange: (unit: "in" | "mm" | "cm") => void;
   onFormatChange: (format: ExportFormat) => void;
   onScaleChange: (scale: number) => void;
   onFontSizeChange: (size: number) => void;
+  onLinkChange: (link: boolean) => void;
   onAlignH: () => void;
   onAlignV: () => void;
   onExport: () => void;
@@ -37,8 +39,10 @@ export default function ExportControls({
   onFormatChange,
   diagramScale,
   fontSize,
+  linkFontToScale,
   onScaleChange,
   onFontSizeChange,
+  onLinkChange,
   onAlignH,
   onAlignV,
   onExport,
@@ -129,26 +133,48 @@ export default function ExportControls({
         <span className="w-10 text-right font-mono text-xs tabular-nums text-chrome-300">{Math.round(diagramScale * 100)}%</span>
       </div>
 
-      {/* Font size */}
-      <div className="mb-3 flex items-center gap-2">
-        <div className="flex items-center gap-1">
-          <label className="text-xs text-chrome-400" htmlFor="export-font">Font</label>
-          <input
-            id="export-font"
-            type="number"
-            min={4}
-            max={36}
-            step={1}
-            value={fontSize}
-            onChange={(e) => {
-              const v = parseInt(e.target.value, 10);
-              if (!isNaN(v) && v >= 4) onFontSizeChange(v);
-            }}
-            className="w-14 rounded-md border border-chrome-700 bg-chrome-950 px-1.5 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
-            aria-label="Font size"
-          />
-          <span className="text-xs text-chrome-400">pt</span>
-        </div>
+      {/* Font size — the chain locks it to the scale, so it tracks the
+          effective size on paper (Illustrator-style proportional link) */}
+      <div className="mb-3 flex items-center gap-1">
+        <label className="text-xs text-chrome-400" htmlFor="export-font">Font</label>
+        <input
+          id="export-font"
+          type="number"
+          min={1}
+          step={0.1}
+          value={fontSize}
+          onChange={(e) => {
+            const v = parseFloat(e.target.value);
+            if (!isNaN(v) && v >= 1) onFontSizeChange(v);
+          }}
+          className="w-16 rounded-md border border-chrome-700 bg-chrome-950 px-1.5 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
+          aria-label="Font size"
+        />
+        <span className="text-xs text-chrome-400">pt</span>
+        <button
+          onClick={() => onLinkChange(!linkFontToScale)}
+          aria-label="Link font size to scale"
+          aria-pressed={linkFontToScale}
+          title={linkFontToScale ? "Font scales with the diagram — click to unlink" : "Font size is fixed — click to link to scale"}
+          className={`ml-1 rounded-md border p-1.5 transition ${
+            linkFontToScale
+              ? "border-accent-500/40 bg-accent-500/15 text-accent-300"
+              : "border-chrome-700 text-chrome-400 hover:bg-chrome-800 hover:text-chrome-200"
+          }`}
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
+            <path d="M9 17H7A5 5 0 0 1 7 7h2" />
+            <path d="M15 7h2a5 5 0 1 1 0 10h-2" />
+            {linkFontToScale ? (
+              <line x1="8" y1="12" x2="16" y2="12" />
+            ) : (
+              <>
+                <line x1="8" y1="12" x2="10.5" y2="12" />
+                <line x1="13.5" y1="12" x2="16" y2="12" />
+              </>
+            )}
+          </svg>
+        </button>
       </div>
 
       {/* Align buttons */}

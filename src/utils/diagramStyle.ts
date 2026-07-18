@@ -1,0 +1,399 @@
+import * as d3 from "d3";
+import { N2Data, isCollapsedContainer } from "mdo-n2";
+import type { GroupTabAnchor, N2ElementWithTab } from "./diagramFile";
+import type { DiagramGeometry } from "./diagramMorph";
+import { appleEase } from "./diagramMorph";
+import { CONTAINER_TYPES, walkElements, walkVisibleElements } from "./elementTree";
+
+type N2Selection = d3.Selection<SVGGElement, unknown, null, undefined>;
+type Rect = { x: number; y: number; width: number; height: number };
+
+/**
+ * The single source of truth for how the N2 *diagram* looks — everything the
+ * app layers on top of mdo-n2's element rendering. Swap this template (via
+ * {@link setDiagramStyle}) and redraw to restyle every diagram surface: the
+ * editor canvas, the export preview, and the exported artifact. It governs the
+ * diagram only; UI chrome (toolbar, panels) is styled separately with Tailwind.
+ */
+export interface DiagramStyle {
+  /** Canvas fill behind the diagram, per theme, plus the dimmed export surround. */
+  canvas: {
+    bg: { dark: string; light: string };
+    exportSurround: { dark: string; light: string };
+  };
+  /** Group/partition boundary rects. */
+  container: {
+    groupStroke: string;
+    groupDash: string;
+  };
+  /** The italic name label that rides a container boundary. */
+  nameTab: {
+    fontFamily: string;
+    fontSize: number;
+    inset: number; // clears the boundary's rounded corner
+    gap: number; // space between label and boundary line
+    hitPad: number; // invisible padding around the label for dragging
+  };
+  /** Accent used for in-diagram interaction previews (connections/processes). */
+  editingAccent: string;
+  editingAccentRgb: string; // "r,g,b" for building translucent fills
+  /**
+   * Recolor rules for the dark canvas: mdo-n2's element colors are tuned for a
+   * white sheet, so on the dark canvas each is lifted to a legible tint.
+   */
+  dark: {
+    typeTints: Record<string, string>;
+    label: string;
+    process: string;
+    connectionDefault: string;
+    connection: string;
+  };
+}
+
+export const DEFAULT_DIAGRAM_STYLE: DiagramStyle = {
+  canvas: {
+    bg: { dark: "#0f131a", light: "#ffffff" },
+    exportSurround: { dark: "#1a2029", light: "#e5e7eb" },
+  },
+  container: {
+    groupStroke: "#a9c7e8",
+    groupDash: "10 10",
+  },
+  nameTab: {
+    fontFamily: "Arial",
+    fontSize: 12,
+    inset: 12,
+    gap: 4,
+    hitPad: 6,
+  },
+  editingAccent: "#3b82f6",
+  editingAccentRgb: "59,130,246",
+  dark: {
+    typeTints: {
+      "#00274c": "#a9c7e8", // explicit / group (navy)
+      "#2f65a7": "#8fb8e6", // implicit (blue)
+      "#702082": "#d7a6e6", // driver (purple)
+      "#575294": "#aba6e0", // solver (periwinkle)
+      "#9a3324": "#e6a092", // datablock (rust)
+      "#00b2a9": "#5fd6ce", // partition (teal)
+    },
+    label: "#e8ecf0",
+    process: "#eef1f5",
+    connectionDefault: "#d1d3d4",
+    connection: "#7c828b",
+  },
+};
+
+let active: DiagramStyle = DEFAULT_DIAGRAM_STYLE;
+
+/** The active diagram style template. */
+export function getDiagramStyle(): DiagramStyle {
+  return active;
+}
+
+/** Swap the active diagram style template; redraw the diagram to apply it. */
+export function setDiagramStyle(style: DiagramStyle): void {
+  active = style;
+}
+
+/** Translucent form of the editing accent (for hover-preview fills). */
+export function editingAccentAlpha(alpha: number): string {
+  return `rgba(${active.editingAccentRgb},${alpha})`;
+}
+
+function normalizeColor(c: string | null | undefined): string | null {
+  if (!c) return null;
+  const m = c.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (m) return "#" + [1, 2, 3].map((i) => Number(m[i]).toString(16).padStart(2, "0")).join("");
+  return c.toLowerCase();
+}
+
+// ── Dark-canvas recolor ────────────────────────────────────────────────────
+
+function themeConnectionLinesForDark(n2: N2Selection) {
+  const { connectionDefault, connection } = active.dark;
+  n2.select("#connections").selectAll<SVGElement, unknown>("polyline, path, line").each(function () {
+    const el = d3.select(this);
+    if (normalizeColor(el.attr("stroke")) === connectionDefault) el.attr("stroke", connection);
+  });
+}
+
+function themeProcessLinesForDark(n2: N2Selection) {
+  const process = active.dark.process;
+  const recolorStroke = (node: SVGElement & { style: CSSStyleDeclaration }) => {
+    const el = d3.select(node);
+    if (node.style.stroke && node.style.stroke !== "none") node.style.stroke = process;
+    if (el.attr("stroke") && el.attr("stroke") !== "none") el.attr("stroke", process);
+  };
+  const recolorFill = (node: SVGElement & { style: CSSStyleDeclaration }) => {
+    const el = d3.select(node);
+    if (node.style.fill && node.style.fill !== "none") node.style.fill = process;
+    if (el.attr("fill") && el.attr("fill") !== "none") el.attr("fill", process);
+  };
+  n2.select("#processes").selectAll<SVGElement, unknown>("path, line, polyline").each(function () {
+    recolorStroke(this as SVGElement & { style: CSSStyleDeclaration });
+  });
+  // The arrowhead marker is a filled path in <defs>, outside #processes
+  n2.select("defs").select("#process-arrow").selectAll<SVGElement, unknown>("path").each(function () {
+    recolorFill(this as SVGElement & { style: CSSStyleDeclaration });
+  });
+}
+
+function lightenElementColors(n2: N2Selection) {
+  const { typeTints, label } = active.dark;
+  n2.selectAll<SVGTextElement, unknown>("text").each(function () {
+    if (this.closest("#processes")) return;
+    const current = normalizeColor(this.style.fill || d3.select(this).attr("fill"));
+    // Only recolor the dark, white-background type colors; leave anything
+    // already light (e.g. connection variable labels) untouched.
+    if (current && typeTints[current]) {
+      d3.select(this).style("fill", label).attr("fill", label);
+    }
+  });
+  n2.selectAll<SVGGraphicsElement, unknown>("rect, path, line, polyline, polygon, ellipse, circle").each(function () {
+    if (this.closest("#processes")) return;
+    const el = d3.select(this);
+    const stroke = this.style.stroke || el.attr("stroke");
+    const tint = typeTints[normalizeColor(stroke) ?? ""];
+    if (tint) {
+      if (this.style.stroke) this.style.stroke = tint;
+      else el.attr("stroke", tint);
+    }
+  });
+}
+
+/** Lift mdo-n2's white-sheet element colors to legible tints on the dark canvas. */
+export function recolorForDarkCanvas(n2: N2Selection) {
+  themeProcessLinesForDark(n2);
+  themeConnectionLinesForDark(n2);
+  lightenElementColors(n2);
+}
+
+// ── Container boundaries ───────────────────────────────────────────────────
+
+/** Make group boundaries visually distinct from the elements they contain. */
+export function styleContainerBoundaries(n2: N2Selection, data: N2Data) {
+  const { groupStroke, groupDash } = active.container;
+  const groupIds = new Set(
+    walkElements(data.disciplines)
+      .filter(({ el }) => el.type === "group")
+      .map(({ el }) => el.id),
+  );
+  n2.selectAll<SVGRectElement, unknown>("g.element-group > rect[id]").each(function () {
+    if (groupIds.has(this.id)) {
+      d3.select(this).style("stroke", groupStroke).style("stroke-dasharray", groupDash);
+    }
+  });
+}
+
+// ── Container name tabs ────────────────────────────────────────────────────
+
+/**
+ * Where a container name label docks for each boundary slot: a local frame
+ * whose origin is the label's left end and whose +x is the reading direction.
+ * `dir` is which side of the line the label sits on (-1 above, +1 below).
+ */
+function groupTabPlacement(rect: Rect, anchor: GroupTabAnchor, labelWidth: number): { transform: string; dir: 1 | -1 } {
+  const inset = active.nameTab.inset;
+  const { x, y, width: w, height: h } = rect;
+  switch (anchor) {
+    case "top-left":
+      return { transform: `translate(${x + inset}, ${y})`, dir: -1 };
+    case "top-right":
+      return { transform: `translate(${x + w - inset - labelWidth}, ${y})`, dir: -1 };
+    case "bottom-left":
+      return { transform: `translate(${x + inset}, ${y + h})`, dir: 1 };
+    case "bottom-right":
+      return { transform: `translate(${x + w - inset - labelWidth}, ${y + h})`, dir: 1 };
+    // Side labels rotate with the boundary, reading along the edge
+    case "left":
+      return { transform: `translate(${x}, ${y + h / 2 + labelWidth / 2}) rotate(-90)`, dir: -1 };
+    case "right":
+      return { transform: `translate(${x + w}, ${y + h / 2 - labelWidth / 2}) rotate(90)`, dir: -1 };
+  }
+}
+
+/** The slot whose dock point is closest to a dragged pointer. */
+export function nearestTabSlot(rect: Rect, px: number, py: number): GroupTabAnchor {
+  const { x, y, width: w, height: h } = rect;
+  const docks: [GroupTabAnchor, number, number][] = [
+    ["top-left", x + w * 0.25, y],
+    ["top-right", x + w * 0.75, y],
+    ["bottom-left", x + w * 0.25, y + h],
+    ["bottom-right", x + w * 0.75, y + h],
+    ["left", x, y + h / 2],
+    ["right", x + w, y + h / 2],
+  ];
+  let best: GroupTabAnchor = docks[0][0];
+  let bestDist = Infinity;
+  for (const [slot, dx, dy] of docks) {
+    const dist = (dx - px) ** 2 + (dy - py) ** 2;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = slot;
+    }
+  }
+  return best;
+}
+
+/** The final rendered stroke of a boundary rect, so a label matches its line. */
+export function boundaryStroke(n2: N2Selection, id: string): string {
+  const rect = n2.select<SVGRectElement>(`g.element-group > rect#${CSS.escape(id)}`).node();
+  return rect?.style.stroke || active.container.groupStroke;
+}
+
+/** Nearest ancestor of `id` with a box in `elements` — where ghosts shrink to. */
+function nearestVisibleAncestor(id: string, parents: Map<string, string | null>, elements: Map<string, Rect>) {
+  let p = parents.get(id) ?? null;
+  while (p) {
+    const rect = elements.get(p);
+    if (rect) return rect;
+    p = parents.get(p) ?? null;
+  }
+  return null;
+}
+
+/**
+ * Appends one container name label docked to the given boundary slot: an italic
+ * caption in the boundary-line color, sitting just outside the edge. The outer
+ * group is what morph transitions translate; the inner group carries the slot
+ * placement, and a transparent padded rect gives it a comfortable drag target.
+ */
+export function appendGroupTab(
+  n2: N2Selection,
+  cls: string,
+  id: string,
+  name: string,
+  rect: Rect,
+  anchor: GroupTabAnchor,
+  color: string,
+) {
+  const { fontFamily, fontSize, inset, gap, hitPad } = active.nameTab;
+  const g = n2.append("g").attr("class", cls).attr("data-group-id", id).attr("data-anchor", anchor).attr("pointer-events", "none");
+  const inner = g.append("g");
+  const label = inner
+    .append("text")
+    .attr("text-anchor", "start")
+    .style("font-family", fontFamily)
+    .style("font-size", `${fontSize}px`)
+    .style("font-style", "italic")
+    .style("fill", color)
+    .text(name);
+
+  // Fit the label to its edge, truncating on short ones (measurement is
+  // unavailable in jsdom, where the character estimate keeps sizes stable)
+  const node = label.node();
+  const measure = () =>
+    node && typeof node.getComputedTextLength === "function"
+      ? node.getComputedTextLength()
+      : label.text().length * fontSize * 0.55;
+  const sideways = anchor === "left" || anchor === "right";
+  const edgeLength = sideways ? rect.height : rect.width;
+  const maxWidth = Math.max(40, edgeLength - inset * 2);
+  let textWidth = measure();
+  let short = name;
+  while (short.length > 1 && textWidth > maxWidth) {
+    short = short.slice(0, -1);
+    label.text(`${short}…`);
+    textWidth = measure();
+  }
+
+  const { transform, dir } = groupTabPlacement(rect, anchor, textWidth);
+  inner.attr("transform", transform);
+  // dir -1: label above the line (baseline just above it); dir +1: below it
+  label.attr("x", 0).attr("y", dir < 0 ? -gap : gap).attr("dominant-baseline", dir < 0 ? "auto" : "hanging");
+
+  const hitTop = dir < 0 ? -(gap + fontSize + hitPad) : -hitPad;
+  inner
+    .insert("rect", "text")
+    .attr("x", -hitPad)
+    .attr("y", hitTop)
+    .attr("width", textWidth + hitPad * 2)
+    .attr("height", gap + fontSize + hitPad * 2)
+    .style("fill", "transparent");
+  return g;
+}
+
+export interface GroupTabMorph {
+  prev: DiagramGeometry;
+  next: DiagramGeometry;
+  duration: number;
+}
+
+/**
+ * Name tabs on expanded container boundaries. A collapsed container carries its
+ * name in the cell itself, so its tab ceases to exist. Across a layout morph:
+ * surviving tabs glide with their boundary, fresh tabs fade in behind the
+ * layout motion, and vanished tabs shrink toward the collapsed cell as fading
+ * ghosts — mirroring morphDiagram's choreography.
+ */
+export function drawContainerTabs(n2: N2Selection, data: N2Data, morph?: GroupTabMorph) {
+  n2.selectAll(".group-name-tab").remove();
+
+  const visible = walkVisibleElements(data.disciplines).filter(
+    ({ el }) => CONTAINER_TYPES.has(el.type) && !isCollapsedContainer(el),
+  );
+
+  for (const { el } of visible) {
+    const anchor = (el as N2ElementWithTab).tabAnchor ?? "top-left";
+    const tab = appendGroupTab(n2, "group-name-tab", el.id, el.name, el, anchor, boundaryStroke(n2, el.id));
+    if (!morph) continue;
+    const prevRect = morph.prev.elements.get(el.id);
+    const hadTab = prevRect && !morph.prev.visuals.get(el.id)?.label;
+    if (hadTab) {
+      // Boundary moved: keep the tab glued to it through the morph
+      const dx = prevRect.x - el.x;
+      const dy = prevRect.y - el.y;
+      if (dx || dy) {
+        tab.attr("transform", `translate(${dx}, ${dy})`);
+        tab.transition().duration(morph.duration).ease(appleEase).attr("transform", "translate(0, 0)");
+      }
+    } else {
+      // Newly expanded or newly revealed: fade in behind the layout motion
+      tab.style("opacity", 0);
+      tab
+        .transition()
+        .delay(morph.duration * 0.3)
+        .duration(morph.duration * 0.55)
+        .ease(appleEase)
+        .style("opacity", 1);
+    }
+  }
+
+  if (!morph) return;
+
+  // Ghost tabs for containers that just lost theirs (collapsed or hidden away)
+  const live = new Set(visible.map(({ el }) => el.id));
+  const groupInfo = new Map(
+    walkElements(data.disciplines)
+      .filter(({ el }) => CONTAINER_TYPES.has(el.type))
+      .map(({ el }) => [el.id, { name: el.name, anchor: (el as N2ElementWithTab).tabAnchor ?? "top-left" }] as const),
+  );
+  for (const [id, prevRect] of morph.prev.elements) {
+    const info = groupInfo.get(id);
+    if (info === undefined || live.has(id)) continue;
+    const prevVisual = morph.prev.visuals.get(id);
+    if (prevVisual?.label) continue; // was collapsed: had no tab
+    const ghost = appendGroupTab(n2, "group-tab-ghost", id, info.name, prevRect, info.anchor, prevVisual?.stroke ?? active.container.groupStroke);
+    const target = morph.next.elements.get(id) ?? nearestVisibleAncestor(id, morph.prev.parents, morph.next.elements);
+    ghost
+      .transition()
+      .duration(morph.duration * 0.6)
+      .ease(appleEase)
+      .attr("transform", target ? `translate(${target.x - prevRect.x}, ${target.y - prevRect.y})` : "translate(0, 0)")
+      .style("opacity", 0)
+      .remove();
+  }
+}
+
+/**
+ * Re-apply the full app-level diagram styling after a render: container
+ * boundaries, dark-canvas recolor, and name tabs. Use for the non-morph render
+ * paths (initial draw, export exit, font relayout) so styling never reverts to
+ * mdo-n2's stock output.
+ */
+export function applyDiagramStyle(n2: N2Selection, data: N2Data, dark: boolean) {
+  styleContainerBoundaries(n2, data);
+  if (dark) recolorForDarkCanvas(n2);
+  drawContainerTabs(n2, data);
+}

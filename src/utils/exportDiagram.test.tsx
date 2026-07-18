@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { N2Data } from "mdo-n2";
-import { downloadSVG, downloadPDF } from "./exportDiagram";
+import { N2Data, N2Element } from "mdo-n2";
+import { downloadSVG, downloadPDF, downloadFrameSVG } from "./exportDiagram";
 
 vi.mock("mdo-n2", async () => {
   const actual = await vi.importActual<typeof import("mdo-n2")>("mdo-n2");
@@ -82,5 +82,41 @@ describe("downloadPDF", () => {
 
     expect(mockSvgToPdfBytes).not.toHaveBeenCalled();
     expect(mockWriteBinaryFile).not.toHaveBeenCalled();
+  });
+});
+
+describe("downloadFrameSVG font/scale linking", () => {
+  function oneElementData() {
+    const data = new N2Data();
+    data.disciplines.push(new N2Element("Aero", "aero", "explicit"));
+    return data;
+  }
+  const frame = { x: 0, y: 0, w: 400, h: 300 };
+  const figureSizePt = { width: 400, height: 300 };
+
+  async function exportedSVG(scale: number, link: boolean): Promise<Document> {
+    mockSaveDialog.mockResolvedValue("/tmp/diagram.svg");
+    mockWriteTextFile.mockResolvedValue(undefined);
+    await downloadFrameSVG(oneElementData(), frame, figureSizePt, scale, link);
+    const written = mockWriteTextFile.mock.calls[0][1] as string;
+    return new DOMParser().parseFromString(written, "image/svg+xml");
+  }
+
+  it("scales the frame to the exact export region via viewBox", async () => {
+    const doc = await exportedSVG(1, true);
+    expect(doc.querySelector("svg")!.getAttribute("viewBox")).toBe("0 0 400 300");
+  });
+
+  it("leaves text to grow with the diagram when linked", async () => {
+    const doc = await exportedSVG(2, true);
+    expect(doc.querySelector("g[transform*='scale(2)']")).not.toBeNull();
+    // Font is untouched (14px default) — the scale transform enlarges it
+    expect(doc.querySelector("text")!.style.fontSize).toBe("14px");
+  });
+
+  it("counter-scales text to hold its point size when unlinked", async () => {
+    const doc = await exportedSVG(2, false);
+    // 14 / 2 = 7px, so after the 2x transform it prints back at 14pt
+    expect(doc.querySelector("text")!.style.fontSize).toBe("7px");
   });
 });

@@ -45,6 +45,7 @@ function renderFrameSVG(
   frame: ExportFrame,
   figureSizePt: FigureSize,
   diagramScale: number,
+  linkFontToScale: boolean,
 ): string {
   const prevExportMode = data.isExportMode;
   data.isExportMode = true;
@@ -62,12 +63,15 @@ function renderFrameSVG(
         `translate(${cx},${cy}) scale(${diagramScale}) translate(${-cx},${-cy})`,
       );
       data.createDiagram(0, 0, g);
-      // Counter-scale text so font size stays constant on paper
-      g.selectAll("text").each(function () {
-        const textEl = this as SVGTextElement;
-        const current = parseFloat(textEl.style.fontSize || "14");
-        textEl.style.fontSize = `${current / diagramScale}px`;
-      });
+      // Unlinked: counter-scale text so its point size stays constant on paper.
+      // Linked: leave text to scale with everything else (uniform diagram zoom).
+      if (!linkFontToScale) {
+        g.selectAll("text").each(function () {
+          const textEl = this as SVGTextElement;
+          const current = parseFloat(textEl.style.fontSize || "14");
+          textEl.style.fontSize = `${current / diagramScale}px`;
+        });
+      }
     } else {
       data.createDiagram(0, 0, svg);
     }
@@ -100,6 +104,7 @@ export async function downloadFrameSVG(
   frame: ExportFrame,
   figureSizePt: FigureSize,
   diagramScale = 1,
+  linkFontToScale = true,
 ): Promise<void> {
   const filePath = await saveDialog({
     title: "Export SVG",
@@ -108,7 +113,7 @@ export async function downloadFrameSVG(
   });
   if (!filePath) return;
 
-  const svgString = renderFrameSVG(data, frame, figureSizePt, diagramScale);
+  const svgString = renderFrameSVG(data, frame, figureSizePt, diagramScale, linkFontToScale);
   await writeTextFile(filePath, svgString);
 }
 
@@ -117,6 +122,7 @@ export async function downloadFramePDF(
   frame: ExportFrame,
   figureSizePt: FigureSize,
   diagramScale = 1,
+  linkFontToScale = true,
 ): Promise<void> {
   const filePath = await saveDialog({
     title: "Export PDF",
@@ -125,6 +131,6 @@ export async function downloadFramePDF(
   });
   if (!filePath) return;
 
-  const svgString = renderFrameSVG(data, frame, figureSizePt, diagramScale);
+  const svgString = renderFrameSVG(data, frame, figureSizePt, diagramScale, linkFontToScale);
   await writeBinaryFile(filePath, await svgToPdfBytes(svgString));
 }
