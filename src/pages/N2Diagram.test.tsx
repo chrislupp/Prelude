@@ -338,6 +338,62 @@ describe("collapse/expand", () => {
   });
 });
 
+describe("group name tabs", () => {
+  function makeGrouped() {
+    const data = new N2Data();
+    const grp = new N2Element("Group", "grp", "group");
+    grp.children.push(new N2Element("A", "a", "explicit"), new N2Element("B", "b", "explicit"));
+    data.disciplines.push(grp, new N2Element("C", "c", "explicit"));
+    return data;
+  }
+
+  it("shows a name tab on expanded groups", () => {
+    const { container } = renderDiagramWithData(makeGrouped());
+    const tab = container.querySelector('.group-name-tab[data-group-id="grp"]');
+    expect(tab).toBeInTheDocument();
+    expect(tab!.querySelector("text")).toHaveTextContent("Group");
+    expect(tab!.querySelector("path")).toBeInTheDocument();
+  });
+
+  it("docks the tab at a persisted anchor slot", () => {
+    const data = makeGrouped();
+    (data.disciplines[0] as N2Element & { tabAnchor?: string }).tabAnchor = "bottom-right";
+    const { container } = renderDiagramWithData(data);
+    const tab = container.querySelector('.group-name-tab[data-group-id="grp"]');
+    expect(tab).toHaveAttribute("data-anchor", "bottom-right");
+  });
+
+  it("defaults the tab to the top-left slot", () => {
+    const { container } = renderDiagramWithData(makeGrouped());
+    expect(container.querySelector('.group-name-tab[data-group-id="grp"]')).toHaveAttribute("data-anchor", "top-left");
+  });
+
+  it("renders no tab for collapsed groups", () => {
+    const data = makeGrouped();
+    data.disciplines[0].collapsed = true;
+    const { container } = renderDiagramWithData(data);
+    expect(container.querySelector(".group-name-tab")).not.toBeInTheDocument();
+  });
+
+  it("replaces the tab with a fading ghost while collapsing, and restores it on expand", async () => {
+    const { container } = renderDiagramWithData(makeGrouped());
+    expect(container.querySelector(".group-name-tab")).toBeInTheDocument();
+
+    const tgl = container.querySelector(".collapse-toggle-btn") as SVGGElement;
+    await act(async () => {
+      tgl.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container.querySelector(".group-name-tab")).not.toBeInTheDocument();
+    expect(container.querySelector('.group-tab-ghost[data-group-id="grp"]')).toBeInTheDocument();
+
+    const tgl2 = container.querySelector(".collapse-toggle-btn") as SVGGElement;
+    await act(async () => {
+      tgl2.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container.querySelector('.group-name-tab[data-group-id="grp"]')).toBeInTheDocument();
+  });
+});
+
 describe("views panel", () => {
   function makeViewData() {
     const data = new N2Data();

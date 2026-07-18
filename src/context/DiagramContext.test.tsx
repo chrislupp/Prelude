@@ -268,6 +268,31 @@ describe("toggleCollapsed", () => {
   });
 });
 
+describe("group tab anchor", () => {
+  it("sets, clears, and survives undo", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("Group", "grp", "group"));
+    act(() => result.current.setGroupTabAnchor("grp", "bottom-right"));
+    expect((result.current.n2Data?.disciplines[0] as { tabAnchor?: string }).tabAnchor).toBe("bottom-right");
+
+    act(() => result.current.undo());
+    expect((result.current.n2Data?.disciplines[0] as { tabAnchor?: string }).tabAnchor).toBeUndefined();
+    act(() => result.current.redo());
+    expect((result.current.n2Data?.disciplines[0] as { tabAnchor?: string }).tabAnchor).toBe("bottom-right");
+
+    // Back to the default clears the field entirely
+    act(() => result.current.setGroupTabAnchor("grp", "top-left"));
+    expect((result.current.n2Data?.disciplines[0] as { tabAnchor?: string }).tabAnchor).toBeUndefined();
+  });
+
+  it("is a no-op for non-group elements", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("A", "a", "explicit"));
+    act(() => result.current.setGroupTabAnchor("a", "right"));
+    expect((result.current.n2Data?.disciplines[0] as { tabAnchor?: string }).tabAnchor).toBeUndefined();
+  });
+});
+
 describe("saved views", () => {
   const t = { k: 2, x: -10, y: 20 };
 

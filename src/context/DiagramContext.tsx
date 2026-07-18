@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { N2Data, N2Element, N2Template, convert } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { serializeN2Data, applyExtraFields } from "../utils/diagramFile";
-import type { DiagramJSON, SavedView, N2DataWithViews } from "../utils/diagramFile";
+import type { DiagramJSON, SavedView, N2DataWithViews, N2ElementWithTab, GroupTabAnchor } from "../utils/diagramFile";
 
 function cloneN2Data(original: N2Data): N2Data {
   return Object.assign(new N2Data(), original);
@@ -30,6 +30,8 @@ interface DiagramContextValue {
   unwrapContainer: (elementId: string) => void;
   /** Toggles the collapsed state of a group/partition (no-op for other types). */
   toggleCollapsed: (elementId: string) => void;
+  /** Docks a group's name tab to a boundary slot (no-op for non-groups). */
+  setGroupTabAnchor: (elementId: string, anchor: GroupTabAnchor) => void;
   /** Saved views (camera + collapse state); persisted in the diagram file. */
   views: SavedView[];
   /** Adds a view and returns its generated id (null if there is no diagram). */
@@ -290,6 +292,18 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     [n2Data, commit],
   );
 
+  const setGroupTabAnchor = useCallback(
+    (elementId: string, anchor: GroupTabAnchor) => {
+      if (!n2Data) return;
+      const el = findAllElements(n2Data.disciplines).find((e) => e.id === elementId) as N2ElementWithTab | undefined;
+      if (!el || el.type !== "group") return;
+      if (anchor === "top-left") delete el.tabAnchor; // default stays out of saved files
+      else el.tabAnchor = anchor;
+      commit(n2Data);
+    },
+    [n2Data, commit],
+  );
+
   const views = (n2Data as N2DataWithViews | null)?.views ?? [];
 
   const addView = useCallback(
@@ -507,7 +521,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
       {children}
     </DiagramContext.Provider>
   );

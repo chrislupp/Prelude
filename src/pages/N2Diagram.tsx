@@ -18,7 +18,7 @@ import type { ProcessValues } from "../components/ProcessModal";
 import ProcessDraftBar from "../components/ProcessDraftBar";
 import SelectionBar from "../components/SelectionBar";
 import ViewControls from "../components/ViewControls";
-import type { SavedView } from "../utils/diagramFile";
+import type { SavedView, GroupTabAnchor, N2ElementWithTab } from "../utils/diagramFile";
 import { captureGeometry, morphDiagram, appleEase } from "../utils/diagramMorph";
 import type { DiagramGeometry } from "../utils/diagramMorph";
 import SettingsModal from "../components/SettingsModal";
@@ -138,6 +138,214 @@ function dashGroupBoundaries(n2: d3.Selection<SVGGElement, unknown, null, undefi
   });
 }
 
+const GROUP_TAB_HEIGHT = 20;
+const GROUP_TAB_INSET = 12; // clears the boundary's rounded corner
+const GROUP_TAB_PAD_X = 9;
+const GROUP_TAB_RADIUS = 6;
+const GROUP_TAB_FONT_SIZE = 11;
+
+/** Tab outline in local coords: base on (0,0)-(w,0), bulging up (dir -1) or down (dir 1). */
+function groupTabPath(w: number, dir: 1 | -1): string {
+  const r = GROUP_TAB_RADIUS;
+  const h = GROUP_TAB_HEIGHT * dir;
+  const edge = h - r * dir;
+  return `M 0 0 V ${edge} Q 0 ${h} ${r} ${h} H ${w - r} Q ${w} ${h} ${w} ${edge} V 0 Z`;
+}
+
+/** Where a tab docks for each boundary slot: inner transform + bulge direction. */
+function groupTabPlacement(
+  rect: { x: number; y: number; width: number; height: number },
+  anchor: GroupTabAnchor,
+  tabWidth: number,
+): { transform: string; dir: 1 | -1 } {
+  const { x, y, width: w, height: h } = rect;
+  switch (anchor) {
+    case "top-left":
+      return { transform: `translate(${x + GROUP_TAB_INSET}, ${y})`, dir: -1 };
+    case "top-right":
+      return { transform: `translate(${x + w - GROUP_TAB_INSET - tabWidth}, ${y})`, dir: -1 };
+    case "bottom-left":
+      return { transform: `translate(${x + GROUP_TAB_INSET}, ${y + h})`, dir: 1 };
+    case "bottom-right":
+      return { transform: `translate(${x + w - GROUP_TAB_INSET - tabWidth}, ${y + h})`, dir: 1 };
+    // Side tabs rotate with the boundary, binder-style
+    case "left":
+      return { transform: `translate(${x}, ${y + h / 2 + tabWidth / 2}) rotate(-90)`, dir: -1 };
+    case "right":
+      return { transform: `translate(${x + w}, ${y + h / 2 - tabWidth / 2}) rotate(90)`, dir: -1 };
+  }
+}
+
+/** The slot whose dock point is closest to a dragged pointer. */
+function nearestTabSlot(rect: { x: number; y: number; width: number; height: number }, px: number, py: number): GroupTabAnchor {
+  const { x, y, width: w, height: h } = rect;
+  const docks: [GroupTabAnchor, number, number][] = [
+    ["top-left", x + w * 0.25, y],
+    ["top-right", x + w * 0.75, y],
+    ["bottom-left", x + w * 0.25, y + h],
+    ["bottom-right", x + w * 0.75, y + h],
+    ["left", x, y + h / 2],
+    ["right", x + w, y + h / 2],
+  ];
+  let best: GroupTabAnchor = docks[0][0];
+  let bestDist = Infinity;
+  for (const [slot, dx, dy] of docks) {
+    const dist = (dx - px) ** 2 + (dy - py) ** 2;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = slot;
+    }
+  }
+  return best;
+}
+
+/**
+ * Appends one name tab docked to the given boundary slot. The outer group is
+ * what morph transitions translate; the inner group carries the slot placement.
+ */
+function appendGroupTab(
+  n2: d3.Selection<SVGGElement, unknown, null, undefined>,
+  cls: string,
+  id: string,
+  name: string,
+  rect: { x: number; y: number; width: number; height: number },
+  anchor: GroupTabAnchor,
+  theme: string,
+) {
+  const g = n2.append("g").attr("class", cls).attr("data-group-id", id).attr("data-anchor", anchor).attr("pointer-events", "none");
+  const inner = g.append("g");
+  const label = inner
+    .append("text")
+    .attr("text-anchor", "middle")
+    .attr("dominant-baseline", "central")
+    .style("font-family", "Arial")
+    .style("font-size", `${GROUP_TAB_FONT_SIZE}px`)
+    .style("font-weight", 600)
+    .style("fill", theme === "dark" ? GROUP_STROKE_COLOR : "#00274c")
+    .text(name);
+
+  // Fit the tab to its text, truncating on short edges (measurement is
+  // unavailable in jsdom, where the character estimate keeps sizes stable)
+  const node = label.node();
+  const measure = () =>
+    node && typeof node.getComputedTextLength === "function"
+      ? node.getComputedTextLength()
+      : label.text().length * GROUP_TAB_FONT_SIZE * 0.62;
+  const sideways = anchor === "left" || anchor === "right";
+  const edgeLength = sideways ? rect.height : rect.width;
+  const maxWidth = Math.max(48, edgeLength - GROUP_TAB_INSET * 2);
+  let textWidth = measure();
+  let short = name;
+  while (short.length > 1 && textWidth + GROUP_TAB_PAD_X * 2 > maxWidth) {
+    short = short.slice(0, -1);
+    label.text(`${short}…`);
+    textWidth = measure();
+  }
+
+  const tabWidth = textWidth + GROUP_TAB_PAD_X * 2;
+  const { transform, dir } = groupTabPlacement(rect, anchor, tabWidth);
+  inner.attr("transform", transform);
+  label.attr("x", tabWidth / 2).attr("y", (GROUP_TAB_HEIGHT / 2) * dir);
+  inner
+    .insert("path", "text")
+    .attr("d", groupTabPath(tabWidth, dir))
+    .style("fill", theme === "dark" ? "rgba(169,199,232,0.12)" : "rgba(169,199,232,0.18)")
+    .style("stroke", GROUP_STROKE_COLOR)
+    .style("stroke-width", 2);
+  return g;
+}
+
+/** Nearest ancestor of `id` with a box in `elements` — where ghosts shrink to. */
+function nearestVisibleAncestor(
+  id: string,
+  parents: Map<string, string | null>,
+  elements: Map<string, { x: number; y: number; width: number; height: number }>,
+) {
+  let p = parents.get(id) ?? null;
+  while (p) {
+    const rect = elements.get(p);
+    if (rect) return rect;
+    p = parents.get(p) ?? null;
+  }
+  return null;
+}
+
+interface GroupTabMorph {
+  prev: DiagramGeometry;
+  next: DiagramGeometry;
+  duration: number;
+}
+
+/**
+ * Name tabs on expanded group boundaries. A collapsed group carries its name
+ * in the cell itself, so its tab ceases to exist. Across a layout morph:
+ * surviving tabs glide with their boundary, fresh tabs fade in behind the
+ * layout motion, and vanished tabs shrink toward the collapsed cell as
+ * fading ghosts — mirroring morphDiagram's choreography.
+ */
+function drawGroupTabs(
+  n2: d3.Selection<SVGGElement, unknown, null, undefined>,
+  data: N2Data,
+  theme: string,
+  morph?: GroupTabMorph,
+) {
+  n2.selectAll(".group-name-tab").remove();
+
+  const visible = walkVisibleElements(data.disciplines).filter(
+    ({ el }) => el.type === "group" && !isCollapsedContainer(el),
+  );
+
+  for (const { el } of visible) {
+    const anchor = (el as N2ElementWithTab).tabAnchor ?? "top-left";
+    const tab = appendGroupTab(n2, "group-name-tab", el.id, el.name, el, anchor, theme);
+    if (!morph) continue;
+    const prevRect = morph.prev.elements.get(el.id);
+    const hadTab = prevRect && !morph.prev.visuals.get(el.id)?.label;
+    if (hadTab) {
+      // Boundary moved: keep the tab glued to it through the morph
+      const dx = prevRect.x - el.x;
+      const dy = prevRect.y - el.y;
+      if (dx || dy) {
+        tab.attr("transform", `translate(${dx}, ${dy})`);
+        tab.transition().duration(morph.duration).ease(appleEase).attr("transform", "translate(0, 0)");
+      }
+    } else {
+      // Newly expanded or newly revealed: fade in behind the layout motion
+      tab.style("opacity", 0);
+      tab
+        .transition()
+        .delay(morph.duration * 0.3)
+        .duration(morph.duration * 0.55)
+        .ease(appleEase)
+        .style("opacity", 1);
+    }
+  }
+
+  if (!morph) return;
+
+  // Ghost tabs for groups that just lost theirs (collapsed or hidden away)
+  const live = new Set(visible.map(({ el }) => el.id));
+  const groupInfo = new Map(
+    walkElements(data.disciplines)
+      .filter(({ el }) => el.type === "group")
+      .map(({ el }) => [el.id, { name: el.name, anchor: (el as N2ElementWithTab).tabAnchor ?? "top-left" }] as const),
+  );
+  for (const [id, prevRect] of morph.prev.elements) {
+    const info = groupInfo.get(id);
+    if (info === undefined || live.has(id)) continue;
+    if (morph.prev.visuals.get(id)?.label) continue; // was collapsed: had no tab
+    const ghost = appendGroupTab(n2, "group-tab-ghost", id, info.name, prevRect, info.anchor, theme);
+    const target = morph.next.elements.get(id) ?? nearestVisibleAncestor(id, morph.prev.parents, morph.next.elements);
+    ghost
+      .transition()
+      .duration(morph.duration * 0.6)
+      .ease(appleEase)
+      .attr("transform", target ? `translate(${target.x - prevRect.x}, ${target.y - prevRect.y})` : "translate(0, 0)")
+      .style("opacity", 0)
+      .remove();
+  }
+}
+
 function walkElements(elems: N2Element[], parentId: string | null = null): { el: N2Element; parentId: string | null }[] {
   const out: { el: N2Element; parentId: string | null }[] = [];
   for (const el of elems) {
@@ -240,7 +448,7 @@ export default function N2Diagram() {
   const [diagramScale, setDiagramScale] = useState(1);
   const [exportFontPt, setExportFontPt] = useState(14);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
-  const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
+  const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
   const { theme } = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const undoRef = useRef(undo);
@@ -469,6 +677,9 @@ export default function N2Diagram() {
     morphDurationRef.current = null;
     if (morphMs && lastGeometryRef.current) {
       morphDiagram(n2, lastGeometryRef.current, nextGeometry, morphMs);
+      drawGroupTabs(n2, data, theme, { prev: lastGeometryRef.current, next: nextGeometry, duration: morphMs });
+    } else {
+      drawGroupTabs(n2, data, theme);
     }
     lastGeometryRef.current = nextGeometry;
 
@@ -1020,6 +1231,58 @@ export default function N2Diagram() {
       }
     }
   }, [toolMode, n2Data, addConnectionAutoVars, theme]);
+
+  // Select mode: drag a group's name tab to redock it on another boundary
+  // slot. One snapped preview tracks the pointer; dropping persists the slot.
+  useEffect(() => {
+    const n2 = n2GroupRef.current;
+    if (!n2) return;
+    n2.selectAll(".group-tab-preview").remove();
+    const tabs = n2.selectAll<SVGGElement, unknown>(".group-name-tab");
+    if (toolMode !== "select") {
+      tabs.attr("pointer-events", "none").style("cursor", null).on(".drag", null);
+      return;
+    }
+    tabs.attr("pointer-events", "all").style("cursor", "grab");
+    tabs.each(function () {
+      const tabNode = d3.select<SVGGElement, unknown>(this);
+      const id = this.getAttribute("data-group-id");
+      const entry = walkVisibleElements(dataRef.current.disciplines).find(({ el }) => el.id === id);
+      if (!entry) return;
+      const el = entry.el;
+      const docked = (el as N2ElementWithTab).tabAnchor ?? "top-left";
+      let slot = docked;
+      const drag = d3
+        .drag<SVGGElement, unknown>()
+        .on("start", function () {
+          slot = docked;
+          d3.select(this).style("cursor", "grabbing");
+        })
+        .on("drag", (event: d3.D3DragEvent<SVGGElement, unknown, unknown>) => {
+          const next = nearestTabSlot(el, event.x, event.y);
+          if (next === slot) return;
+          slot = next;
+          n2.selectAll(".group-tab-preview").remove();
+          if (next === docked) {
+            tabNode.style("opacity", null);
+          } else {
+            tabNode.style("opacity", 0.25);
+            appendGroupTab(n2, "group-tab-preview", el.id, el.name, el, next, theme)
+              .style("opacity", 0)
+              .transition()
+              .duration(120)
+              .ease(appleEase)
+              .style("opacity", 1);
+          }
+        })
+        .on("end", function () {
+          d3.select(this).style("cursor", "grab").style("opacity", null);
+          n2.selectAll(".group-tab-preview").remove();
+          if (slot !== docked) setGroupTabAnchor(el.id, slot);
+        });
+      tabNode.call(drag);
+    });
+  }, [toolMode, n2Data, theme, setGroupTabAnchor]);
 
   // Pan (view) mode: hover a coupling point to inspect its variables,
   // click to pin the inspection card onto the diagram.

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { validateInput, convert } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { serializeN2Data, applyExtraFields } from "./diagramFile";
-import type { N2DataWithViews } from "./diagramFile";
+import type { N2DataWithViews, N2ElementWithTab } from "./diagramFile";
 
 const sample: N2Input & { processes?: { steps: string[]; arrow?: boolean }[] } = {
   templates: [{ id: "aero_tmpl", name: "Aero", type: "explicit", inputs: ["x"], outputs: ["L"] }],
@@ -81,6 +81,37 @@ describe("collapsed state", () => {
     const { data } = convert(sample);
     const json = serializeN2Data(data);
     expect(json.disciplines[2].collapsed).toBeUndefined();
+  });
+});
+
+describe("group tab anchor persistence", () => {
+  it("round-trips a non-default anchor through serialize → convert + applyExtraFields", () => {
+    const { data } = convert(sample);
+    const grp = data.disciplines[2] as N2ElementWithTab;
+    grp.tabAnchor = "bottom-right";
+
+    const json = serializeN2Data(data);
+    expect(validateInput(json).valid).toBe(true);
+    expect((json.disciplines[2] as unknown as Record<string, unknown>).tabAnchor).toBe("bottom-right");
+
+    const { data: data2 } = convert(json as N2Input);
+    applyExtraFields(data2, json);
+    expect((data2.disciplines[2] as N2ElementWithTab).tabAnchor).toBe("bottom-right");
+  });
+
+  it("omits the default top-left anchor and drops invalid values on load", () => {
+    const { data } = convert(sample);
+    (data.disciplines[2] as N2ElementWithTab).tabAnchor = "top-left";
+    const json = serializeN2Data(data);
+    expect((json.disciplines[2] as unknown as Record<string, unknown>).tabAnchor).toBeUndefined();
+
+    const { data: data2 } = convert(sample);
+    applyExtraFields(data2, {
+      disciplines: [{ id: "grp", tabAnchor: "middle-of-nowhere" }, { id: "aero", tabAnchor: "right" }],
+    });
+    expect((data2.disciplines[2] as N2ElementWithTab).tabAnchor).toBeUndefined();
+    // aero is not a group — anchor ignored
+    expect((data2.disciplines[1] as N2ElementWithTab).tabAnchor).toBeUndefined();
   });
 });
 

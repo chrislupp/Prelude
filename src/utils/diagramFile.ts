@@ -23,6 +23,21 @@ export interface SavedView {
 /** N2Data extended with the app-level saved views that ride along with it. */
 export type N2DataWithViews = N2Data & { views?: SavedView[] };
 
+/** Boundary slot a group's name tab is docked to. */
+export type GroupTabAnchor = "top-left" | "top-right" | "bottom-left" | "bottom-right" | "left" | "right";
+
+export const GROUP_TAB_ANCHORS: readonly GroupTabAnchor[] = [
+  "top-left",
+  "top-right",
+  "bottom-left",
+  "bottom-right",
+  "left",
+  "right",
+];
+
+/** N2Element extended with the app-level tab anchor that rides along with it. */
+export type N2ElementWithTab = N2Element & { tabAnchor?: GroupTabAnchor };
+
 export interface DiagramJSON extends N2Input {
   processes?: { steps: string[]; arrow?: boolean }[];
   views?: SavedView[];
@@ -36,6 +51,8 @@ function serializeElement(el: N2Element, connections: N2ConnectionInput[]): N2Di
   };
   if (el.templateId) disc.templateId = el.templateId;
   if (el.collapsed) disc.collapsed = true;
+  const anchor = (el as N2ElementWithTab).tabAnchor;
+  if (anchor && anchor !== "top-left") (disc as unknown as Record<string, unknown>).tabAnchor = anchor;
   if (el.inputs.length > 0) disc.inputs = [...el.inputs];
   if (el.outputs.length > 0) disc.outputs = [...el.outputs];
   if (el.children.length > 0) {
@@ -94,9 +111,34 @@ function isValidView(v: unknown): v is SavedView {
   );
 }
 
-/** Restores fields that mdo-n2's convert() doesn't handle (processes, views). */
+/** Copies valid tabAnchor fields from input disciplines onto the converted elements. */
+function applyTabAnchors(elements: N2Element[], discs: unknown[]): void {
+  const byId = new Map<string, N2Element>();
+  const index = (els: N2Element[]) => {
+    for (const el of els) {
+      byId.set(el.id, el);
+      index(el.children);
+    }
+  };
+  index(elements);
+
+  const walk = (list: unknown[]) => {
+    for (const d of list) {
+      const disc = d as { id?: unknown; tabAnchor?: unknown; disciplines?: unknown };
+      if (typeof disc?.id === "string" && GROUP_TAB_ANCHORS.includes(disc.tabAnchor as GroupTabAnchor)) {
+        const el = byId.get(disc.id);
+        if (el && el.type === "group") (el as N2ElementWithTab).tabAnchor = disc.tabAnchor as GroupTabAnchor;
+      }
+      if (Array.isArray(disc?.disciplines)) walk(disc.disciplines);
+    }
+  };
+  walk(discs);
+}
+
+/** Restores fields that mdo-n2's convert() doesn't handle (processes, views, tab anchors). */
 export function applyExtraFields(data: N2Data, json: unknown): void {
   const obj = json as DiagramJSON;
+  if (Array.isArray(obj.disciplines)) applyTabAnchors(data.disciplines, obj.disciplines);
   if (Array.isArray(obj.processes)) {
     for (const p of obj.processes) {
       if (Array.isArray(p?.steps) && p.steps.every((s) => typeof s === "string")) {
