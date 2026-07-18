@@ -30,7 +30,7 @@ interface DiagramContextValue {
   unwrapContainer: (elementId: string) => void;
   /** Toggles the collapsed state of a group/partition (no-op for other types). */
   toggleCollapsed: (elementId: string) => void;
-  /** Docks a group's name tab to a boundary slot (no-op for non-groups). */
+  /** Docks a group/partition's name tab to a boundary slot (no-op otherwise). */
   setGroupTabAnchor: (elementId: string, anchor: GroupTabAnchor) => void;
   /** Saved views (camera + collapse state); persisted in the diagram file. */
   views: SavedView[];
@@ -296,7 +296,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     (elementId: string, anchor: GroupTabAnchor) => {
       if (!n2Data) return;
       const el = findAllElements(n2Data.disciplines).find((e) => e.id === elementId) as N2ElementWithTab | undefined;
-      if (!el || el.type !== "group") return;
+      if (!el || (el.type !== "group" && el.type !== "partition")) return;
       if (anchor === "top-left") delete el.tabAnchor; // default stays out of saved files
       else el.tabAnchor = anchor;
       commit(n2Data);

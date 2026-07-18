@@ -347,12 +347,41 @@ describe("group name tabs", () => {
     return data;
   }
 
-  it("shows a name tab on expanded groups", () => {
+  function makePartitioned() {
+    const data = new N2Data();
+    const part = new N2Element("Partition", "part", "partition");
+    part.children.push(new N2Element("A", "a", "explicit"), new N2Element("B", "b", "explicit"));
+    data.disciplines.push(part, new N2Element("C", "c", "explicit"));
+    return data;
+  }
+
+  it("shows an italic name label on expanded groups, in the group-line color", () => {
     const { container } = renderDiagramWithData(makeGrouped());
     const tab = container.querySelector('.group-name-tab[data-group-id="grp"]');
     expect(tab).toBeInTheDocument();
-    expect(tab!.querySelector("text")).toHaveTextContent("Group");
-    expect(tab!.querySelector("path")).toBeInTheDocument();
+    const text = tab!.querySelector("text") as SVGTextElement;
+    expect(text).toHaveTextContent("Group");
+    expect(text.style.fontStyle).toBe("italic");
+    expect(text.style.fill).toBe("#a9c7e8");
+  });
+
+  it("shows the same label on expanded partitions, matching the partition line", () => {
+    const { container } = renderDiagramWithData(makePartitioned());
+    const tab = container.querySelector('.group-name-tab[data-group-id="part"]');
+    expect(tab).toBeInTheDocument();
+    const text = tab!.querySelector("text") as SVGTextElement;
+    expect(text).toHaveTextContent("Partition");
+    expect(text.style.fontStyle).toBe("italic");
+    // The label inherits the partition boundary's own stroke color
+    const boundary = container.querySelector("rect#part") as SVGRectElement;
+    expect(text.style.fill).toBe(boundary.style.stroke);
+  });
+
+  it("lets a partition tab dock at a persisted anchor slot", () => {
+    const data = makePartitioned();
+    (data.disciplines[0] as N2Element & { tabAnchor?: string }).tabAnchor = "right";
+    const { container } = renderDiagramWithData(data);
+    expect(container.querySelector('.group-name-tab[data-group-id="part"]')).toHaveAttribute("data-anchor", "right");
   });
 
   it("docks the tab at a persisted anchor slot", () => {

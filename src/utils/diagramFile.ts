@@ -127,7 +127,7 @@ function applyTabAnchors(elements: N2Element[], discs: unknown[]): void {
       const disc = d as { id?: unknown; tabAnchor?: unknown; disciplines?: unknown };
       if (typeof disc?.id === "string" && GROUP_TAB_ANCHORS.includes(disc.tabAnchor as GroupTabAnchor)) {
         const el = byId.get(disc.id);
-        if (el && el.type === "group") (el as N2ElementWithTab).tabAnchor = disc.tabAnchor as GroupTabAnchor;
+        if (el && (el.type === "group" || el.type === "partition")) (el as N2ElementWithTab).tabAnchor = disc.tabAnchor as GroupTabAnchor;
       }
       if (Array.isArray(disc?.disciplines)) walk(disc.disciplines);
     }

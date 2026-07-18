@@ -138,41 +138,36 @@ function dashGroupBoundaries(n2: d3.Selection<SVGGElement, unknown, null, undefi
   });
 }
 
-const GROUP_TAB_HEIGHT = 20;
 const GROUP_TAB_INSET = 12; // clears the boundary's rounded corner
-const GROUP_TAB_PAD_X = 9;
-const GROUP_TAB_RADIUS = 6;
-const GROUP_TAB_FONT_SIZE = 11;
+const GROUP_TAB_GAP = 4; // space between the label and the boundary line
+const GROUP_TAB_PAD = 6; // invisible hit padding around the label for dragging
+const GROUP_TAB_FONT_SIZE = 12;
 
-/** Tab outline in local coords: base on (0,0)-(w,0), bulging up (dir -1) or down (dir 1). */
-function groupTabPath(w: number, dir: 1 | -1): string {
-  const r = GROUP_TAB_RADIUS;
-  const h = GROUP_TAB_HEIGHT * dir;
-  const edge = h - r * dir;
-  return `M 0 0 V ${edge} Q 0 ${h} ${r} ${h} H ${w - r} Q ${w} ${h} ${w} ${edge} V 0 Z`;
-}
-
-/** Where a tab docks for each boundary slot: inner transform + bulge direction. */
+/**
+ * Where a group name label docks for each boundary slot: a local frame whose
+ * origin is the label's left end and whose +x is the reading direction. `dir`
+ * is which side of the boundary line the label sits on (-1 above, +1 below).
+ */
 function groupTabPlacement(
   rect: { x: number; y: number; width: number; height: number },
   anchor: GroupTabAnchor,
-  tabWidth: number,
+  labelWidth: number,
 ): { transform: string; dir: 1 | -1 } {
   const { x, y, width: w, height: h } = rect;
   switch (anchor) {
     case "top-left":
       return { transform: `translate(${x + GROUP_TAB_INSET}, ${y})`, dir: -1 };
     case "top-right":
-      return { transform: `translate(${x + w - GROUP_TAB_INSET - tabWidth}, ${y})`, dir: -1 };
+      return { transform: `translate(${x + w - GROUP_TAB_INSET - labelWidth}, ${y})`, dir: -1 };
     case "bottom-left":
       return { transform: `translate(${x + GROUP_TAB_INSET}, ${y + h})`, dir: 1 };
     case "bottom-right":
-      return { transform: `translate(${x + w - GROUP_TAB_INSET - tabWidth}, ${y + h})`, dir: 1 };
-    // Side tabs rotate with the boundary, binder-style
+      return { transform: `translate(${x + w - GROUP_TAB_INSET - labelWidth}, ${y + h})`, dir: 1 };
+    // Side labels rotate with the boundary, reading along the edge
     case "left":
-      return { transform: `translate(${x}, ${y + h / 2 + tabWidth / 2}) rotate(-90)`, dir: -1 };
+      return { transform: `translate(${x}, ${y + h / 2 + labelWidth / 2}) rotate(-90)`, dir: -1 };
     case "right":
-      return { transform: `translate(${x + w}, ${y + h / 2 - tabWidth / 2}) rotate(90)`, dir: -1 };
+      return { transform: `translate(${x + w}, ${y + h / 2 - labelWidth / 2}) rotate(90)`, dir: -1 };
   }
 }
 
@@ -200,8 +195,10 @@ function nearestTabSlot(rect: { x: number; y: number; width: number; height: num
 }
 
 /**
- * Appends one name tab docked to the given boundary slot. The outer group is
- * what morph transitions translate; the inner group carries the slot placement.
+ * Appends one group name label docked to the given boundary slot: an italic
+ * caption in the group-line color, sitting just outside the edge. The outer
+ * group is what morph transitions translate; the inner group carries the slot
+ * placement, and a transparent padded rect gives it a comfortable drag target.
  */
 function appendGroupTab(
   n2: d3.Selection<SVGGElement, unknown, null, undefined>,
@@ -210,49 +207,57 @@ function appendGroupTab(
   name: string,
   rect: { x: number; y: number; width: number; height: number },
   anchor: GroupTabAnchor,
-  theme: string,
+  color: string,
 ) {
   const g = n2.append("g").attr("class", cls).attr("data-group-id", id).attr("data-anchor", anchor).attr("pointer-events", "none");
   const inner = g.append("g");
   const label = inner
     .append("text")
-    .attr("text-anchor", "middle")
-    .attr("dominant-baseline", "central")
+    .attr("text-anchor", "start")
     .style("font-family", "Arial")
     .style("font-size", `${GROUP_TAB_FONT_SIZE}px`)
-    .style("font-weight", 600)
-    .style("fill", theme === "dark" ? GROUP_STROKE_COLOR : "#00274c")
+    .style("font-style", "italic")
+    .style("fill", color)
     .text(name);
 
-  // Fit the tab to its text, truncating on short edges (measurement is
+  // Fit the label to its edge, truncating on short ones (measurement is
   // unavailable in jsdom, where the character estimate keeps sizes stable)
   const node = label.node();
   const measure = () =>
     node && typeof node.getComputedTextLength === "function"
       ? node.getComputedTextLength()
-      : label.text().length * GROUP_TAB_FONT_SIZE * 0.62;
+      : label.text().length * GROUP_TAB_FONT_SIZE * 0.55;
   const sideways = anchor === "left" || anchor === "right";
   const edgeLength = sideways ? rect.height : rect.width;
-  const maxWidth = Math.max(48, edgeLength - GROUP_TAB_INSET * 2);
+  const maxWidth = Math.max(40, edgeLength - GROUP_TAB_INSET * 2);
   let textWidth = measure();
   let short = name;
-  while (short.length > 1 && textWidth + GROUP_TAB_PAD_X * 2 > maxWidth) {
+  while (short.length > 1 && textWidth > maxWidth) {
     short = short.slice(0, -1);
     label.text(`${short}…`);
     textWidth = measure();
   }
 
-  const tabWidth = textWidth + GROUP_TAB_PAD_X * 2;
-  const { transform, dir } = groupTabPlacement(rect, anchor, tabWidth);
+  const { transform, dir } = groupTabPlacement(rect, anchor, textWidth);
   inner.attr("transform", transform);
-  label.attr("x", tabWidth / 2).attr("y", (GROUP_TAB_HEIGHT / 2) * dir);
+  // dir -1: label above the line (baseline just above it); dir +1: below it
+  label.attr("x", 0).attr("y", dir < 0 ? -GROUP_TAB_GAP : GROUP_TAB_GAP).attr("dominant-baseline", dir < 0 ? "auto" : "hanging");
+
+  const hitTop = dir < 0 ? -(GROUP_TAB_GAP + GROUP_TAB_FONT_SIZE + GROUP_TAB_PAD) : -GROUP_TAB_PAD;
   inner
-    .insert("path", "text")
-    .attr("d", groupTabPath(tabWidth, dir))
-    .style("fill", theme === "dark" ? "rgba(169,199,232,0.12)" : "rgba(169,199,232,0.18)")
-    .style("stroke", GROUP_STROKE_COLOR)
-    .style("stroke-width", 2);
+    .insert("rect", "text")
+    .attr("x", -GROUP_TAB_PAD)
+    .attr("y", hitTop)
+    .attr("width", textWidth + GROUP_TAB_PAD * 2)
+    .attr("height", GROUP_TAB_GAP + GROUP_TAB_FONT_SIZE + GROUP_TAB_PAD * 2)
+    .style("fill", "transparent");
   return g;
+}
+
+/** The final rendered stroke of a boundary rect, so a label matches its line. */
+function boundaryStroke(n2: d3.Selection<SVGGElement, unknown, null, undefined>, id: string): string {
+  const rect = n2.select<SVGRectElement>(`g.element-group > rect#${CSS.escape(id)}`).node();
+  return rect?.style.stroke || GROUP_STROKE_COLOR;
 }
 
 /** Nearest ancestor of `id` with a box in `elements` — where ghosts shrink to. */
@@ -286,18 +291,17 @@ interface GroupTabMorph {
 function drawGroupTabs(
   n2: d3.Selection<SVGGElement, unknown, null, undefined>,
   data: N2Data,
-  theme: string,
   morph?: GroupTabMorph,
 ) {
   n2.selectAll(".group-name-tab").remove();
 
   const visible = walkVisibleElements(data.disciplines).filter(
-    ({ el }) => el.type === "group" && !isCollapsedContainer(el),
+    ({ el }) => CONTAINER_TYPES.has(el.type) && !isCollapsedContainer(el),
   );
 
   for (const { el } of visible) {
     const anchor = (el as N2ElementWithTab).tabAnchor ?? "top-left";
-    const tab = appendGroupTab(n2, "group-name-tab", el.id, el.name, el, anchor, theme);
+    const tab = appendGroupTab(n2, "group-name-tab", el.id, el.name, el, anchor, boundaryStroke(n2, el.id));
     if (!morph) continue;
     const prevRect = morph.prev.elements.get(el.id);
     const hadTab = prevRect && !morph.prev.visuals.get(el.id)?.label;
@@ -323,18 +327,19 @@ function drawGroupTabs(
 
   if (!morph) return;
 
-  // Ghost tabs for groups that just lost theirs (collapsed or hidden away)
+  // Ghost tabs for containers that just lost theirs (collapsed or hidden away)
   const live = new Set(visible.map(({ el }) => el.id));
   const groupInfo = new Map(
     walkElements(data.disciplines)
-      .filter(({ el }) => el.type === "group")
+      .filter(({ el }) => CONTAINER_TYPES.has(el.type))
       .map(({ el }) => [el.id, { name: el.name, anchor: (el as N2ElementWithTab).tabAnchor ?? "top-left" }] as const),
   );
   for (const [id, prevRect] of morph.prev.elements) {
     const info = groupInfo.get(id);
     if (info === undefined || live.has(id)) continue;
-    if (morph.prev.visuals.get(id)?.label) continue; // was collapsed: had no tab
-    const ghost = appendGroupTab(n2, "group-tab-ghost", id, info.name, prevRect, info.anchor, theme);
+    const prevVisual = morph.prev.visuals.get(id);
+    if (prevVisual?.label) continue; // was collapsed: had no tab
+    const ghost = appendGroupTab(n2, "group-tab-ghost", id, info.name, prevRect, info.anchor, prevVisual?.stroke ?? GROUP_STROKE_COLOR);
     const target = morph.next.elements.get(id) ?? nearestVisibleAncestor(id, morph.prev.parents, morph.next.elements);
     ghost
       .transition()
@@ -677,9 +682,9 @@ export default function N2Diagram() {
     morphDurationRef.current = null;
     if (morphMs && lastGeometryRef.current) {
       morphDiagram(n2, lastGeometryRef.current, nextGeometry, morphMs);
-      drawGroupTabs(n2, data, theme, { prev: lastGeometryRef.current, next: nextGeometry, duration: morphMs });
+      drawGroupTabs(n2, data, { prev: lastGeometryRef.current, next: nextGeometry, duration: morphMs });
     } else {
-      drawGroupTabs(n2, data, theme);
+      drawGroupTabs(n2, data);
     }
     lastGeometryRef.current = nextGeometry;
 
@@ -1267,7 +1272,7 @@ export default function N2Diagram() {
             tabNode.style("opacity", null);
           } else {
             tabNode.style("opacity", 0.25);
-            appendGroupTab(n2, "group-tab-preview", el.id, el.name, el, next, theme)
+            appendGroupTab(n2, "group-tab-preview", el.id, el.name, el, next, boundaryStroke(n2, el.id))
               .style("opacity", 0)
               .transition()
               .duration(120)
@@ -1282,7 +1287,7 @@ export default function N2Diagram() {
         });
       tabNode.call(drag);
     });
-  }, [toolMode, n2Data, theme, setGroupTabAnchor]);
+  }, [toolMode, n2Data, setGroupTabAnchor]);
 
   // Pan (view) mode: hover a coupling point to inspect its variables,
   // click to pin the inspection card onto the diagram.
