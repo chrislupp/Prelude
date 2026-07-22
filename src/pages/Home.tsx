@@ -10,6 +10,8 @@ import SettingsModal from "../components/SettingsModal";
 import logo from "../assets/prelude_logo.svg";
 
 // Deterministic pseudo-random starfield so the backdrop is stable per launch
+const MAX_DIAGRAM_FILE_BYTES = 10 * 1024 * 1024;
+
 const STARS = Array.from({ length: 90 }, (_, i) => {
   const h = Math.sin(i * 127.1) * 43758.5453;
   const r = (n: number) => {
@@ -112,6 +114,11 @@ export default function Home() {
     reader.onload = () => {
       loadContent(reader.result as string, null);
     };
+    if (file.size > MAX_DIAGRAM_FILE_BYTES) {
+      alert("File exceeds the 10 MB import limit");
+      e.target.value = "";
+      return;
+    }
     reader.onerror = () => {
       alert("Failed to read file");
     };

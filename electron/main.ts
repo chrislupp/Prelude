@@ -1,6 +1,6 @@
-import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, session } from "electron";
 import type { IpcMainInvokeEvent, OpenDialogOptions, SaveDialogOptions } from "electron";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { promises as fs } from "node:fs";
@@ -8,7 +8,23 @@ import { promises as fs } from "node:fs";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rendererDirectory = join(__dirname, "../renderer");
 const appDataDirectory = resolve(homedir(), ".prelude");
-const grantedFilePaths = new Set<string>();
+const appScheme = "prelude";
+const appHost = "renderer";
+const maxTextFileBytes = 10 * 1024 * 1024;
+const maxWriteBytes = 50 * 1024 * 1024;
+const grantedFilePaths = new Map<number, Set<string>>();
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: appScheme,
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+    },
+  },
+]);
 
 // Runtime app icon. In dev it lives in the repo's build/ dir; when packaged
 // it's copied into the app's resources (see electron-builder extraResources).
@@ -26,32 +42,77 @@ function normalizePath(path: unknown): string {
   return resolve(path);
 }
 
-function assertConfigPath(path: unknown): string {
+async function assertConfigPath(path: unknown): Promise<string> {
   const normalized = normalizePath(path);
   if (!isPathInside(normalized, appDataDirectory)) throw new Error("Path is outside the app data directory");
+  const pathParts = relative(appDataDirectory, normalized).split(sep).filter(Boolean);
+  let currentPath = appDataDirectory;
+  for (const part of pathParts) {
+    try {
+      const stat = await fs.lstat(currentPath);
+      if (stat.isSymbolicLink()) throw new Error("Symlinks are not permitted in the app data directory");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    currentPath = join(currentPath, part);
+  }
+  try {
+    const stat = await fs.lstat(currentPath);
+    if (stat.isSymbolicLink()) throw new Error("Symlinks are not permitted in the app data directory");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
   return normalized;
 }
 
-function assertReadableOrWritablePath(path: unknown): string {
+async function assertReadableOrWritablePath(event: IpcMainInvokeEvent, path: unknown): Promise<string> {
   const normalized = normalizePath(path);
-  if (isPathInside(normalized, appDataDirectory) || grantedFilePaths.has(normalized)) return normalized;
+  if (isPathInside(normalized, appDataDirectory)) return assertConfigPath(normalized);
+  if (grantedFilePaths.get(event.sender.id)?.has(normalized)) return normalized;
   throw new Error("File access requires a user-selected path");
 }
 
-function grantFilePath(path: string): string {
+function fileGrantsFor(event: IpcMainInvokeEvent): Set<string> {
+  const webContentsId = event.sender.id;
+  let grants = grantedFilePaths.get(webContentsId);
+  if (!grants) {
+    grants = new Set<string>();
+    grantedFilePaths.set(webContentsId, grants);
+    event.sender.once("destroyed", () => grantedFilePaths.delete(webContentsId));
+  }
+  return grants;
+}
+
+function grantFilePath(event: IpcMainInvokeEvent, path: string): string {
   const normalized = normalizePath(path);
-  grantedFilePaths.add(normalized);
+  fileGrantsFor(event).add(normalized);
   return normalized;
 }
 
-function grantSaveFilePath(path: string, filters: { name: string; extensions: string[] }[] | undefined): string {
-  const normalized = grantFilePath(path);
+function grantSaveFilePath(
+  event: IpcMainInvokeEvent,
+  path: string,
+  filters: { name: string; extensions: string[] }[] | undefined,
+): string {
+  const normalized = grantFilePath(event, path);
+  const grants = fileGrantsFor(event);
   for (const extension of filters?.flatMap((filter) => filter.extensions) ?? []) {
     if (!normalized.toLowerCase().endsWith(`.${extension.toLowerCase()}`)) {
-      grantedFilePaths.add(`${normalized}.${extension}`);
+      grants.add(`${normalized}.${extension}`);
     }
   }
   return normalized;
+}
+
+async function readTextFile(path: string): Promise<string> {
+  const stat = await fs.stat(path);
+  if (!stat.isFile()) throw new Error("Path is not a regular file");
+  if (stat.size > maxTextFileBytes) throw new Error("File exceeds the 10 MB import limit");
+  return fs.readFile(path, "utf-8");
+}
+
+function assertWriteSize(size: number): void {
+  if (size > maxWriteBytes) throw new Error("File exceeds the 50 MB write limit");
 }
 
 function isTrustedRendererUrl(url: string): boolean {
@@ -64,7 +125,8 @@ function isTrustedRendererUrl(url: string): boolean {
     }
   }
   try {
-    return isPathInside(resolve(fileURLToPath(url)), rendererDirectory);
+    const parsed = new URL(url);
+    return parsed.protocol === `${appScheme}:` && parsed.host === appHost;
   } catch {
     return false;
   }
@@ -87,6 +149,25 @@ function sanitizeFilters(filters: unknown): { name: string; extensions: string[]
     .map((filter) => ({ name: filter.name, extensions: filter.extensions }));
 }
 
+function registerAppProtocol(): void {
+  protocol.handle(appScheme, (request) => {
+    try {
+      const url = new URL(request.url);
+      if (url.host !== appHost) return new Response("Not found", { status: 404 });
+      const assetPath = resolve(rendererDirectory, `.${decodeURIComponent(url.pathname)}`);
+      if (!isPathInside(assetPath, rendererDirectory)) return new Response("Not found", { status: 404 });
+      return net.fetch(pathToFileURL(assetPath).toString());
+    } catch {
+      return new Response("Not found", { status: 404 });
+    }
+  });
+}
+
+function configureSessionSecurity(): void {
+  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
+}
+
 function createWindow(): void {
   const win = new BrowserWindow({
     title: "Prelude",
@@ -99,6 +180,7 @@ function createWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      webviewTag: false,
     },
   });
 
@@ -112,7 +194,7 @@ function createWindow(): void {
   if (devUrl) {
     win.loadURL(devUrl);
   } else {
-    win.loadFile(join(__dirname, "../renderer/index.html"));
+    win.loadURL(`${appScheme}://${appHost}/index.html`);
   }
 }
 
@@ -125,7 +207,7 @@ function registerIpc(): void {
       defaultPath: typeof options?.defaultPath === "string" ? basename(options.defaultPath) : undefined,
       filters,
     });
-    return result.canceled || !result.filePath ? null : grantSaveFilePath(result.filePath, filters);
+    return result.canceled || !result.filePath ? null : grantSaveFilePath(event, result.filePath, filters);
   });
 
   ipcMain.handle("dialog:open", async (event, options: OpenDialogOptions) => {
@@ -135,7 +217,7 @@ function registerIpc(): void {
       filters: sanitizeFilters(options?.filters),
       properties: ["openFile"],
     });
-    return result.canceled || result.filePaths.length === 0 ? null : grantFilePath(result.filePaths[0]);
+    return result.canceled || result.filePaths.length === 0 ? null : grantFilePath(event, result.filePaths[0]);
   });
 
   ipcMain.handle("dialog:openRecent", async (event, path: string) => {
@@ -150,52 +232,53 @@ function registerIpc(): void {
       detail: candidate,
     });
     if (confirmation.response !== 1) return null;
-    const grantedPath = grantFilePath(candidate);
-    return { path: grantedPath, content: await fs.readFile(grantedPath, "utf-8") };
+    const grantedPath = grantFilePath(event, candidate);
+    return { path: grantedPath, content: await readTextFile(grantedPath) };
   });
 
-  ipcMain.handle("fs:readTextFile", (event, path: string) => {
+  ipcMain.handle("fs:readTextFile", async (event, path: string) => {
     assertTrustedSender(event);
-    return fs.readFile(assertReadableOrWritablePath(path), "utf-8");
+    return readTextFile(await assertReadableOrWritablePath(event, path));
   });
 
-  ipcMain.handle("fs:writeTextFile", (event, path: string, contents: string) => {
+  ipcMain.handle("fs:writeTextFile", async (event, path: string, contents: string) => {
     assertTrustedSender(event);
     if (typeof contents !== "string") throw new Error("Invalid file contents");
-    return fs.writeFile(assertReadableOrWritablePath(path), contents, "utf-8");
+    assertWriteSize(Buffer.byteLength(contents, "utf-8"));
+    return fs.writeFile(await assertReadableOrWritablePath(event, path), contents, "utf-8");
   });
 
-  ipcMain.handle("fs:writeBinaryFile", (event, path: string, data: Uint8Array) => {
+  ipcMain.handle("fs:writeBinaryFile", async (event, path: string, data: Uint8Array) => {
     assertTrustedSender(event);
     if (!(data instanceof Uint8Array)) throw new Error("Invalid binary data");
-    return fs.writeFile(assertReadableOrWritablePath(path), Buffer.from(data));
+    assertWriteSize(data.byteLength);
+    return fs.writeFile(await assertReadableOrWritablePath(event, path), Buffer.from(data));
   });
 
   ipcMain.handle("fs:exists", async (event, path: string) => {
     assertTrustedSender(event);
     try {
-      await fs.access(assertReadableOrWritablePath(path));
+      await fs.access(await assertReadableOrWritablePath(event, path));
       return true;
     } catch {
       return false;
     }
   });
 
-  ipcMain.handle("fs:mkdir", (event, path: string, recursive: boolean) => {
+  ipcMain.handle("fs:mkdir", async (event, path: string, recursive: boolean) => {
     assertTrustedSender(event);
-    return fs.mkdir(assertConfigPath(path), { recursive: recursive === true }).then(() => undefined);
+    await fs.mkdir(await assertConfigPath(path), { recursive: recursive === true });
   });
 
-  ipcMain.handle("fs:readDir", (event, path: string) => {
+  ipcMain.handle("fs:readDir", async (event, path: string) => {
     assertTrustedSender(event);
-    return fs.readdir(assertConfigPath(path), { withFileTypes: true }).then((entries) =>
-      entries.map((e) => ({ name: e.name, isDirectory: e.isDirectory() })),
-    );
+    const entries = await fs.readdir(await assertConfigPath(path), { withFileTypes: true });
+    return entries.map((e) => ({ name: e.name, isDirectory: e.isDirectory() }));
   });
 
-  ipcMain.handle("fs:remove", (event, path: string) => {
+  ipcMain.handle("fs:remove", async (event, path: string) => {
     assertTrustedSender(event);
-    return fs.rm(assertConfigPath(path), { recursive: true, force: true });
+    return fs.rm(await assertConfigPath(path), { recursive: true, force: true });
   });
 
   ipcMain.handle("path:homeDir", (event) => {
@@ -217,6 +300,8 @@ app.whenReady().then(() => {
     app.dock?.setIcon(iconPath);
   }
 
+  registerAppProtocol();
+  configureSessionSecurity();
   registerIpc();
   createWindow();
 

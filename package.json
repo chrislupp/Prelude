@@ -55,6 +55,15 @@
   "build": {
     "appId": "com.clupp.prelude",
     "productName": "Prelude",
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    },
+    "forceCodeSigning": true,
     "directories": {
       "output": "release",
       "buildResources": "build"
