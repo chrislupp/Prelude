@@ -24,6 +24,8 @@ export const saveDialog = (options: {
 
 export const openDialog = (options: { title?: string; filters?: FileFilter[] }): Promise<string | null> =>
   api().openDialog(options);
+export const openRecent = (path: string): Promise<{ path: string; content: string } | null> =>
+  api().openRecent(path);
 
 export const readTextFile = (path: string): Promise<string> => api().readTextFile(path);
 export const writeTextFile = (path: string, contents: string): Promise<void> =>

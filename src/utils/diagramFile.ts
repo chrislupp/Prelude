@@ -10,6 +10,7 @@ import {
   mkdir,
   homeDir,
   join,
+  openRecent,
 } from "./desktop";
 
 /** A saved way of looking at the diagram: camera transform + collapse state. */
@@ -194,10 +195,11 @@ export async function openDiagramDialog(): Promise<{ path: string; content: stri
   return { path, content };
 }
 
-export async function readDiagramFile(path: string): Promise<string> {
-  const content = await readTextFile(path);
-  await addRecentFile(path);
-  return content;
+export async function readDiagramFile(path: string): Promise<{ path: string; content: string } | null> {
+  const result = await openRecent(path);
+  if (!result) return null;
+  await addRecentFile(result.path);
+  return result;
 }
 
 const MAX_RECENT = 6;

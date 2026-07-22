@@ -1,6 +1,7 @@
 import type { N2StyleInput } from "mdo-n2";
 import { exists, isElectron, mkdir, readDir, readTextFile, writeTextFile, remove, homeDir, join } from "./desktop";
 import { DEFAULT_DIAGRAM_STYLE } from "./diagramStyle";
+import { assertSafeFileId } from "./safeFileId";
 
 /** App-level boundary styling that rides along with an N2 style template. */
 export interface BoundaryStyle {
@@ -203,11 +204,11 @@ export async function saveUserStyleTemplate(template: DiagramStyleTemplate): Pro
   const dir = await stylesPath();
   if (!(await exists(dir))) await mkdir(dir);
   const data = { name: template.name, style: template.style, boundary: template.boundary };
-  await writeTextFile(await join(dir, `${template.id}.json`), JSON.stringify(data, null, 2));
+  await writeTextFile(await join(dir, `${assertSafeFileId(template.id)}.json`), JSON.stringify(data, null, 2));
 }
 
 export async function deleteUserStyleTemplate(id: string): Promise<void> {
   if (!isElectron()) return;
-  const path = await join(await stylesPath(), `${id}.json`);
+  const path = await join(await stylesPath(), `${assertSafeFileId(id)}.json`);
   if (await exists(path)) await remove(path);
 }

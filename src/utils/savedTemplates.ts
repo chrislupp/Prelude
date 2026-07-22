@@ -1,5 +1,6 @@
 import { exists, mkdir, readDir, readTextFile, writeTextFile, remove, homeDir, join } from "./desktop";
 import { N2Template } from "mdo-n2";
+import { assertSafeFileId } from "./safeFileId";
 
 const CONFIG_DIR = ".prelude";
 const TEMPLATES_DIR = "templates";
@@ -48,7 +49,7 @@ export async function saveTemplate(template: N2Template): Promise<void> {
   };
 
   // Find a unique filename — avoid overwriting a saved template with a different name
-  let filename = template.id;
+  let filename = assertSafeFileId(template.id);
   let n = 2;
   while (true) {
     const filePath = await join(dir, `${filename}.json`);
@@ -64,7 +65,7 @@ export async function saveTemplate(template: N2Template): Promise<void> {
 
 export async function deleteSavedTemplate(id: string): Promise<void> {
   const dir = await templatesPath();
-  const path = await join(dir, `${id}.json`);
+  const path = await join(dir, `${assertSafeFileId(id)}.json`);
   if (await exists(path)) {
     await remove(path);
   }

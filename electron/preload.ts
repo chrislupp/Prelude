@@ -21,6 +21,8 @@ const electronAPI = {
     ipcRenderer.invoke("dialog:save", options),
   openDialog: (options: OpenDialogOptions): Promise<string | null> =>
     ipcRenderer.invoke("dialog:open", options),
+  openRecent: (path: string): Promise<{ path: string; content: string } | null> =>
+    ipcRenderer.invoke("dialog:openRecent", path),
   readTextFile: (path: string): Promise<string> => ipcRenderer.invoke("fs:readTextFile", path),
   writeTextFile: (path: string, contents: string): Promise<void> =>
     ipcRenderer.invoke("fs:writeTextFile", path, contents),

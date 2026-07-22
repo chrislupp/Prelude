@@ -85,7 +85,8 @@ export default function Home() {
 
   const handleOpenRecent = async (path: string) => {
     try {
-      loadContent(await readDiagramFile(path), path);
+      const result = await readDiagramFile(path);
+      if (result) loadContent(result.content, result.path);
     } catch (err) {
       alert(`Failed to open file: ${(err as Error).message}`);
     }
