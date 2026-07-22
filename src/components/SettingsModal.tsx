@@ -15,8 +15,8 @@ const THEMES: { value: Theme; label: string; description: string }[] = [
 type SettingsSection = "appearance" | "diagram-style";
 
 const SECTIONS: { id: SettingsSection; label: string }[] = [
-  { id: "appearance", label: "Appearance" },
   { id: "diagram-style", label: "Diagram Style" },
+  { id: "appearance", label: "Appearance" },
 ];
 
 function AppearancePanel() {
@@ -61,7 +61,7 @@ function AppearancePanel() {
 }
 
 export default function SettingsModal({ onClose }: SettingsModalProps) {
-  const [section, setSection] = useState<SettingsSection>("appearance");
+  const [section, setSection] = useState<SettingsSection>("diagram-style");
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -81,7 +81,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
       data-testid="settings-backdrop"
     >
       <div
-        className="flex w-[640px] flex-col rounded-xl border border-chrome-700 bg-chrome-900 shadow-2xl shadow-black/50"
+        className="flex h-[70vh] max-h-[42rem] w-[680px] flex-col rounded-xl border border-chrome-700 bg-chrome-900 shadow-2xl shadow-black/50"
         onClick={(e) => e.stopPropagation()}
         data-testid="settings-modal"
       >
@@ -106,7 +106,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
               ))}
             </div>
           </nav>
-          <div className="max-h-[70vh] flex-1 overflow-y-auto p-6">
+          <div className="min-h-0 flex-1 overflow-y-auto p-6">
             {section === "appearance" ? <AppearancePanel /> : <DiagramStylePanel />}
           </div>
         </div>

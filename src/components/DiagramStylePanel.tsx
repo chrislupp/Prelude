@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { color as parseCssColor } from "d3";
+import { color as parseCssColor, hsl as d3Hsl } from "d3";
 import { useDiagramStyle } from "../context/DiagramStyleContext";
 
 const ELEMENT_TYPES = [
@@ -31,11 +31,84 @@ function parseColorInput(value: string): string | null {
   return parsed ? parsed.formatHex() : null;
 }
 
+/** Accepts "29, 78, 216" triplets as well as anything parseColorInput takes. */
+function parseRgbInput(value: string): string | null {
+  const m = value.trim().match(/^(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})$/);
+  return parseColorInput(m ? `rgb(${m[1]}, ${m[2]}, ${m[3]})` : value);
+}
+
+/** Accepts "224, 76%, 48%" (with or without %) as well as full CSS colors. */
+function parseHslInput(value: string): string | null {
+  const m = value.trim().match(/^(\d{1,3}(?:\.\d+)?)\s*,\s*(\d{1,3}(?:\.\d+)?)%?\s*,\s*(\d{1,3}(?:\.\d+)?)%?$/);
+  return parseColorInput(m ? `hsl(${m[1]}, ${m[2]}%, ${m[3]}%)` : value);
+}
+
+function formatRgb(hex: string): string {
+  const c = parseCssColor(hex)?.rgb();
+  return c ? `${c.r}, ${c.g}, ${c.b}` : hex;
+}
+
+function formatHsl(hex: string): string {
+  const c = d3Hsl(hex);
+  const h = Number.isNaN(c.h) ? 0 : Math.round(c.h);
+  const s = Number.isNaN(c.s) ? 0 : Math.round(c.s * 100);
+  return `${h}, ${s}%, ${Math.round(c.l * 100)}%`;
+}
+
 function SectionLabel({ children }: { children: string }) {
   return <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">{children}</p>;
 }
 
-function ColorField({
+/**
+ * One representation of a color. Holds what the user typed and commits as soon
+ * as the text parses; it only snaps to the canonical form on blur or when the
+ * color changes from elsewhere (sibling field, swatch, template applied), so
+ * typing/pasting is never clobbered mid-edit.
+ */
+function ColorTextField({
+  hex,
+  display,
+  parse,
+  onChange,
+  widthClass,
+  testId,
+}: {
+  hex: string;
+  display: (hex: string) => string;
+  parse: (text: string) => string | null;
+  onChange: (hex: string) => void;
+  widthClass: string;
+  testId: string;
+}) {
+  const canonical = display(hex);
+  const [draft, setDraft] = useState(canonical);
+  useEffect(() => {
+    setDraft((d) => (parse(d) === hex ? d : canonical));
+  }, [hex, canonical, parse]);
+
+  return (
+    <input
+      type="text"
+      value={draft}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        const parsed = parse(e.target.value);
+        if (parsed && parsed !== hex) onChange(parsed);
+      }}
+      onBlur={() => setDraft(canonical)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+      }}
+      spellCheck={false}
+      data-testid={testId}
+      className={`${widthClass} rounded-md border border-chrome-700 bg-chrome-950 px-1.5 py-0.5 font-mono text-[10px] text-chrome-200 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500`}
+    />
+  );
+}
+
+const COLOR_COLS = { label: "w-[7.5rem] shrink-0", hex: "w-[4.2rem]", rgb: "w-[5.4rem]", hsl: "w-[6rem]" };
+
+function ColorRow({
   label,
   value,
   onChange,
@@ -47,43 +120,20 @@ function ColorField({
   testId: string;
 }) {
   const hex = toHexColor(value);
-  // The text field holds what the user typed; it commits as soon as the text
-  // parses, and only snaps to the canonical hex on blur or an outside change
-  // (template applied, revert) so typing/pasting is never clobbered mid-edit.
-  const [draft, setDraft] = useState(hex);
-  useEffect(() => {
-    setDraft((d) => (parseColorInput(d) === hex ? d : hex));
-  }, [hex]);
-
   return (
-    <label className="flex items-center justify-between gap-2">
-      <span className="text-xs text-chrome-300">{label}</span>
-      <span className="flex items-center gap-1.5">
-        <input
-          type="text"
-          value={draft}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            const parsed = parseColorInput(e.target.value);
-            if (parsed) onChange(parsed);
-          }}
-          onBlur={() => setDraft(hex)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") e.currentTarget.blur();
-          }}
-          spellCheck={false}
-          data-testid={`${testId}-hex`}
-          className="w-[4.5rem] rounded-md border border-chrome-700 bg-chrome-950 px-1.5 py-0.5 font-mono text-[10px] text-chrome-200 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-        />
-        <input
-          type="color"
-          value={hex}
-          onChange={(e) => onChange(e.target.value)}
-          data-testid={testId}
-          className="h-6 w-8 cursor-pointer rounded border border-chrome-700 bg-transparent p-0"
-        />
-      </span>
-    </label>
+    <div className="flex items-center gap-1.5">
+      <span className={`${COLOR_COLS.label} text-xs text-chrome-300`}>{label}</span>
+      <ColorTextField hex={hex} display={(h) => h} parse={parseColorInput} onChange={onChange} widthClass={COLOR_COLS.hex} testId={`${testId}-hex`} />
+      <ColorTextField hex={hex} display={formatRgb} parse={parseRgbInput} onChange={onChange} widthClass={COLOR_COLS.rgb} testId={`${testId}-rgb`} />
+      <ColorTextField hex={hex} display={formatHsl} parse={parseHslInput} onChange={onChange} widthClass={COLOR_COLS.hsl} testId={`${testId}-hsl`} />
+      <input
+        type="color"
+        value={hex}
+        onChange={(e) => onChange(e.target.value)}
+        data-testid={testId}
+        className="h-6 w-8 shrink-0 cursor-pointer rounded border border-chrome-700 bg-transparent p-0"
+      />
+    </div>
   );
 }
 
@@ -260,10 +310,16 @@ export default function DiagramStylePanel() {
         )}
       </div>
 
-      <SectionLabel>Element colors</SectionLabel>
-      <div className="mb-4 grid grid-cols-2 gap-x-6 gap-y-1.5">
+      <SectionLabel>Colors</SectionLabel>
+      <div className="mb-1 flex items-center gap-1.5" aria-hidden>
+        <span className={COLOR_COLS.label} />
+        <span className={`${COLOR_COLS.hex} font-mono text-[9px] uppercase tracking-wider text-chrome-400`}>Hex</span>
+        <span className={`${COLOR_COLS.rgb} font-mono text-[9px] uppercase tracking-wider text-chrome-400`}>RGB</span>
+        <span className={`${COLOR_COLS.hsl} font-mono text-[9px] uppercase tracking-wider text-chrome-400`}>HSL</span>
+      </div>
+      <div className="mb-4 flex flex-col gap-1.5">
         {ELEMENT_TYPES.map(({ key, label }) => (
-          <ColorField
+          <ColorRow
             key={key}
             label={label}
             value={resolved.elements[key].strokeColor}
@@ -271,35 +327,41 @@ export default function DiagramStylePanel() {
             testId={`style-color-${key}`}
           />
         ))}
-        <ColorField
+        <ColorRow
           label="Container boundary"
           value={boundary.groupStroke}
           onChange={(c) => updateBoundary({ groupStroke: c })}
           testId="style-color-boundary"
         />
-      </div>
-
-      <SectionLabel>Connections</SectionLabel>
-      <div className="mb-4 grid grid-cols-2 gap-x-6 gap-y-1.5">
-        <ColorField
+        <ColorRow
           label="Connection line"
           value={resolved.connection.lineColor}
           onChange={(c) => updateStyle({ connection: { lineColor: c } })}
           testId="style-color-connection"
         />
+        <ColorRow
+          label="Coupling point"
+          value={resolved.couplingPoint.stroke}
+          onChange={(c) => updateStyle({ couplingPoint: { stroke: c } })}
+          testId="style-color-coupling"
+        />
+        <ColorRow
+          label="Process line"
+          value={resolved.process.lineColor}
+          onChange={(c) => updateStyle({ process: { lineColor: c } })}
+          testId="style-color-process"
+        />
+      </div>
+
+      <SectionLabel>Lines &amp; points</SectionLabel>
+      <div className="mb-4 grid grid-cols-2 gap-x-6 gap-y-1.5">
         <NumberField
-          label="Line width"
+          label="Connection width"
           value={resolved.connection.lineWidth}
           onChange={(n) => updateStyle({ connection: { lineWidth: n } })}
           min={1}
           max={30}
           testId="style-connection-width"
-        />
-        <ColorField
-          label="Coupling point"
-          value={resolved.couplingPoint.stroke}
-          onChange={(c) => updateStyle({ couplingPoint: { stroke: c } })}
-          testId="style-color-coupling"
         />
         <NumberField
           label="Point radius"
@@ -310,18 +372,8 @@ export default function DiagramStylePanel() {
           step={0.5}
           testId="style-coupling-radius"
         />
-      </div>
-
-      <SectionLabel>Process lines</SectionLabel>
-      <div className="mb-4 grid grid-cols-2 gap-x-6 gap-y-1.5">
-        <ColorField
-          label="Process line"
-          value={resolved.process.lineColor}
-          onChange={(c) => updateStyle({ process: { lineColor: c } })}
-          testId="style-color-process"
-        />
         <NumberField
-          label="Line width"
+          label="Process width"
           value={resolved.process.lineWidth}
           onChange={(n) => updateStyle({ process: { lineWidth: n } })}
           min={0.5}

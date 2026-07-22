@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { useLayoutEffect } from "react";
-import { render, screen, act } from "@testing-library/react";
+import { render, screen, act, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { N2Data, N2Element } from "mdo-n2";
@@ -60,6 +60,14 @@ describe("N2Diagram", () => {
     const { container } = renderDiagram();
     const group = container.querySelector("svg > g#n2");
     expect(group).toBeInTheDocument();
+  });
+
+  it("Cmd+, toggles the settings modal", () => {
+    renderDiagram();
+    fireEvent.keyDown(document, { key: ",", metaKey: true });
+    expect(screen.getByTestId("settings-modal")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: ",", ctrlKey: true });
+    expect(screen.queryByTestId("settings-modal")).not.toBeInTheDocument();
   });
 
   it("applies the stored diagram style template to element strokes", () => {

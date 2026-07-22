@@ -26,14 +26,28 @@ describe("SettingsModal", () => {
     document.documentElement.classList.remove("light");
   });
 
-  it("shows dark selected by default", () => {
+  async function openAppearance() {
     renderModal();
+    await userEvent.click(screen.getByTestId("settings-section-appearance"));
+  }
+
+  it("opens Diagram Style first and lists Appearance last", () => {
+    renderModal();
+    expect(screen.getByTestId("style-template-select")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /Diagram Style|Appearance/ }).map((button) => button.textContent)).toEqual([
+      "Diagram Style",
+      "Appearance",
+    ]);
+  });
+
+  it("shows dark selected by default", async () => {
+    await openAppearance();
     expect(screen.getByTestId("theme-dark-btn")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("theme-light-btn")).toHaveAttribute("aria-pressed", "false");
   });
 
   it("clicking Light switches theme and persists it", async () => {
-    renderModal();
+    await openAppearance();
     await userEvent.click(screen.getByTestId("theme-light-btn"));
     expect(screen.getByTestId("theme-light-btn")).toHaveAttribute("aria-pressed", "true");
     expect(document.documentElement.classList.contains("light")).toBe(true);
@@ -105,6 +119,27 @@ describe("SettingsModal", () => {
       expect(storedStyle().style.elements.solver.strokeColor).toBe("#1a2b3c");
       fireEvent.change(screen.getByTestId("style-color-datablock-hex"), { target: { value: "tomato" } });
       expect(storedStyle().style.elements.datablock.strokeColor).toBe("#ff6347");
+    });
+
+    it("hex, RGB, and HSL fields stay in sync when any one is edited", async () => {
+      await openDiagramStyle();
+      const hexField = screen.getByTestId("style-color-driver-hex") as HTMLInputElement;
+      const rgbField = screen.getByTestId("style-color-driver-rgb") as HTMLInputElement;
+      const hslField = screen.getByTestId("style-color-driver-hsl") as HTMLInputElement;
+
+      fireEvent.change(rgbField, { target: { value: "255, 0, 0" } });
+      expect(storedStyle().style.elements.driver.strokeColor).toBe("#ff0000");
+      expect(hexField.value).toBe("#ff0000");
+      expect(hslField.value).toBe("0, 100%, 50%");
+
+      fireEvent.change(hslField, { target: { value: "120, 100%, 25%" } });
+      expect(storedStyle().style.elements.driver.strokeColor).toBe("#008000");
+      expect(hexField.value).toBe("#008000");
+      expect(rgbField.value).toBe("0, 128, 0");
+
+      fireEvent.change(hexField, { target: { value: "#0000ff" } });
+      expect(rgbField.value).toBe("0, 0, 255");
+      expect(hslField.value).toBe("240, 100%, 50%");
     });
 
     it("ignores unparseable text and snaps the field back on blur", async () => {

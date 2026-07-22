@@ -9,9 +9,9 @@ import { isElectron } from "../utils/desktop";
 import SettingsModal from "../components/SettingsModal";
 import logo from "../assets/prelude_logo.svg";
 
-// Deterministic pseudo-random starfield so the backdrop is stable per launch
 const MAX_DIAGRAM_FILE_BYTES = 10 * 1024 * 1024;
 
+// Deterministic pseudo-random starfield so the backdrop is stable per launch
 const STARS = Array.from({ length: 90 }, (_, i) => {
   const h = Math.sin(i * 127.1) * 43758.5453;
   const r = (n: number) => {
@@ -96,6 +96,11 @@ export default function Home() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+        e.preventDefault();
+        setSettingsOpen((o) => !o);
+        return;
+      }
       if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
       if (settingsOpenRef.current) return;
       if (e.key === "n") handleNew();
@@ -109,16 +114,16 @@ export default function Home() {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      loadContent(reader.result as string, null);
-    };
     if (file.size > MAX_DIAGRAM_FILE_BYTES) {
       alert("File exceeds the 10 MB import limit");
       e.target.value = "";
       return;
     }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      loadContent(reader.result as string, null);
+    };
     reader.onerror = () => {
       alert("Failed to read file");
     };
