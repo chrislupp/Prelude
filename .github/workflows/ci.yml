@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - "release/**"
+      - "support/**"
+  pull_request:
+    branches:
+      - main
+      - develop
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Prelude
+        uses: actions/checkout@v6
+        with:
+          path: Catinaccio
+
+      - name: Check out mdo-n2
+        uses: actions/checkout@v6
+        with:
+          repository: chrislupp/mdo-n2
+          path: mdo-n2
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+
+      - name: Install dependencies
+        working-directory: Catinaccio
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        working-directory: Catinaccio
+        run: bun run build
+
+      - name: Test
+        working-directory: Catinaccio
+        run: bun run test
+
+  security:
+    name: Dependency and secret scan
+    if: github.event_name == 'pull_request' && github.base_ref == 'develop'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Prelude
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          path: Catinaccio
+
+      - name: Scan for exposed secrets
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check out mdo-n2
+        uses: actions/checkout@v6
+        with:
+          repository: chrislupp/mdo-n2
+          path: mdo-n2
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+
+      - name: Install dependencies
+        working-directory: Catinaccio
+        run: bun install --frozen-lockfile
+
+      - name: Audit dependencies
+        working-directory: Catinaccio
+        run: bun audit

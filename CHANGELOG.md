@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Documentation & Infrastructure
 
 - Added agent guidance that requires changelog entries to accompany feature, fix, security, dependency, tooling, and release changes.
+- Added CI builds/tests and dependency/secret scans for pull requests into `develop`, plus a label-driven signed and notarized macOS release pipeline.
 
 ## [0.1.0] - 2026-07-15
 
