@@ -1,33 +1,39 @@
 # Changelog
 
-All notable changes to Prelude are documented in this file.
+All notable changes to this project will be documented in this file.
 
-## Unreleased
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-### Added
+## [Unreleased]
+
+### Features
 
 - Diagram style templates and a dedicated Settings editor for colors, line weights, typography, and container boundaries.
 - HEX, RGB, and HSL color inputs that stay synchronized, plus a `Cmd/Ctrl + ,` shortcut for Settings.
 - Dashed group boundaries, group name tabs, and richer connection-path previews.
 - Driver coupling controls for namespaced variables and a click-to-wire patch-bay connection editor.
+- Consolidated view controls into a bottom-left control pill, improved home/fit camera transitions, and centralized diagram styling.
 
-### Changed
+### Bug Fixes
 
-- Consolidated view controls into a bottom-left control pill and improved home/fit camera transitions.
-- Refined export presentation and centralized diagram styling.
-- Settings now opens to Diagram Style, keeps a stable height while switching sections, and places Appearance last.
+- Fixed Settings to retain a stable window size while switching sections.
+- Fixed Bun development startup by bootstrapping Electron's on-demand binary and preventing `ELECTRON_RUN_AS_NODE` from affecting the app.
 
 ### Security
 
 - Updated vulnerable dependencies and added Electron IPC sender validation, sandboxing, restricted filesystem access, and a restrictive CSP.
 - Hardened Electron permissions, navigation, file grants, app-data path handling, import/write limits, custom `prelude://` loading, and package-time fuses.
-- Made Bun development reliably bootstrap Electron's on-demand binary and prevent `ELECTRON_RUN_AS_NODE` from affecting the development app.
 
-## 0.1.0 — 2026-07-15
+### Documentation & Infrastructure
+
+- Added agent guidance that requires changelog entries to accompany feature, fix, security, dependency, tooling, and release changes.
+
+## [0.1.0] - 2026-07-15
 
 Initial Prelude release: an augmented N2 diagram editor for creating, editing, viewing, and exporting multidisciplinary design diagrams.
 
-### Added
+### Features
 
 - Interactive N2 diagrams with pan, zoom, fit-to-screen, toolbar modes, keyboard shortcuts, and a landing page workflow.
 - Element, type, template, input/output, group, and partition editing, including nested containers and ID validation.
@@ -37,11 +43,20 @@ Initial Prelude release: an augmented N2 diagram editor for creating, editing, v
 - Collapsible groups and partitions, animated diagram morphing, and saved diagram views.
 - Persistent dark and light themes, an instrument-chrome visual design, Prelude branding, and desktop icons.
 
-### Changed
+### Bug Fixes
+
+- Fixed export-mode reversion, diagram bounding-box calculations, and process-line hover styling.
+
+### Documentation & Infrastructure
 
 - Migrated the desktop shell from Tauri to Electron.
 - Migrated package management and development scripts to Bun.
-
-### Quality
-
 - Added a Vitest suite covering core diagram editing, file workflows, and interface behavior.
+
+### Note
+
+Prelude is pre-1.0 software. Its user interface, file format, and APIs may
+change before the first stable major release.
+
+[Unreleased]: https://github.com/chrislupp/Catinaccio/compare/0.1.0...HEAD
+[0.1.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.1.0

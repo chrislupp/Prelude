@@ -1,55 +1,133 @@
-# CLAUDE.md
-
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+# AI Agent Guidelines for Prelude
 
 ## Project Overview
 
-Prelude is an Augmented N2 Diagram Editor — an Electron desktop app for creating, editing, and visualizing N2 (Design Structure Matrix) diagrams used in multidisciplinary design optimization (MDO). Licensed under AGPL-3.0.
+Prelude is an augmented N2 Diagram Editor: an Electron desktop application for
+creating, editing, viewing, and exporting N2 (Design Structure Matrix) diagrams
+used in multidisciplinary design optimization. It is licensed under AGPL-3.0.
 
-## Commands
+## Build System
 
-- `npm run dev` — Launch the Electron app with electron-vite (HMR renderer)
-- `npm run build` — TypeScript check + electron-vite production build (main/preload/renderer)
-- `npm run package` — Build then produce installers via electron-builder (AppImage/deb, dmg, nsis)
-- `npm test` — Run all tests (Vitest with jsdom)
+### Requirements
 
-Tests are colocated with source files as `*.test.tsx`. There is no single-test filter configured; use `npx vitest run src/path/to/File.test.tsx` to run a specific test file.
+- Bun 1.3.14 (the package manager and script runner)
+- A current Node.js installation for the Electron development launcher
+- macOS code-signing credentials only when producing a signed macOS package
 
-## Architecture
+### Install
 
-**Frontend (renderer)**: React 19 + TypeScript, built with Vite (via electron-vite), styled with Tailwind CSS 4. Uses HashRouter so production `file://` loading works.
+```bash
+bun install
+```
 
-**Desktop shell (Electron)**: `electron/main.ts` creates the BrowserWindow and registers `ipcMain` handlers for native file dialogs, filesystem access, and path utilities. `electron/preload.ts` exposes those over a typed `window.electronAPI` via `contextBridge` (`contextIsolation: true`, `nodeIntegration: false`). The renderer never touches Node directly — all native calls go through `src/utils/desktop.ts`, which wraps `window.electronAPI` and provides `isElectron()`.
+### Development
 
-**PDF export** is pure-JS in the renderer: `src/utils/svgToPdf.ts` uses `jspdf` + `svg2pdf.js` to turn an SVG string into PDF bytes, then writes them via the `writeBinaryFile` IPC bridge. No native/Rust toolchain.
+```bash
+bun run dev
+```
 
-**Visualization**: D3.js renders N2 diagrams as SVGs. The `N2Diagram` page owns all D3 zoom/pan logic via refs (`svgRef`, `zoomBehaviorRef`).
+`scripts/dev.mjs` installs Electron's on-demand binary when necessary and
+removes `ELECTRON_RUN_AS_NODE` before starting `electron-vite`. Do not bypass
+this script when testing the desktop application.
 
-### Key local dependency
+### Build, package, and test
 
-`mdo-n2` (linked via `file:../mdo-n2`) is a sibling package that provides all N2 data structures and rendering:
-- `N2Data` — main container, orchestrates layout and calls `createDiagram()` to render into a D3 selection
-- `N2Element` — represents disciplines, solvers, optimizers, groups, partitions, etc.
-- `validateInput()` / `convert()` — JSON schema validation and conversion to `N2Data`
-- `exportSVG()` — standalone SVG export
+```bash
+bun run build                         # TypeScript check and production build
+bun run test                          # Full Vitest suite
+bun run test -- src/path/File.test.tsx # One test file
+bun run package                       # Build platform installers with electron-builder
+```
 
-### Data flow
+`bun run package` requires valid code-signing configuration for signed macOS
+artifacts. Do not modify generated `out/` or `release/` files by hand.
 
-1. User opens a JSON file (Home page) or gets example data
-2. JSON is validated/converted to `N2Data` via `mdo-n2`
-3. `N2Data` is stored in `DiagramContext` (React Context)
-4. `N2Diagram` component renders the diagram using `data.createDiagram()` into a D3 `<g>` element
-5. Pan/zoom handled by d3-zoom with custom wheel handler (scroll=pan, Cmd/Ctrl+scroll=zoom)
+## Code Organization
 
-### Routes
+```
+electron/
+├── main.ts          # Main process, window policy, native IPC handlers
+└── preload.ts       # Narrow contextBridge API exposed to the renderer
 
-- `/` — Home (new diagram, open JSON file)
-- `/diagram` — N2 diagram editor with floating Toolbar
+src/
+├── components/      # React UI components and colocated tests
+├── context/         # Diagram, theme, and diagram-style React contexts
+├── pages/           # Home, N2 editor, and type-editor routes
+├── utils/           # File, export, style, and desktop bridge helpers
+└── types/           # Renderer-side Electron API declarations
 
-### State management
+scripts/             # Development helpers
+build/               # Application icons and packaging resources
+```
 
-React Context (`DiagramContext` via `useDiagram()` hook) holds the shared `N2Data`. Local component state uses `useState`/`useRef`.
+`mdo-n2` is a linked sibling dependency (`file:../mdo-n2`) that supplies the
+N2 data model, input validation/conversion, layout, SVG rendering, and export
+helpers. Treat it as a separate repository: do not make changes there unless
+the task explicitly includes it.
+
+## Architecture and Security Boundaries
+
+### Renderer
+
+- React 19, TypeScript, Tailwind CSS 4, D3, and React Router render the UI.
+- `N2Diagram` owns D3 zoom/pan through refs; shared diagram state lives in
+  `DiagramContext`.
+- Diagram JSON is validated with `mdo-n2` before conversion to `N2Data`.
+
+### Electron
+
+- The renderer is sandboxed with context isolation and no Node integration.
+- The renderer must use `src/utils/desktop.ts`; it must never access Node or
+  Electron modules directly.
+- Add native functionality through a narrow, typed preload API and an
+  explicitly validated IPC handler in `electron/main.ts`.
+- Preserve sender validation, user-mediated file selection, per-renderer file
+  grants, app-data path restrictions, and the custom `prelude://` protocol.
+- Do not weaken the CSP, Electron fuses, navigation policy, permissions policy,
+  or code-signing requirement without an explicit security review.
 
 ## Testing
 
-Vitest + jsdom + React Testing Library. Setup file at `src/setup-tests.ts`. Tests cover component rendering, user interactions (file upload, navigation), and D3 diagram verification.
+Vitest runs in jsdom with React Testing Library; setup is in
+`src/setup-tests.ts`. Tests are colocated with the components and utilities
+they cover. Add or update tests for behavioral changes, especially for
+file/IPC boundaries, rendering interactions, and persisted settings.
+
+Before handing off a code change, run the narrowest relevant test first, then
+run `bun run build` and the full test suite when the change crosses component,
+desktop, or packaging boundaries.
+
+## Changelog
+
+`CHANGELOG.md` follows the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+format and Semantic Versioning. New changes belong under `## [Unreleased]`.
+
+**Required:** When adding, changing, fixing, or removing user-visible behavior,
+security controls, dependencies, build tooling, documentation, or release
+configuration, update `CHANGELOG.md` in the same commit. Add a concise entry
+under the appropriate subsection:
+
+- `### Features` — new user-facing capabilities
+- `### Bug Fixes` — corrected behavior or regressions
+- `### Security` — vulnerability remediation or hardening
+- `### Documentation & Infrastructure` — docs, tests, CI, build, packaging,
+  tooling, and maintenance
+
+Do not add duplicate entries. Keep the `[Unreleased]` comparison link pointed
+at the latest release tag. When making a release, rename the Unreleased content
+to `## [X.Y.Z] - YYYY-MM-DD`, restore an empty `[Unreleased]` section, and add
+the corresponding release and comparison links at the end of the file.
+
+## Git Workflow
+
+- `main` is the only current shared branch; no automated release workflow is
+  configured in this repository.
+- Keep commits focused. Do not include generated packaging outputs or unrelated
+  local files.
+- Preserve existing worktree changes that are outside the task.
+- Review `git status`, run `git diff --check`, and include the required
+  changelog entry before committing.
+
+## License
+
+Prelude is distributed under AGPL-3.0. See `LICENSE`.
