@@ -134,6 +134,9 @@ the corresponding release and comparison links at the end of the file.
   signed commit and tag, builds and validates a universal signed/notarized
   macOS DMG, creates the GitHub Release with only that installer, and merges
   `main` back into `develop` (or opens a conflict-resolution PR).
+- If artifact creation fails after the tag is pushed, manually dispatch the
+  release workflow with that existing version; recovery builds reuse the tag
+  without creating another release commit or version.
 - Required repository configuration: labels listed above; `RELEASE_TOKEN`
   (a PAT able to push, tag, create releases, and open pull requests);
   `CSC_LINK` (base64 Developer ID Application `.p12`); `CSC_KEY_PASSWORD`;
