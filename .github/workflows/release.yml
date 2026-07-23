@@ -5,6 +5,17 @@ on:
     types: [closed]
     branches:
       - main
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing release tag to rebuild and publish
+        required: true
+        type: string
+      prerelease:
+        description: Publish the existing tag as a prerelease
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -17,9 +28,11 @@ jobs:
   prepare-release:
     name: Prepare signed release
     if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' &&
       github.event.pull_request.merged == true &&
       (contains(github.event.pull_request.labels.*.name, 'release') ||
-      contains(github.event.pull_request.labels.*.name, 'prerelease'))
+      contains(github.event.pull_request.labels.*.name, 'prerelease')))
     runs-on: ubuntu-latest
     outputs:
       release_version: ${{ steps.version.outputs.release_version }}
@@ -34,6 +47,7 @@ jobs:
           token: ${{ secrets.RELEASE_TOKEN }}
 
       - name: Generate ephemeral GPG key
+        if: github.event_name == 'pull_request'
         env:
           GIT_USER_EMAIL: github-actions[bot]@users.noreply.github.com
           GIT_USER_NAME: github-actions[bot]
@@ -51,9 +65,43 @@ jobs:
       - name: Validate labels and calculate version
         id: version
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          MANUAL_VERSION: ${{ inputs.version }}
+          MANUAL_PRERELEASE: ${{ inputs.prerelease }}
           PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: |
           set -euo pipefail
+
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            RELEASE_VERSION="$MANUAL_VERSION"
+            if [[ ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::Manual release version must be a semantic version"
+              exit 1
+            fi
+            if ! git rev-parse --verify --quiet "refs/tags/$RELEASE_VERSION"; then
+              echo "::error::Release tag $RELEASE_VERSION does not exist"
+              exit 1
+            fi
+
+            TAGGED_VERSION="$(
+              git show "${RELEASE_VERSION}:package.json" |
+                node -e "let data = ''; process.stdin.on('data', chunk => data += chunk); process.stdin.on('end', () => console.log(JSON.parse(data).version));"
+            )"
+            if [[ "$TAGGED_VERSION" != "$RELEASE_VERSION" ]]; then
+              echo "::error::Tag $RELEASE_VERSION contains package version $TAGGED_VERSION"
+              exit 1
+            fi
+            if ! git show "${RELEASE_VERSION}:CHANGELOG.md" | grep -Fq "## [$RELEASE_VERSION]"; then
+              echo "::error::Tag $RELEASE_VERSION is missing its changelog section"
+              exit 1
+            fi
+
+            echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+            echo "tag=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+            echo "prerelease=$MANUAL_PRERELEASE" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           IFS=',' read -r -a LABELS <<< "$PR_LABELS"
 
           count_label() {
@@ -142,6 +190,7 @@ jobs:
           echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
 
       - name: Update package version and changelog
+        if: github.event_name == 'pull_request'
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.release_version }}
           RELEASE_DATE: ${{ github.event.pull_request.merged_at }}
@@ -175,6 +224,7 @@ jobs:
           NODE
 
       - name: Commit, tag, and push release
+        if: github.event_name == 'pull_request'
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.release_version }}
           RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
@@ -228,12 +278,13 @@ jobs:
       - name: Package universal, signed, and notarized DMG
         working-directory: Catinaccio
         env:
+          CSC_FOR_PULL_REQUEST: ${{ github.event_name == 'pull_request' && 'true' || 'false' }}
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: bun run package -- --mac dmg --universal
+        run: bun run package -- --mac dmg --universal --publish never
 
       - name: Verify universal DMG, signing, and notarization
         working-directory: Catinaccio

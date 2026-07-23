@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- Fixed trusted merged-release builds to perform macOS code signing, disabled electron-builder's implicit CI publishing, and added recovery for existing release tags.
+
+## [0.2.0] - 2026-07-23
+
 ### Features
 
 - Diagram style templates and a dedicated Settings editor for colors, line weights, typography, and container boundaries.
@@ -60,5 +66,7 @@ Initial Prelude release: an augmented N2 diagram editor for creating, editing, v
 Prelude is pre-1.0 software. Its user interface, file format, and APIs may
 change before the first stable major release.
 
-[Unreleased]: https://github.com/chrislupp/Catinaccio/compare/0.1.0...HEAD
 [0.1.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.1.0
+
+[Unreleased]: https://github.com/chrislupp/Catinaccio/compare/0.2.0...HEAD
+[0.2.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.2.0
