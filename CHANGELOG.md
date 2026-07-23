@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed trusted merged-release builds to perform macOS code signing, disabled electron-builder's implicit CI publishing, and added recovery for existing release tags.
 - Removed the conflicting Vitest dependency override so npm installs complete successfully.
 
+### Documentation & Infrastructure
+
+- Granted the secret-scanning workflow read access to pull request metadata.
+
 ## [0.2.0] - 2026-07-23
 
 ### Features
