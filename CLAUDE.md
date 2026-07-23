@@ -131,9 +131,9 @@ the corresponding release and comparison links at the end of the file.
   (`release` or `prerelease`) and one version-bump label (`major`, `minor`, or
   `patch`). Prereleases additionally require exactly one qualifier (`alpha`,
   `beta`, or `rc`). It updates `package.json` and `CHANGELOG.md`, creates a
-  signed commit and tag, builds a universal signed/notarized macOS DMG, creates
-  the GitHub Release with that DMG, and merges `main` back into `develop` (or
-  opens a conflict-resolution PR).
+  signed commit and tag, builds and validates a universal signed/notarized
+  macOS DMG, creates the GitHub Release with only that installer, and merges
+  `main` back into `develop` (or opens a conflict-resolution PR).
 - Required repository configuration: labels listed above; `RELEASE_TOKEN`
   (a PAT able to push, tag, create releases, and open pull requests);
   `CSC_LINK` (base64 Developer ID Application `.p12`); `CSC_KEY_PASSWORD`;

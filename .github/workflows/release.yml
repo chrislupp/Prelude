@@ -132,6 +132,11 @@ jobs:
             PRERELEASE=false
           fi
 
+          if git rev-parse --verify --quiet "refs/tags/$RELEASE_VERSION"; then
+            echo "::error::Release tag $RELEASE_VERSION already exists"
+            exit 1
+          fi
+
           echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
           echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
@@ -184,7 +189,7 @@ jobs:
           git push origin "$RELEASE_VERSION"
 
   build-macos:
-    name: Build signed macOS artifact
+    name: Build signed and notarized macOS DMG
     needs: prepare-release
     runs-on: macos-14
     steps:
@@ -230,7 +235,7 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: bun run package -- --mac dmg --universal
 
-      - name: Verify macOS signing and notarization
+      - name: Verify universal DMG, signing, and notarization
         working-directory: Catinaccio
         run: |
           set -euo pipefail
@@ -238,17 +243,45 @@ jobs:
           DMG_PATH="$(find release -type f -name '*.dmg' -print -quit)"
           test -n "$APP_PATH"
           test -n "$DMG_PATH"
+
+          APP_EXECUTABLE="$APP_PATH/Contents/MacOS/Prelude"
+          test -x "$APP_EXECUTABLE"
+          ARCHITECTURES="$(lipo -archs "$APP_EXECUTABLE")"
+          for required_architecture in x86_64 arm64; do
+            if [[ " $ARCHITECTURES " != *" $required_architecture "* ]]; then
+              echo "::error::$APP_EXECUTABLE is missing the $required_architecture architecture"
+              exit 1
+            fi
+          done
+
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
           xcrun stapler validate "$APP_PATH"
           spctl --assess --type execute --verbose=4 "$APP_PATH"
+          hdiutil verify "$DMG_PATH"
+
+          MOUNT_PATH="$(mktemp -d)"
+          cleanup_mount() {
+            hdiutil detach "$MOUNT_PATH" >/dev/null 2>&1 || true
+            rmdir "$MOUNT_PATH" >/dev/null 2>&1 || true
+          }
+          trap cleanup_mount EXIT
+
+          hdiutil attach -readonly -nobrowse -mountpoint "$MOUNT_PATH" "$DMG_PATH"
+          test -d "$MOUNT_PATH/Prelude.app"
+          test -L "$MOUNT_PATH/Applications"
+          codesign --verify --deep --strict --verbose=2 "$MOUNT_PATH/Prelude.app"
+          xcrun stapler validate "$MOUNT_PATH/Prelude.app"
+          spctl --assess --type execute --verbose=4 "$MOUNT_PATH/Prelude.app"
+
+          hdiutil detach "$MOUNT_PATH"
+          trap - EXIT
+          rmdir "$MOUNT_PATH"
 
       - name: Upload macOS release artifact
         uses: actions/upload-artifact@v6
         with:
           name: Prelude-${{ needs.prepare-release.outputs.tag }}-macos
-          path: |
-            Catinaccio/release/*.dmg
-            Catinaccio/release/*.dmg.blockmap
+          path: Catinaccio/release/*.dmg
           if-no-files-found: error
           retention-days: 30
 
@@ -269,8 +302,8 @@ jobs:
           RELEASE_VERSION: ${{ needs.prepare-release.outputs.release_version }}
         run: |
           set -euo pipefail
-          awk -v header="## [$RELEASE_VERSION]" '
-            $0 == header { capture = 1; next }
+          awk -v version="$RELEASE_VERSION" '
+            index($0, "## [" version "] - ") == 1 { capture = 1; next }
             capture && /^## \[/ { exit }
             capture { print }
           ' CHANGELOG.md > RELEASE_NOTES.md
