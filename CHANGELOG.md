@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
-- Fixed trusted merged-release builds to perform macOS code signing and added a manual recovery path for publishing an existing release tag.
+- Fixed trusted merged-release builds to perform macOS code signing, disabled electron-builder's implicit CI publishing, and added recovery for existing release tags.
 
 ## [0.2.0] - 2026-07-23
 
