@@ -60,10 +60,8 @@ scripts/             # Development helpers
 build/               # Application icons and packaging resources
 ```
 
-`mdo-n2` is a linked sibling dependency (`file:../mdo-n2`) that supplies the
-N2 data model, input validation/conversion, layout, SVG rendering, and export
-helpers. Treat it as a separate repository: do not make changes there unless
-the task explicitly includes it.
+`mdo-n2` is a published npm dependency that supplies the N2 data model, input
+validation/conversion, layout, SVG rendering, and export helpers.
 
 ## Architecture and Security Boundaries
 

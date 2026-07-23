@@ -29,12 +29,6 @@ jobs:
         with:
           path: Catinaccio
 
-      - name: Check out mdo-n2
-        uses: actions/checkout@v6
-        with:
-          repository: chrislupp/mdo-n2
-          path: mdo-n2
-
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -67,12 +61,6 @@ jobs:
         uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Check out mdo-n2
-        uses: actions/checkout@v6
-        with:
-          repository: chrislupp/mdo-n2
-          path: mdo-n2
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2

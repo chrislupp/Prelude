@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- Replaced the linked sibling `mdo-n2` checkout with the published npm package for local, CI, and release builds.
 - Added agent guidance that requires changelog entries to accompany feature, fix, security, dependency, tooling, and release changes.
 - Added CI builds/tests and dependency/secret scans for pull requests into `develop`, plus a label-driven signed and notarized macOS release pipeline.
 
