@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
-- Granted the secret-scanning workflow read access to pull request metadata.
+- Fixed the secret-scanning workflow to run from the repository checkout with least-privilege access to pull request metadata.
 
 ## [0.2.0] - 2026-07-23
 
