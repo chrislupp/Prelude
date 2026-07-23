@@ -16,7 +16,7 @@
     "@fontsource/ibm-plex-sans": "^5.2.8",
     "d3": "^7.9.0",
     "jspdf": "^4.2.1",
-    "mdo-n2": "file:../mdo-n2",
+    "mdo-n2": "^0.1.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-router-dom": "^7.18.1",
@@ -78,8 +78,17 @@
       }
     ],
     "mac": {
-      "target": "dmg",
-      "icon": "build/icon.icns"
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon.icns",
+      "hardenedRuntime": true,
+      "notarize": true
     },
     "win": {
       "target": "nsis",

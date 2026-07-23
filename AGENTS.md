@@ -28,3 +28,16 @@ format and Semantic Versioning.
   code-signing, or package fuses without an explicit security review.
 - Preserve unrelated worktree changes and do not commit generated `out/` or
   `release/` artifacts.
+
+## Branches and Releases
+
+- Target `develop` for feature and bug-fix pull requests. Only release pull
+  requests should target `main`.
+- CI builds and tests both branches; pull requests into `develop` also run Bun
+  dependency auditing and secret scanning.
+- A release PR merged into `main` must carry exactly one of `release` or
+  `prerelease`, exactly one of `major`, `minor`, or `patch`, and—only for a
+  prerelease—exactly one of `alpha`, `beta`, or `rc`.
+- The release workflow owns release versions, `package.json`, changelog
+  finalization, signed tags, the notarized macOS DMG, and merge-back from
+  `main` to `develop`. Do not manually duplicate those release steps.

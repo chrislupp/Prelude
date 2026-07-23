@@ -60,10 +60,8 @@ scripts/             # Development helpers
 build/               # Application icons and packaging resources
 ```
 
-`mdo-n2` is a linked sibling dependency (`file:../mdo-n2`) that supplies the
-N2 data model, input validation/conversion, layout, SVG rendering, and export
-helpers. Treat it as a separate repository: do not make changes there unless
-the task explicitly includes it.
+`mdo-n2` is a published npm dependency that supplies the N2 data model, input
+validation/conversion, layout, SVG rendering, and export helpers.
 
 ## Architecture and Security Boundaries
 
@@ -120,8 +118,27 @@ the corresponding release and comparison links at the end of the file.
 
 ## Git Workflow
 
-- `main` is the only current shared branch; no automated release workflow is
-  configured in this repository.
+- **`main`** — stable releases only. Release PRs merge from `develop` into
+  `main`; the release workflow then creates the signed release commit and tag.
+- **`develop`** — integration branch. Feature and bug-fix branches should
+  target it.
+- CI (`.github/workflows/ci.yml`) builds and tests pushes to `main`, `develop`,
+  `release/*`, and `support/*`, plus pull requests into `main` or `develop`.
+  Pull requests into `develop` also run Bun dependency auditing and a secret
+  scan.
+- The label-driven release pipeline (`.github/workflows/release.yml`) runs when
+  a labeled PR is merged into `main`. It requires exactly one release label
+  (`release` or `prerelease`) and one version-bump label (`major`, `minor`, or
+  `patch`). Prereleases additionally require exactly one qualifier (`alpha`,
+  `beta`, or `rc`). It updates `package.json` and `CHANGELOG.md`, creates a
+  signed commit and tag, builds and validates a universal signed/notarized
+  macOS DMG, creates the GitHub Release with only that installer, and merges
+  `main` back into `develop` (or opens a conflict-resolution PR).
+- Required repository configuration: labels listed above; `RELEASE_TOKEN`
+  (a PAT able to push, tag, create releases, and open pull requests);
+  `CSC_LINK` (base64 Developer ID Application `.p12`); `CSC_KEY_PASSWORD`;
+  `APPLE_ID`; `APPLE_APP_SPECIFIC_PASSWORD`; and `APPLE_TEAM_ID`. Never commit
+  any of these values.
 - Keep commits focused. Do not include generated packaging outputs or unrelated
   local files.
 - Preserve existing worktree changes that are outside the task.
