@@ -28,6 +28,7 @@ import type { ToolMode } from "../components/Toolbar";
 import { useDiagram } from "../context/DiagramContext";
 import { saveDiagramFile } from "../utils/diagramFile";
 import { CONTAINER_TYPES, walkElements, walkVisibleElements } from "../utils/elementTree";
+import { createWheelNavigationClassifier } from "../utils/wheelNavigation";
 import {
   getDiagramStyle,
   editingAccentAlpha,
@@ -436,27 +437,28 @@ export default function N2Diagram() {
     // Remove d3.zoom's built-in wheel handler so we can fully control it
     svgSelection.on("wheel.zoom", null);
 
-    // Custom wheel handler:
-    //   pinch / Cmd+scroll / Ctrl+scroll → zoom toward pointer
-    //   regular scroll → pan
+    // The web platform reports mouse wheels and touchpad scrolling through the
+    // same event type, so classify each gesture from its delta characteristics.
+    const classifyWheelNavigation = createWheelNavigationClassifier();
+
     const handleWheel = (event: WheelEvent) => {
       event.preventDefault();
 
-      if (event.ctrlKey || event.metaKey) {
-        // Zoom — use d3-zoom's delta formula for consistent feel
+      if (classifyWheelNavigation(event) === "pan") {
+        // Two-finger touchpad scroll — preserve both movement axes.
+        const t = d3.zoomTransform(svg);
+        const newTransform = d3.zoomIdentity
+          .translate(t.x - event.deltaX, t.y - event.deltaY)
+          .scale(t.k);
+        svgSelection.call(zoomBehavior.transform, newTransform);
+      } else {
+        // Physical wheel or touchpad pinch — zoom toward the pointer.
         const delta =
           -event.deltaY *
           (event.deltaMode === 1 ? 0.05 : event.deltaMode ? 1 : 0.004);
         const factor = Math.pow(2, delta);
         const point = d3.pointer(event, svg);
         svgSelection.call(zoomBehavior.scaleBy, factor, point);
-      } else {
-        // Pan
-        const t = d3.zoomTransform(svg);
-        const newTransform = d3.zoomIdentity
-          .translate(t.x - event.deltaX, t.y - event.deltaY)
-          .scale(t.k);
-        svgSelection.call(zoomBehavior.transform, newTransform);
       }
     };
 
