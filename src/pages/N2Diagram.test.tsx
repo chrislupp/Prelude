@@ -62,6 +62,50 @@ describe("N2Diagram", () => {
     expect(group).toBeInTheDocument();
   });
 
+  it("zooms toward the pointer with an unmodified mouse wheel", () => {
+    const { container } = renderDiagram();
+    const svg = container.querySelector("svg") as SVGSVGElement & {
+      __zoom: { k: number; x: number; y: number };
+    };
+    const initialScale = svg.__zoom.k;
+
+    fireEvent.wheel(svg, { deltaY: -100, clientX: 200, clientY: 150 });
+
+    expect(svg.__zoom.k).toBeGreaterThan(initialScale);
+  });
+
+  it.each(["ctrlKey", "metaKey"] as const)(
+    "keeps pinch-style zoom active for wheel input with %s",
+    (modifier) => {
+      const { container } = renderDiagram();
+      const svg = container.querySelector("svg") as SVGSVGElement & {
+        __zoom: { k: number; x: number; y: number };
+      };
+      const initialScale = svg.__zoom.k;
+
+      fireEvent.wheel(svg, { deltaY: -4, [modifier]: true });
+
+      expect(svg.__zoom.k).toBeGreaterThan(initialScale);
+    },
+  );
+
+  it.each([
+    { direction: "vertically", deltaX: 0, deltaY: 6 },
+    { direction: "in both axes", deltaX: 8, deltaY: 6 },
+  ])("pans $direction with touchpad-style wheel input", ({ deltaX, deltaY }) => {
+    const { container } = renderDiagram();
+    const svg = container.querySelector("svg") as SVGSVGElement & {
+      __zoom: { k: number; x: number; y: number };
+    };
+    const initialTransform = { ...svg.__zoom };
+
+    fireEvent.wheel(svg, { deltaX, deltaY });
+
+    expect(svg.__zoom.k).toBe(initialTransform.k);
+    expect(svg.__zoom.x).toBe(initialTransform.x - deltaX);
+    expect(svg.__zoom.y).toBe(initialTransform.y - deltaY);
+  });
+
   it("Cmd+, toggles the settings modal", () => {
     renderDiagram();
     fireEvent.keyDown(document, { key: ",", metaKey: true });

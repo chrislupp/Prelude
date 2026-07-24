@@ -9,11 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Distinguished pointer navigation so physical mouse wheels zoom, two-finger touchpad scrolling pans in either axis, and touchpad pinch continues to zoom.
 - Fixed trusted merged-release builds to perform macOS code signing, disabled electron-builder's implicit CI publishing, and added recovery for existing release tags.
 - Removed the conflicting Vitest dependency override so npm installs complete successfully.
 
 ### Documentation & Infrastructure
 
+- Disabled Node's process-wide web storage in Vitest workers on Node 25 and later so jsdom localStorage tests remain isolated and reliable.
 - Fixed the secret-scanning workflow to run from the repository checkout with least-privilege access to pull request metadata.
 
 ## [0.2.0] - 2026-07-23
