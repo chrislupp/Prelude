@@ -2,6 +2,7 @@ import type { N2StyleInput } from "mdo-n2";
 import { exists, isElectron, mkdir, readDir, readTextFile, writeTextFile, remove, homeDir, join } from "./desktop";
 import { DEFAULT_DIAGRAM_STYLE } from "./diagramStyle";
 import { assertSafeFileId } from "./safeFileId";
+import { slugTemplateId } from "./templateNaming";
 
 /** App-level boundary styling that rides along with an N2 style template. */
 export interface BoundaryStyle {
@@ -152,17 +153,10 @@ export function persistActiveDiagramStyle(active: ActiveDiagramStyle): void {
 
 /** Generates a template id from a name, unique among the given templates. */
 export function generateStyleTemplateId(name: string, existing: DiagramStyleTemplate[]): string {
-  const base =
-    name
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "_")
-      .replace(/^_|_$/g, "") || "template";
-  const ids = new Set(existing.map((t) => t.id));
-  if (!ids.has(base)) return base;
-  let n = 2;
-  while (ids.has(`${base}_${n}`)) n++;
-  return `${base}_${n}`;
+  return slugTemplateId(
+    name,
+    existing.map((t) => t.id),
+  );
 }
 
 const CONFIG_DIR = ".prelude";

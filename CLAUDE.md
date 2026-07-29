@@ -52,6 +52,7 @@ electron/
 src/
 ├── components/      # React UI components and colocated tests
 ├── context/         # Diagram, theme, and diagram-style React contexts
+├── data/templates/  # Built-in element types bundled into the app (one JSON per type)
 ├── pages/           # Home, N2 editor, and type-editor routes
 ├── utils/           # File, export, style, and desktop bridge helpers
 └── types/           # Renderer-side Electron API declarations

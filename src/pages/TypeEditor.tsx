@@ -3,7 +3,15 @@ import { useNavigate } from "react-router-dom";
 import { useDiagram } from "../context/DiagramContext";
 import TemplateModal from "../components/TemplateModal";
 import type { TemplateValues } from "../components/TemplateModal";
-import { loadSavedTemplates, saveTemplate, deleteSavedTemplate } from "../utils/savedTemplates";
+import {
+  loadSavedTemplates,
+  saveTemplate,
+  deleteSavedTemplate,
+  duplicateTemplateToLibrary,
+} from "../utils/savedTemplates";
+import { BUILTIN_ELEMENT_TEMPLATES } from "../utils/builtinTemplates";
+import { uniqueTemplateName } from "../utils/templateNaming";
+import { isElectron } from "../utils/desktop";
 import type { N2Template } from "mdo-n2";
 
 const TYPE_LABELS: Record<string, string> = {
@@ -116,17 +124,22 @@ export default function TypeEditor() {
   };
 
   const handleAddToDiagram = (tmpl: N2Template) => {
-    let name = tmpl.name;
-    if (existingNames.includes(name)) {
-      let n = 2;
-      while (existingNames.includes(`${tmpl.name} (${n})`)) n++;
-      name = `${tmpl.name} (${n})`;
-    }
+    const name = uniqueTemplateName(tmpl.name, existingNames);
     addTemplate(name, tmpl.type, [...tmpl.inputs], [...tmpl.outputs]);
+  };
+
+  const handleDuplicateBuiltin = async (tmpl: N2Template) => {
+    try {
+      await duplicateTemplateToLibrary(tmpl, savedTemplates);
+      refreshSaved();
+    } catch (e) {
+      console.error("Failed to duplicate built-in type:", e);
+    }
   };
 
   const renderTemplateCard = (tmpl: N2Template, options: {
     instanceCount?: number;
+    badge?: React.ReactNode;
     actions: React.ReactNode;
   }) => (
     <div
@@ -144,6 +157,14 @@ export default function TypeEditor() {
         {options.instanceCount !== undefined && (
           <span className="text-xs text-chrome-400" data-testid="template-card-instances">
             {options.instanceCount} {options.instanceCount === 1 ? "instance" : "instances"}
+          </span>
+        )}
+        {options.badge !== undefined && (
+          <span
+            className="rounded-full border border-chrome-700 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide text-chrome-400"
+            data-testid="template-card-badge"
+          >
+            {options.badge}
           </span>
         )}
       </div>
@@ -196,7 +217,7 @@ export default function TypeEditor() {
 
       <div className="flex-1 overflow-auto p-6">
         {/* Diagram Types Section */}
-        <div className="mb-8">
+        <div className="mb-8" data-testid="diagram-types-section">
           <h2 className="mb-3 font-mono text-sm font-semibold uppercase tracking-wide text-chrome-400">Diagram Types</h2>
           {templates.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-chrome-400" data-testid="empty-state">
@@ -258,7 +279,7 @@ export default function TypeEditor() {
 
         {/* Saved Types Section */}
         {savedTemplates.length > 0 && (
-          <div>
+          <div className="mb-8" data-testid="saved-types-section">
             <h2 className="mb-3 font-mono text-sm font-semibold uppercase tracking-wide text-chrome-400">Saved Types</h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {savedTemplates.map((tmpl) =>
@@ -286,6 +307,41 @@ export default function TypeEditor() {
             </div>
           </div>
         )}
+
+        {/* Built-in Types Section */}
+        <div data-testid="builtin-types-section">
+          <h2 className="mb-1 font-mono text-sm font-semibold uppercase tracking-wide text-chrome-400">Built-in Types</h2>
+          <p className="mb-3 text-xs text-chrome-400">
+            Read-only types that ship with Prelude — duplicate one to make it yours.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {BUILTIN_ELEMENT_TEMPLATES.map((tmpl) =>
+              renderTemplateCard(tmpl, {
+                badge: "Read-only",
+                actions: (
+                  <>
+                    <button
+                      onClick={() => handleAddToDiagram(tmpl)}
+                      className="rounded px-3 py-1 text-xs text-sky-400 hover:bg-sky-500/15"
+                      data-testid="add-to-diagram-btn"
+                    >
+                      Add to Diagram
+                    </button>
+                    <button
+                      onClick={() => handleDuplicateBuiltin(tmpl)}
+                      disabled={!isElectron()}
+                      title={isElectron() ? undefined : "Available in the desktop app"}
+                      className="rounded px-3 py-1 text-xs text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                      data-testid="duplicate-builtin-btn"
+                    >
+                      Duplicate
+                    </button>
+                  </>
+                ),
+              })
+            )}
+          </div>
+        </div>
       </div>
 
       <TemplateModal

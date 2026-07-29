@@ -1,0 +1,191 @@
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { N2Template } from "mdo-n2";
+
+// In-memory stand-in for the ~/.prelude tree behind the desktop bridge.
+const fs = new Map<string, string>();
+const dirs = new Set<string>();
+let electron = true;
+
+vi.mock("./desktop", () => ({
+  isElectron: () => electron,
+  homeDir: async () => "/home/u",
+  join: async (...parts: string[]) => parts.join("/"),
+  exists: async (path: string) => fs.has(path) || dirs.has(path),
+  mkdir: async (path: string) => {
+    dirs.add(path);
+  },
+  readDir: async (path: string) =>
+    [...fs.keys()]
+      .filter((p) => p.startsWith(`${path}/`))
+      .map((p) => ({ name: p.slice(path.length + 1), isDirectory: false })),
+  readTextFile: async (path: string) => {
+    const content = fs.get(path);
+    if (content === undefined) throw new Error(`ENOENT: ${path}`);
+    return content;
+  },
+  writeTextFile: async (path: string, contents: string) => {
+    fs.set(path, contents);
+  },
+  remove: async (path: string) => {
+    fs.delete(path);
+  },
+}));
+
+const {
+  loadSavedTemplates,
+  saveTemplate,
+  deleteSavedTemplate,
+  duplicateTemplateToLibrary,
+} = await import("./savedTemplates");
+const { BUILTIN_ELEMENT_TEMPLATES } = await import("./builtinTemplates");
+const { slugTemplateId } = await import("./templateNaming");
+
+const DIR = "/home/u/.prelude/templates";
+
+/**
+ * Stands in for a shipped built-in — frozen the same way, but with fixed content
+ * so these assertions stay stable as the shipped set changes. The real shipped
+ * entries get their own test below.
+ */
+function makeBuiltin(): N2Template {
+  const tmpl = new N2Template("builtin_generic_explicit", "Generic Explicit", "explicit");
+  tmpl.inputs = Object.freeze(["x"]) as string[];
+  tmpl.outputs = Object.freeze(["y"]) as string[];
+  return Object.freeze(tmpl);
+}
+
+const builtin = makeBuiltin();
+
+describe("savedTemplates", () => {
+  beforeEach(() => {
+    fs.clear();
+    dirs.clear();
+    electron = true;
+  });
+
+  describe("duplicateTemplateToLibrary", () => {
+    it("copies a built-in into the library under a slugged id", async () => {
+      const copy = await duplicateTemplateToLibrary(builtin, []);
+
+      expect(copy?.id).toBe("generic_explicit");
+      expect(copy?.name).toBe("Generic Explicit");
+      expect(copy?.type).toBe(builtin.type);
+      expect(copy?.inputs).toEqual([...builtin.inputs]);
+
+      const written = fs.get(`${DIR}/generic_explicit.json`);
+      expect(written).toBeDefined();
+      expect(JSON.parse(written!)).toEqual({
+        name: "Generic Explicit",
+        type: builtin.type,
+        inputs: [...builtin.inputs],
+        outputs: [...builtin.outputs],
+      });
+    });
+
+    it("stores no id in the file, since the filename is the id", async () => {
+      await duplicateTemplateToLibrary(builtin, []);
+      expect(JSON.parse(fs.get(`${DIR}/generic_explicit.json`)!)).not.toHaveProperty("id");
+    });
+
+    it("does not carry the builtin_ prefix into the library", async () => {
+      const copy = await duplicateTemplateToLibrary(builtin, []);
+      expect(copy?.id).not.toContain("builtin_");
+      expect([...fs.keys()].join()).not.toContain("builtin_");
+    });
+
+    it("gives the copy unfrozen arrays so it stays editable", async () => {
+      const copy = await duplicateTemplateToLibrary(builtin, []);
+      expect(Object.isFrozen(copy!.inputs)).toBe(false);
+      expect(() => copy!.inputs.push("extra")).not.toThrow();
+    });
+
+    it("never clobbers an earlier copy when duplicating twice", async () => {
+      await duplicateTemplateToLibrary(builtin, []);
+      const first = fs.get(`${DIR}/generic_explicit.json`);
+
+      const second = await duplicateTemplateToLibrary(builtin, await loadSavedTemplates());
+
+      expect(second?.id).toBe("generic_explicit_2");
+      expect(second?.name).toBe("Generic Explicit (2)");
+      expect(JSON.parse(fs.get(`${DIR}/generic_explicit_2.json`)!).name).toBe("Generic Explicit (2)");
+      // The user's first copy is byte-identical to before the second duplicate.
+      expect(fs.get(`${DIR}/generic_explicit.json`)).toBe(first);
+    });
+
+    it("preserves edits made to an earlier copy", async () => {
+      const copy = await duplicateTemplateToLibrary(builtin, []);
+      copy!.inputs = ["edited"];
+      await saveTemplate(copy!);
+
+      await duplicateTemplateToLibrary(builtin, await loadSavedTemplates());
+
+      expect(JSON.parse(fs.get(`${DIR}/generic_explicit.json`)!).inputs).toEqual(["edited"]);
+    });
+
+    it("returns null and writes nothing outside Electron", async () => {
+      electron = false;
+      expect(await duplicateTemplateToLibrary(builtin, [])).toBeNull();
+      expect(fs.size).toBe(0);
+      expect(dirs.size).toBe(0);
+    });
+
+    it.each(BUILTIN_ELEMENT_TEMPLATES.map((t) => [t.name, t] as const))(
+      "duplicates the shipped %s type without mutating it",
+      async (_name, shipped) => {
+        const copy = await duplicateTemplateToLibrary(shipped, []);
+        const id = slugTemplateId(shipped.name, []);
+
+        expect(copy?.id).toBe(id);
+        expect(copy?.name).toBe(shipped.name);
+        expect(JSON.parse(fs.get(`${DIR}/${id}.json`)!)).toEqual({
+          name: shipped.name,
+          type: shipped.type,
+          inputs: [...shipped.inputs],
+          outputs: [...shipped.outputs],
+        });
+        // The shipped entry is frozen; duplicating must not have touched it.
+        expect(Object.isFrozen(shipped.inputs)).toBe(true);
+      },
+    );
+  });
+
+  describe("loadSavedTemplates", () => {
+    it("returns an empty list outside Electron", async () => {
+      electron = false;
+      expect(await loadSavedTemplates()).toEqual([]);
+    });
+
+    it("returns an empty list before the directory exists", async () => {
+      expect(await loadSavedTemplates()).toEqual([]);
+    });
+
+    it("round-trips duplicates with ids derived from filenames, sorted by name", async () => {
+      await duplicateTemplateToLibrary(builtin, []);
+      await duplicateTemplateToLibrary(builtin, await loadSavedTemplates());
+
+      const loaded = await loadSavedTemplates();
+      expect(loaded.map((t) => [t.id, t.name])).toEqual([
+        ["generic_explicit", "Generic Explicit"],
+        ["generic_explicit_2", "Generic Explicit (2)"],
+      ]);
+      expect(loaded[0]).toBeInstanceOf(N2Template);
+      expect(loaded[0]!.inputs).toEqual([...builtin.inputs]);
+    });
+  });
+
+  describe("deleteSavedTemplate", () => {
+    it("removes only the named copy", async () => {
+      await duplicateTemplateToLibrary(builtin, []);
+      await duplicateTemplateToLibrary(builtin, await loadSavedTemplates());
+
+      await deleteSavedTemplate("generic_explicit_2");
+
+      expect(await loadSavedTemplates()).toHaveLength(1);
+      expect(fs.has(`${DIR}/generic_explicit.json`)).toBe(true);
+    });
+
+    it("rejects an id that would escape the templates directory", async () => {
+      await expect(deleteSavedTemplate("../../escape")).rejects.toThrow();
+    });
+  });
+});
