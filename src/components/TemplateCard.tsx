@@ -12,6 +12,8 @@ export interface CardArrow {
 
 interface TemplateCardProps {
   template: N2Template;
+  /** Opens the detail modal, which is where the full type lives. */
+  onOpen: () => void;
   /** Diagram cards only: how many elements are linked to this type. */
   instanceCount?: number;
   /** Built-in cards only, e.g. "Read-only". */
@@ -19,26 +21,49 @@ interface TemplateCardProps {
   /** Library cards only: the diagram already holds a copy of this type. */
   inDiagram?: boolean;
   arrow?: CardArrow;
-  /** Secondary buttons in the card footer; the parent owns all behavior. */
-  actions?: React.ReactNode;
   /** Flashes the card that was just added to the diagram. */
   isNew?: boolean;
 }
 
-function PortChips({ label, values, className }: { label: string; values: string[]; className: string }) {
-  if (values.length === 0) return null;
+/**
+ * Ports shown per direction before the rest collapse into a "+N" chip. Cards
+ * are a fixed height so the arrow rails all match, which means the port lines
+ * cannot grow — a count is honest about what is hidden, and the detail modal
+ * has the full list.
+ */
+const MAX_CHIPS = 3;
+
+function PortLine({ label, values, className }: { label: string; values: string[]; className: string }) {
+  const shown = values.slice(0, MAX_CHIPS);
+  const hidden = values.length - shown.length;
   return (
-    <div className="mt-1.5 flex items-baseline gap-2">
+    <div className="flex items-center gap-1.5 overflow-hidden">
       <span className="w-7 shrink-0 font-mono text-[10px] uppercase tracking-wide text-chrome-400">
         {label}
       </span>
-      <div className="flex min-w-0 flex-wrap gap-1">
-        {values.map((val) => (
-          <span key={val} className={`max-w-full truncate rounded-full px-2 py-0.5 font-mono text-[11px] ${className}`}>
-            {val}
-          </span>
-        ))}
-      </div>
+      {values.length === 0 ? (
+        <span className="font-mono text-[11px] text-chrome-400">—</span>
+      ) : (
+        <>
+          {shown.map((val) => (
+            <span
+              key={val}
+              className={`max-w-[7rem] shrink-0 truncate rounded-full px-2 py-0.5 font-mono text-[11px] ${className}`}
+            >
+              {val}
+            </span>
+          ))}
+          {hidden > 0 && (
+            <span
+              data-testid={`template-card-more-${label.toLowerCase()}`}
+              title={values.slice(MAX_CHIPS).join(", ")}
+              className="shrink-0 rounded-full px-1 py-0.5 font-mono text-[11px] text-chrome-400"
+            >
+              +{hidden}
+            </span>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -77,17 +102,17 @@ function ArrowRail({ arrow }: { arrow: CardArrow }) {
 }
 
 /**
- * One element type, shown in full: name, ports, and actions are always visible.
- * The arrow rail on the card's edge moves it between the Available and In This
- * Diagram columns, pointing the way it will travel.
+ * One element type at a glance, in a card of fixed height so every arrow rail
+ * is the same size. Anything that does not fit — the rest of the ports, the
+ * secondary actions — lives in the detail modal the card body opens.
  */
 export default function TemplateCard({
   template,
+  onOpen,
   instanceCount,
   badge,
   inDiagram,
   arrow,
-  actions,
   isNew,
 }: TemplateCardProps) {
   return (
@@ -95,17 +120,32 @@ export default function TemplateCard({
       data-testid="template-card"
       data-template-id={template.id}
       data-new={isNew ? "true" : undefined}
-      className={`mb-3 flex overflow-hidden rounded-xl border bg-chrome-900 shadow-lg shadow-black/20 transition-colors ${
+      className={`mb-3 flex h-24 overflow-hidden rounded-xl border bg-chrome-900 shadow-lg shadow-black/20 transition-colors ${
         isNew ? "border-accent-500 ring-1 ring-accent-500/40" : "border-chrome-700"
       }`}
     >
       {arrow?.side === "left" && <ArrowRail arrow={arrow} />}
 
-      <div className="min-w-0 flex-1 p-3">
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`Show details for ${template.name}`}
+        data-testid="template-card-open"
+        className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-3 text-left transition-colors hover:bg-chrome-800/40"
+      >
         <div className="flex items-center gap-2">
           <h3 className="min-w-0 flex-1 truncate font-medium text-chrome-100" data-testid="template-card-name">
             {template.name}
           </h3>
+          {instanceCount !== undefined && instanceCount > 0 && (
+            <span
+              data-testid="template-card-instances"
+              title={`Used by ${instanceCount} ${instanceCount === 1 ? "element" : "elements"}`}
+              className="shrink-0 rounded bg-accent-500/15 px-1.5 py-0.5 font-mono text-[10px] text-accent-300"
+            >
+              ×{instanceCount}
+            </span>
+          )}
           {inDiagram && (
             <span
               data-testid="template-card-in-diagram"
@@ -131,22 +171,9 @@ export default function TemplateCard({
           </span>
         </div>
 
-        {instanceCount !== undefined && instanceCount > 0 && (
-          <p className="mt-0.5 text-xs text-chrome-400" data-testid="template-card-instances">
-            {instanceCount} {instanceCount === 1 ? "instance" : "instances"}
-          </p>
-        )}
-
-        <PortChips label="In" values={template.inputs} className="bg-sky-500/15 text-sky-300" />
-        <PortChips label="Out" values={template.outputs} className="bg-accent-500/15 text-accent-300" />
-        {template.inputs.length === 0 && template.outputs.length === 0 && (
-          <p className="mt-1.5 text-xs text-chrome-400">No inputs or outputs</p>
-        )}
-
-        {actions && (
-          <div className="mt-2.5 flex flex-wrap gap-1 border-t border-chrome-700 pt-2">{actions}</div>
-        )}
-      </div>
+        <PortLine label="In" values={template.inputs} className="bg-sky-500/15 text-sky-300" />
+        <PortLine label="Out" values={template.outputs} className="bg-accent-500/15 text-accent-300" />
+      </button>
 
       {arrow?.side === "right" && <ArrowRail arrow={arrow} />}
     </div>

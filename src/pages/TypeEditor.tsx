@@ -4,6 +4,7 @@ import { useDiagram } from "../context/DiagramContext";
 import TemplateModal from "../components/TemplateModal";
 import type { TemplateValues } from "../components/TemplateModal";
 import TemplateCard from "../components/TemplateCard";
+import TemplateDetailModal from "../components/TemplateDetailModal";
 import ConfirmDialog from "../components/ConfirmDialog";
 import {
   loadSavedTemplates,
@@ -27,6 +28,11 @@ const FLASH_MS = 1800;
 const actionClass = "rounded px-2 py-1 text-xs";
 
 type LibraryEntry = { template: N2Template; source: "saved" | "builtin" };
+
+/** Which card's detail modal is open, and therefore which actions it offers. */
+type DetailTarget =
+  | { kind: "diagram"; template: N2Template }
+  | { kind: "library"; template: N2Template; source: "saved" | "builtin" };
 
 /** One walk of the element tree yields every type's instance count. */
 function countInstances(disciplines: { templateId?: string; children: any[] }[]): Map<string, number> {
@@ -86,6 +92,7 @@ export default function TypeEditor() {
   const [typeTab, setTypeTab] = useState<TypeTab>("all");
   const [search, setSearch] = useState("");
   const [newTemplateId, setNewTemplateId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<DetailTarget | null>(null);
   const diagramListRef = useRef<HTMLDivElement>(null);
 
   // Load saved templates on mount
@@ -111,13 +118,13 @@ export default function TypeEditor() {
         e.target instanceof HTMLTextAreaElement ||
         e.target instanceof HTMLSelectElement
       ) return;
-      if (showAddModal || editingTemplate || confirmDelete || confirmDeleteSaved) return;
+      if (showAddModal || editingTemplate || confirmDelete || confirmDeleteSaved || detail) return;
       if (e.key === "Escape") navigate("/diagram");
       if (e.key === "n") setShowAddModal(true);
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [navigate, showAddModal, editingTemplate, confirmDelete, confirmDeleteSaved]);
+  }, [navigate, showAddModal, editingTemplate, confirmDelete, confirmDeleteSaved, detail]);
 
   const templates = n2Data?.templates ?? [];
   const disciplines = n2Data?.disciplines ?? [];
@@ -231,6 +238,7 @@ export default function TypeEditor() {
     <TemplateCard
       key={`library:${tmpl.id}`}
       template={tmpl}
+      onOpen={() => setDetail({ kind: "library", template: tmpl, source })}
       badge={source === "builtin" ? "Read-only" : undefined}
       inDiagram={hasNamedCopy(tmpl.name, existingNames)}
       arrow={{
@@ -239,27 +247,6 @@ export default function TypeEditor() {
         onClick: () => handleAddToDiagram(tmpl),
         testId: "add-to-diagram-btn",
       }}
-      actions={
-        source === "builtin" ? (
-          <button
-            onClick={() => handleDuplicateBuiltin(tmpl)}
-            disabled={!isElectron()}
-            title={isElectron() ? undefined : "Available in the desktop app"}
-            className={`${actionClass} text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent`}
-            data-testid="duplicate-builtin-btn"
-          >
-            Duplicate
-          </button>
-        ) : (
-          <button
-            onClick={() => setConfirmDeleteSaved({ id: tmpl.id, name: tmpl.name })}
-            className={`${actionClass} text-red-400 hover:bg-red-500/15`}
-            data-testid="delete-saved-type-btn"
-          >
-            Delete from library
-          </button>
-        )
-      }
     />
   );
 
@@ -267,6 +254,7 @@ export default function TypeEditor() {
     <TemplateCard
       key={`diagram:${tmpl.id}`}
       template={tmpl}
+      onOpen={() => setDetail({ kind: "diagram", template: tmpl })}
       instanceCount={instanceCounts.get(tmpl.id) ?? 0}
       isNew={newTemplateId === tmpl.id}
       arrow={{
@@ -275,15 +263,23 @@ export default function TypeEditor() {
         onClick: () => handleDeleteClick(tmpl.id, tmpl.name),
         testId: "remove-from-diagram-btn",
       }}
-      actions={
+    />
+  );
+
+  /** Every action for the type whose detail modal is open. */
+  const renderDetailActions = (target: DetailTarget) => {
+    const tmpl = target.template;
+    if (target.kind === "diagram") {
+      return (
         <>
           <button
-            onClick={() =>
+            onClick={() => {
+              setDetail(null);
               setEditingTemplate({
                 id: tmpl.id,
                 values: { name: tmpl.name, type: tmpl.type, inputs: [...tmpl.inputs], outputs: [...tmpl.outputs] },
-              })
-            }
+              });
+            }}
             className={`${actionClass} text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100`}
             data-testid="edit-type-btn"
           >
@@ -298,12 +294,58 @@ export default function TypeEditor() {
             }`}
             data-testid="save-type-btn"
           >
-            {savedIds.has(tmpl.id) ? "Saved" : "Save"}
+            {savedIds.has(tmpl.id) ? "Saved" : "Save to library"}
+          </button>
+          <button
+            onClick={() => {
+              setDetail(null);
+              handleDeleteClick(tmpl.id, tmpl.name);
+            }}
+            className={`${actionClass} text-red-400 hover:bg-red-500/15`}
+            data-testid="remove-from-diagram-detail-btn"
+          >
+            Remove from diagram
           </button>
         </>
-      }
-    />
-  );
+      );
+    }
+    return (
+      <>
+        <button
+          onClick={() => {
+            setDetail(null);
+            handleAddToDiagram(tmpl);
+          }}
+          className={`${actionClass} text-sky-400 hover:bg-sky-500/15`}
+          data-testid="add-to-diagram-detail-btn"
+        >
+          Add to diagram
+        </button>
+        {target.source === "builtin" ? (
+          <button
+            onClick={() => handleDuplicateBuiltin(tmpl)}
+            disabled={!isElectron()}
+            title={isElectron() ? undefined : "Available in the desktop app"}
+            className={`${actionClass} text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent`}
+            data-testid="duplicate-builtin-btn"
+          >
+            Duplicate
+          </button>
+        ) : (
+          <button
+            onClick={() => {
+              setDetail(null);
+              setConfirmDeleteSaved({ id: tmpl.id, name: tmpl.name });
+            }}
+            className={`${actionClass} text-red-400 hover:bg-red-500/15`}
+            data-testid="delete-saved-type-btn"
+          >
+            Delete from library
+          </button>
+        )}
+      </>
+    );
+  };
 
   return (
     <div className="flex h-full flex-col bg-chrome-950">
@@ -443,6 +485,15 @@ export default function TypeEditor() {
           </div>
         </section>
       </div>
+
+      <TemplateDetailModal
+        template={detail?.template ?? null}
+        onClose={() => setDetail(null)}
+        instanceCount={detail?.kind === "diagram" ? instanceCounts.get(detail.template.id) ?? 0 : undefined}
+        badge={detail?.kind === "library" && detail.source === "builtin" ? "Read-only" : undefined}
+        inDiagram={detail?.kind === "library" ? hasNamedCopy(detail.template.name, existingNames) : undefined}
+        actions={detail ? renderDetailActions(detail) : undefined}
+      />
 
       <TemplateModal
         open={showAddModal}

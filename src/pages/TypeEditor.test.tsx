@@ -55,6 +55,16 @@ function renderPage() {
 const available = () => within(screen.getByTestId("available-list"));
 const diagram = () => within(screen.getByTestId("diagram-list"));
 
+// Cards are a fixed height and carry only the arrow; every other action lives
+// in the detail modal the card body opens.
+const openDetail = (scope: ReturnType<typeof available>, i = 0) =>
+  userEvent.click(scope.getAllByTestId("template-card-open")[i]!);
+
+const openDetailNamed = (scope: ReturnType<typeof available>, name: string) => {
+  const card = scope.getAllByTestId("template-card").find((c) => within(c).queryByText(name))!;
+  return userEvent.click(within(card).getByTestId("template-card-open"));
+};
+
 // Column widths, per-column scroll offsets, and which cards are visible are not
 // observable here: jsdom implements no layout. These tests pin down the
 // contract around it — what is in each column, and what moves between them.
@@ -81,7 +91,7 @@ describe("TypeEditor", () => {
     expect(screen.getByTestId("empty-state")).toBeInTheDocument();
   });
 
-  it("renders diagram types in the right column, ports and all", () => {
+  it("renders diagram types in the right column with their ports", () => {
     mockN2Data = new N2Data();
     const tmpl = new N2Template("t1", "Aero Solver", "solver");
     tmpl.inputs = ["velocity"];
@@ -93,10 +103,10 @@ describe("TypeEditor", () => {
     expect(screen.queryByTestId("empty-state")).not.toBeInTheDocument();
     expect(diagram().getByTestId("template-card-name")).toHaveTextContent("Aero Solver");
     expect(diagram().getByTestId("template-card-type")).toHaveTextContent("Solver");
-    // Everything is visible up front — nothing to expand.
     expect(diagram().getByText("velocity")).toBeInTheDocument();
     expect(diagram().getByText("drag")).toBeInTheDocument();
-    expect(diagram().getByTestId("edit-type-btn")).toBeInTheDocument();
+    // Secondary actions are not on the card — the detail modal owns them.
+    expect(diagram().queryByTestId("edit-type-btn")).toBeNull();
   });
 
   it("shows instance count", () => {
@@ -108,7 +118,88 @@ describe("TypeEditor", () => {
 
     renderPage();
 
-    expect(diagram().getByTestId("template-card-instances")).toHaveTextContent("1 instance");
+    expect(diagram().getByTestId("template-card-instances")).toHaveAttribute(
+      "title",
+      "Used by 1 element",
+    );
+  });
+
+  describe("the detail modal", () => {
+    beforeEach(() => {
+      mockN2Data = new N2Data();
+      const tmpl = new N2Template("t1", "Aero Solver", "solver");
+      tmpl.inputs = ["alpha", "mach", "altitude", "reynolds"];
+      tmpl.outputs = ["CL"];
+      mockN2Data.templates = [tmpl];
+    });
+
+    it("opens from the card body and lists every port, including the hidden ones", async () => {
+      renderPage();
+      // The card collapses the fourth input into a "+1".
+      expect(diagram().queryByText("reynolds")).toBeNull();
+
+      await openDetail(diagram());
+
+      const modal = within(screen.getByTestId("template-detail-backdrop"));
+      expect(modal.getByTestId("template-detail-name")).toHaveTextContent("Aero Solver");
+      expect(modal.getByTestId("template-detail-type")).toHaveTextContent("Solver");
+      for (const port of ["alpha", "mach", "altitude", "reynolds", "CL"]) {
+        expect(modal.getByText(port)).toBeInTheDocument();
+      }
+    });
+
+    it("closes on its Close button, its backdrop, and Escape", async () => {
+      renderPage();
+
+      await openDetail(diagram());
+      await userEvent.click(screen.getByTestId("template-detail-close"));
+      expect(screen.queryByTestId("template-detail-backdrop")).toBeNull();
+
+      await openDetail(diagram());
+      await userEvent.click(screen.getByTestId("template-detail-backdrop"));
+      expect(screen.queryByTestId("template-detail-backdrop")).toBeNull();
+
+      await openDetail(diagram());
+      await userEvent.keyboard("{Escape}");
+      expect(screen.queryByTestId("template-detail-backdrop")).toBeNull();
+      // Escape closed the modal without also leaving for the diagram.
+      expect(screen.getByText("Element Types")).toBeInTheDocument();
+    });
+
+    it("removes from the diagram, closing itself first", async () => {
+      renderPage();
+      await openDetail(diagram());
+
+      await userEvent.click(screen.getByTestId("remove-from-diagram-detail-btn"));
+
+      expect(mockRemoveTemplate).toHaveBeenCalledWith("t1");
+      expect(screen.queryByTestId("template-detail-backdrop")).toBeNull();
+    });
+
+    it("adds to the diagram from a library card, closing itself first", async () => {
+      renderPage();
+      await openDetail(available());
+
+      await userEvent.click(screen.getByTestId("add-to-diagram-detail-btn"));
+
+      expect(mockAddTemplate).toHaveBeenCalled();
+      expect(screen.queryByTestId("template-detail-backdrop")).toBeNull();
+    });
+
+    it("offers diagram actions only for diagram cards", async () => {
+      renderPage();
+
+      await openDetail(available());
+      expect(screen.queryByTestId("edit-type-btn")).toBeNull();
+      expect(screen.queryByTestId("save-type-btn")).toBeNull();
+      expect(screen.getByTestId("duplicate-builtin-btn")).toBeInTheDocument();
+
+      await userEvent.click(screen.getByTestId("template-detail-close"));
+      await openDetail(diagram());
+      expect(screen.getByTestId("edit-type-btn")).toBeInTheDocument();
+      expect(screen.getByTestId("save-type-btn")).toBeInTheDocument();
+      expect(screen.queryByTestId("duplicate-builtin-btn")).toBeNull();
+    });
   });
 
   it("opens add modal when Add Type is clicked", async () => {
@@ -125,8 +216,11 @@ describe("TypeEditor", () => {
 
     renderPage();
 
-    await userEvent.click(diagram().getByTestId("edit-type-btn"));
+    await openDetail(diagram());
+    await userEvent.click(screen.getByTestId("edit-type-btn"));
     expect(screen.getByText("Edit Type")).toBeInTheDocument();
+    // The detail modal steps aside for the editor.
+    expect(screen.queryByTestId("template-detail-backdrop")).toBeNull();
   });
 
   it("has a Back to Diagram button", () => {
@@ -432,20 +526,22 @@ describe("TypeEditor", () => {
       expect(available().getAllByTestId("template-card-badge")[0]).toHaveTextContent(/Read-only/);
     });
 
-    it("offers no edit, save, or remove actions", () => {
+    it("offers no edit, save, or remove actions", async () => {
       renderPage();
+      await openDetail(available());
 
-      expect(available().queryByTestId("edit-type-btn")).toBeNull();
-      expect(available().queryByTestId("save-type-btn")).toBeNull();
-      expect(available().queryByTestId("remove-from-diagram-btn")).toBeNull();
-      expect(available().queryByTestId("delete-saved-type-btn")).toBeNull();
+      expect(screen.queryByTestId("edit-type-btn")).toBeNull();
+      expect(screen.queryByTestId("save-type-btn")).toBeNull();
+      expect(screen.queryByTestId("remove-from-diagram-detail-btn")).toBeNull();
+      expect(screen.queryByTestId("delete-saved-type-btn")).toBeNull();
     });
 
     it("duplicates into the user library and refreshes the saved list", async () => {
       renderPage();
       expect(mockLoadSavedTemplates).toHaveBeenCalledTimes(1);
+      await openDetail(available());
 
-      await userEvent.click(available().getAllByTestId("duplicate-builtin-btn")[0]!);
+      await userEvent.click(screen.getByTestId("duplicate-builtin-btn"));
 
       expect(mockDuplicateTemplateToLibrary).toHaveBeenCalledWith(builtin, []);
       expect(mockLoadSavedTemplates).toHaveBeenCalledTimes(2);
@@ -459,17 +555,19 @@ describe("TypeEditor", () => {
       // Wait for the async library load before duplicating.
       await waitFor(() => expect(available().getByText("ZZZ Saved")).toBeInTheDocument());
 
-      await userEvent.click(available().getAllByTestId("duplicate-builtin-btn")[0]!);
+      await openDetailNamed(available(), builtin.name);
+      await userEvent.click(screen.getByTestId("duplicate-builtin-btn"));
 
       expect(mockDuplicateTemplateToLibrary).toHaveBeenCalledWith(builtin, [saved]);
     });
 
-    it("disables Duplicate outside Electron but still shows the types", () => {
+    it("disables Duplicate outside Electron but still shows the types", async () => {
       isElectronValue = false;
       renderPage();
 
       expect(available().getAllByTestId("template-card").length).toBeGreaterThan(0);
-      const duplicate = available().getAllByTestId("duplicate-builtin-btn")[0]!;
+      await openDetail(available());
+      const duplicate = screen.getByTestId("duplicate-builtin-btn");
       expect(duplicate).toBeDisabled();
       expect(duplicate).toHaveAttribute("title", "Available in the desktop app");
     });
@@ -481,11 +579,9 @@ describe("TypeEditor", () => {
       renderPage();
       await waitFor(() => expect(available().getByText("AAA Saved")).toBeInTheDocument());
 
-      const card = available()
-        .getAllByTestId("template-card")
-        .find((c) => within(c).queryByText("AAA Saved"))!;
-      expect(within(card).getByTestId("delete-saved-type-btn")).toBeInTheDocument();
-      expect(within(card).queryByTestId("duplicate-builtin-btn")).toBeNull();
+      await openDetailNamed(available(), "AAA Saved");
+      expect(screen.getByTestId("delete-saved-type-btn")).toBeInTheDocument();
+      expect(screen.queryByTestId("duplicate-builtin-btn")).toBeNull();
     });
 
     it("confirms before removing one from the library", async () => {
@@ -493,7 +589,8 @@ describe("TypeEditor", () => {
       renderPage();
       await waitFor(() => expect(available().getByText("AAA Saved")).toBeInTheDocument());
 
-      await userEvent.click(available().getByTestId("delete-saved-type-btn"));
+      await openDetailNamed(available(), "AAA Saved");
+      await userEvent.click(screen.getByTestId("delete-saved-type-btn"));
 
       expect(mockDeleteSavedTemplate).not.toHaveBeenCalled();
       expect(screen.getByTestId("delete-saved-confirm-backdrop")).toBeInTheDocument();
@@ -508,9 +605,10 @@ describe("TypeEditor", () => {
       mockLoadSavedTemplates.mockResolvedValue([new N2Template("t1", "Aero", "explicit")]);
 
       renderPage();
+      await openDetail(diagram());
 
       await waitFor(() =>
-        expect(diagram().getByTestId("save-type-btn")).toHaveTextContent("Saved"),
+        expect(screen.getByTestId("save-type-btn")).toHaveTextContent("Saved"),
       );
     });
   });

@@ -4,15 +4,17 @@ import userEvent from "@testing-library/user-event";
 import { N2Template } from "mdo-n2";
 import TemplateCard from "./TemplateCard";
 
-function makeTemplate(): N2Template {
+function makeTemplate(inputs = ["velocity"], outputs = ["drag", "lift"]): N2Template {
   const tmpl = new N2Template("aero_solver", "Aero Solver", "solver");
-  tmpl.inputs = ["velocity"];
-  tmpl.outputs = ["drag", "lift"];
+  tmpl.inputs = inputs;
+  tmpl.outputs = outputs;
   return tmpl;
 }
 
 function renderCard(props: Partial<React.ComponentProps<typeof TemplateCard>> = {}) {
-  return render(<TemplateCard template={makeTemplate()} {...props} />);
+  const merged = { template: makeTemplate(), onOpen: vi.fn(), ...props };
+  const view = render(<TemplateCard {...merged} />);
+  return { ...view, ...merged };
 }
 
 /** Index of the arrow rail among the card's direct children. */
@@ -22,7 +24,7 @@ function arrowPosition() {
 }
 
 describe("TemplateCard", () => {
-  it("shows the name, type, and every port without any interaction", () => {
+  it("shows the name, type, and ports at a glance", () => {
     renderCard();
 
     expect(screen.getByTestId("template-card-name")).toHaveTextContent("Aero Solver");
@@ -32,20 +34,62 @@ describe("TemplateCard", () => {
     expect(screen.getByText("lift")).toBeInTheDocument();
   });
 
-  it("says so when a type has no ports at all", () => {
-    renderCard({ template: new N2Template("empty", "Bare", "explicit") });
-    expect(screen.getByText("No inputs or outputs")).toBeInTheDocument();
+  it("opens the detail modal when the body is clicked", async () => {
+    const { onOpen } = renderCard();
+
+    const body = screen.getByTestId("template-card-open");
+    expect(body).toHaveAttribute("aria-label", "Show details for Aero Solver");
+    await userEvent.click(body);
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+
+  it("carries no secondary actions — those live in the modal", () => {
+    renderCard();
+    // Only the card body itself is interactive when there is no arrow.
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+  });
+
+  describe("port lines", () => {
+    it("collapses the ports past the third into a +N chip", () => {
+      renderCard({ template: makeTemplate(["a", "b", "c", "d", "e"], ["f"]) });
+
+      expect(screen.getByText("a")).toBeInTheDocument();
+      expect(screen.getByText("c")).toBeInTheDocument();
+      expect(screen.queryByText("d")).toBeNull();
+
+      const more = screen.getByTestId("template-card-more-in");
+      expect(more).toHaveTextContent("+2");
+      // The hidden names are still reachable without opening the modal.
+      expect(more).toHaveAttribute("title", "d, e");
+    });
+
+    it("shows no +N chip when everything fits", () => {
+      renderCard({ template: makeTemplate(["a", "b", "c"], ["d"]) });
+      expect(screen.queryByTestId("template-card-more-in")).toBeNull();
+      expect(screen.queryByTestId("template-card-more-out")).toBeNull();
+    });
+
+    it("counts inputs and outputs independently", () => {
+      renderCard({ template: makeTemplate(["a"], ["b", "c", "d", "e"]) });
+      expect(screen.queryByTestId("template-card-more-in")).toBeNull();
+      expect(screen.getByTestId("template-card-more-out")).toHaveTextContent("+1");
+    });
+
+    it("keeps both lines present when a direction has no ports, so cards stay level", () => {
+      renderCard({ template: makeTemplate([], []) });
+      expect(screen.getAllByText("—")).toHaveLength(2);
+    });
   });
 
   it("renders the instance count only when it is above zero", () => {
     const { rerender } = renderCard({ instanceCount: 0 });
     expect(screen.queryByTestId("template-card-instances")).toBeNull();
 
-    rerender(<TemplateCard template={makeTemplate()} instanceCount={1} />);
-    expect(screen.getByTestId("template-card-instances")).toHaveTextContent("1 instance");
+    rerender(<TemplateCard template={makeTemplate()} onOpen={vi.fn()} instanceCount={1} />);
+    expect(screen.getByTestId("template-card-instances")).toHaveAttribute("title", "Used by 1 element");
 
-    rerender(<TemplateCard template={makeTemplate()} instanceCount={3} />);
-    expect(screen.getByTestId("template-card-instances")).toHaveTextContent("3 instances");
+    rerender(<TemplateCard template={makeTemplate()} onOpen={vi.fn()} instanceCount={3} />);
+    expect(screen.getByTestId("template-card-instances")).toHaveAttribute("title", "Used by 3 elements");
   });
 
   it("renders a badge when given one", () => {
@@ -57,7 +101,7 @@ describe("TemplateCard", () => {
     const { rerender } = renderCard();
     expect(screen.queryByTestId("template-card-in-diagram")).toBeNull();
 
-    rerender(<TemplateCard template={makeTemplate()} inDiagram />);
+    rerender(<TemplateCard template={makeTemplate()} onOpen={vi.fn()} inDiagram />);
     expect(screen.getByTestId("template-card-in-diagram")).toBeInTheDocument();
   });
 
@@ -65,26 +109,21 @@ describe("TemplateCard", () => {
     const { rerender } = renderCard();
     expect(screen.getByTestId("template-card")).not.toHaveAttribute("data-new");
 
-    rerender(<TemplateCard template={makeTemplate()} isNew />);
+    rerender(<TemplateCard template={makeTemplate()} onOpen={vi.fn()} isNew />);
     expect(screen.getByTestId("template-card")).toHaveAttribute("data-new", "true");
-  });
-
-  it("omits the footer entirely when there are no actions", () => {
-    renderCard();
-    expect(screen.queryByRole("button")).toBeNull();
   });
 
   describe("arrow rail", () => {
     const arrow = { label: "Move", onClick: vi.fn(), testId: "arrow" };
 
     it("is absent unless an arrow is given", () => {
-      renderCard({ actions: <button>Edit</button> });
+      renderCard();
       expect(screen.queryByTestId("arrow")).toBeNull();
     });
 
-    it("calls onClick and exposes its label to assistive tech", async () => {
+    it("calls onClick without opening the detail modal", async () => {
       const onClick = vi.fn();
-      renderCard({
+      const { onOpen } = renderCard({
         arrow: { side: "right", label: "Add Aero Solver to the diagram", onClick, testId: "arrow" },
       });
 
@@ -94,6 +133,7 @@ describe("TemplateCard", () => {
 
       await userEvent.click(rail);
       expect(onClick).toHaveBeenCalledOnce();
+      expect(onOpen).not.toHaveBeenCalled();
     });
 
     it("trails the card body when it points right", () => {
