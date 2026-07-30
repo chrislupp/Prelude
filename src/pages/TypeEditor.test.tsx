@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
 import TypeEditor from "./TypeEditor";
 import { N2Data, N2Template, N2Element } from "mdo-n2";
 import { BUILTIN_ELEMENT_TEMPLATES } from "../utils/builtinTemplates";
@@ -55,11 +55,7 @@ function renderPage() {
 const available = () => within(screen.getByTestId("available-list"));
 const diagram = () => within(screen.getByTestId("diagram-list"));
 
-// Actions live in the expanded panel, so anything that clicks one expands first.
-const expand = (scope: ReturnType<typeof available>, i = 0) =>
-  userEvent.click(scope.getAllByTestId("template-row-toggle")[i]!);
-
-// Column widths, per-column scroll offsets, and which rows are visible are not
+// Column widths, per-column scroll offsets, and which cards are visible are not
 // observable here: jsdom implements no layout. These tests pin down the
 // contract around it — what is in each column, and what moves between them.
 
@@ -85,7 +81,7 @@ describe("TypeEditor", () => {
     expect(screen.getByTestId("empty-state")).toBeInTheDocument();
   });
 
-  it("renders diagram types in the right column, revealing ports on expand", async () => {
+  it("renders diagram types in the right column, ports and all", () => {
     mockN2Data = new N2Data();
     const tmpl = new N2Template("t1", "Aero Solver", "solver");
     tmpl.inputs = ["velocity"];
@@ -95,33 +91,24 @@ describe("TypeEditor", () => {
     renderPage();
 
     expect(screen.queryByTestId("empty-state")).not.toBeInTheDocument();
-    expect(diagram().getByTestId("template-row-name")).toHaveTextContent("Aero Solver");
-    expect(diagram().getByTestId("template-row-type")).toHaveTextContent("Solver");
-    expect(diagram().getByTestId("template-row-ports")).toHaveTextContent("1 in · 1 out");
-
-    // Ports are collapsed away until the row is opened.
-    expect(screen.queryByText("velocity")).toBeNull();
-
-    await expand(diagram());
-
+    expect(diagram().getByTestId("template-card-name")).toHaveTextContent("Aero Solver");
+    expect(diagram().getByTestId("template-card-type")).toHaveTextContent("Solver");
+    // Everything is visible up front — nothing to expand.
     expect(diagram().getByText("velocity")).toBeInTheDocument();
     expect(diagram().getByText("drag")).toBeInTheDocument();
+    expect(diagram().getByTestId("edit-type-btn")).toBeInTheDocument();
   });
 
   it("shows instance count", () => {
     mockN2Data = new N2Data();
-    const tmpl = new N2Template("t1", "Aero Solver", "solver");
-    mockN2Data.templates = [tmpl];
+    mockN2Data.templates = [new N2Template("t1", "Aero Solver", "solver")];
     const el = new N2Element("Instance 1", "inst1", "solver");
     el.templateId = "t1";
     mockN2Data.disciplines = [el];
 
     renderPage();
 
-    expect(diagram().getByTestId("template-row-instances")).toHaveAttribute(
-      "title",
-      "Used by 1 element",
-    );
+    expect(diagram().getByTestId("template-card-instances")).toHaveTextContent("1 instance");
   });
 
   it("opens add modal when Add Type is clicked", async () => {
@@ -138,47 +125,30 @@ describe("TypeEditor", () => {
 
     renderPage();
 
-    await expand(diagram());
     await userEvent.click(diagram().getByTestId("edit-type-btn"));
     expect(screen.getByText("Edit Type")).toBeInTheDocument();
-  });
-
-  it("deletes template directly when no instances", async () => {
-    mockN2Data = new N2Data();
-    mockN2Data.templates = [new N2Template("t1", "Solver", "solver")];
-
-    renderPage();
-
-    await expand(diagram());
-    await userEvent.click(diagram().getByTestId("delete-type-btn"));
-    expect(mockRemoveTemplate).toHaveBeenCalledWith("t1");
-  });
-
-  it("shows confirmation dialog when deleting template with instances", async () => {
-    mockN2Data = new N2Data();
-    mockN2Data.templates = [new N2Template("t1", "Solver", "solver")];
-    const el = new N2Element("Instance", "inst", "solver");
-    el.templateId = "t1";
-    mockN2Data.disciplines = [el];
-
-    renderPage();
-
-    await expand(diagram());
-    await userEvent.click(diagram().getByTestId("delete-type-btn"));
-    // Should not delete yet — should show confirmation
-    expect(mockRemoveTemplate).not.toHaveBeenCalled();
-    expect(screen.getByTestId("delete-confirm-backdrop")).toBeInTheDocument();
-    expect(screen.getByText(/unlink 1 element/)).toBeInTheDocument();
-
-    // Confirm delete
-    await userEvent.click(screen.getByTestId("confirm-delete-btn"));
-    expect(mockRemoveTemplate).toHaveBeenCalledWith("t1");
   });
 
   it("has a Back to Diagram button", () => {
     mockN2Data = new N2Data();
     renderPage();
     expect(screen.getByText("Back to Diagram")).toBeInTheDocument();
+  });
+
+  it("leaves for the diagram on Escape", async () => {
+    mockN2Data = new N2Data();
+    mockN2Data.templates = [new N2Template("t1", "Solver", "solver")];
+    render(
+      <MemoryRouter initialEntries={["/types"]}>
+        <Routes>
+          <Route path="/types" element={<TypeEditor />} />
+          <Route path="/diagram" element={<p>the diagram</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByText("the diagram")).toBeInTheDocument();
   });
 
   describe("the two columns", () => {
@@ -191,12 +161,12 @@ describe("TypeEditor", () => {
       await waitFor(() => expect(available().getByText("Saved One")).toBeInTheDocument());
 
       // Built-ins and saved types share the left column.
-      expect(available().getAllByTestId("template-row")).toHaveLength(
+      expect(available().getAllByTestId("template-card")).toHaveLength(
         BUILTIN_ELEMENT_TEMPLATES.length + 1,
       );
       expect(available().queryByText("My Own Type")).toBeNull();
 
-      expect(diagram().getAllByTestId("template-row")).toHaveLength(1);
+      expect(diagram().getAllByTestId("template-card")).toHaveLength(1);
       expect(diagram().getByText("My Own Type")).toBeInTheDocument();
     });
 
@@ -206,7 +176,7 @@ describe("TypeEditor", () => {
       await waitFor(() => expect(available().getByText("AAA First")).toBeInTheDocument());
 
       const names = available()
-        .getAllByTestId("template-row-name")
+        .getAllByTestId("template-card-name")
         .map((n) => n.textContent!);
       expect(names[0]).toBe("AAA First");
       expect([...names]).toEqual([...names].sort((a, b) => a.localeCompare(b)));
@@ -217,12 +187,155 @@ describe("TypeEditor", () => {
       renderPage();
       await waitFor(() => expect(available().getByText("AAA First")).toBeInTheDocument());
 
-      const rows = available().getAllByTestId("template-row");
+      const cards = available().getAllByTestId("template-card");
       // "AAA First" sorts to the top and is a saved type, so it carries no badge.
-      expect(within(rows[0]!).queryByTestId("template-row-badge")).toBeNull();
-      expect(available().getAllByTestId("template-row-badge")).toHaveLength(
+      expect(within(cards[0]!).queryByTestId("template-card-badge")).toBeNull();
+      expect(available().getAllByTestId("template-card-badge")).toHaveLength(
         BUILTIN_ELEMENT_TEMPLATES.length,
       );
+    });
+  });
+
+  describe("the arrow rails", () => {
+    const builtin = BUILTIN_ELEMENT_TEMPLATES[0]!;
+
+    it("points right on library cards and left on diagram cards", () => {
+      mockN2Data = new N2Data();
+      mockN2Data.templates = [new N2Template("t1", "My Own Type", "explicit")];
+      renderPage();
+
+      expect(available().getAllByTestId("add-to-diagram-btn").length).toBeGreaterThan(0);
+      expect(available().queryByTestId("remove-from-diagram-btn")).toBeNull();
+
+      expect(diagram().getByTestId("remove-from-diagram-btn")).toBeInTheDocument();
+      expect(diagram().queryByTestId("add-to-diagram-btn")).toBeNull();
+    });
+
+    it("names the type it will move, for screen readers and tooltips", () => {
+      mockN2Data = new N2Data();
+      mockN2Data.templates = [new N2Template("t1", "My Own Type", "explicit")];
+      renderPage();
+
+      expect(diagram().getByTestId("remove-from-diagram-btn")).toHaveAttribute(
+        "aria-label",
+        "Remove My Own Type from the diagram",
+      );
+      expect(available().getAllByTestId("add-to-diagram-btn")[0]).toHaveAttribute(
+        "aria-label",
+        `Add ${builtin.name} to the diagram`,
+      );
+    });
+
+    it("adds a copy to the diagram with mutable arrays", async () => {
+      mockN2Data = new N2Data();
+      renderPage();
+
+      await userEvent.click(available().getAllByTestId("add-to-diagram-btn")[0]!);
+
+      expect(mockAddTemplate).toHaveBeenCalledWith(
+        builtin.name,
+        builtin.type,
+        [...builtin.inputs],
+        [...builtin.outputs],
+      );
+      // The shipped arrays are frozen; the diagram must receive its own copies.
+      const [, , inputs, outputs] = mockAddTemplate.mock.calls[0]!;
+      expect(Object.isFrozen(inputs)).toBe(false);
+      expect(Object.isFrozen(outputs)).toBe(false);
+      expect(inputs).not.toBe(builtin.inputs);
+    });
+
+    it("suffixes the name when the diagram already has that type", async () => {
+      mockN2Data = new N2Data();
+      mockN2Data.templates = [new N2Template("t1", builtin.name, builtin.type)];
+      renderPage();
+
+      await userEvent.click(available().getAllByTestId("add-to-diagram-btn")[0]!);
+
+      expect(mockAddTemplate).toHaveBeenCalledWith(
+        `${builtin.name} (2)`,
+        builtin.type,
+        expect.anything(),
+        expect.anything(),
+      );
+    });
+
+    it("removes an unused type from the diagram straight away", async () => {
+      mockN2Data = new N2Data();
+      mockN2Data.templates = [new N2Template("t1", "Solver", "solver")];
+      renderPage();
+
+      await userEvent.click(diagram().getByTestId("remove-from-diagram-btn"));
+      expect(mockRemoveTemplate).toHaveBeenCalledWith("t1");
+    });
+
+    it("confirms first when removing a type that elements still use", async () => {
+      mockN2Data = new N2Data();
+      mockN2Data.templates = [new N2Template("t1", "Solver", "solver")];
+      const el = new N2Element("Instance", "inst", "solver");
+      el.templateId = "t1";
+      mockN2Data.disciplines = [el];
+
+      renderPage();
+
+      await userEvent.click(diagram().getByTestId("remove-from-diagram-btn"));
+      expect(mockRemoveTemplate).not.toHaveBeenCalled();
+      expect(screen.getByTestId("delete-confirm-backdrop")).toBeInTheDocument();
+      expect(screen.getByText(/unlink 1 element/)).toBeInTheDocument();
+
+      await userEvent.click(screen.getByTestId("confirm-delete-btn"));
+      expect(mockRemoveTemplate).toHaveBeenCalledWith("t1");
+    });
+
+    it("marks a library type the diagram already holds, without removing it", () => {
+      mockN2Data = new N2Data();
+      mockN2Data.templates = [new N2Template("t1", builtin.name, builtin.type)];
+      renderPage();
+
+      const card = available()
+        .getAllByTestId("template-card")
+        .find((c) => within(c).queryByText(builtin.name))!;
+      expect(within(card).getByTestId("template-card-in-diagram")).toBeInTheDocument();
+      // It stays available so a second copy can still be added.
+      expect(within(card).getByTestId("add-to-diagram-btn")).toBeInTheDocument();
+    });
+
+    it("marks it for suffixed copies too", () => {
+      mockN2Data = new N2Data();
+      mockN2Data.templates = [new N2Template("t1", `${builtin.name} (2)`, builtin.type)];
+      renderPage();
+
+      expect(available().getAllByTestId("template-card-in-diagram")).toHaveLength(1);
+    });
+
+    it("leaves untouched library types unmarked", () => {
+      mockN2Data = new N2Data();
+      renderPage();
+      expect(available().queryByTestId("template-card-in-diagram")).toBeNull();
+    });
+
+    it("lands the new type in the diagram column and scrolls it into view", async () => {
+      const scrollIntoView = vi
+        .spyOn(Element.prototype, "scrollIntoView")
+        .mockImplementation(() => {});
+      mockN2Data = new N2Data();
+      mockN2Data.templates = [new N2Template("t1", "First", "solver")];
+      // The real context pushes onto n2Data.templates and returns the new id.
+      mockAddTemplate.mockImplementation((name, type) => {
+        mockN2Data!.templates.push(new N2Template("t2", name, type));
+        return "t2";
+      });
+
+      renderPage();
+      await userEvent.click(available().getAllByTestId("add-to-diagram-btn")[0]!);
+
+      const cards = diagram().getAllByTestId("template-card");
+      expect(cards).toHaveLength(2);
+      expect(cards[cards.length - 1]).toHaveAttribute("data-template-id", "t2");
+      expect(cards[cards.length - 1]).toHaveAttribute("data-new", "true");
+      expect(scrollIntoView).toHaveBeenCalled();
+
+      scrollIntoView.mockRestore();
     });
   });
 
@@ -243,7 +356,7 @@ describe("TypeEditor", () => {
       await userEvent.click(screen.getByTestId("type-tab-driver"));
 
       const types = available()
-        .getAllByTestId("template-row-type")
+        .getAllByTestId("template-card-type")
         .map((n) => n.textContent);
       expect(types.length).toBeGreaterThan(0);
       expect(new Set(types)).toEqual(new Set(["Driver"]));
@@ -262,12 +375,12 @@ describe("TypeEditor", () => {
       renderPage();
       await userEvent.click(screen.getByTestId("type-tab-datablock"));
 
-      expect(available().queryByTestId("template-row")).toBeNull();
+      expect(available().queryByTestId("template-card")).toBeNull();
       expect(screen.getByTestId("no-matches")).toBeInTheDocument();
 
       await userEvent.click(screen.getByText("Clear filters"));
       expect(screen.getByTestId("type-tab-all")).toHaveAttribute("aria-selected", "true");
-      expect(available().getAllByTestId("template-row").length).toBeGreaterThan(0);
+      expect(available().getAllByTestId("template-card").length).toBeGreaterThan(0);
     });
   });
 
@@ -281,8 +394,8 @@ describe("TypeEditor", () => {
       renderPage();
       await userEvent.type(screen.getByTestId("type-search"), BUILTIN_ELEMENT_TEMPLATES[0]!.name);
 
-      expect(available().getAllByTestId("template-row")).toHaveLength(1);
-      expect(available().getByTestId("template-row-name")).toHaveTextContent(
+      expect(available().getAllByTestId("template-card")).toHaveLength(1);
+      expect(available().getByTestId("template-card-name")).toHaveTextContent(
         BUILTIN_ELEMENT_TEMPLATES[0]!.name,
       );
     });
@@ -302,183 +415,13 @@ describe("TypeEditor", () => {
     });
   });
 
-  describe("expansion", () => {
-    beforeEach(() => {
-      mockN2Data = new N2Data();
-      mockN2Data.templates = [
-        new N2Template("t1", "First", "solver"),
-        new N2Template("t2", "Second", "explicit"),
-      ];
-    });
-
-    it("keeps at most one row open across both columns", async () => {
-      renderPage();
-
-      await expand(diagram(), 0);
-      expect(diagram().getAllByTestId("template-row-toggle")[0]).toHaveAttribute(
-        "aria-expanded",
-        "true",
-      );
-
-      // Opening a library row on the left closes the diagram row on the right.
-      await expand(available(), 0);
-      expect(diagram().getAllByTestId("template-row-toggle")[0]).toHaveAttribute(
-        "aria-expanded",
-        "false",
-      );
-      expect(available().getAllByTestId("template-row-toggle")[0]).toHaveAttribute(
-        "aria-expanded",
-        "true",
-      );
-    });
-
-    it("collapses a row when it is clicked again", async () => {
-      renderPage();
-      const toggle = () => diagram().getAllByTestId("template-row-toggle")[0]!;
-
-      expect(toggle()).toHaveAttribute("aria-expanded", "false");
-      await expand(diagram(), 0);
-      expect(toggle()).toHaveAttribute("aria-expanded", "true");
-      await expand(diagram(), 0);
-      expect(toggle()).toHaveAttribute("aria-expanded", "false");
-    });
-
-    it("collapses on Escape instead of leaving the screen", async () => {
-      renderPage();
-
-      await expand(diagram(), 0);
-      await userEvent.keyboard("{Escape}");
-
-      expect(diagram().getAllByTestId("template-row-toggle")[0]).toHaveAttribute(
-        "aria-expanded",
-        "false",
-      );
-      // Still on the type editor — a second Escape is what navigates away.
-      expect(screen.getByText("Element Types")).toBeInTheDocument();
-    });
-
-    it("does not collide when a library type and a diagram type share an id", async () => {
-      mockLoadSavedTemplates.mockResolvedValue([new N2Template("t1", "Shared Name", "explicit")]);
-      renderPage();
-      await waitFor(() => expect(available().getByText("Shared Name")).toBeInTheDocument());
-
-      // Both rows carry template id "t1"; only the one clicked may open.
-      const libraryRow = available()
-        .getAllByTestId("template-row")
-        .find((r) => r.getAttribute("data-template-id") === "t1")!;
-      await userEvent.click(within(libraryRow).getByTestId("template-row-toggle"));
-
-      expect(within(libraryRow).getByTestId("template-row-toggle")).toHaveAttribute(
-        "aria-expanded",
-        "true",
-      );
-      expect(diagram().getAllByTestId("template-row-toggle")[0]).toHaveAttribute(
-        "aria-expanded",
-        "false",
-      );
-    });
-  });
-
-  describe("adding from the library", () => {
-    const builtin = BUILTIN_ELEMENT_TEMPLATES[0]!;
-
-    it("adds a copy to the diagram with mutable arrays", async () => {
-      mockN2Data = new N2Data();
-      renderPage();
-      await expand(available(), 0);
-
-      await userEvent.click(available().getByTestId("add-to-diagram-btn"));
-
-      expect(mockAddTemplate).toHaveBeenCalledWith(
-        builtin.name,
-        builtin.type,
-        [...builtin.inputs],
-        [...builtin.outputs],
-      );
-      // The shipped arrays are frozen; the diagram must receive its own copies.
-      const [, , inputs, outputs] = mockAddTemplate.mock.calls[0]!;
-      expect(Object.isFrozen(inputs)).toBe(false);
-      expect(Object.isFrozen(outputs)).toBe(false);
-      expect(inputs).not.toBe(builtin.inputs);
-    });
-
-    it("suffixes the name when the diagram already has that type", async () => {
-      mockN2Data = new N2Data();
-      mockN2Data.templates = [new N2Template("t1", builtin.name, builtin.type)];
-      renderPage();
-      await expand(available(), 0);
-
-      await userEvent.click(available().getByTestId("add-to-diagram-btn"));
-
-      expect(mockAddTemplate).toHaveBeenCalledWith(
-        `${builtin.name} (2)`,
-        builtin.type,
-        expect.anything(),
-        expect.anything(),
-      );
-    });
-
-    it("marks a library type the diagram already holds, without removing it", () => {
-      mockN2Data = new N2Data();
-      mockN2Data.templates = [new N2Template("t1", builtin.name, builtin.type)];
-      renderPage();
-
-      const row = available()
-        .getAllByTestId("template-row")
-        .find((r) => within(r).queryByText(builtin.name))!;
-      expect(within(row).getByTestId("template-row-in-diagram")).toBeInTheDocument();
-      // It stays available so a second copy can still be added.
-      expect(row).toBeInTheDocument();
-    });
-
-    it("marks it for suffixed copies too", () => {
-      mockN2Data = new N2Data();
-      mockN2Data.templates = [new N2Template("t1", `${builtin.name} (2)`, builtin.type)];
-      renderPage();
-
-      expect(available().getAllByTestId("template-row-in-diagram")).toHaveLength(1);
-    });
-
-    it("leaves untouched library types unmarked", () => {
-      mockN2Data = new N2Data();
-      renderPage();
-      expect(available().queryByTestId("template-row-in-diagram")).toBeNull();
-    });
-
-    it("lands the new type in the diagram column and scrolls it into view", async () => {
-      const scrollIntoView = vi
-        .spyOn(Element.prototype, "scrollIntoView")
-        .mockImplementation(() => {});
-      mockN2Data = new N2Data();
-      mockN2Data.templates = [new N2Template("t1", "First", "solver")];
-      // The real context pushes onto n2Data.templates and returns the new id.
-      mockAddTemplate.mockImplementation((name, type) => {
-        mockN2Data!.templates.push(new N2Template("t2", name, type));
-        return "t2";
-      });
-
-      renderPage();
-      await userEvent.click(screen.getByTestId("add-type-btn"));
-      await userEvent.type(screen.getByTestId("template-name-input"), "Second");
-      await userEvent.click(screen.getByRole("button", { name: "Add" }));
-
-      const rows = diagram().getAllByTestId("template-row");
-      expect(rows).toHaveLength(2);
-      expect(rows[rows.length - 1]).toHaveAttribute("data-template-id", "t2");
-      expect(rows[rows.length - 1]).toHaveAttribute("data-new", "true");
-      expect(scrollIntoView).toHaveBeenCalled();
-
-      scrollIntoView.mockRestore();
-    });
-  });
-
   describe("built-in types", () => {
     const builtin = BUILTIN_ELEMENT_TEMPLATES[0]!;
 
     it("renders the shipped types even with no diagram loaded", () => {
       renderPage();
 
-      expect(available().getAllByTestId("template-row")).toHaveLength(
+      expect(available().getAllByTestId("template-card")).toHaveLength(
         BUILTIN_ELEMENT_TEMPLATES.length,
       );
       expect(available().getByText(builtin.name)).toBeInTheDocument();
@@ -486,28 +429,23 @@ describe("TypeEditor", () => {
 
     it("marks them read-only", () => {
       renderPage();
-      expect(available().getAllByTestId("template-row-badge")[0]).toHaveTextContent(/Read-only/);
+      expect(available().getAllByTestId("template-card-badge")[0]).toHaveTextContent(/Read-only/);
     });
 
-    it("offers no edit, delete, or save actions", async () => {
+    it("offers no edit, save, or remove actions", () => {
       renderPage();
-      // Assert with the panel open — a collapsed row hides every action, so
-      // checking a closed row would pass for the wrong reason.
-      await expand(available(), 0);
 
-      expect(available().getByTestId("template-row-panel")).toBeInTheDocument();
       expect(available().queryByTestId("edit-type-btn")).toBeNull();
-      expect(available().queryByTestId("delete-type-btn")).toBeNull();
       expect(available().queryByTestId("save-type-btn")).toBeNull();
+      expect(available().queryByTestId("remove-from-diagram-btn")).toBeNull();
       expect(available().queryByTestId("delete-saved-type-btn")).toBeNull();
     });
 
     it("duplicates into the user library and refreshes the saved list", async () => {
       renderPage();
       expect(mockLoadSavedTemplates).toHaveBeenCalledTimes(1);
-      await expand(available(), 0);
 
-      await userEvent.click(available().getByTestId("duplicate-builtin-btn"));
+      await userEvent.click(available().getAllByTestId("duplicate-builtin-btn")[0]!);
 
       expect(mockDuplicateTemplateToLibrary).toHaveBeenCalledWith(builtin, []);
       expect(mockLoadSavedTemplates).toHaveBeenCalledTimes(2);
@@ -521,34 +459,33 @@ describe("TypeEditor", () => {
       // Wait for the async library load before duplicating.
       await waitFor(() => expect(available().getByText("ZZZ Saved")).toBeInTheDocument());
 
-      await expand(available(), 0);
-      await userEvent.click(available().getByTestId("duplicate-builtin-btn"));
+      await userEvent.click(available().getAllByTestId("duplicate-builtin-btn")[0]!);
 
       expect(mockDuplicateTemplateToLibrary).toHaveBeenCalledWith(builtin, [saved]);
     });
 
-    it("disables Duplicate outside Electron but still shows the types", async () => {
+    it("disables Duplicate outside Electron but still shows the types", () => {
       isElectronValue = false;
       renderPage();
 
-      expect(available().getAllByTestId("template-row").length).toBeGreaterThan(0);
-      await expand(available(), 0);
-      const duplicate = available().getByTestId("duplicate-builtin-btn");
+      expect(available().getAllByTestId("template-card").length).toBeGreaterThan(0);
+      const duplicate = available().getAllByTestId("duplicate-builtin-btn")[0]!;
       expect(duplicate).toBeDisabled();
       expect(duplicate).toHaveAttribute("title", "Available in the desktop app");
     });
   });
 
   describe("saved types", () => {
-    it("offers Delete rather than Duplicate", async () => {
+    it("offers Delete from library rather than Duplicate", async () => {
       mockLoadSavedTemplates.mockResolvedValue([new N2Template("s1", "AAA Saved", "explicit")]);
       renderPage();
       await waitFor(() => expect(available().getByText("AAA Saved")).toBeInTheDocument());
 
-      await expand(available(), 0);
-
-      expect(available().getByTestId("delete-saved-type-btn")).toBeInTheDocument();
-      expect(available().queryByTestId("duplicate-builtin-btn")).toBeNull();
+      const card = available()
+        .getAllByTestId("template-card")
+        .find((c) => within(c).queryByText("AAA Saved"))!;
+      expect(within(card).getByTestId("delete-saved-type-btn")).toBeInTheDocument();
+      expect(within(card).queryByTestId("duplicate-builtin-btn")).toBeNull();
     });
 
     it("confirms before removing one from the library", async () => {
@@ -556,7 +493,6 @@ describe("TypeEditor", () => {
       renderPage();
       await waitFor(() => expect(available().getByText("AAA Saved")).toBeInTheDocument());
 
-      await expand(available(), 0);
       await userEvent.click(available().getByTestId("delete-saved-type-btn"));
 
       expect(mockDeleteSavedTemplate).not.toHaveBeenCalled();
@@ -572,7 +508,6 @@ describe("TypeEditor", () => {
       mockLoadSavedTemplates.mockResolvedValue([new N2Template("t1", "Aero", "explicit")]);
 
       renderPage();
-      await expand(diagram(), 0);
 
       await waitFor(() =>
         expect(diagram().getByTestId("save-type-btn")).toHaveTextContent("Saved"),

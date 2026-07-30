@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useDiagram } from "../context/DiagramContext";
 import TemplateModal from "../components/TemplateModal";
 import type { TemplateValues } from "../components/TemplateModal";
-import TemplateRow from "../components/TemplateRow";
+import TemplateCard from "../components/TemplateCard";
 import ConfirmDialog from "../components/ConfirmDialog";
 import {
   loadSavedTemplates,
@@ -85,7 +85,6 @@ export default function TypeEditor() {
   const [confirmDeleteSaved, setConfirmDeleteSaved] = useState<{ id: string; name: string } | null>(null);
   const [typeTab, setTypeTab] = useState<TypeTab>("all");
   const [search, setSearch] = useState("");
-  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [newTemplateId, setNewTemplateId] = useState<string | null>(null);
   const diagramListRef = useRef<HTMLDivElement>(null);
 
@@ -104,7 +103,7 @@ export default function TypeEditor() {
     }).catch((e) => console.error("Failed to load saved templates:", e));
   };
 
-  // Escape collapses the open row first, then leaves the screen
+  // Escape key navigates back to diagram (unless a modal is open)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
@@ -113,17 +112,12 @@ export default function TypeEditor() {
         e.target instanceof HTMLSelectElement
       ) return;
       if (showAddModal || editingTemplate || confirmDelete || confirmDeleteSaved) return;
-      if (e.key === "Escape") {
-        if (expandedId) setExpandedId(null);
-        else navigate("/diagram");
-      }
-      if (e.key === "n") {
-        setShowAddModal(true);
-      }
+      if (e.key === "Escape") navigate("/diagram");
+      if (e.key === "n") setShowAddModal(true);
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [navigate, showAddModal, editingTemplate, confirmDelete, confirmDeleteSaved, expandedId]);
+  }, [navigate, showAddModal, editingTemplate, confirmDelete, confirmDeleteSaved]);
 
   const templates = n2Data?.templates ?? [];
   const disciplines = n2Data?.disciplines ?? [];
@@ -150,10 +144,7 @@ export default function TypeEditor() {
       (!query || template.name.toLowerCase().includes(query)),
   );
 
-  const selectTypeTab = (next: TypeTab) => {
-    setTypeTab(next);
-    setExpandedId(null);
-  };
+  const selectTypeTab = (next: TypeTab) => setTypeTab(next);
 
   const handleTabKeys = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -164,12 +155,9 @@ export default function TypeEditor() {
     document.querySelector<HTMLElement>(`[data-testid="type-tab-${next}"]`)?.focus();
   };
 
-  const toggleRow = (id: string) => setExpandedId((current) => (current === id ? null : id));
-
   /** Bring a freshly added type into view in the diagram column and flash it. */
   const revealNew = (id: string | undefined) => {
     if (!id) return;
-    setExpandedId(null);
     setNewTemplateId(id);
   };
 
@@ -238,100 +226,84 @@ export default function TypeEditor() {
     }
   };
 
-  const renderLibraryRow = ({ template: tmpl, source }: LibraryEntry) => {
-    // A library id and a diagram id can slug alike, so namespace the row.
-    const rowId = `library:${tmpl.id}`;
-    return (
-      <TemplateRow
-        key={rowId}
-        rowId={rowId}
-        template={tmpl}
-        expanded={expandedId === rowId}
-        onToggle={toggleRow}
-        badge={source === "builtin" ? "Read-only" : undefined}
-        inDiagram={hasNamedCopy(tmpl.name, existingNames)}
-        actions={
-          <>
-            <button
-              onClick={() => handleAddToDiagram(tmpl)}
-              className={`${actionClass} text-sky-400 hover:bg-sky-500/15`}
-              data-testid="add-to-diagram-btn"
-            >
-              Add to Diagram
-            </button>
-            {source === "builtin" ? (
-              <button
-                onClick={() => handleDuplicateBuiltin(tmpl)}
-                disabled={!isElectron()}
-                title={isElectron() ? undefined : "Available in the desktop app"}
-                className={`${actionClass} text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent`}
-                data-testid="duplicate-builtin-btn"
-              >
-                Duplicate
-              </button>
-            ) : (
-              <button
-                onClick={() => setConfirmDeleteSaved({ id: tmpl.id, name: tmpl.name })}
-                className={`${actionClass} text-red-400 hover:bg-red-500/15`}
-                data-testid="delete-saved-type-btn"
-              >
-                Delete
-              </button>
-            )}
-          </>
-        }
-      />
-    );
-  };
+  const renderLibraryCard = ({ template: tmpl, source }: LibraryEntry) => (
+    // A library id and a diagram id can slug alike, so namespace the key.
+    <TemplateCard
+      key={`library:${tmpl.id}`}
+      template={tmpl}
+      badge={source === "builtin" ? "Read-only" : undefined}
+      inDiagram={hasNamedCopy(tmpl.name, existingNames)}
+      arrow={{
+        side: "right",
+        label: `Add ${tmpl.name} to the diagram`,
+        onClick: () => handleAddToDiagram(tmpl),
+        testId: "add-to-diagram-btn",
+      }}
+      actions={
+        source === "builtin" ? (
+          <button
+            onClick={() => handleDuplicateBuiltin(tmpl)}
+            disabled={!isElectron()}
+            title={isElectron() ? undefined : "Available in the desktop app"}
+            className={`${actionClass} text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent`}
+            data-testid="duplicate-builtin-btn"
+          >
+            Duplicate
+          </button>
+        ) : (
+          <button
+            onClick={() => setConfirmDeleteSaved({ id: tmpl.id, name: tmpl.name })}
+            className={`${actionClass} text-red-400 hover:bg-red-500/15`}
+            data-testid="delete-saved-type-btn"
+          >
+            Delete from library
+          </button>
+        )
+      }
+    />
+  );
 
-  const renderDiagramRow = (tmpl: N2Template) => {
-    const rowId = `diagram:${tmpl.id}`;
-    return (
-      <TemplateRow
-        key={rowId}
-        rowId={rowId}
-        template={tmpl}
-        expanded={expandedId === rowId}
-        onToggle={toggleRow}
-        instanceCount={instanceCounts.get(tmpl.id) ?? 0}
-        isNew={newTemplateId === tmpl.id}
-        actions={
-          <>
-            <button
-              onClick={() =>
-                setEditingTemplate({
-                  id: tmpl.id,
-                  values: { name: tmpl.name, type: tmpl.type, inputs: [...tmpl.inputs], outputs: [...tmpl.outputs] },
-                })
-              }
-              className={`${actionClass} text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100`}
-              data-testid="edit-type-btn"
-            >
-              Edit
-            </button>
-            <button
-              onClick={() => handleDeleteClick(tmpl.id, tmpl.name)}
-              className={`${actionClass} text-red-400 hover:bg-red-500/15`}
-              data-testid="delete-type-btn"
-            >
-              Delete
-            </button>
-            <button
-              onClick={() => handleSave(tmpl)}
-              className={`${actionClass} ${
-                savedIds.has(tmpl.id)
-                  ? "text-accent-400 hover:bg-accent-500/15"
-                  : "text-sky-400 hover:bg-sky-500/15"
-              }`}
-              data-testid="save-type-btn"
-            >
-              {savedIds.has(tmpl.id) ? "Saved" : "Save"}
-            </button>
-          </>
-        }
-      />
-    );
-  };
+  const renderDiagramCard = (tmpl: N2Template) => (
+    <TemplateCard
+      key={`diagram:${tmpl.id}`}
+      template={tmpl}
+      instanceCount={instanceCounts.get(tmpl.id) ?? 0}
+      isNew={newTemplateId === tmpl.id}
+      arrow={{
+        side: "left",
+        label: `Remove ${tmpl.name} from the diagram`,
+        onClick: () => handleDeleteClick(tmpl.id, tmpl.name),
+        testId: "remove-from-diagram-btn",
+      }}
+      actions={
+        <>
+          <button
+            onClick={() =>
+              setEditingTemplate({
+                id: tmpl.id,
+                values: { name: tmpl.name, type: tmpl.type, inputs: [...tmpl.inputs], outputs: [...tmpl.outputs] },
+              })
+            }
+            className={`${actionClass} text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100`}
+            data-testid="edit-type-btn"
+          >
+            Edit
+          </button>
+          <button
+            onClick={() => handleSave(tmpl)}
+            className={`${actionClass} ${
+              savedIds.has(tmpl.id)
+                ? "text-accent-400 hover:bg-accent-500/15"
+                : "text-sky-400 hover:bg-sky-500/15"
+            }`}
+            data-testid="save-type-btn"
+          >
+            {savedIds.has(tmpl.id) ? "Saved" : "Save"}
+          </button>
+        </>
+      }
+    />
+  );
 
   return (
     <div className="flex h-full flex-col bg-chrome-950">
@@ -432,7 +404,7 @@ export default function TypeEditor() {
                 </button>
               </EmptyMessage>
             ) : (
-              visibleLibrary.map(renderLibraryRow)
+              visibleLibrary.map(renderLibraryCard)
             )}
           </div>
         </section>
@@ -466,7 +438,7 @@ export default function TypeEditor() {
                 </button>
               </EmptyMessage>
             ) : (
-              templates.map(renderDiagramRow)
+              templates.map(renderDiagramCard)
             )}
           </div>
         </section>
