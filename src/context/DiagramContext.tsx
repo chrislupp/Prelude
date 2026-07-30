@@ -50,7 +50,8 @@ interface DiagramContextValue {
   addProcess: (steps: string[], arrow?: boolean) => void;
   removeProcess: (index: number) => void;
   updateProcess: (index: number, steps: string[], arrow?: boolean) => void;
-  addTemplate: (name: string, type: string, inputs: string[], outputs: string[]) => void;
+  /** Returns the generated template id so callers can reveal the new row. */
+  addTemplate: (name: string, type: string, inputs: string[], outputs: string[]) => string;
   updateTemplate: (templateId: string, name: string, type: string, inputs: string[], outputs: string[]) => void;
   removeTemplate: (templateId: string) => void;
   unlinkElement: (elementId: string) => void;
@@ -462,6 +463,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       tmpl.outputs = [...outputs];
       current.templates.push(tmpl);
       commit(current);
+      return id;
     },
     [n2Data, commit],
   );

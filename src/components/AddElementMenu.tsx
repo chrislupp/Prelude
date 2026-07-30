@@ -1,13 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { N2Template } from "mdo-n2";
-
-const TYPE_LABELS: Record<string, string> = {
-  explicit: "Explicit",
-  implicit: "Implicit",
-  solver: "Solver",
-  driver: "Driver",
-  datablock: "Datablock",
-};
+import { elementTypeLabel } from "../utils/elementTypeLabels";
 
 interface AddElementMenuProps {
   open: boolean;
@@ -148,7 +141,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
               >
                 <span>{tmpl.name}</span>
                 <span className="ml-2 shrink-0 rounded bg-chrome-800 px-1.5 py-0.5 font-mono text-xs text-chrome-300">
-                  {TYPE_LABELS[tmpl.type] ?? tmpl.type}
+                  {elementTypeLabel(tmpl.type)}
                 </span>
               </button>
             </div>

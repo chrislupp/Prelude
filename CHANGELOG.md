@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
-- Added built-in element types that ship with Prelude and need no setup, starting with the DOE, Genetic Algorithm, IPOPT, Particle Swarm, SLSQP, SNOPT, and UNO drivers. They appear in a read-only Built-in Types section of the Element Types page with Add to Diagram and Duplicate actions; Duplicate copies a built-in into your saved types where you own it.
+- Rebuilt the Element Types page as two side-by-side columns that scroll independently: an Available catalog on the left, merging your saved types with the built-ins, and the types this diagram defines on the right. Adding from the left puts a copy in the right column, where it is scrolled into view and briefly highlighted; the source entry stays put, marked "In diagram", so you can add another copy. Element type tabs (All, Driver, Explicit, Implicit, Solver, Datablock) and a name filter narrow the left column only. Types are now compact single-line rows that expand in place to reveal their inputs, outputs, and actions.
+- Added built-in element types that ship with Prelude and need no setup, starting with the DOE, Genetic Algorithm, IPOPT, Particle Swarm, SLSQP, SNOPT, and UNO drivers. They appear in a read-only Built-in tab of the Element Types page with Add to Diagram and Duplicate actions; Duplicate copies a built-in into your saved types where you own it.
 
 ### Bug Fixes
 

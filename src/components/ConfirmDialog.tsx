@@ -1,0 +1,51 @@
+interface ConfirmDialogProps {
+  title: string;
+  message: React.ReactNode;
+  confirmLabel: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+  backdropTestId: string;
+  confirmTestId: string;
+}
+
+/** Destructive-action confirmation. Clicking the backdrop cancels. */
+export default function ConfirmDialog({
+  title,
+  message,
+  confirmLabel,
+  onCancel,
+  onConfirm,
+  backdropTestId,
+  confirmTestId,
+}: ConfirmDialogProps) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+      onClick={onCancel}
+      data-testid={backdropTestId}
+    >
+      <div
+        className="w-80 rounded-xl border border-chrome-700 bg-chrome-900 p-6 shadow-2xl shadow-black/50"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h3 className="mb-2 font-semibold text-chrome-100">{title}</h3>
+        <p className="mb-4 text-sm text-chrome-300">{message}</p>
+        <div className="flex justify-end gap-2">
+          <button
+            onClick={onCancel}
+            className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={onConfirm}
+            className="rounded-md bg-red-500 px-4 py-2 text-sm font-medium text-white hover:bg-red-400"
+            data-testid={confirmTestId}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
