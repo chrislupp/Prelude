@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
-- Added built-in element types that ship with Prelude and need no setup, starting with the IPOPT, SLSQP, SNOPT, and UNO optimizer drivers. They appear in a read-only Built-in Types section of the Element Types page with Add to Diagram and Duplicate actions; Duplicate copies a built-in into your saved types where you own it.
+- Added built-in element types that ship with Prelude and need no setup, starting with the DOE, Genetic Algorithm, IPOPT, Particle Swarm, SLSQP, SNOPT, and UNO drivers. They appear in a read-only Built-in Types section of the Element Types page with Add to Diagram and Duplicate actions; Duplicate copies a built-in into your saved types where you own it.
 
 ### Bug Fixes
 
