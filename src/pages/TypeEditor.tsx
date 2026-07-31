@@ -368,15 +368,13 @@ export default function TypeEditor() {
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1">
-        {/* Left: the catalog you add from. Filters live here because they only
-            narrow this column — the diagram column always shows everything. */}
-        <section
-          className="flex min-h-0 w-1/2 flex-col border-r border-chrome-700"
-          data-testid="available-column"
-        >
-          <div className="shrink-0 border-b border-chrome-700 bg-chrome-900 px-6 py-3">
-            <div className="mb-2 flex items-center justify-between gap-3">
+      <div className="flex min-h-0 flex-1 flex-col">
+        {/* Both headings live in one stretch row with a single bottom rule, so
+            the two columns line up by construction rather than by matching
+            paddings — the left one is taller, carrying the filters. */}
+        <div className="flex shrink-0 border-b border-chrome-700 bg-chrome-900" data-testid="column-headers">
+          <div className="w-1/2 border-r border-chrome-700 px-6 py-3" data-testid="available-header">
+            <div className="flex h-8 items-center justify-between gap-3">
               <ColumnHeading title="Available" count={visibleLibrary.length} />
               <input
                 type="text"
@@ -398,7 +396,7 @@ export default function TypeEditor() {
               role="tablist"
               aria-label="Element type"
               onKeyDown={handleTabKeys}
-              className="flex flex-wrap gap-1 rounded-lg bg-chrome-950 p-1"
+              className="mt-2 flex flex-wrap gap-1 rounded-lg bg-chrome-950 p-1"
             >
               {TYPE_TABS.map((t) => (
                 <button
@@ -422,12 +420,25 @@ export default function TypeEditor() {
             </div>
           </div>
 
+          <div className="w-1/2 px-6 py-3" data-testid="diagram-header">
+            <div className="flex h-8 items-center">
+              <ColumnHeading title="In This Diagram" count={templates.length} />
+            </div>
+            <p className="mt-2 text-xs text-chrome-400">
+              Types this diagram defines. Save one to reuse it elsewhere.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex min-h-0 flex-1">
+          {/* Left: the catalog you add from. Filters narrow this column only;
+              the diagram column always shows everything. */}
           <div
             id="available-list"
             role="tabpanel"
             aria-labelledby={`type-tab-${typeTab}`}
             data-testid="available-list"
-            className="min-h-0 flex-1 overflow-y-auto px-6 py-4"
+            className="w-1/2 overflow-y-auto border-r border-chrome-700 px-6 py-4"
           >
             {visibleLibrary.length === 0 ? (
               <EmptyMessage
@@ -449,22 +460,13 @@ export default function TypeEditor() {
               visibleLibrary.map(renderLibraryCard)
             )}
           </div>
-        </section>
 
-        {/* Right: what this diagram actually holds. Adding from the left lands
-            a copy here, scrolled into view and flashed. */}
-        <section className="flex min-h-0 w-1/2 flex-col" data-testid="diagram-column">
-          <div className="shrink-0 border-b border-chrome-700 bg-chrome-900 px-6 py-3">
-            <ColumnHeading title="In This Diagram" count={templates.length} />
-            <p className="mt-1 text-xs text-chrome-400">
-              Types this diagram defines. Save one to reuse it elsewhere.
-            </p>
-          </div>
-
+          {/* Right: what this diagram actually holds. Adding from the left
+              lands a copy here, scrolled into view and flashed. */}
           <div
             ref={diagramListRef}
             data-testid="diagram-list"
-            className="min-h-0 flex-1 overflow-y-auto px-6 py-4"
+            className="w-1/2 overflow-y-auto px-6 py-4"
           >
             {templates.length === 0 ? (
               <EmptyMessage
@@ -483,7 +485,7 @@ export default function TypeEditor() {
               templates.map(renderDiagramCard)
             )}
           </div>
-        </section>
+        </div>
       </div>
 
       <TemplateDetailModal
