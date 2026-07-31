@@ -12,8 +12,12 @@ export interface CardArrow {
 
 interface TemplateCardProps {
   template: N2Template;
-  /** Opens the detail modal, which is where the full type lives. */
+  /** Opens the detail modal, or selects the card where a pane shows the type. */
   onOpen: () => void;
+  /** Accessible name for the card body; defaults to showing details. */
+  openLabel?: string;
+  /** Draws the card as the current selection. */
+  selected?: boolean;
   /** Diagram cards only: how many elements are linked to this type. */
   instanceCount?: number;
   /** Built-in cards only, e.g. "Read-only". */
@@ -109,29 +113,38 @@ function ArrowRail({ arrow }: { arrow: CardArrow }) {
 export default function TemplateCard({
   template,
   onOpen,
+  openLabel,
+  selected,
   instanceCount,
   badge,
   inDiagram,
   arrow,
   isNew,
 }: TemplateCardProps) {
+  const border = selected
+    ? "border-accent-500 ring-1 ring-accent-500/40"
+    : isNew
+      ? "border-accent-500 ring-1 ring-accent-500/40"
+      : "border-chrome-700";
   return (
     <div
       data-testid="template-card"
       data-template-id={template.id}
       data-new={isNew ? "true" : undefined}
-      className={`mb-3 flex h-24 overflow-hidden rounded-xl border bg-chrome-900 shadow-lg shadow-black/20 transition-colors ${
-        isNew ? "border-accent-500 ring-1 ring-accent-500/40" : "border-chrome-700"
-      }`}
+      data-selected={selected ? "true" : undefined}
+      className={`mb-3 flex h-24 overflow-hidden rounded-xl border bg-chrome-900 shadow-lg shadow-black/20 transition-colors ${border}`}
     >
       {arrow?.side === "left" && <ArrowRail arrow={arrow} />}
 
       <button
         type="button"
         onClick={onOpen}
-        aria-label={`Show details for ${template.name}`}
+        aria-label={openLabel ?? `Show details for ${template.name}`}
+        aria-pressed={selected === undefined ? undefined : selected}
         data-testid="template-card-open"
-        className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-3 text-left transition-colors hover:bg-chrome-800/40"
+        className={`flex min-w-0 flex-1 flex-col justify-center gap-1 px-3 text-left transition-colors ${
+          selected ? "bg-accent-500/10" : "hover:bg-chrome-800/40"
+        }`}
       >
         <div className="flex items-center gap-2">
           <h3 className="min-w-0 flex-1 truncate font-medium text-chrome-100" data-testid="template-card-name">

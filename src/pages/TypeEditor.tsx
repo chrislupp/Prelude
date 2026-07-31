@@ -7,27 +7,22 @@ import TemplateCard from "../components/TemplateCard";
 import TemplateDetailModal from "../components/TemplateDetailModal";
 import ConfirmDialog from "../components/ConfirmDialog";
 import {
-  loadSavedTemplates,
   saveTemplate,
   deleteSavedTemplate,
   duplicateTemplateToLibrary,
 } from "../utils/savedTemplates";
-import { BUILTIN_ELEMENT_TEMPLATES, BUILTIN_ELEMENT_TYPES } from "../utils/builtinTemplates";
+import TypeFilterHeader, { ColumnHeading } from "../components/TypeFilterHeader";
+import type { TypeTab } from "../components/TypeFilterHeader";
+import { useTemplateLibrary, filterLibrary } from "../hooks/useTemplateLibrary";
+import type { LibraryEntry } from "../hooks/useTemplateLibrary";
 import { uniqueTemplateName, hasNamedCopy } from "../utils/templateNaming";
-import { elementTypeLabel } from "../utils/elementTypeLabels";
 import { isElectron } from "../utils/desktop";
 import type { N2Template } from "mdo-n2";
-
-/** "all", then one tab per entry in the element type vocabulary. */
-const TYPE_TABS = ["all", ...BUILTIN_ELEMENT_TYPES] as const;
-type TypeTab = (typeof TYPE_TABS)[number];
 
 /** How long a freshly added row keeps its highlight ring. */
 const FLASH_MS = 1800;
 
 const actionClass = "rounded px-2 py-1 text-xs";
-
-type LibraryEntry = { template: N2Template; source: "saved" | "builtin" };
 
 /** Which card's detail modal is open, and therefore which actions it offers. */
 type DetailTarget =
@@ -71,48 +66,19 @@ function EmptyMessage({ title, hint, testId, children }: {
   );
 }
 
-function ColumnHeading({ title, count }: { title: string; count: number }) {
-  return (
-    // h-7 matches the filter chips and search field, so the two column
-    // headings share a baseline even when the left header wraps to two lines.
-    <div className="flex h-7 shrink-0 items-center gap-1.5">
-      <h2 className="text-[11px] font-semibold uppercase tracking-[0.09em] text-chrome-300">{title}</h2>
-      <span className="rounded-full bg-chrome-800 px-1.5 py-px font-mono text-[10px] leading-4 text-chrome-400">
-        {count}
-      </span>
-    </div>
-  );
-}
-
 export default function TypeEditor() {
   const navigate = useNavigate();
   const { n2Data, addTemplate, updateTemplate, removeTemplate } = useDiagram();
+  const { savedTemplates, savedIds, library, refresh: refreshSaved } = useTemplateLibrary();
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<{ id: string; values: TemplateValues } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string; instanceCount: number } | null>(null);
-  const [savedTemplates, setSavedTemplates] = useState<N2Template[]>([]);
-  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [confirmDeleteSaved, setConfirmDeleteSaved] = useState<{ id: string; name: string } | null>(null);
   const [typeTab, setTypeTab] = useState<TypeTab>("all");
   const [search, setSearch] = useState("");
   const [newTemplateId, setNewTemplateId] = useState<string | null>(null);
   const [detail, setDetail] = useState<DetailTarget | null>(null);
   const diagramListRef = useRef<HTMLDivElement>(null);
-
-  // Load saved templates on mount
-  useEffect(() => {
-    loadSavedTemplates().then((templates) => {
-      setSavedTemplates(templates);
-      setSavedIds(new Set(templates.map((t) => t.id)));
-    }).catch((e) => console.error("Failed to load saved templates:", e));
-  }, []);
-
-  const refreshSaved = () => {
-    loadSavedTemplates().then((templates) => {
-      setSavedTemplates(templates);
-      setSavedIds(new Set(templates.map((t) => t.id)));
-    }).catch((e) => console.error("Failed to load saved templates:", e));
-  };
 
   // Escape key navigates back to diagram (unless a modal is open)
   useEffect(() => {
@@ -135,36 +101,10 @@ export default function TypeEditor() {
   const existingNames = templates.map((t) => t.name);
   const instanceCounts = useMemo(() => countInstances(disciplines), [disciplines]);
 
-  // The library is one flat catalog: your saved types and the shipped built-ins
-  // merged and sorted, each tagged with where it came from.
-  const library = useMemo<LibraryEntry[]>(() => {
-    const entries: LibraryEntry[] = [
-      ...savedTemplates.map((template) => ({ template, source: "saved" as const })),
-      ...BUILTIN_ELEMENT_TEMPLATES.map((template) => ({ template, source: "builtin" as const })),
-    ];
-    return entries.sort(
-      (a, b) =>
-        a.template.name.localeCompare(b.template.name) || a.template.id.localeCompare(b.template.id),
-    );
-  }, [savedTemplates]);
-
-  const query = search.trim().toLowerCase();
-  const visibleLibrary = library.filter(
-    ({ template }) =>
-      (typeTab === "all" || template.type === typeTab) &&
-      (!query || template.name.toLowerCase().includes(query)),
+  const visibleLibrary = useMemo(
+    () => filterLibrary(library, typeTab, search),
+    [library, typeTab, search],
   );
-
-  const selectTypeTab = (next: TypeTab) => setTypeTab(next);
-
-  const handleTabKeys = (e: React.KeyboardEvent) => {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    e.preventDefault();
-    const i = TYPE_TABS.indexOf(typeTab);
-    const next = TYPE_TABS[(i + (e.key === "ArrowRight" ? 1 : TYPE_TABS.length - 1)) % TYPE_TABS.length]!;
-    selectTypeTab(next);
-    document.querySelector<HTMLElement>(`[data-testid="type-tab-${next}"]`)?.focus();
-  };
 
   /** Bring a freshly added type into view in the diagram column and flash it. */
   const revealNew = (id: string | undefined) => {
@@ -383,65 +323,15 @@ export default function TypeEditor() {
             className="flex w-1/2 flex-wrap items-start gap-x-3 gap-y-1.5 border-r border-chrome-700 px-5 py-2.5"
             data-testid="available-header"
           >
-            <ColumnHeading title="Available" count={visibleLibrary.length} />
-
-            <div
-              role="tablist"
-              aria-label="Element type"
-              onKeyDown={handleTabKeys}
-              className="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-0.5"
-            >
-              {TYPE_TABS.map((t) => (
-                <button
-                  key={t}
-                  role="tab"
-                  id={`type-tab-${t}`}
-                  data-testid={`type-tab-${t}`}
-                  aria-selected={typeTab === t}
-                  aria-controls="available-list"
-                  tabIndex={typeTab === t ? 0 : -1}
-                  onClick={() => selectTypeTab(t)}
-                  className={`rounded-md px-2 py-1 text-[11px] leading-4 transition-colors ${
-                    typeTab === t
-                      ? "bg-accent-500/15 text-accent-300"
-                      : "text-chrome-400 hover:bg-chrome-800 hover:text-chrome-100"
-                  }`}
-                >
-                  {t === "all" ? "All" : elementTypeLabel(t)}
-                </button>
-              ))}
-            </div>
-
-            <div className="relative h-7 shrink-0">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
-                strokeLinecap="round"
-                aria-hidden="true"
-                className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-chrome-400"
-              >
-                <circle cx="11" cy="11" r="7" />
-                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.stopPropagation();
-                    setSearch("");
-                  }
-                }}
-                placeholder="Filter"
-                aria-label="Filter available types by name"
-                data-testid="type-search"
-                className="h-7 w-36 rounded-md border border-chrome-700 bg-chrome-950 pl-7 pr-2 text-xs text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-              />
-            </div>
+            <TypeFilterHeader
+              title="Available"
+              count={visibleLibrary.length}
+              typeTab={typeTab}
+              onSelectTab={setTypeTab}
+              search={search}
+              onSearchChange={setSearch}
+              controls="available-list"
+            />
           </div>
 
           <div className="flex w-1/2 items-start px-5 py-2.5" data-testid="diagram-header">
@@ -462,13 +352,13 @@ export default function TypeEditor() {
             {visibleLibrary.length === 0 ? (
               <EmptyMessage
                 title="No available types match this filter"
-                hint={query ? `Nothing named "${search.trim()}"` : undefined}
+                hint={search.trim() ? `Nothing named "${search.trim()}"` : undefined}
                 testId="no-matches"
               >
                 <button
                   onClick={() => {
                     setSearch("");
-                    selectTypeTab("all");
+                    setTypeTab("all");
                   }}
                   className="mt-3 rounded-md px-3 py-1.5 text-xs text-accent-300 hover:bg-chrome-800"
                 >

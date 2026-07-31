@@ -36,6 +36,8 @@ const {
   saveTemplate,
   deleteSavedTemplate,
   duplicateTemplateToLibrary,
+  updateSavedTemplate,
+  createSavedTemplate,
 } = await import("./savedTemplates");
 const { BUILTIN_ELEMENT_TEMPLATES } = await import("./builtinTemplates");
 const { slugTemplateId } = await import("./templateNaming");
@@ -187,5 +189,98 @@ describe("savedTemplates", () => {
     it("rejects an id that would escape the templates directory", async () => {
       await expect(deleteSavedTemplate("../../escape")).rejects.toThrow();
     });
+  });
+});
+
+describe("updateSavedTemplate", () => {
+  beforeEach(() => {
+    fs.clear();
+    dirs.clear();
+    electron = true;
+  });
+
+  it("overwrites the entry the id names", async () => {
+    const tmpl = new N2Template("aero", "Aero", "explicit");
+    tmpl.inputs = ["alpha"];
+    await saveTemplate(tmpl);
+
+    tmpl.inputs = ["alpha", "mach"];
+    tmpl.type = "solver";
+    await updateSavedTemplate(tmpl);
+
+    expect([...fs.keys()]).toEqual([`${DIR}/aero.json`]);
+    const saved = JSON.parse(fs.get(`${DIR}/aero.json`)!);
+    expect(saved).toMatchObject({ name: "Aero", type: "solver", inputs: ["alpha", "mach"] });
+  });
+
+  it("renames in place instead of forking a second file", async () => {
+    const tmpl = new N2Template("aero", "Aero", "explicit");
+    await saveTemplate(tmpl);
+
+    tmpl.name = "Aerodynamics";
+    await updateSavedTemplate(tmpl);
+
+    // saveTemplate would have written aero_2.json and orphaned the original.
+    expect([...fs.keys()]).toEqual([`${DIR}/aero.json`]);
+    expect(JSON.parse(fs.get(`${DIR}/aero.json`)!).name).toBe("Aerodynamics");
+
+    const loaded = await loadSavedTemplates();
+    expect(loaded).toHaveLength(1);
+    expect(loaded[0]!.name).toBe("Aerodynamics");
+    expect(loaded[0]!.id).toBe("aero");
+  });
+
+  it("rejects an id that would escape the templates directory", async () => {
+    const evil = new N2Template("../../etc/passwd", "Evil", "explicit");
+    await expect(updateSavedTemplate(evil)).rejects.toThrow(/may contain only/);
+    expect(fs.size).toBe(0);
+  });
+});
+
+describe("createSavedTemplate", () => {
+  beforeEach(() => {
+    fs.clear();
+    dirs.clear();
+    electron = true;
+  });
+
+  it("slugs an id from the name and writes the entry", async () => {
+    const created = await createSavedTemplate(
+      { name: "Aero Solver", type: "solver", inputs: ["a"], outputs: ["b"] },
+      [],
+    );
+
+    expect(created.id).toBe("aero_solver");
+    expect(fs.has(`${DIR}/aero_solver.json`)).toBe(true);
+    expect(JSON.parse(fs.get(`${DIR}/aero_solver.json`)!)).toMatchObject({
+      name: "Aero Solver",
+      type: "solver",
+      inputs: ["a"],
+      outputs: ["b"],
+    });
+  });
+
+  it("picks a free id so a new entry cannot overwrite an existing one", async () => {
+    const existing = new N2Template("aero_solver", "Something Else", "explicit");
+    await saveTemplate(existing);
+
+    const created = await createSavedTemplate(
+      { name: "Aero Solver", type: "solver", inputs: [], outputs: [] },
+      [existing],
+    );
+
+    expect(created.id).toBe("aero_solver_2");
+    expect(JSON.parse(fs.get(`${DIR}/aero_solver.json`)!).name).toBe("Something Else");
+    expect(await loadSavedTemplates()).toHaveLength(2);
+  });
+
+  it("copies the port arrays so later edits do not reach into the caller's", async () => {
+    const inputs = ["a"];
+    const created = await createSavedTemplate(
+      { name: "Copy", type: "explicit", inputs, outputs: [] },
+      [],
+    );
+    inputs.push("b");
+    expect(created.inputs).toEqual(["a"]);
   });
 });
