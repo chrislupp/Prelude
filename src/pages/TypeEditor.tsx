@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { useDiagram } from "../context/DiagramContext";
 import TemplateModal from "../components/TemplateModal";
 import type { TemplateValues } from "../components/TemplateModal";

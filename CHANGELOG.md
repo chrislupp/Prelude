@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed trusted merged-release builds to perform macOS code signing, disabled electron-builder's implicit CI publishing, and added recovery for existing release tags.
 - Removed the conflicting Vitest dependency override so npm installs complete successfully.
 
+### Security
+
+- Updated React Router to 8.3.0 and pinned `brace-expansion` to 5.0.8, clearing two high-severity advisories: a CSRF bypass in React Router's RSC mode, which Prelude does not use, and a denial of service in `brace-expansion` reached through electron-builder's packaging tools. React Router 8 ships only as `react-router`, so the `react-router-dom` wrapper is dropped; `react` and `react-dom` now require 19.2.7 or later, which React Router 8 depends on.
+
 ### Documentation & Infrastructure
 
 - Disabled Node's process-wide web storage in Vitest workers on Node 25 and later so jsdom localStorage tests remain isolated and reliable.

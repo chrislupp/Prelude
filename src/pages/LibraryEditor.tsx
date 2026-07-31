@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import TemplateCard from "../components/TemplateCard";
 import TemplateFields, { isDuplicateTemplateName } from "../components/TemplateFields";
 import type { TemplateValues } from "../components/TemplateFields";
