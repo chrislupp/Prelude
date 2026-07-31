@@ -351,7 +351,7 @@ export default function LibraryEditor() {
           </div>
 
           <div className="flex w-1/2 items-start gap-2 px-5 py-2.5" data-testid="editor-header">
-            <ColumnHeading title={paneTitle} count={savedTemplates.length} />
+            <ColumnHeading title={paneTitle} />
             {dirty && (
               <span
                 className="flex h-7 items-center gap-1.5 text-[11px] text-accent-300"

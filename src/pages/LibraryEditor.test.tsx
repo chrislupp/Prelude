@@ -87,6 +87,21 @@ describe("LibraryEditor", () => {
     expect(screen.queryByText("In This Diagram")).toBeNull();
   });
 
+  it("counts the list but not the editor, which has nothing to count", async () => {
+    saved = [makeSaved()];
+    renderPage();
+    await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
+
+    expect(screen.getByTestId("library-header")).toHaveTextContent(
+      String(BUILTIN_ELEMENT_TEMPLATES.length + 1),
+    );
+    expect(screen.getByTestId("editor-header")).toHaveTextContent(/^Editor$/);
+
+    await selectCard("Aero");
+    expect(screen.getByTestId("editor-header")).toHaveTextContent(/^Editing/);
+    expect(screen.getByTestId("editor-header").textContent).not.toMatch(/\d/);
+  });
+
   it("goes back to Home", async () => {
     renderPage();
     await userEvent.click(screen.getByText("Back to Home"));

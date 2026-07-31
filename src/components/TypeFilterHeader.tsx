@@ -16,15 +16,18 @@ interface TypeFilterHeaderProps {
   controls: string;
 }
 
-export function ColumnHeading({ title, count }: { title: string; count: number }) {
+/** `count` is for headings over a list; omit it when nothing is being counted. */
+export function ColumnHeading({ title, count }: { title: string; count?: number }) {
   return (
     // h-7 matches the filter chips and search field, so two column headings
     // share a baseline even when one header wraps to a second line.
     <div className="flex h-7 shrink-0 items-center gap-1.5">
       <h2 className="text-[11px] font-semibold uppercase tracking-[0.09em] text-chrome-300">{title}</h2>
-      <span className="rounded-full bg-chrome-800 px-1.5 py-px font-mono text-[10px] leading-4 text-chrome-400">
-        {count}
-      </span>
+      {count !== undefined && (
+        <span className="rounded-full bg-chrome-800 px-1.5 py-px font-mono text-[10px] leading-4 text-chrome-400">
+          {count}
+        </span>
+      )}
     </div>
   );
 }
