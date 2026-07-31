@@ -73,9 +73,13 @@ function EmptyMessage({ title, hint, testId, children }: {
 
 function ColumnHeading({ title, count }: { title: string; count: number }) {
   return (
-    <div className="flex items-baseline gap-2">
-      <h2 className="font-mono text-sm font-semibold uppercase tracking-wide text-chrome-400">{title}</h2>
-      <span className="font-mono text-xs text-chrome-400">{count}</span>
+    // h-7 matches the filter chips and search field, so the two column
+    // headings share a baseline even when the left header wraps to two lines.
+    <div className="flex h-7 shrink-0 items-center gap-1.5">
+      <h2 className="text-[11px] font-semibold uppercase tracking-[0.09em] text-chrome-300">{title}</h2>
+      <span className="rounded-full bg-chrome-800 px-1.5 py-px font-mono text-[10px] leading-4 text-chrome-400">
+        {count}
+      </span>
     </div>
   );
 }
@@ -373,30 +377,19 @@ export default function TypeEditor() {
             the two columns line up by construction rather than by matching
             paddings — the left one is taller, carrying the filters. */}
         <div className="flex shrink-0 border-b border-chrome-700 bg-chrome-900" data-testid="column-headers">
-          <div className="w-1/2 border-r border-chrome-700 px-6 py-3" data-testid="available-header">
-            <div className="flex h-8 items-center justify-between gap-3">
-              <ColumnHeading title="Available" count={visibleLibrary.length} />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.stopPropagation();
-                    setSearch("");
-                  }
-                }}
-                placeholder="Filter by name..."
-                aria-label="Filter available types by name"
-                data-testid="type-search"
-                className="w-48 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-              />
-            </div>
+          {/* Heading, type filter, and search share one line and wrap only when
+              the window is too narrow to hold them. */}
+          <div
+            className="flex w-1/2 flex-wrap items-start gap-x-3 gap-y-1.5 border-r border-chrome-700 px-5 py-2.5"
+            data-testid="available-header"
+          >
+            <ColumnHeading title="Available" count={visibleLibrary.length} />
+
             <div
               role="tablist"
               aria-label="Element type"
               onKeyDown={handleTabKeys}
-              className="mt-2 flex flex-wrap gap-1 rounded-lg bg-chrome-950 p-1"
+              className="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-0.5"
             >
               {TYPE_TABS.map((t) => (
                 <button
@@ -408,25 +401,51 @@ export default function TypeEditor() {
                   aria-controls="available-list"
                   tabIndex={typeTab === t ? 0 : -1}
                   onClick={() => selectTypeTab(t)}
-                  className={`rounded-md px-2.5 py-1 text-xs transition-colors ${
+                  className={`rounded-md px-2 py-1 text-[11px] leading-4 transition-colors ${
                     typeTab === t
                       ? "bg-accent-500/15 text-accent-300"
-                      : "text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
+                      : "text-chrome-400 hover:bg-chrome-800 hover:text-chrome-100"
                   }`}
                 >
                   {t === "all" ? "All" : elementTypeLabel(t)}
                 </button>
               ))}
             </div>
+
+            <div className="relative h-7 shrink-0">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                aria-hidden="true"
+                className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-chrome-400"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.stopPropagation();
+                    setSearch("");
+                  }
+                }}
+                placeholder="Filter"
+                aria-label="Filter available types by name"
+                data-testid="type-search"
+                className="h-7 w-36 rounded-md border border-chrome-700 bg-chrome-950 pl-7 pr-2 text-xs text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+              />
+            </div>
           </div>
 
-          <div className="w-1/2 px-6 py-3" data-testid="diagram-header">
-            <div className="flex h-8 items-center">
-              <ColumnHeading title="In This Diagram" count={templates.length} />
-            </div>
-            <p className="mt-2 text-xs text-chrome-400">
-              Types this diagram defines. Save one to reuse it elsewhere.
-            </p>
+          <div className="flex w-1/2 items-start px-5 py-2.5" data-testid="diagram-header">
+            <ColumnHeading title="In This Diagram" count={templates.length} />
           </div>
         </div>
 
@@ -438,7 +457,7 @@ export default function TypeEditor() {
             role="tabpanel"
             aria-labelledby={`type-tab-${typeTab}`}
             data-testid="available-list"
-            className="w-1/2 overflow-y-auto border-r border-chrome-700 px-6 py-4"
+            className="w-1/2 overflow-y-auto border-r border-chrome-700 px-5 py-4"
           >
             {visibleLibrary.length === 0 ? (
               <EmptyMessage
@@ -466,7 +485,7 @@ export default function TypeEditor() {
           <div
             ref={diagramListRef}
             data-testid="diagram-list"
-            className="w-1/2 overflow-y-auto px-6 py-4"
+            className="w-1/2 overflow-y-auto px-5 py-4"
           >
             {templates.length === 0 ? (
               <EmptyMessage
