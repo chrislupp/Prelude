@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import * as d3 from "d3";
 import { N2Data, isCollapsedContainer, buildVisibilityMap, remapProcessSteps } from "mdo-n2";
 import type { N2StyleInput, N2Element } from "mdo-n2";

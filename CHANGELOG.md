@@ -7,11 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Features
+
+- Added an Element Library screen, reachable from the launch screen with the new Library action or the `L` key, for viewing and editing your saved element types without opening a diagram. It uses the same two columns as the Element Types screen: the catalog on the left, and an editor for the selected type on the right. Edits stay a draft until you press Save, with an unsaved marker and a prompt before anything would discard them; built-in types are shown read-only and can be duplicated into an editable copy.
+- Rebuilt the Element Types page as two side-by-side columns that scroll independently: an Available catalog on the left, merging your saved types with the built-ins, and the types this diagram defines on the right. An arrow on the card's edge moves a type between them — right to add it to the diagram, left to remove it. Cards are a uniform size showing the name, type, and first few ports; clicking one opens a detail view with the complete input and output lists and every action for that type. Adding puts a copy in the right column, where it is scrolled into view and briefly highlighted; the source card stays put, marked "In diagram", so you can add another copy. Element type tabs (All, Explicit, Implicit, Solver, Driver, Datablock) and a name filter narrow the left column only.
+- Added built-in element types that ship with Prelude and need no setup, starting with the DOE, Genetic Algorithm, IPOPT, Particle Swarm, SLSQP, SNOPT, and UNO drivers. They sit alongside your saved types in the element catalog, tagged read-only, and Duplicate copies one into your own library where you can edit it.
+
 ### Bug Fixes
 
 - Distinguished pointer navigation so physical mouse wheels zoom, two-finger touchpad scrolling pans in either axis, and touchpad pinch continues to zoom.
 - Fixed trusted merged-release builds to perform macOS code signing, disabled electron-builder's implicit CI publishing, and added recovery for existing release tags.
 - Removed the conflicting Vitest dependency override so npm installs complete successfully.
+
+### Security
+
+- Updated React Router to 8.3.0 and pinned `brace-expansion` to 5.0.8, clearing two high-severity advisories: a CSRF bypass in React Router's RSC mode, which Prelude does not use, and a denial of service in `brace-expansion` reached through electron-builder's packaging tools. React Router 8 ships only as `react-router`, so the `react-router-dom` wrapper is dropped; `react` and `react-dom` now require 19.2.7 or later, which React Router 8 depends on.
 
 ### Documentation & Infrastructure
 

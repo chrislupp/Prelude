@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { validateInput, convert, N2Data } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { useDiagram } from "../context/DiagramContext";
@@ -105,6 +105,7 @@ export default function Home() {
       if (settingsOpenRef.current) return;
       if (e.key === "n") handleNew();
       if (e.key === "o") handleOpen();
+      if (e.key === "l") navigate("/library");
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
@@ -248,10 +249,30 @@ export default function Home() {
               <kbd className="rounded border border-chrome-700 bg-chrome-950 px-1.5 py-0.5 font-mono text-[10px] text-chrome-300">O</kbd>
             </span>
           </button>
+
+          <button
+            onClick={() => navigate("/library")}
+            aria-label="Library"
+            className="group flex w-56 flex-col items-start gap-3 rounded-xl border border-chrome-700 bg-chrome-900/80 p-5 text-left backdrop-blur transition hover:border-accent-500/60 hover:bg-chrome-800"
+          >
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-500/15 text-accent-400 transition group-hover:bg-accent-500/25">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+                <rect x="3" y="3" width="7" height="7" />
+                <rect x="14" y="3" width="7" height="7" />
+                <rect x="3" y="14" width="7" height="7" />
+                <rect x="14" y="14" width="7" height="7" />
+              </svg>
+            </span>
+            <span className="text-base font-semibold text-chrome-100">Library</span>
+            <span className="flex w-full items-center justify-between text-xs text-chrome-400">
+              Edit element types
+              <kbd className="rounded border border-chrome-700 bg-chrome-950 px-1.5 py-0.5 font-mono text-[10px] text-chrome-300">L</kbd>
+            </span>
+          </button>
         </div>
 
         {recentFiles.length > 0 && (
-          <div className="rise-in mt-8 w-[29rem]" style={{ animationDelay: "280ms" }} data-testid="recent-files">
+          <div className="rise-in mt-8 w-[44rem]" style={{ animationDelay: "280ms" }} data-testid="recent-files">
             <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">
               Recent
             </p>
