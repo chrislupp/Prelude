@@ -1,4 +1,6 @@
-import type { ElectronAPI } from "../../electron/preload";
+import type { ElectronAPI, UpdateSettings, UpdateState } from "../../electron/preload";
+
+export type { UpdateSettings, UpdateState, UpdateStatus, UpdateTrigger } from "../../electron/preload";
 
 export function isElectron(): boolean {
   return typeof window !== "undefined" && !!window.electronAPI;
@@ -38,3 +40,15 @@ export const readDir = (path: string) => api().readDir(path);
 export const remove = (path: string): Promise<void> => api().remove(path);
 export const homeDir = (): Promise<string> => api().homeDir();
 export const join = (...parts: string[]): Promise<string> => api().join(...parts);
+
+export const getAppVersion = (): Promise<string> => api().getAppVersion();
+export const getUpdateState = (): Promise<UpdateState> => api().getUpdateState();
+export const checkForUpdates = (): Promise<void> => api().checkForUpdates();
+export const downloadUpdate = (): Promise<void> => api().downloadUpdate();
+export const installUpdate = (): Promise<void> => api().installUpdate();
+export const getUpdateSettings = (): Promise<UpdateSettings> => api().getUpdateSettings();
+export const setUpdateSettings = (patch: Partial<UpdateSettings>): Promise<UpdateSettings> =>
+  api().setUpdateSettings(patch);
+export const openReleasePage = (): Promise<void> => api().openReleasePage();
+export const onUpdateState = (listener: (state: UpdateState) => void): (() => void) =>
+  api().onUpdateState(listener);

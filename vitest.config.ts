@@ -7,7 +7,9 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: "jsdom",
-    include: ["src/**/*.test.{ts,tsx}"],
+    // Main-process tests live beside the code they cover. They mock every
+    // Electron API they touch, so the jsdom environment is incidental to them.
+    include: ["src/**/*.test.{ts,tsx}", "electron/**/*.test.ts"],
     setupFiles: ["src/setup-tests.ts"],
     poolOptions: {
       forks: {

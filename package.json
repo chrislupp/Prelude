@@ -15,6 +15,7 @@
     "@fontsource/ibm-plex-mono": "^5.2.7",
     "@fontsource/ibm-plex-sans": "^5.2.8",
     "d3": "^7.9.0",
+    "electron-updater": "^6.8.9",
     "jspdf": "^4.2.1",
     "mdo-n2": "^0.1.0",
     "react": "^19.2.7",
@@ -64,6 +65,13 @@
       "grantFileProtocolExtraPrivileges": false
     },
     "forceCodeSigning": true,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "chrislupp",
+        "repo": "Catinaccio"
+      }
+    ],
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -81,6 +89,12 @@
       "target": [
         {
           "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
           "arch": [
             "universal"
           ]

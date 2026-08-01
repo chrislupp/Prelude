@@ -89,7 +89,9 @@ validation/conversion, layout, SVG rendering, and export helpers.
 
 Vitest runs in jsdom with React Testing Library; setup is in
 `src/setup-tests.ts`. Tests are colocated with the components and utilities
-they cover. Add or update tests for behavioral changes, especially for
+they cover, in both `src/` and `electron/`. Main-process tests mock `electron`
+and any Electron-only dependency, so keep decision logic in plain modules
+(see `electron/updateLogic.ts`) rather than in the IPC wiring. Add or update tests for behavioral changes, especially for
 file/IPC boundaries, rendering interactions, and persisted settings.
 
 Before handing off a code change, run the narrowest relevant test first, then
