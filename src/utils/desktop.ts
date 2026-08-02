@@ -26,6 +26,7 @@ export type {
   UpdateTrigger,
 } from "../platform";
 export { PlatformUnsupportedError } from "../platform";
+import { PlatformUnsupportedError } from "../platform";
 
 /** Everything this host can do. Prefer the named predicates below. */
 export const capabilities = (): PlatformCapabilities => getPlatform().capabilities;
@@ -48,6 +49,16 @@ export const platformName = (): string => getPlatform().name;
 
 // File operations reject where hasFileStorage() is false. Guard before calling.
 export const saveDialog = (options: SaveDialogOptions): Promise<string | null> => getPlatform().saveDialog(options);
+
+/** Whether this host picks a location and writes in one step. */
+export const canExportDocuments = (): boolean => typeof getPlatform().exportDocument === "function";
+
+/** Resolves to the saved file's identifier, or null if the user cancelled. */
+export const exportDocument = (name: string, contents: string): Promise<string | null> => {
+  const platform = getPlatform();
+  if (!platform.exportDocument) throw new PlatformUnsupportedError("exportDocument");
+  return platform.exportDocument(name, contents);
+};
 export const openDialog = (options: OpenDialogOptions): Promise<string | null> => getPlatform().openDialog(options);
 export const openRecent = (path: string): Promise<{ path: string; content: string } | null> =>
   getPlatform().openRecent(path);

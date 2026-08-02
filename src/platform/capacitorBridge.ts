@@ -3,6 +3,7 @@
 
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { DEFAULT_UPDATE_SETTINGS, createInitialUpdateState } from "../../electron/updateTypes";
+import { PreludeFiles, decodeBookmark, encodeBookmark, isBookmark } from "./preludeFiles";
 import { PlatformUnsupportedError } from "./types";
 import type { PlatformBridge } from "./types";
 
@@ -15,9 +16,10 @@ import type { PlatformBridge } from "./types";
  * subdirectory that Files hides; user diagrams sit at the root, where they are
  * meant to be found.
  *
- * There is no system open dialog here: reaching outside the sandbox is what
- * would demand bookmarks. `nativeFileDialogs` is false so the UI offers
- * recents and Files instead of asking for a picker that cannot appear.
+ * Files outside that store are reachable too, through the system document
+ * picker. Those are identified by a security-scoped bookmark rather than a
+ * path, since a path to them is meaningless on the next launch; `isBookmark`
+ * decides which of the two a given identifier is.
  */
 
 const ROOT = Directory.Documents;
@@ -54,16 +56,38 @@ export function createCapacitorBridge(): PlatformBridge {
 
   return {
     name: "capacitor",
-    capabilities: { fileStorage: true, nativeFileDialogs: false, autoUpdate: false },
+    capabilities: { fileStorage: true, nativeFileDialogs: true, autoUpdate: false },
 
     // Capacitor reports the native build's version through its own config; the
     // launch screen falls back to omitting it rather than showing something wrong.
     getAppVersion: () => Promise.resolve(""),
 
+    // The export picker needs the file to exist before it can be placed, so
+    // saveDialog cannot ask for a location up front the way a desktop dialog
+    // does. exportDocument does both at once instead.
     saveDialog: () => Promise.reject(new PlatformUnsupportedError("saveDialog")),
-    openDialog: () => Promise.reject(new PlatformUnsupportedError("openDialog")),
+
+    openDialog: async () => {
+      const result = await PreludeFiles.openDocument();
+      if (result.cancelled || !result.bookmark) return null;
+      return encodeBookmark(result.bookmark, result.name ?? "diagram.json");
+    },
+
+    exportDocument: async (name, contents) => {
+      const result = await PreludeFiles.saveDocument({ name, contents });
+      if (result.cancelled || !result.bookmark) return null;
+      return encodeBookmark(result.bookmark, result.name ?? name);
+    },
 
     openRecent: async (path) => {
+      if (isBookmark(path)) {
+        const { bookmark, name } = decodeBookmark(path);
+        const result = await PreludeFiles.readBookmark({ bookmark });
+        if (!result.found || result.contents === undefined) return null;
+        // Re-encode: a stale bookmark still resolves but comes back refreshed,
+        // and the caller stores what it is given.
+        return { path: encodeBookmark(result.bookmark ?? bookmark, result.name ?? name), content: result.contents };
+      }
       const normalized = normalizePath(path);
       if (!(await exists(normalized))) return null;
       const result = await Filesystem.readFile({
@@ -75,6 +99,14 @@ export function createCapacitorBridge(): PlatformBridge {
     },
 
     readTextFile: async (path) => {
+      if (isBookmark(path)) {
+        const { bookmark, name } = decodeBookmark(path);
+        const result = await PreludeFiles.readBookmark({ bookmark });
+        if (!result.found || result.contents === undefined) {
+          throw new Error(`${name} is no longer available`);
+        }
+        return result.contents;
+      }
       const result = await Filesystem.readFile({
         path: normalizePath(path),
         directory: ROOT,
@@ -84,6 +116,12 @@ export function createCapacitorBridge(): PlatformBridge {
     },
 
     writeTextFile: async (path, contents) => {
+      if (isBookmark(path)) {
+        const { bookmark, name } = decodeBookmark(path);
+        const result = await PreludeFiles.writeBookmark({ bookmark, contents });
+        if (!result.written) throw new Error(`${name} is no longer available`);
+        return;
+      }
       await Filesystem.writeFile({
         path: normalizePath(path),
         directory: ROOT,

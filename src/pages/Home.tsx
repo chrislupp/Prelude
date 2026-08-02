@@ -7,10 +7,9 @@ import { validateInput, convert, N2Data } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { useDiagram } from "../context/DiagramContext";
 import { useTheme } from "../context/ThemeContext";
-import { openDiagramDialog, readDiagramFile, loadRecentFiles, listStoredDiagrams, applyExtraFields } from "../utils/diagramFile";
-import { getAppVersion, hasFileStorage, hasNativeFileDialogs } from "../utils/desktop";
+import { openDiagramDialog, readDiagramFile, loadRecentFiles, diagramFileLabel, applyExtraFields } from "../utils/diagramFile";
+import { getAppVersion, hasFileStorage } from "../utils/desktop";
 import SettingsModal from "../components/SettingsModal";
-import StoredFileModal from "../components/StoredFileModal";
 import logo from "../assets/prelude_logo.svg";
 
 const MAX_DIAGRAM_FILE_BYTES = 10 * 1024 * 1024;
@@ -40,7 +39,6 @@ export default function Home() {
   const [recentFiles, setRecentFiles] = useState<string[]>([]);
   const [version, setVersion] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [storedFiles, setStoredFiles] = useState<string[] | null>(null);
   const settingsOpenRef = useRef(settingsOpen);
   settingsOpenRef.current = settingsOpen;
 
@@ -84,12 +82,6 @@ export default function Home() {
   };
 
   const handleOpen = async () => {
-    // Storage without a dialog — iPadOS — means the app has to offer the choice
-    // itself, from the document store it can actually reach.
-    if (hasFileStorage() && !hasNativeFileDialogs()) {
-      setStoredFiles(await listStoredDiagrams());
-      return;
-    }
     if (hasFileStorage()) {
       try {
         const result = await openDiagramDialog();
@@ -100,11 +92,6 @@ export default function Home() {
     } else {
       fileInputRef.current?.click();
     }
-  };
-
-  const handleOpenStored = async (name: string) => {
-    setStoredFiles(null);
-    await handleOpenRecent(name);
   };
 
   const handleOpenRecent = async (path: string) => {
@@ -304,17 +291,17 @@ export default function Home() {
                   <button
                     onClick={() => handleOpenRecent(path)}
                     className="group flex w-full items-center gap-2 rounded-lg border border-transparent px-2.5 py-1.5 text-left transition hover:border-chrome-700 hover:bg-chrome-900/80"
-                    title={path}
+                    title={diagramFileLabel(path).name}
                   >
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 shrink-0 text-chrome-400 group-hover:text-accent-400">
                       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                       <polyline points="14 2 14 8 20 8" />
                     </svg>
                     <span className="truncate text-xs text-chrome-300 group-hover:text-chrome-100">
-                      {path.split("/").pop()}
+                      {diagramFileLabel(path).name}
                     </span>
                     <span className="ml-auto truncate pl-3 font-mono text-[10px] text-chrome-400/70">
-                      {path.replace(/\/[^/]+$/, "")}
+                      {diagramFileLabel(path).location}
                     </span>
                   </button>
                 </li>
@@ -329,14 +316,6 @@ export default function Home() {
         >
           {version ? `v${version} · ` : ""}Apache-2.0
         </p>
-
-        <StoredFileModal
-          open={storedFiles !== null}
-          mode="open"
-          files={storedFiles ?? []}
-          onCancel={() => setStoredFiles(null)}
-          onConfirm={handleOpenStored}
-        />
 
         <input
           ref={fileInputRef}

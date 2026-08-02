@@ -17,6 +17,16 @@ import WebKit
 /// takes, so both zoom the diagram and neither touches the chrome.
 class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
 
+    /// Capacitor only auto-registers plugins named in the generated
+    /// capacitor.config.json, which `cap sync` fills from installed npm
+    /// packages. A plugin that lives in this app has no package to be listed
+    /// from, so it has to introduce itself here or the renderer is told it is
+    /// "not implemented".
+    override func capacitorDidLoad() {
+        super.capacitorDidLoad()
+        bridge?.registerPluginInstance(PreludeFilesPlugin())
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
 

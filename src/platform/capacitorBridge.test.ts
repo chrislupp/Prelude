@@ -15,6 +15,15 @@ const fs = vi.hoisted(() => ({
   readdir: vi.fn(),
 }));
 
+const native = vi.hoisted(() => ({
+  openDocument: vi.fn(),
+  saveDocument: vi.fn(),
+  readBookmark: vi.fn(),
+  writeBookmark: vi.fn(),
+}));
+
+vi.mock("@capacitor/core", () => ({ registerPlugin: () => native }));
+
 vi.mock("@capacitor/filesystem", () => ({
   Filesystem: fs,
   Directory: { Documents: "DOCUMENTS" },
@@ -45,21 +54,85 @@ describe("normalizePath", () => {
 });
 
 describe("capacitor bridge", () => {
-  it("has storage but no native dialogs and no updates", () => {
+  it("has storage and a document picker, but no updates", () => {
     expect(createCapacitorBridge().capabilities).toEqual({
       fileStorage: true,
-      nativeFileDialogs: false,
+      nativeFileDialogs: true,
       autoUpdate: false,
     });
   });
 
-  // Reaching outside the sandbox is what would require security-scoped
-  // bookmarks; until then these must fail loudly rather than look supported.
-  it.each([
-    ["saveDialog", (b: ReturnType<typeof createCapacitorBridge>) => b.saveDialog({})],
-    ["openDialog", (b: ReturnType<typeof createCapacitorBridge>) => b.openDialog({})],
-  ])("rejects %s", async (_name, call) => {
-    await expect(call(createCapacitorBridge())).rejects.toBeInstanceOf(PlatformUnsupportedError);
+  // An export picker cannot name a location before the file exists, so this
+  // host offers exportDocument instead; a caller reaching for saveDialog has
+  // taken the wrong branch and should hear about it.
+  it("rejects saveDialog, since it exports instead", async () => {
+    await expect(createCapacitorBridge().saveDialog({})).rejects.toBeInstanceOf(PlatformUnsupportedError);
+  });
+
+  describe("document picker", () => {
+    it("returns a bookmark identifier carrying the display name", async () => {
+      native.openDocument.mockResolvedValue({ cancelled: false, name: "wing.json", bookmark: "Ym9vaw==" });
+      await expect(createCapacitorBridge().openDialog({})).resolves.toBe("bookmark:wing.json:Ym9vaw==");
+    });
+
+    it("resolves to null when the picker is dismissed", async () => {
+      native.openDocument.mockResolvedValue({ cancelled: true });
+      await expect(createCapacitorBridge().openDialog({})).resolves.toBeNull();
+    });
+
+    it("exports through the picker and reports where it landed", async () => {
+      native.saveDocument.mockResolvedValue({ cancelled: false, name: "wing.json", bookmark: "Ym9vaw==" });
+      await expect(createCapacitorBridge().exportDocument?.("wing.json", "{}")).resolves.toBe(
+        "bookmark:wing.json:Ym9vaw==",
+      );
+      expect(native.saveDocument).toHaveBeenCalledWith({ name: "wing.json", contents: "{}" });
+    });
+  });
+
+  // A path is meaningless for a file outside the container, so those are
+  // addressed by bookmark and must not reach the sandbox filesystem.
+  describe("bookmarked files", () => {
+    it("reads through the bookmark rather than the container", async () => {
+      native.readBookmark.mockResolvedValue({ found: true, name: "wing.json", contents: "{}" });
+      await expect(createCapacitorBridge().readTextFile("bookmark:wing.json:Ym9vaw==")).resolves.toBe("{}");
+      expect(native.readBookmark).toHaveBeenCalledWith({ bookmark: "Ym9vaw==" });
+      expect(fs.readFile).not.toHaveBeenCalled();
+    });
+
+    it("writes back through the bookmark", async () => {
+      native.writeBookmark.mockResolvedValue({ written: true });
+      await createCapacitorBridge().writeTextFile("bookmark:wing.json:Ym9vaw==", "{}");
+      expect(native.writeBookmark).toHaveBeenCalledWith({ bookmark: "Ym9vaw==", contents: "{}" });
+      expect(fs.writeFile).not.toHaveBeenCalled();
+    });
+
+    // Moved, deleted, or access revoked: better to say so than to write into
+    // the void or hand back an empty diagram.
+    it("reports a vanished file instead of failing silently", async () => {
+      native.readBookmark.mockResolvedValue({ found: false });
+      await expect(createCapacitorBridge().readTextFile("bookmark:wing.json:Ym9vaw==")).rejects.toThrow(
+        "no longer available",
+      );
+      native.writeBookmark.mockResolvedValue({ written: false });
+      await expect(createCapacitorBridge().writeTextFile("bookmark:wing.json:Ym9vaw==", "{}")).rejects.toThrow(
+        "no longer available",
+      );
+    });
+
+    it("drops a recent entry whose file is gone", async () => {
+      native.readBookmark.mockResolvedValue({ found: false });
+      await expect(createCapacitorBridge().openRecent("bookmark:wing.json:Ym9vaw==")).resolves.toBeNull();
+    });
+
+    // A stale bookmark still resolves, but comes back refreshed; storing the
+    // refreshed one keeps it from decaying further.
+    it("adopts a refreshed bookmark when reopening", async () => {
+      native.readBookmark.mockResolvedValue({ found: true, name: "wing.json", contents: "{}", bookmark: "TkVX" });
+      await expect(createCapacitorBridge().openRecent("bookmark:wing.json:T0xE")).resolves.toEqual({
+        path: "bookmark:wing.json:TkVX",
+        content: "{}",
+      });
+    });
   });
 
   it("reads and writes text under the Documents root", async () => {

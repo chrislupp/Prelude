@@ -63,6 +63,13 @@ export interface PlatformBridge {
 
   // File storage — only callable when capabilities.fileStorage is true.
   saveDialog(options: SaveDialogOptions): Promise<string | null>;
+  /**
+   * Choose a location and write in one step, for hosts that export rather than
+   * save in place — an export picker needs the file to exist before it can be
+   * placed, so it cannot be split into a dialog then a write. Absent where
+   * `saveDialog` followed by `writeTextFile` is the right shape.
+   */
+  exportDocument?(name: string, contents: string): Promise<string | null>;
   openDialog(options: OpenDialogOptions): Promise<string | null>;
   openRecent(path: string): Promise<{ path: string; content: string } | null>;
   readTextFile(path: string): Promise<string>;

@@ -4,11 +4,11 @@
 import { N2Data, N2Element } from "mdo-n2";
 import type { N2Input, N2DisciplineInput, N2ConnectionInput } from "mdo-n2";
 import {
+  canExportDocuments,
+  exportDocument,
   hasFileStorage,
-  hasNativeFileDialogs,
   saveDialog,
   openDialog,
-  readDir,
   readTextFile,
   writeTextFile,
   exists,
@@ -17,6 +17,7 @@ import {
   join,
   openRecent,
 } from "./desktop";
+import { decodeBookmark, isBookmark } from "../platform/preludeFiles";
 
 /** A saved way of looking at the diagram: camera transform + collapse state. */
 export interface SavedView {
@@ -182,6 +183,14 @@ export async function saveDiagramFile(data: N2Data, path?: string | null): Promi
 
   let target = path ?? null;
   if (!target) {
+    // Hosts that export cannot be asked for a location before the file exists,
+    // so they take the contents and hand back where it landed.
+    if (canExportDocuments()) {
+      const exported = await exportDocument("diagram.json", content);
+      if (!exported) return null;
+      await addRecentFile(exported);
+      return exported;
+    }
     target = await saveDialog({ filters: JSON_FILTER, defaultPath: "diagram.json" });
     if (!target) return null;
     if (!target.endsWith(".json")) target += ".json";
@@ -200,32 +209,18 @@ export async function openDiagramDialog(): Promise<{ path: string; content: stri
   return { path, content };
 }
 
-/**
- * Diagram files sitting in the app's own document store.
- *
- * Only meaningful where the host has no file dialog of its own: there the app
- * has to offer the choice itself, and the store is the only place it can reach
- * without the user handing it a location. Hosts with a real dialog return
- * nothing, because on those the picker is the wrong answer.
- */
-export async function listStoredDiagrams(): Promise<string[]> {
-  if (!hasFileStorage() || hasNativeFileDialogs()) return [];
-  try {
-    const entries = await readDir(await homeDir());
-    return entries
-      .filter((entry) => !entry.isDirectory && entry.name.toLowerCase().endsWith(".json"))
-      .map((entry) => entry.name)
-      .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
-  } catch {
-    return [];
-  }
-}
-
 export async function readDiagramFile(path: string): Promise<{ path: string; content: string } | null> {
   const result = await openRecent(path);
   if (!result) return null;
   await addRecentFile(result.path);
   return result;
+}
+
+/** What to show for a stored identifier: bookmarks carry their own name. */
+export function diagramFileLabel(path: string): { name: string; location: string } {
+  if (isBookmark(path)) return { name: decodeBookmark(path).name, location: "" };
+  const name = path.split("/").pop() ?? path;
+  return { name, location: path.slice(0, Math.max(0, path.length - name.length - 1)) };
 }
 
 const MAX_RECENT = 6;

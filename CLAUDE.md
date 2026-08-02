@@ -106,10 +106,15 @@ validation/conversion, layout, SVG rendering, and export helpers.
 - `fileStorage` and `nativeFileDialogs` are separate capabilities. iPadOS has
   storage but no system picker: `saveDialog`/`openDialog` reject there, and the
   UI must offer recents and Files instead. Guard with `hasNativeFileDialogs()`.
-- The iPadOS bridge keeps everything under the app's `Documents` directory —
-  app data in a dotted subdirectory, user diagrams at the root. Staying inside
-  the sandbox is what lets a stored path survive a relaunch; reaching outside
-  it would require security-scoped bookmarks.
+- The iPadOS bridge keeps app data under the app's `Documents` directory, in a
+  dotted subdirectory. Files outside it come from the system document picker
+  and are identified by a security-scoped bookmark, not a path — a path to them
+  is meaningless on the next launch. `isBookmark` decides which kind an
+  identifier is; bookmarked files never touch the sandbox filesystem.
+- Capacitor only auto-registers plugins listed in the generated
+  `capacitor.config.json`, which `cap sync` fills from npm packages. An
+  app-local plugin has to register itself in `capacitorDidLoad`, or the
+  renderer is told it is "not implemented".
 - Add native functionality through a narrow, typed preload API and an
   explicitly validated IPC handler in `electron/main.ts`.
 - Preserve sender validation, user-mediated file selection, per-renderer file
