@@ -8,7 +8,7 @@ import type { N2Input } from "mdo-n2";
 import { useDiagram } from "../context/DiagramContext";
 import { useTheme } from "../context/ThemeContext";
 import { openDiagramDialog, readDiagramFile, loadRecentFiles, applyExtraFields } from "../utils/diagramFile";
-import { getAppVersion, isElectron } from "../utils/desktop";
+import { getAppVersion, hasFileStorage } from "../utils/desktop";
 import SettingsModal from "../components/SettingsModal";
 import logo from "../assets/prelude_logo.svg";
 
@@ -47,7 +47,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (!isElectron()) return;
+    // Resolves to "" on hosts that cannot report a version; the footer omits it.
     getAppVersion().then(setVersion).catch(() => {});
   }, []);
 
@@ -82,7 +82,7 @@ export default function Home() {
   };
 
   const handleOpen = async () => {
-    if (isElectron()) {
+    if (hasFileStorage()) {
       try {
         const result = await openDiagramDialog();
         if (result) loadContent(result.content, result.path);

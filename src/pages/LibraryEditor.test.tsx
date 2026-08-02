@@ -32,8 +32,8 @@ vi.mock("../utils/savedTemplates", () => ({
   duplicateTemplateToLibrary: (...a: unknown[]) => mockDuplicateTemplateToLibrary(...(a as [])),
 }));
 
-let isElectronValue = true;
-vi.mock("../utils/desktop", () => ({ isElectron: () => isElectronValue }));
+let hasFileStorageValue = true;
+vi.mock("../utils/desktop", () => ({ hasFileStorage: () => hasFileStorageValue }));
 
 function renderPage() {
   return render(
@@ -68,7 +68,7 @@ describe("LibraryEditor", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     saved = [];
-    isElectronValue = true;
+    hasFileStorageValue = true;
   });
 
   it("lists saved types and built-ins together", async () => {
@@ -341,7 +341,7 @@ describe("LibraryEditor", () => {
 
   describe("outside Electron", () => {
     beforeEach(() => {
-      isElectronValue = false;
+      hasFileStorageValue = false;
     });
 
     it("disables creating and duplicating, and says why", async () => {

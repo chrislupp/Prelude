@@ -7,10 +7,10 @@ import { N2Template } from "mdo-n2";
 // In-memory stand-in for the ~/.prelude tree behind the desktop bridge.
 const fs = new Map<string, string>();
 const dirs = new Set<string>();
-let electron = true;
+let fileStorage = true;
 
 vi.mock("./desktop", () => ({
-  isElectron: () => electron,
+  hasFileStorage: () => fileStorage,
   homeDir: async () => "/home/u",
   join: async (...parts: string[]) => parts.join("/"),
   exists: async (path: string) => fs.has(path) || dirs.has(path),
@@ -65,7 +65,7 @@ describe("savedTemplates", () => {
   beforeEach(() => {
     fs.clear();
     dirs.clear();
-    electron = true;
+    fileStorage = true;
   });
 
   describe("duplicateTemplateToLibrary", () => {
@@ -128,7 +128,7 @@ describe("savedTemplates", () => {
     });
 
     it("returns null and writes nothing outside Electron", async () => {
-      electron = false;
+      fileStorage = false;
       expect(await duplicateTemplateToLibrary(builtin, [])).toBeNull();
       expect(fs.size).toBe(0);
       expect(dirs.size).toBe(0);
@@ -156,7 +156,7 @@ describe("savedTemplates", () => {
 
   describe("loadSavedTemplates", () => {
     it("returns an empty list outside Electron", async () => {
-      electron = false;
+      fileStorage = false;
       expect(await loadSavedTemplates()).toEqual([]);
     });
 
@@ -199,7 +199,7 @@ describe("updateSavedTemplate", () => {
   beforeEach(() => {
     fs.clear();
     dirs.clear();
-    electron = true;
+    fileStorage = true;
   });
 
   it("overwrites the entry the id names", async () => {
@@ -244,7 +244,7 @@ describe("createSavedTemplate", () => {
   beforeEach(() => {
     fs.clear();
     dirs.clear();
-    electron = true;
+    fileStorage = true;
   });
 
   it("slugs an id from the name and writes the entry", async () => {

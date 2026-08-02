@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import type { UpdateSettings, UpdateState } from "../../electron/updateTypes";
+
+export type { UpdateSettings, UpdateState, UpdateStatus, UpdateTrigger } from "../../electron/updateTypes";
+
+export interface FileFilter {
+  name: string;
+  extensions: string[];
+}
+
+export interface DirEntry {
+  name: string;
+  isDirectory: boolean;
+}
+
+export interface SaveDialogOptions {
+  title?: string;
+  defaultPath?: string;
+  filters?: FileFilter[];
+}
+
+export interface OpenDialogOptions {
+  title?: string;
+  filters?: FileFilter[];
+}
+
+/**
+ * What the host can actually do. Callers branch on these rather than on which
+ * host they happen to be running in, so adding a host does not mean revisiting
+ * every branch — only teaching the new bridge which capabilities it has.
+ */
+export interface PlatformCapabilities {
+  /** User-driven open/save plus a writable app-data directory that survives restarts. */
+  fileStorage: boolean;
+  /** In-app update checking, download, and install. */
+  autoUpdate: boolean;
+}
+
+/**
+ * Thrown by file operations on a host without `fileStorage`. Reaching one is a
+ * bug in the caller: guard with `hasFileStorage()` first.
+ */
+export class PlatformUnsupportedError extends Error {
+  constructor(operation: string) {
+    super(`${operation} is unavailable on this platform`);
+    this.name = "PlatformUnsupportedError";
+  }
+}
+
+export interface PlatformBridge {
+  readonly name: string;
+  readonly capabilities: PlatformCapabilities;
+
+  getAppVersion(): Promise<string>;
+
+  // File storage — only callable when capabilities.fileStorage is true.
+  saveDialog(options: SaveDialogOptions): Promise<string | null>;
+  openDialog(options: OpenDialogOptions): Promise<string | null>;
+  openRecent(path: string): Promise<{ path: string; content: string } | null>;
+  readTextFile(path: string): Promise<string>;
+  writeTextFile(path: string, contents: string): Promise<void>;
+  writeBinaryFile(path: string, data: Uint8Array): Promise<void>;
+  exists(path: string): Promise<boolean>;
+  mkdir(path: string, recursive?: boolean): Promise<void>;
+  readDir(path: string): Promise<DirEntry[]>;
+  remove(path: string): Promise<void>;
+  homeDir(): Promise<string>;
+  join(...parts: string[]): Promise<string>;
+
+  // Updates — inert rather than throwing when capabilities.autoUpdate is false,
+  // so the UI can render a real state without special-casing the call.
+  getUpdateState(): Promise<UpdateState>;
+  checkForUpdates(): Promise<void>;
+  downloadUpdate(): Promise<void>;
+  installUpdate(): Promise<void>;
+  getUpdateSettings(): Promise<UpdateSettings>;
+  setUpdateSettings(patch: Partial<UpdateSettings>): Promise<UpdateSettings>;
+  openReleasePage(): Promise<void>;
+  onUpdateState(listener: (state: UpdateState) => void): () => void;
+}

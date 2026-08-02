@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import type { N2StyleInput } from "mdo-n2";
-import { exists, isElectron, mkdir, readDir, readTextFile, writeTextFile, remove, homeDir, join } from "./desktop";
+import { exists, hasFileStorage, mkdir, readDir, readTextFile, writeTextFile, remove, homeDir, join } from "./desktop";
 import { DEFAULT_DIAGRAM_STYLE } from "./diagramStyle";
 import { assertSafeFileId } from "./safeFileId";
 import { slugTemplateId } from "./templateNaming";
@@ -170,7 +170,7 @@ async function stylesPath(): Promise<string> {
 }
 
 export async function loadUserStyleTemplates(): Promise<DiagramStyleTemplate[]> {
-  if (!isElectron()) return [];
+  if (!hasFileStorage()) return [];
   try {
     const dir = await stylesPath();
     if (!(await exists(dir))) return [];
@@ -197,7 +197,7 @@ export async function loadUserStyleTemplates(): Promise<DiagramStyleTemplate[]> 
 }
 
 export async function saveUserStyleTemplate(template: DiagramStyleTemplate): Promise<void> {
-  if (!isElectron()) return;
+  if (!hasFileStorage()) return;
   const dir = await stylesPath();
   if (!(await exists(dir))) await mkdir(dir);
   const data = { name: template.name, style: template.style, boundary: template.boundary };
@@ -205,7 +205,7 @@ export async function saveUserStyleTemplate(template: DiagramStyleTemplate): Pro
 }
 
 export async function deleteUserStyleTemplate(id: string): Promise<void> {
-  if (!isElectron()) return;
+  if (!hasFileStorage()) return;
   const path = await join(await stylesPath(), `${assertSafeFileId(id)}.json`);
   if (await exists(path)) await remove(path);
 }

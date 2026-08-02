@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { getPlatform, resetPlatform, PlatformUnsupportedError } from "./index";
+
+/** The subset of the preload API these tests exercise. */
+function fakeElectronAPI() {
+  return {
+    getAppVersion: vi.fn(async () => "9.9.9"),
+    readTextFile: vi.fn(async () => "contents"),
+    mkdir: vi.fn(async () => undefined),
+    join: vi.fn(async (...parts: string[]) => parts.join("/")),
+    getUpdateState: vi.fn(async () => ({ status: "idle" })),
+    onUpdateState: vi.fn(() => () => {}),
+  };
+}
+
+function installElectronAPI(api: unknown) {
+  (window as unknown as Record<string, unknown>).electronAPI = api;
+  resetPlatform();
+}
+
+beforeEach(() => {
+  resetPlatform();
+});
+
+afterEach(() => {
+  delete (window as unknown as Record<string, unknown>).electronAPI;
+  resetPlatform();
+});
+
+describe("platform detection", () => {
+  it("resolves the web bridge when no native bridge is present", () => {
+    expect(getPlatform().name).toBe("web");
+  });
+
+  it("resolves the electron bridge when the preload API is exposed", () => {
+    installElectronAPI(fakeElectronAPI());
+    expect(getPlatform().name).toBe("electron");
+  });
+
+  it("resolves once and reuses the same bridge", () => {
+    expect(getPlatform()).toBe(getPlatform());
+  });
+
+  it("re-detects the host after a reset", () => {
+    expect(getPlatform().name).toBe("web");
+    installElectronAPI(fakeElectronAPI());
+    expect(getPlatform().name).toBe("electron");
+  });
+});
+
+describe("web bridge", () => {
+  it("reports no capabilities", () => {
+    expect(getPlatform().capabilities).toEqual({ fileStorage: false, autoUpdate: false });
+  });
+
+  // Resolving these to an empty value would let a missing hasFileStorage()
+  // guard silently drop a user's save.
+  it.each([
+    ["readTextFile", () => getPlatform().readTextFile("/x")],
+    ["writeTextFile", () => getPlatform().writeTextFile("/x", "y")],
+    ["writeBinaryFile", () => getPlatform().writeBinaryFile("/x", new Uint8Array())],
+    ["saveDialog", () => getPlatform().saveDialog({})],
+    ["openDialog", () => getPlatform().openDialog({})],
+    ["openRecent", () => getPlatform().openRecent("/x")],
+    ["exists", () => getPlatform().exists("/x")],
+    ["mkdir", () => getPlatform().mkdir("/x")],
+    ["readDir", () => getPlatform().readDir("/x")],
+    ["remove", () => getPlatform().remove("/x")],
+    ["homeDir", () => getPlatform().homeDir()],
+    ["join", () => getPlatform().join("a", "b")],
+  ])("rejects %s rather than failing silently", async (_name, call) => {
+    await expect(call()).rejects.toBeInstanceOf(PlatformUnsupportedError);
+  });
+
+  it("reports an unsupported update state instead of throwing", async () => {
+    await expect(getPlatform().getUpdateState()).resolves.toMatchObject({ status: "unsupported" });
+  });
+
+  it("keeps update actions inert so callers need no guard", async () => {
+    const platform = getPlatform();
+    await expect(platform.checkForUpdates()).resolves.toBeUndefined();
+    await expect(platform.downloadUpdate()).resolves.toBeUndefined();
+    await expect(platform.installUpdate()).resolves.toBeUndefined();
+    await expect(platform.openReleasePage()).resolves.toBeUndefined();
+    expect(platform.onUpdateState(() => {})).toBeInstanceOf(Function);
+  });
+
+  it("reports an empty version rather than rejecting", async () => {
+    await expect(getPlatform().getAppVersion()).resolves.toBe("");
+  });
+});
+
+describe("electron bridge", () => {
+  it("reports both capabilities", () => {
+    installElectronAPI(fakeElectronAPI());
+    expect(getPlatform().capabilities).toEqual({ fileStorage: true, autoUpdate: true });
+  });
+
+  it("delegates to the preload API", async () => {
+    const api = fakeElectronAPI();
+    installElectronAPI(api);
+
+    await expect(getPlatform().getAppVersion()).resolves.toBe("9.9.9");
+    await expect(getPlatform().readTextFile("/a")).resolves.toBe("contents");
+    expect(api.readTextFile).toHaveBeenCalledWith("/a");
+  });
+
+  it("defaults mkdir to recursive, matching the previous desktop helper", async () => {
+    const api = fakeElectronAPI();
+    installElectronAPI(api);
+
+    await getPlatform().mkdir("/a");
+    expect(api.mkdir).toHaveBeenCalledWith("/a", true);
+
+    await getPlatform().mkdir("/b", false);
+    expect(api.mkdir).toHaveBeenCalledWith("/b", false);
+  });
+
+  it("forwards variadic join parts", async () => {
+    const api = fakeElectronAPI();
+    installElectronAPI(api);
+
+    await expect(getPlatform().join("a", "b", "c")).resolves.toBe("a/b/c");
+    expect(api.join).toHaveBeenCalledWith("a", "b", "c");
+  });
+});

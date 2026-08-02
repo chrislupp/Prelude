@@ -54,6 +54,7 @@ src/
 ├── context/         # Diagram, theme, and diagram-style React contexts
 ├── data/templates/  # Built-in element types bundled into the app (one JSON per type)
 ├── pages/           # Home, N2 editor, and type-editor routes
+├── platform/        # Host bridges (electron, web) behind one capability record
 ├── utils/           # File, export, style, and desktop bridge helpers
 └── types/           # Renderer-side Electron API declarations
 
@@ -77,7 +78,17 @@ validation/conversion, layout, SVG rendering, and export helpers.
 
 - The renderer is sandboxed with context isolation and no Node integration.
 - The renderer must use `src/utils/desktop.ts`; it must never access Node or
-  Electron modules directly.
+  Electron modules directly, and never read `window.electronAPI` itself.
+- `src/platform/` resolves the active host once and hands back a
+  `PlatformBridge`. `src/utils/desktop.ts` re-exports that bridge's operations,
+  so `desktop.ts` remains the single door the rest of the renderer knocks on.
+- Branch on capability, never on host: use `hasFileStorage()` and
+  `canAutoUpdate()` rather than asking whether this is Electron. Adding a host
+  means writing one bridge, not revisiting every call site.
+- File operations reject with `PlatformUnsupportedError` where `fileStorage` is
+  false, so a missing guard fails loudly instead of silently dropping a save.
+  Update operations stay inert instead, because the UI already renders an
+  `unsupported` state for them.
 - Add native functionality through a narrow, typed preload API and an
   explicitly validated IPC handler in `electron/main.ts`.
 - Preserve sender validation, user-mediated file selection, per-renderer file
