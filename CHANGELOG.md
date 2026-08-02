@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- Added the package author, description, and AGPL-3.0 license identifier to `package.json`. The Linux `.deb` target requires a maintainer address and failed the release build without one; the packaged `.deb` now also reports its description and license instead of leaving them blank.
 - Added `electron-updater` as a runtime dependency and an explicit GitHub publish configuration for the update feed. Update checks fail quietly while the repository is private and begin working once its releases are public.
 - Added a universal macOS `zip` target alongside the DMG, and a Linux release job building the AppImage and `.deb`. The macOS updater installs from the zip, so a DMG-only release cannot self-update; both platform jobs now verify their update feed lists the right installer before publishing. Windows installers remain unbuilt pending a code-signing certificate, though the application already supports updating there.
 - Extended Vitest to cover the `electron/` main-process sources alongside `src/`.
