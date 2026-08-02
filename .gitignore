@@ -6,6 +6,9 @@ dist
 out
 release
 
+# Local update feed used with PRELUDE_UPDATER_DEV=1 (unpackaged builds only)
+dev-app-update.yml
+
 # TypeScript
 *.tsbuildinfo
 

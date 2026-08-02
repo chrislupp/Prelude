@@ -31,6 +31,16 @@ for (const [prop, value] of [
   }
 }
 
+// jsdom implements no layout, and therefore no scrollIntoView. Components that
+// reveal a row or menu item call it unconditionally; stub it so they can.
+if (!("scrollIntoView" in Element.prototype)) {
+  Object.defineProperty(Element.prototype, "scrollIntoView", {
+    configurable: true,
+    writable: true,
+    value: () => {},
+  });
+}
+
 afterEach(() => {
   cleanup();
 });

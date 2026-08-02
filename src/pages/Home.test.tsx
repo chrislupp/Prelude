@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Routes, Route } from "react-router-dom";
+import { MemoryRouter, Routes, Route } from "react-router";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
 import { ThemeProvider } from "../context/ThemeContext";
@@ -25,6 +25,7 @@ function renderHome(onData?: (data: unknown) => void) {
               <Route path="/diagram" element={
                 onData ? <DiagramPageSpy onData={onData} /> : <div data-testid="diagram-page" />
               } />
+              <Route path="/library" element={<div data-testid="library-page" />} />
             </Routes>
           </DiagramProvider>
         </DiagramStyleProvider>
@@ -122,5 +123,34 @@ describe("Home", () => {
     });
 
     alertSpy.mockRestore();
+  });
+});
+
+describe("Home library entry point", () => {
+  it("offers a Library action alongside New and Open", () => {
+    renderHome();
+    expect(screen.getByRole("button", { name: "Library" })).toBeInTheDocument();
+    expect(screen.getByText("Edit element types")).toBeInTheDocument();
+  });
+
+  it("opens the element library when clicked", async () => {
+    renderHome();
+    await userEvent.click(screen.getByRole("button", { name: "Library" }));
+    expect(screen.getByTestId("library-page")).toBeInTheDocument();
+  });
+
+  it("opens the element library on L", async () => {
+    renderHome();
+    fireEvent.keyDown(document, { key: "l" });
+    await waitFor(() => expect(screen.getByTestId("library-page")).toBeInTheDocument());
+  });
+
+  it("does not fire L while typing in a field", async () => {
+    renderHome();
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    fireEvent.keyDown(input, { key: "l" });
+    expect(screen.queryByTestId("library-page")).toBeNull();
+    input.remove();
   });
 });

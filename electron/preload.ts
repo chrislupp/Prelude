@@ -1,4 +1,40 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type { IpcRendererEvent } from "electron";
+import type { UpdateSettings, UpdateState, UpdateStatus } from "./updateTypes";
+
+export type { UpdateSettings, UpdateState, UpdateStatus, UpdateTrigger } from "./updateTypes";
+
+const UPDATE_STATUSES: UpdateStatus[] = [
+  "idle",
+  "checking",
+  "available",
+  "downloading",
+  "downloaded",
+  "up-to-date",
+  "unavailable",
+  "error",
+  "unsupported",
+];
+
+function isNullableString(value: unknown): boolean {
+  return value === null || typeof value === "string";
+}
+
+/**
+ * Only the main process can send on this channel, but preload is the seam the
+ * renderer trusts, so a malformed payload is dropped here rather than forwarded.
+ */
+function isUpdateState(value: unknown): value is UpdateState {
+  const state = value as Record<string, unknown> | null;
+  if (!state || typeof state !== "object") return false;
+  if (!UPDATE_STATUSES.includes(state["status"] as UpdateStatus)) return false;
+  if (typeof state["currentVersion"] !== "string") return false;
+  if (!["percent", "transferred", "total", "bytesPerSecond"].every((key) => Number.isFinite(state[key]))) return false;
+  if (!["availableVersion", "releaseName", "releaseNotes", "releaseDate", "message"].every((key) => isNullableString(state[key]))) {
+    return false;
+  }
+  return true;
+}
 
 export interface SaveDialogOptions {
   title?: string;
@@ -35,6 +71,29 @@ const electronAPI = {
   remove: (path: string): Promise<void> => ipcRenderer.invoke("fs:remove", path),
   homeDir: (): Promise<string> => ipcRenderer.invoke("path:homeDir"),
   join: (...parts: string[]): Promise<string> => ipcRenderer.invoke("path:join", ...parts),
+
+  getAppVersion: (): Promise<string> => ipcRenderer.invoke("app:getVersion"),
+  getUpdateState: (): Promise<UpdateState> => ipcRenderer.invoke("updates:getState"),
+  checkForUpdates: (): Promise<void> => ipcRenderer.invoke("updates:check"),
+  downloadUpdate: (): Promise<void> => ipcRenderer.invoke("updates:download"),
+  installUpdate: (): Promise<void> => ipcRenderer.invoke("updates:install"),
+  getUpdateSettings: (): Promise<UpdateSettings> => ipcRenderer.invoke("updates:getSettings"),
+  setUpdateSettings: (patch: Partial<UpdateSettings>): Promise<UpdateSettings> =>
+    ipcRenderer.invoke("updates:setSettings", patch),
+  openReleasePage: (): Promise<void> => ipcRenderer.invoke("updates:openReleasePage"),
+
+  onUpdateState: (listener: (state: UpdateState) => void): (() => void) => {
+    // The IpcRendererEvent carries `sender` and `ports`; forwarding it would leak
+    // a live ipcRenderer handle into the renderer world. Only the validated
+    // plain object crosses the bridge.
+    const handler = (_event: IpcRendererEvent, state: unknown) => {
+      if (isUpdateState(state)) listener(state);
+    };
+    ipcRenderer.on("updates:state", handler);
+    // removeListener with the exact handler (never removeAllListeners, which
+    // would clobber other subscribers) and idempotent for StrictMode remounts.
+    return () => ipcRenderer.removeListener("updates:state", handler);
+  },
 };
 
 export type ElectronAPI = typeof electronAPI;

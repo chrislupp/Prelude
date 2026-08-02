@@ -3,14 +3,17 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ThemeProvider } from "../context/ThemeContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
+import { UpdateProvider } from "../context/UpdateContext";
 import SettingsModal from "./SettingsModal";
 
 function renderModal(onClose = vi.fn()) {
   render(
     <ThemeProvider>
-      <DiagramStyleProvider>
-        <SettingsModal onClose={onClose} />
-      </DiagramStyleProvider>
+      <UpdateProvider>
+        <DiagramStyleProvider>
+          <SettingsModal onClose={onClose} />
+        </DiagramStyleProvider>
+      </UpdateProvider>
     </ThemeProvider>,
   );
   return onClose;
@@ -52,6 +55,12 @@ describe("SettingsModal", () => {
     expect(screen.getByTestId("theme-light-btn")).toHaveAttribute("aria-pressed", "true");
     expect(document.documentElement.classList.contains("light")).toBe(true);
     expect(localStorage.getItem("prelude-theme")).toBe("light");
+  });
+
+  it("offers an Updates section showing the current version", async () => {
+    renderModal();
+    await userEvent.click(screen.getByTestId("settings-section-updates"));
+    expect(screen.getByTestId("update-current-version")).toBeInTheDocument();
   });
 
   it("Done button calls onClose", async () => {

@@ -1,15 +1,16 @@
 import { app, BrowserWindow, dialog, ipcMain, net, protocol, session } from "electron";
 import type { IpcMainInvokeEvent, OpenDialogOptions, SaveDialogOptions } from "electron";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { promises as fs } from "node:fs";
+import { appDataDirectory, assertConfigPath, isPathInside, normalizePath } from "./appData";
+import { appHost, appScheme, assertTrustedSender, isTrustedRendererUrl } from "./ipcSecurity";
+import { buildAppMenu } from "./menu";
+import { checkForUpdates, initUpdater, openReleasesPage, registerUpdateIpc, scheduleStartupCheck } from "./updater";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rendererDirectory = join(__dirname, "../renderer");
-const appDataDirectory = resolve(homedir(), ".prelude");
-const appScheme = "prelude";
-const appHost = "renderer";
 const maxTextFileBytes = 10 * 1024 * 1024;
 const maxWriteBytes = 50 * 1024 * 1024;
 const grantedFilePaths = new Map<number, Set<string>>();
@@ -31,39 +32,6 @@ protocol.registerSchemesAsPrivileged([
 const iconPath = app.isPackaged
   ? join(process.resourcesPath, "icon.png")
   : join(__dirname, "../../build/icon.png");
-
-function isPathInside(path: string, directory: string): boolean {
-  const relativePath = relative(directory, path);
-  return relativePath === "" || (!relativePath.startsWith(`..${sep}`) && relativePath !== ".." && !isAbsolute(relativePath));
-}
-
-function normalizePath(path: unknown): string {
-  if (typeof path !== "string" || path.length === 0) throw new Error("Invalid file path");
-  return resolve(path);
-}
-
-async function assertConfigPath(path: unknown): Promise<string> {
-  const normalized = normalizePath(path);
-  if (!isPathInside(normalized, appDataDirectory)) throw new Error("Path is outside the app data directory");
-  const pathParts = relative(appDataDirectory, normalized).split(sep).filter(Boolean);
-  let currentPath = appDataDirectory;
-  for (const part of pathParts) {
-    try {
-      const stat = await fs.lstat(currentPath);
-      if (stat.isSymbolicLink()) throw new Error("Symlinks are not permitted in the app data directory");
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    }
-    currentPath = join(currentPath, part);
-  }
-  try {
-    const stat = await fs.lstat(currentPath);
-    if (stat.isSymbolicLink()) throw new Error("Symlinks are not permitted in the app data directory");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-  }
-  return normalized;
-}
 
 async function assertReadableOrWritablePath(event: IpcMainInvokeEvent, path: unknown): Promise<string> {
   const normalized = normalizePath(path);
@@ -115,28 +83,6 @@ function assertWriteSize(size: number): void {
   if (size > maxWriteBytes) throw new Error("File exceeds the 50 MB write limit");
 }
 
-function isTrustedRendererUrl(url: string): boolean {
-  const devUrl = process.env["ELECTRON_RENDERER_URL"];
-  if (devUrl) {
-    try {
-      return new URL(url).origin === new URL(devUrl).origin;
-    } catch {
-      return false;
-    }
-  }
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === `${appScheme}:` && parsed.host === appHost;
-  } catch {
-    return false;
-  }
-}
-
-function assertTrustedSender(event: IpcMainInvokeEvent): void {
-  const senderUrl = event.senderFrame?.url;
-  if (!senderUrl || !isTrustedRendererUrl(senderUrl)) throw new Error("Untrusted IPC sender");
-}
-
 function sanitizeFilters(filters: unknown): { name: string; extensions: string[] }[] | undefined {
   if (!Array.isArray(filters)) return undefined;
   return filters
@@ -184,7 +130,10 @@ function createWindow(): void {
     },
   });
 
-  win.on("ready-to-show", () => win.show());
+  win.on("ready-to-show", () => {
+    win.show();
+    void scheduleStartupCheck();
+  });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (event, url) => {
     if (!isTrustedRendererUrl(url)) event.preventDefault();
@@ -293,23 +242,43 @@ function registerIpc(): void {
   });
 }
 
-app.whenReady().then(() => {
-  // macOS ignores the BrowserWindow icon and uses the dock icon instead.
-  // The packaged .app already carries icon.icns, so this only matters in dev.
-  if (process.platform === "darwin" && !app.isPackaged) {
-    app.dock?.setIcon(iconPath);
-  }
-
-  registerAppProtocol();
-  configureSessionSecurity();
-  registerIpc();
-  createWindow();
-
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+// A second instance would fight the first over an in-place update install.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    const [existing] = BrowserWindow.getAllWindows();
+    if (!existing) return;
+    if (existing.isMinimized()) existing.restore();
+    existing.focus();
   });
-});
 
-app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") app.quit();
-});
+  app.whenReady().then(() => {
+    // macOS ignores the BrowserWindow icon and uses the dock icon instead.
+    // The packaged .app already carries icon.icns, so this only matters in dev.
+    if (process.platform === "darwin" && !app.isPackaged) {
+      app.dock?.setIcon(iconPath);
+    }
+    // Gives the NSIS updater a stable relaunch identity on Windows.
+    if (process.platform === "win32") app.setAppUserModelId("com.clupp.prelude");
+
+    registerAppProtocol();
+    configureSessionSecurity();
+    registerIpc();
+    buildAppMenu({
+      onCheckForUpdates: () => void checkForUpdates("manual"),
+      onOpenReleasePage: () => void openReleasesPage(),
+    });
+    initUpdater();
+    registerUpdateIpc();
+    createWindow();
+
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+
+  app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") app.quit();
+  });
+}

@@ -1,0 +1,115 @@
+import { describe, it, expect } from "vitest";
+import { N2Template } from "mdo-n2";
+import {
+  BUILTIN_ELEMENT_TEMPLATES,
+  BUILTIN_ELEMENT_TYPES,
+  BUILTIN_TEMPLATE_ID_PREFIX,
+  isBuiltinTemplateId,
+  parseBuiltinTemplateFile,
+} from "./builtinTemplates";
+import { assertSafeFileId } from "./safeFileId";
+
+// Same glob the loader uses, so the count below reflects the files on disk.
+const files = import.meta.glob<unknown>("../data/templates/*.json", {
+  eager: true,
+  import: "default",
+});
+
+describe("BUILTIN_ELEMENT_TEMPLATES", () => {
+  it("ships at least one type", () => {
+    expect(BUILTIN_ELEMENT_TEMPLATES.length).toBeGreaterThan(0);
+  });
+
+  it("parses every bundled file without silently dropping any", () => {
+    expect(BUILTIN_ELEMENT_TEMPLATES.length).toBe(Object.keys(files).length);
+  });
+
+  it("exposes N2Template instances so the diagram can consume them", () => {
+    for (const tmpl of BUILTIN_ELEMENT_TEMPLATES) {
+      expect(tmpl).toBeInstanceOf(N2Template);
+    }
+  });
+
+  it("gives every entry a prefixed, filename-safe, unique id", () => {
+    const ids = BUILTIN_ELEMENT_TEMPLATES.map((t) => t.id);
+    for (const id of ids) {
+      expect(isBuiltinTemplateId(id)).toBe(true);
+      expect(() => assertSafeFileId(id)).not.toThrow();
+    }
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("gives every entry a unique non-empty name and a known type", () => {
+    const names = BUILTIN_ELEMENT_TEMPLATES.map((t) => t.name);
+    for (const tmpl of BUILTIN_ELEMENT_TEMPLATES) {
+      expect(tmpl.name.length).toBeGreaterThan(0);
+      expect(BUILTIN_ELEMENT_TYPES).toContain(tmpl.type);
+      expect(Array.isArray(tmpl.inputs)).toBe(true);
+      expect(Array.isArray(tmpl.outputs)).toBe(true);
+      expect(tmpl.inputs.every((v) => typeof v === "string")).toBe(true);
+      expect(tmpl.outputs.every((v) => typeof v === "string")).toBe(true);
+    }
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it("is sorted by name", () => {
+    const names = BUILTIN_ELEMENT_TEMPLATES.map((t) => t.name);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+  });
+
+  it("freezes entries so callers cannot mutate the shipped data", () => {
+    for (const tmpl of BUILTIN_ELEMENT_TEMPLATES) {
+      expect(Object.isFrozen(tmpl)).toBe(true);
+      expect(() => (tmpl.inputs as string[]).push("z")).toThrow();
+      expect(() => (tmpl.outputs as string[]).push("z")).toThrow();
+    }
+  });
+});
+
+describe("parseBuiltinTemplateFile", () => {
+  const valid = { name: "Aero", type: "explicit", inputs: ["a"], outputs: ["b"] };
+
+  it("derives the id from the filename", () => {
+    const tmpl = parseBuiltinTemplateFile("../data/templates/foo.json", valid);
+    expect(tmpl?.id).toBe(`${BUILTIN_TEMPLATE_ID_PREFIX}foo`);
+    expect(tmpl?.name).toBe("Aero");
+    expect(tmpl?.type).toBe("explicit");
+  });
+
+  it("defaults missing inputs and outputs to empty arrays", () => {
+    const tmpl = parseBuiltinTemplateFile("../data/templates/foo.json", { name: "Aero", type: "solver" });
+    expect(tmpl?.inputs).toEqual([]);
+    expect(tmpl?.outputs).toEqual([]);
+  });
+
+  it("ignores unknown keys so extra fields stay additive", () => {
+    const tmpl = parseBuiltinTemplateFile("../data/templates/foo.json", { ...valid, description: "hi" });
+    expect(tmpl?.name).toBe("Aero");
+  });
+
+  it("rejects a filename that is unsafe as an id", () => {
+    expect(parseBuiltinTemplateFile("../data/templates/bad name.json", valid)).toBeNull();
+    expect(parseBuiltinTemplateFile("../data/templates/dots.in.name.json", valid)).toBeNull();
+  });
+
+  it("rejects contents that break the file contract", () => {
+    const path = "../data/templates/foo.json";
+    expect(parseBuiltinTemplateFile(path, { ...valid, type: "nonsense" })).toBeNull();
+    expect(parseBuiltinTemplateFile(path, { ...valid, type: undefined })).toBeNull();
+    expect(parseBuiltinTemplateFile(path, { ...valid, name: "   " })).toBeNull();
+    expect(parseBuiltinTemplateFile(path, { ...valid, name: undefined })).toBeNull();
+    expect(parseBuiltinTemplateFile(path, { ...valid, inputs: "a" })).toBeNull();
+    expect(parseBuiltinTemplateFile(path, { ...valid, inputs: ["a", ""] })).toBeNull();
+    expect(parseBuiltinTemplateFile(path, { ...valid, outputs: [1] })).toBeNull();
+    expect(parseBuiltinTemplateFile(path, null)).toBeNull();
+    expect(parseBuiltinTemplateFile(path, "nope")).toBeNull();
+    expect(parseBuiltinTemplateFile(path, [valid])).toBeNull();
+  });
+});
+
+describe("isBuiltinTemplateId", () => {
+  it("distinguishes shipped ids from user library ids", () => {
+    expect(isBuiltinTemplateId("builtin_x")).toBe(true);
+    expect(isBuiltinTemplateId("generic_explicit")).toBe(false);
+  });
+});

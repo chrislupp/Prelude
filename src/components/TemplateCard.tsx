@@ -1,0 +1,194 @@
+import type { N2Template } from "mdo-n2";
+import { elementTypeLabel } from "../utils/elementTypeLabels";
+
+/** The rail button that moves a type between the two columns. */
+export interface CardArrow {
+  /** "right" adds to the diagram, "left" removes from it. */
+  side: "left" | "right";
+  label: string;
+  onClick: () => void;
+  testId: string;
+}
+
+interface TemplateCardProps {
+  template: N2Template;
+  /** Opens the detail modal, or selects the card where a pane shows the type. */
+  onOpen: () => void;
+  /** Accessible name for the card body; defaults to showing details. */
+  openLabel?: string;
+  /** Draws the card as the current selection. */
+  selected?: boolean;
+  /** Diagram cards only: how many elements are linked to this type. */
+  instanceCount?: number;
+  /** Built-in cards only, e.g. "Read-only". */
+  badge?: string;
+  /** Library cards only: the diagram already holds a copy of this type. */
+  inDiagram?: boolean;
+  arrow?: CardArrow;
+  /** Flashes the card that was just added to the diagram. */
+  isNew?: boolean;
+}
+
+/**
+ * Ports shown per direction before the rest collapse into a "+N" chip. Cards
+ * are a fixed height so the arrow rails all match, which means the port lines
+ * cannot grow — a count is honest about what is hidden, and the detail modal
+ * has the full list.
+ */
+const MAX_CHIPS = 3;
+
+function PortLine({ label, values, className }: { label: string; values: string[]; className: string }) {
+  const shown = values.slice(0, MAX_CHIPS);
+  const hidden = values.length - shown.length;
+  return (
+    <div className="flex items-center gap-1.5 overflow-hidden">
+      <span className="w-7 shrink-0 font-mono text-[10px] uppercase tracking-wide text-chrome-400">
+        {label}
+      </span>
+      {values.length === 0 ? (
+        <span className="font-mono text-[11px] text-chrome-400">—</span>
+      ) : (
+        <>
+          {shown.map((val) => (
+            <span
+              key={val}
+              className={`max-w-[7rem] shrink-0 truncate rounded-full px-2 py-0.5 font-mono text-[11px] ${className}`}
+            >
+              {val}
+            </span>
+          ))}
+          {hidden > 0 && (
+            <span
+              data-testid={`template-card-more-${label.toLowerCase()}`}
+              title={values.slice(MAX_CHIPS).join(", ")}
+              className="shrink-0 rounded-full px-1 py-0.5 font-mono text-[11px] text-chrome-400"
+            >
+              +{hidden}
+            </span>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function ArrowRail({ arrow }: { arrow: CardArrow }) {
+  const pointsLeft = arrow.side === "left";
+  return (
+    <button
+      type="button"
+      onClick={arrow.onClick}
+      title={arrow.label}
+      aria-label={arrow.label}
+      data-testid={arrow.testId}
+      className={`flex w-10 shrink-0 items-center justify-center self-stretch text-chrome-400 transition-colors ${
+        pointsLeft
+          ? "border-r border-chrome-700 hover:bg-red-500/15 hover:text-red-400"
+          : "border-l border-chrome-700 hover:bg-accent-500/15 hover:text-accent-300"
+      }`}
+    >
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        className="h-4 w-4"
+      >
+        <line x1={pointsLeft ? 19 : 5} y1="12" x2={pointsLeft ? 5 : 19} y2="12" />
+        <polyline points={pointsLeft ? "12 5 5 12 12 19" : "12 5 19 12 12 19"} />
+      </svg>
+    </button>
+  );
+}
+
+/**
+ * One element type at a glance, in a card of fixed height so every arrow rail
+ * is the same size. Anything that does not fit — the rest of the ports, the
+ * secondary actions — lives in the detail modal the card body opens.
+ */
+export default function TemplateCard({
+  template,
+  onOpen,
+  openLabel,
+  selected,
+  instanceCount,
+  badge,
+  inDiagram,
+  arrow,
+  isNew,
+}: TemplateCardProps) {
+  const border = selected
+    ? "border-accent-500 ring-1 ring-accent-500/40"
+    : isNew
+      ? "border-accent-500 ring-1 ring-accent-500/40"
+      : "border-chrome-700";
+  return (
+    <div
+      data-testid="template-card"
+      data-template-id={template.id}
+      data-new={isNew ? "true" : undefined}
+      data-selected={selected ? "true" : undefined}
+      className={`mb-3 flex h-24 overflow-hidden rounded-xl border bg-chrome-900 shadow-lg shadow-black/20 transition-colors ${border}`}
+    >
+      {arrow?.side === "left" && <ArrowRail arrow={arrow} />}
+
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={openLabel ?? `Show details for ${template.name}`}
+        aria-pressed={selected === undefined ? undefined : selected}
+        data-testid="template-card-open"
+        className={`flex min-w-0 flex-1 flex-col justify-center gap-1 px-3 text-left transition-colors ${
+          selected ? "bg-accent-500/10" : "hover:bg-chrome-800/40"
+        }`}
+      >
+        <div className="flex items-center gap-2">
+          <h3 className="min-w-0 flex-1 truncate font-medium text-chrome-100" data-testid="template-card-name">
+            {template.name}
+          </h3>
+          {instanceCount !== undefined && instanceCount > 0 && (
+            <span
+              data-testid="template-card-instances"
+              title={`Used by ${instanceCount} ${instanceCount === 1 ? "element" : "elements"}`}
+              className="shrink-0 rounded bg-accent-500/15 px-1.5 py-0.5 font-mono text-[10px] text-accent-300"
+            >
+              ×{instanceCount}
+            </span>
+          )}
+          {inDiagram && (
+            <span
+              data-testid="template-card-in-diagram"
+              title="This diagram already has a copy of this type"
+              className="shrink-0 rounded-full bg-accent-500/15 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-accent-300"
+            >
+              In diagram
+            </span>
+          )}
+          {badge && (
+            <span
+              data-testid="template-card-badge"
+              className="shrink-0 rounded-full border border-chrome-700 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-chrome-400"
+            >
+              {badge}
+            </span>
+          )}
+          <span
+            className="shrink-0 rounded bg-chrome-800 px-1.5 py-0.5 font-mono text-[10px] text-chrome-300"
+            data-testid="template-card-type"
+          >
+            {elementTypeLabel(template.type)}
+          </span>
+        </div>
+
+        <PortLine label="In" values={template.inputs} className="bg-sky-500/15 text-sky-300" />
+        <PortLine label="Out" values={template.outputs} className="bg-accent-500/15 text-accent-300" />
+      </button>
+
+      {arrow?.side === "right" && <ArrowRail arrow={arrow} />}
+    </div>
+  );
+}

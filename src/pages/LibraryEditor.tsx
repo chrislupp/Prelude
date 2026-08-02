@@ -1,0 +1,443 @@
+import { useState, useEffect, useMemo } from "react";
+import { useNavigate } from "react-router";
+import TemplateCard from "../components/TemplateCard";
+import TemplateFields, { isDuplicateTemplateName } from "../components/TemplateFields";
+import type { TemplateValues } from "../components/TemplateFields";
+import ConfirmDialog from "../components/ConfirmDialog";
+import TypeFilterHeader, { ColumnHeading } from "../components/TypeFilterHeader";
+import type { TypeTab } from "../components/TypeFilterHeader";
+import { useTemplateLibrary, filterLibrary } from "../hooks/useTemplateLibrary";
+import type { LibraryEntry } from "../hooks/useTemplateLibrary";
+import {
+  updateSavedTemplate,
+  createSavedTemplate,
+  deleteSavedTemplate,
+  duplicateTemplateToLibrary,
+} from "../utils/savedTemplates";
+import { elementTypeLabel } from "../utils/elementTypeLabels";
+import { isElectron } from "../utils/desktop";
+import { N2Template } from "mdo-n2";
+
+/** What the right pane is showing. */
+type Selection =
+  | { kind: "saved"; id: string }
+  | { kind: "builtin"; id: string }
+  | { kind: "new" }
+  | null;
+
+const EMPTY: TemplateValues = { name: "", type: "explicit", inputs: [], outputs: [] };
+
+const toValues = (t: N2Template): TemplateValues => ({
+  name: t.name,
+  type: t.type,
+  inputs: [...t.inputs],
+  outputs: [...t.outputs],
+});
+
+function sameValues(a: TemplateValues, b: TemplateValues): boolean {
+  return (
+    a.name === b.name &&
+    a.type === b.type &&
+    a.inputs.length === b.inputs.length &&
+    a.outputs.length === b.outputs.length &&
+    a.inputs.every((v, i) => v === b.inputs[i]) &&
+    a.outputs.every((v, i) => v === b.outputs[i])
+  );
+}
+
+/**
+ * Browse and edit the element type library without opening a diagram. Same two
+ * columns as the Element Types screen — the catalog on the left — but the right
+ * side edits the selected type instead of listing a diagram's own types.
+ */
+export default function LibraryEditor() {
+  const navigate = useNavigate();
+  const { savedTemplates, library, refresh } = useTemplateLibrary();
+  const [typeTab, setTypeTab] = useState<TypeTab>("all");
+  const [search, setSearch] = useState("");
+  const [selection, setSelection] = useState<Selection>(null);
+  const [draft, setDraft] = useState<TemplateValues>(EMPTY);
+  const [baseline, setBaseline] = useState<TemplateValues>(EMPTY);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<{ id: string; name: string } | null>(null);
+  const [pending, setPending] = useState<(() => void) | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const editable = isElectron();
+
+  const visible = useMemo(() => filterLibrary(library, typeTab, search), [library, typeTab, search]);
+
+  const selected = useMemo<LibraryEntry | null>(() => {
+    if (!selection || selection.kind === "new") return null;
+    return library.find((e) => e.source === selection.kind && e.template.id === selection.id) ?? null;
+  }, [selection, library]);
+
+  // A saved entry that vanished (deleted elsewhere) must not strand the pane.
+  useEffect(() => {
+    if (selection && selection.kind !== "new" && !selected) setSelection(null);
+  }, [selection, selected]);
+
+  const dirty = selection !== null && !sameValues(draft, baseline);
+
+  const otherNames = useMemo(
+    () =>
+      savedTemplates
+        .filter((t) => !(selection?.kind === "saved" && t.id === selection.id))
+        .map((t) => t.name),
+    [savedTemplates, selection],
+  );
+  const duplicateName = isDuplicateTemplateName(draft.name, otherNames);
+  const canSave = editable && draft.name.trim() !== "" && !duplicateName && dirty;
+
+  /** Selection changes are gated so a dirty draft is never silently dropped. */
+  const guard = (change: () => void) => {
+    if (dirty) setPending(() => change);
+    else change();
+  };
+
+  const openEntry = (entry: LibraryEntry) =>
+    guard(() => {
+      const values = toValues(entry.template);
+      setSelection({ kind: entry.source, id: entry.template.id });
+      setDraft(values);
+      setBaseline(values);
+      setError(null);
+    });
+
+  const startNew = () =>
+    guard(() => {
+      setSelection({ kind: "new" });
+      setDraft(EMPTY);
+      setBaseline(EMPTY);
+      setError(null);
+    });
+
+  const closePane = () =>
+    guard(() => {
+      setSelection(null);
+      setDraft(EMPTY);
+      setBaseline(EMPTY);
+      setError(null);
+    });
+
+  const handleSave = async () => {
+    if (!canSave || !selection) return;
+    const values = { ...draft, name: draft.name.trim() };
+    try {
+      if (selection.kind === "saved") {
+        const tmpl = new N2Template(selection.id, values.name, values.type);
+        tmpl.inputs = [...values.inputs];
+        tmpl.outputs = [...values.outputs];
+        await updateSavedTemplate(tmpl);
+        setDraft(values);
+        setBaseline(values);
+      } else {
+        const created = await createSavedTemplate(values, savedTemplates);
+        setSelection({ kind: "saved", id: created.id });
+        setDraft(values);
+        setBaseline(values);
+      }
+      setError(null);
+      await refresh();
+    } catch (e) {
+      console.error("Failed to save the type:", e);
+      setError("Could not write the type to your library.");
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!confirmDeleteId) return;
+    try {
+      await deleteSavedTemplate(confirmDeleteId.id);
+      setSelection(null);
+      setDraft(EMPTY);
+      setBaseline(EMPTY);
+      await refresh();
+    } catch (e) {
+      console.error("Failed to delete the type:", e);
+      setError("Could not remove the type from your library.");
+    }
+    setConfirmDeleteId(null);
+  };
+
+  const handleDuplicate = async (template: N2Template) => {
+    try {
+      const copy = await duplicateTemplateToLibrary(template, savedTemplates);
+      await refresh();
+      if (copy) {
+        const values = toValues(copy);
+        setSelection({ kind: "saved", id: copy.id });
+        setDraft(values);
+        setBaseline(values);
+      }
+    } catch (e) {
+      console.error("Failed to duplicate the type:", e);
+      setError("Could not copy the type into your library.");
+    }
+  };
+
+  // Escape leaves for Home, unless a dialog is open or there are edits to lose.
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) return;
+      if (confirmDeleteId || pending) return;
+      if (e.key === "Escape") {
+        if (dirty) closePane();
+        else navigate("/");
+      }
+      if (e.key === "n" && editable) startNew();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  });
+
+  const renderPane = () => {
+    if (!selection) {
+      return (
+        <div className="flex h-full flex-col items-center justify-center px-6 text-center text-chrome-400">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="mb-3 h-12 w-12">
+            <rect x="3" y="3" width="7" height="7" />
+            <rect x="14" y="3" width="7" height="7" />
+            <rect x="3" y="14" width="7" height="7" />
+            <rect x="14" y="14" width="7" height="7" />
+          </svg>
+          <p className="text-sm" data-testid="library-empty-pane">Select a type to edit it</p>
+          <p className="mt-1 text-xs">
+            {editable
+              ? "Or create a new one. Built-in types can be duplicated to make them yours."
+              : "Editing your library needs the desktop app."}
+          </p>
+        </div>
+      );
+    }
+
+    if (selection.kind === "builtin" && selected) {
+      const tmpl = selected.template;
+      return (
+        <div data-testid="builtin-pane">
+          <div className="mb-4 flex items-center gap-2">
+            <h3 className="min-w-0 flex-1 truncate text-lg font-semibold text-chrome-100">{tmpl.name}</h3>
+            <span className="shrink-0 rounded-full border border-chrome-700 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-chrome-400">
+              Read-only
+            </span>
+            <span className="shrink-0 rounded bg-chrome-800 px-1.5 py-0.5 font-mono text-[10px] text-chrome-300">
+              {elementTypeLabel(tmpl.type)}
+            </span>
+          </div>
+          <p className="mb-4 text-xs text-chrome-400">
+            This type ships with Prelude. Duplicate it to get an editable copy in your library.
+          </p>
+          {(["Inputs", "Outputs"] as const).map((label) => {
+            const values = label === "Inputs" ? tmpl.inputs : tmpl.outputs;
+            const tone = label === "Inputs" ? "bg-sky-500/15 text-sky-300" : "bg-accent-500/15 text-accent-300";
+            return (
+              <div key={label} className="mb-3">
+                <h4 className="mb-1 font-mono text-[10px] uppercase tracking-wide text-chrome-400">{label}</h4>
+                {values.length === 0 ? (
+                  <p className="text-xs text-chrome-400">None</p>
+                ) : (
+                  <div className="flex flex-wrap gap-1">
+                    {values.map((v) => (
+                      <span key={v} className={`rounded-full px-2 py-0.5 font-mono text-xs ${tone}`}>
+                        {v}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <div className="mt-5 border-t border-chrome-700 pt-4">
+            <button
+              onClick={() => handleDuplicate(tmpl)}
+              disabled={!editable}
+              title={editable ? undefined : "Available in the desktop app"}
+              className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
+              data-testid="duplicate-builtin-btn"
+            >
+              Duplicate to edit
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div data-testid="edit-pane">
+        <TemplateFields values={draft} onChange={setDraft} duplicateName={duplicateName} />
+        {error && (
+          <p className="mb-2 text-xs text-red-400" data-testid="library-error">
+            {error}
+          </p>
+        )}
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-chrome-700 pt-4">
+          <button
+            onClick={handleSave}
+            disabled={!canSave}
+            title={editable ? undefined : "Available in the desktop app"}
+            className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
+            data-testid="save-library-type-btn"
+          >
+            {selection.kind === "new" ? "Create" : "Save"}
+          </button>
+          <button
+            onClick={() => {
+              setDraft(baseline);
+              setError(null);
+            }}
+            disabled={!dirty}
+            className="rounded-md px-3 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100 disabled:cursor-not-allowed disabled:opacity-50"
+            data-testid="revert-library-type-btn"
+          >
+            Revert
+          </button>
+          {selection.kind === "saved" && (
+            <button
+              onClick={() => setConfirmDeleteId({ id: selection.id, name: baseline.name })}
+              className="ml-auto rounded-md px-3 py-2 text-sm text-red-400 hover:bg-red-500/15"
+              data-testid="delete-library-type-btn"
+            >
+              Delete
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const paneTitle =
+    selection === null ? "Editor" : selection.kind === "new" ? "New Type" : selection.kind === "builtin" ? "Built-in Type" : "Editing";
+
+  return (
+    <div className="flex h-full flex-col bg-chrome-950">
+      <div className="flex shrink-0 items-center justify-between border-b border-chrome-700 bg-chrome-900 px-6 py-4">
+        <h1 className="text-xl font-semibold text-chrome-100">Element Library</h1>
+        <div className="flex gap-2">
+          <button
+            onClick={() => guard(() => navigate("/"))}
+            className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
+          >
+            Back to Home
+          </button>
+          <button
+            onClick={startNew}
+            disabled={!editable}
+            title={editable ? undefined : "Available in the desktop app"}
+            className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
+            data-testid="new-library-type-btn"
+          >
+            New Type
+          </button>
+        </div>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex shrink-0 border-b border-chrome-700 bg-chrome-900">
+          <div
+            className="flex w-1/2 flex-wrap items-start gap-x-3 gap-y-1.5 border-r border-chrome-700 px-5 py-2.5"
+            data-testid="library-header"
+          >
+            <TypeFilterHeader
+              title="Library"
+              count={visible.length}
+              typeTab={typeTab}
+              onSelectTab={setTypeTab}
+              search={search}
+              onSearchChange={setSearch}
+              controls="library-list"
+            />
+          </div>
+
+          <div className="flex w-1/2 items-start gap-2 px-5 py-2.5" data-testid="editor-header">
+            <ColumnHeading title={paneTitle} />
+            {dirty && (
+              <span
+                className="flex h-7 items-center gap-1.5 text-[11px] text-accent-300"
+                data-testid="unsaved-indicator"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-accent-400" />
+                Unsaved
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex min-h-0 flex-1">
+          <div
+            id="library-list"
+            role="tabpanel"
+            aria-labelledby={`type-tab-${typeTab}`}
+            data-testid="library-list"
+            className="w-1/2 overflow-y-auto border-r border-chrome-700 px-5 py-4"
+          >
+            {visible.length === 0 ? (
+              <div className="px-4 py-16 text-center text-sm text-chrome-400" data-testid="no-matches">
+                No types match this filter
+                <div>
+                  <button
+                    onClick={() => {
+                      setSearch("");
+                      setTypeTab("all");
+                    }}
+                    className="mt-3 rounded-md px-3 py-1.5 text-xs text-accent-300 hover:bg-chrome-800"
+                  >
+                    Clear filters
+                  </button>
+                </div>
+              </div>
+            ) : (
+              visible.map((entry) => (
+                <TemplateCard
+                  key={`${entry.source}:${entry.template.id}`}
+                  template={entry.template}
+                  onOpen={() => openEntry(entry)}
+                  openLabel={`Edit ${entry.template.name}`}
+                  selected={
+                    selection?.kind === entry.source && selection.id === entry.template.id
+                  }
+                  badge={entry.source === "builtin" ? "Read-only" : undefined}
+                />
+              ))
+            )}
+          </div>
+
+          <div className="w-1/2 overflow-y-auto px-5 py-4" data-testid="editor-pane">
+            {renderPane()}
+          </div>
+        </div>
+      </div>
+
+      {confirmDeleteId && (
+        <ConfirmDialog
+          title="Delete Saved Type"
+          message={`This will permanently remove "${confirmDeleteId.name}" from your library.`}
+          confirmLabel="Delete"
+          onCancel={() => setConfirmDeleteId(null)}
+          onConfirm={handleDelete}
+          backdropTestId="delete-library-confirm-backdrop"
+          confirmTestId="confirm-delete-library-btn"
+        />
+      )}
+
+      {pending && (
+        <ConfirmDialog
+          title="Discard changes?"
+          message="This type has edits that have not been saved. Leaving now loses them."
+          confirmLabel="Discard"
+          onCancel={() => setPending(null)}
+          onConfirm={() => {
+            const change = pending;
+            setPending(null);
+            // Clear the draft first so `guard` sees a clean form and runs.
+            setBaseline(draft);
+            change();
+          }}
+          backdropTestId="discard-changes-backdrop"
+          confirmTestId="confirm-discard-btn"
+        />
+      )}
+    </div>
+  );
+}

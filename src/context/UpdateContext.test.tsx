@@ -1,0 +1,177 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, waitFor, act } from "@testing-library/react";
+import type { UpdateState } from "../utils/desktop";
+import { UpdateProvider, useUpdates } from "./UpdateContext";
+
+let isElectronValue = true;
+let pushState: ((state: UpdateState) => void) | null = null;
+const unsubscribe = vi.fn();
+
+const desktopMocks = vi.hoisted(() => ({
+  getUpdateState: vi.fn(),
+  getUpdateSettings: vi.fn(),
+  checkForUpdates: vi.fn(async () => undefined),
+  downloadUpdate: vi.fn(async () => undefined),
+  installUpdate: vi.fn(async () => undefined),
+  setUpdateSettings: vi.fn(),
+  openReleasePage: vi.fn(async () => undefined),
+  onUpdateState: vi.fn(),
+  getAppVersion: vi.fn(async () => "0.2.0"),
+}));
+
+vi.mock("../utils/desktop", () => ({
+  isElectron: () => isElectronValue,
+  ...desktopMocks,
+}));
+
+function stateFixture(patch: Partial<UpdateState> = {}): UpdateState {
+  return {
+    status: "idle",
+    currentVersion: "0.2.0",
+    availableVersion: null,
+    releaseName: null,
+    releaseNotes: null,
+    releaseDate: null,
+    percent: 0,
+    transferred: 0,
+    total: 0,
+    bytesPerSecond: 0,
+    message: null,
+    trigger: null,
+    checkedAt: null,
+    ...patch,
+  };
+}
+
+function Probe() {
+  const { state, settings, supported, visible } = useUpdates();
+  return (
+    <div>
+      <span data-testid="status">{state.status}</span>
+      <span data-testid="version">{state.currentVersion}</span>
+      <span data-testid="supported">{String(supported)}</span>
+      <span data-testid="visible">{String(visible)}</span>
+      <span data-testid="auto-check">{String(settings.autoCheck)}</span>
+    </div>
+  );
+}
+
+function renderProvider() {
+  return render(
+    <UpdateProvider>
+      <Probe />
+    </UpdateProvider>,
+  );
+}
+
+describe("UpdateContext", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    isElectronValue = true;
+    pushState = null;
+    desktopMocks.getUpdateState.mockResolvedValue(stateFixture());
+    desktopMocks.getUpdateSettings.mockResolvedValue({ autoCheck: true, allowPrerelease: false });
+    desktopMocks.setUpdateSettings.mockResolvedValue({ autoCheck: false, allowPrerelease: false });
+    desktopMocks.onUpdateState.mockImplementation((listener: (state: UpdateState) => void) => {
+      pushState = listener;
+      return unsubscribe;
+    });
+  });
+
+  it("hydrates from the main process on mount", async () => {
+    desktopMocks.getUpdateState.mockResolvedValue(stateFixture({ status: "up-to-date", currentVersion: "9.9.9" }));
+    renderProvider();
+    await waitFor(() => expect(screen.getByTestId("version")).toHaveTextContent("9.9.9"));
+    expect(screen.getByTestId("status")).toHaveTextContent("up-to-date");
+  });
+
+  it("applies pushed state from the main process", async () => {
+    renderProvider();
+    await waitFor(() => expect(pushState).not.toBeNull());
+    act(() => pushState!(stateFixture({ status: "downloading", percent: 40 })));
+    expect(screen.getByTestId("status")).toHaveTextContent("downloading");
+  });
+
+  it("unsubscribes on unmount", async () => {
+    const { unmount } = renderProvider();
+    await waitFor(() => expect(desktopMocks.onUpdateState).toHaveBeenCalled());
+    unmount();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a push that arrives after unmount", async () => {
+    const { unmount } = renderProvider();
+    await waitFor(() => expect(pushState).not.toBeNull());
+    const push = pushState!;
+    unmount();
+    expect(() => act(() => push(stateFixture({ status: "downloaded" })))).not.toThrow();
+  });
+
+  it("never touches the bridge outside Electron", async () => {
+    isElectronValue = false;
+    renderProvider();
+    await waitFor(() => expect(screen.getByTestId("supported")).toHaveTextContent("false"));
+    expect(desktopMocks.getUpdateState).not.toHaveBeenCalled();
+    expect(desktopMocks.getUpdateSettings).not.toHaveBeenCalled();
+    expect(desktopMocks.onUpdateState).not.toHaveBeenCalled();
+  });
+
+  describe("notice visibility", () => {
+    async function visibilityFor(patch: Partial<UpdateState>) {
+      desktopMocks.getUpdateState.mockResolvedValue(stateFixture(patch));
+      const { unmount } = renderProvider();
+      await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent(patch.status!));
+      const visible = screen.getByTestId("visible").textContent;
+      // Cases below assert twice per test; clean up so queries stay unambiguous.
+      unmount();
+      return visible;
+    }
+
+    it("stays hidden for a failed automatic check", async () => {
+      expect(await visibilityFor({ status: "error", trigger: "auto" })).toBe("false");
+      expect(await visibilityFor({ status: "unavailable", trigger: "auto" })).toBe("false");
+    });
+
+    it("shows for a failed manual check", async () => {
+      expect(await visibilityFor({ status: "error", trigger: "manual" })).toBe("true");
+      expect(await visibilityFor({ status: "unavailable", trigger: "manual" })).toBe("true");
+    });
+
+    it("shows an available update regardless of trigger", async () => {
+      expect(await visibilityFor({ status: "available", availableVersion: "0.3.0", trigger: "auto" })).toBe("true");
+    });
+
+    it("hides a version the user already dismissed", async () => {
+      localStorage.setItem("prelude-update-dismissed", "0.3.0");
+      expect(await visibilityFor({ status: "available", availableVersion: "0.3.0", trigger: "auto" })).toBe("false");
+    });
+
+    it("still shows a different version after an earlier dismissal", async () => {
+      localStorage.setItem("prelude-update-dismissed", "0.3.0");
+      expect(await visibilityFor({ status: "available", availableVersion: "0.4.0", trigger: "auto" })).toBe("true");
+    });
+  });
+
+  it("persists a settings change through the bridge", async () => {
+    function Toggle() {
+      const { settings, updateSettings } = useUpdates();
+      return (
+        <button onClick={() => void updateSettings({ autoCheck: !settings.autoCheck })} data-testid="toggle">
+          {String(settings.autoCheck)}
+        </button>
+      );
+    }
+    render(
+      <UpdateProvider>
+        <Toggle />
+      </UpdateProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("toggle")).toHaveTextContent("true"));
+    await act(async () => {
+      screen.getByTestId("toggle").click();
+    });
+    expect(desktopMocks.setUpdateSettings).toHaveBeenCalledWith({ autoCheck: false });
+    await waitFor(() => expect(screen.getByTestId("toggle")).toHaveTextContent("false"));
+  });
+});

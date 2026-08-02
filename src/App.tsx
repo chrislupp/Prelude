@@ -1,26 +1,33 @@
-import { HashRouter, Routes, Route } from "react-router-dom";
+import { HashRouter, Routes, Route } from "react-router";
 import { DiagramProvider } from "./context/DiagramContext";
 import { DiagramStyleProvider } from "./context/DiagramStyleContext";
 import { ThemeProvider } from "./context/ThemeContext";
+import { UpdateProvider } from "./context/UpdateContext";
+import UpdateNotice from "./components/UpdateNotice";
 import Home from "./pages/Home";
 import N2Diagram from "./pages/N2Diagram";
 import TypeEditor from "./pages/TypeEditor";
+import LibraryEditor from "./pages/LibraryEditor";
 
 function App() {
   return (
     <HashRouter>
       <ThemeProvider>
-        <DiagramStyleProvider>
-          <DiagramProvider>
-            <main className="h-screen w-screen">
-              <Routes>
-                <Route path="/" element={<Home />} />
-                <Route path="/diagram" element={<N2Diagram />} />
-                <Route path="/types" element={<TypeEditor />} />
-              </Routes>
-            </main>
-          </DiagramProvider>
-        </DiagramStyleProvider>
+        <UpdateProvider>
+          <DiagramStyleProvider>
+            <DiagramProvider>
+              <main className="h-screen w-screen">
+                <Routes>
+                  <Route path="/" element={<Home />} />
+                  <Route path="/diagram" element={<N2Diagram />} />
+                  <Route path="/types" element={<TypeEditor />} />
+                  <Route path="/library" element={<LibraryEditor />} />
+                </Routes>
+                <UpdateNotice />
+              </main>
+            </DiagramProvider>
+          </DiagramStyleProvider>
+        </UpdateProvider>
       </ThemeProvider>
     </HashRouter>
   );
