@@ -194,7 +194,7 @@ export default function Home() {
         onClick={() => setSettingsOpen(true)}
         aria-label="Settings"
         title="Settings"
-        className="absolute right-4 top-4 rounded-lg p-2 text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100"
+        className="safe-t safe-r absolute right-4 top-4 rounded-lg p-2 text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100"
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <circle cx="12" cy="12" r="3" />

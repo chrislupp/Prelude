@@ -122,12 +122,26 @@ body {
 }
 
 /* viewport-fit=cover lets the canvas run edge to edge; the chrome still has to
-   clear the rounded corners, camera housing, and home indicator. */
-.safe-inset {
-  padding-top: var(--safe-top);
-  padding-right: var(--safe-right);
-  padding-bottom: var(--safe-bottom);
-  padding-left: var(--safe-left);
+   clear the status bar, camera housing, and home indicator.
+
+   These are margins, not overrides, so they add to whatever `top-4`/`bottom-6`
+   an element already carries instead of replacing it. Apply the ones matching
+   the edges an element is anchored to. On the desktop every inset is 0px, so
+   they cost nothing there and need no counterpart rule. */
+.safe-t {
+  margin-top: var(--safe-top);
+}
+
+.safe-r {
+  margin-right: var(--safe-right);
+}
+
+.safe-b {
+  margin-bottom: var(--safe-bottom);
+}
+
+.safe-l {
+  margin-left: var(--safe-left);
 }
 
 /* iPadOS rubber-bands the whole document on an overscroll, which drags the

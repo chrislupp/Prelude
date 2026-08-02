@@ -2167,7 +2167,7 @@ export default function N2Diagram() {
         />
       )}
       {toolMode === "connections" && (
-        <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 rounded-full border border-chrome-700 bg-chrome-900/90 px-4 py-2 text-xs text-chrome-200 shadow-lg shadow-black/30 backdrop-blur">
+        <div className="safe-b pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 rounded-full border border-chrome-700 bg-chrome-900/90 px-4 py-2 text-xs text-chrome-200 shadow-lg shadow-black/30 backdrop-blur">
           Click a cell to connect <span className="font-semibold text-accent-400">row → column</span>
         </div>
       )}

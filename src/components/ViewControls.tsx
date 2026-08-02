@@ -79,7 +79,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
   };
 
   return (
-    <div className="fixed bottom-6 left-4 z-40" data-testid="view-controls">
+    <div className="safe-b safe-l fixed bottom-6 left-4 z-40" data-testid="view-controls">
       {/* left-14 keeps the flyout clear of the vertical toolbar column */}
       {open && (
         <div
