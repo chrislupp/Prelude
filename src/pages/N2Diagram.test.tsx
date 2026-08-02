@@ -177,6 +177,81 @@ describe("N2Diagram", () => {
     expect(screen.getByText("Custom Element")).toBeInTheDocument();
   });
 
+  // WebKit reports a pinch through GestureEvent rather than the Ctrl-modified
+  // wheel Chromium uses, so on iPadOS an unhandled pinch reads as a pan.
+  describe("pinch zoom via WebKit gesture events", () => {
+    function gesture(type: string, scale: number, x = 100, y = 100) {
+      const event = new UIEvent(type, { bubbles: true, cancelable: true });
+      Object.defineProperties(event, {
+        scale: { value: scale },
+        clientX: { value: x },
+        clientY: { value: y },
+      });
+      return event;
+    }
+
+    function scaleOf(svg: SVGSVGElement) {
+      const transform = svg.querySelector("#n2")?.getAttribute("transform") ?? "";
+      return Number(/scale\(([\d.]+)\)/.exec(transform)?.[1] ?? 1);
+    }
+
+    it("zooms in on a spreading pinch", async () => {
+      const { container } = renderDiagram();
+      const svg = container.querySelector("svg") as SVGSVGElement;
+      await act(async () => {
+        svg.dispatchEvent(gesture("gesturestart", 1));
+        svg.dispatchEvent(gesture("gesturechange", 2));
+        svg.dispatchEvent(gesture("gestureend", 2));
+      });
+      expect(scaleOf(svg)).toBeGreaterThan(1);
+    });
+
+    it("treats scale as cumulative rather than compounding it per event", async () => {
+      const { container } = renderDiagram();
+      const svg = container.querySelector("svg") as SVGSVGElement;
+      await act(async () => {
+        svg.dispatchEvent(gesture("gesturestart", 1));
+        // Three reports of the same cumulative scale must settle at 2x, not 8x.
+        svg.dispatchEvent(gesture("gesturechange", 2));
+        svg.dispatchEvent(gesture("gesturechange", 2));
+        svg.dispatchEvent(gesture("gesturechange", 2));
+        svg.dispatchEvent(gesture("gestureend", 2));
+      });
+      expect(scaleOf(svg)).toBeCloseTo(2, 1);
+    });
+
+    it("ignores the wheel stream while a pinch is running", async () => {
+      const { container } = renderDiagram();
+      const svg = container.querySelector("svg") as SVGSVGElement;
+      await act(async () => {
+        svg.dispatchEvent(gesture("gesturestart", 1));
+        svg.dispatchEvent(gesture("gesturechange", 2));
+      });
+      const during = scaleOf(svg);
+      await act(async () => {
+        // WebKit also emits wheel events through a pinch; acting on both would
+        // pan the diagram out from under the gesture.
+        svg.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: 40, deltaY: 40 }));
+      });
+      expect(scaleOf(svg)).toBe(during);
+    });
+
+    it("hands the wheel back once the pinch ends", async () => {
+      const { container } = renderDiagram();
+      const svg = container.querySelector("svg") as SVGSVGElement;
+      await act(async () => {
+        svg.dispatchEvent(gesture("gesturestart", 1));
+        svg.dispatchEvent(gesture("gesturechange", 2));
+        svg.dispatchEvent(gesture("gestureend", 2));
+      });
+      const after = scaleOf(svg);
+      await act(async () => {
+        svg.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -100 }));
+      });
+      expect(scaleOf(svg)).not.toBe(after);
+    });
+  });
+
   // On a touch host there is no mousemove, so the on-canvas controls would
   // otherwise be unreachable: a tap has to stand in for the hover.
   describe("touch reveal of the on-canvas controls", () => {

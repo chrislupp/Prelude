@@ -444,8 +444,18 @@ export default function N2Diagram() {
     // same event type, so classify each gesture from its delta characteristics.
     const classifyWheelNavigation = createWheelNavigationClassifier();
 
+    // WebKit reports a pinch through its own GestureEvent rather than the
+    // Ctrl-modified wheel stream Chromium uses, so on iPadOS the pinch arrives
+    // as an unmodified wheel and the classifier reads it as a two-finger pan.
+    // While a gesture is running the wheel stream is ignored entirely, so the
+    // two paths cannot both act on the same pinch.
+    let gestureScaleAtStart = 0;
+    let gestureAnchor: [number, number] = [0, 0];
+    const gestureActive = () => gestureScaleAtStart > 0;
+
     const handleWheel = (event: WheelEvent) => {
       event.preventDefault();
+      if (gestureActive()) return;
 
       if (classifyWheelNavigation(event) === "pan") {
         // Two-finger touchpad scroll — preserve both movement axes.
@@ -467,8 +477,38 @@ export default function N2Diagram() {
 
     svg.addEventListener("wheel", handleWheel, { passive: false });
 
+    // GestureEvent is WebKit-only and absent from lib.dom, but it carries the
+    // cumulative pinch scale relative to the gesture's start.
+    const gestureScale = (event: Event) => (event as Event & { scale?: number }).scale ?? 1;
+
+    const handleGestureStart = (event: Event) => {
+      event.preventDefault();
+      gestureScaleAtStart = d3.zoomTransform(svg).k;
+      gestureAnchor = d3.pointer(event, svg);
+    };
+
+    // scale is cumulative, so anchor on the transform captured at gesture start
+    // rather than compounding per event — compounding drifts badly.
+    const handleGestureChange = (event: Event) => {
+      event.preventDefault();
+      if (!gestureActive()) return;
+      svgSelection.call(zoomBehavior.scaleTo, gestureScaleAtStart * gestureScale(event), gestureAnchor);
+    };
+
+    const handleGestureEnd = (event: Event) => {
+      event.preventDefault();
+      gestureScaleAtStart = 0;
+    };
+
+    svg.addEventListener("gesturestart", handleGestureStart, { passive: false });
+    svg.addEventListener("gesturechange", handleGestureChange, { passive: false });
+    svg.addEventListener("gestureend", handleGestureEnd, { passive: false });
+
     return () => {
       svg.removeEventListener("wheel", handleWheel);
+      svg.removeEventListener("gesturestart", handleGestureStart);
+      svg.removeEventListener("gesturechange", handleGestureChange);
+      svg.removeEventListener("gestureend", handleGestureEnd);
     };
   }, [n2Data, theme, diagramStyleInput, styleBoundary]);
 
