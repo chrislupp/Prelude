@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import type { N2StyleInput } from "mdo-n2";
 import { exists, isElectron, mkdir, readDir, readTextFile, writeTextFile, remove, homeDir, join } from "./desktop";
 import { DEFAULT_DIAGRAM_STYLE } from "./diagramStyle";

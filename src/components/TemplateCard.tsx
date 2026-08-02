@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import type { N2Template } from "mdo-n2";
 import { elementTypeLabel } from "../utils/elementTypeLabels";
 

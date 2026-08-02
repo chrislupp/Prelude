@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { N2Data, N2Element } from "mdo-n2";
 import type { N2Input, N2DisciplineInput, N2ConnectionInput } from "mdo-n2";
 import {

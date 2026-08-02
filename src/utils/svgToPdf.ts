@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { jsPDF } from "jspdf";
 import "svg2pdf.js";
 

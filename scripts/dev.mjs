@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 

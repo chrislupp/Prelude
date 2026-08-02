@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import * as d3 from "d3";

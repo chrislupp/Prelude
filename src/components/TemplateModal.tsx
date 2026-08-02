@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { useState, useEffect, useRef } from "react";
 import TemplateFields, { isDuplicateTemplateName } from "./TemplateFields";
 import type { TemplateValues } from "./TemplateFields";
