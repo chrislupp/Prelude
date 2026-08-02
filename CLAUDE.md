@@ -103,9 +103,11 @@ validation/conversion, layout, SVG rendering, and export helpers.
   false, so a missing guard fails loudly instead of silently dropping a save.
   Update operations stay inert instead, because the UI already renders an
   `unsupported` state for them.
-- `fileStorage` and `nativeFileDialogs` are separate capabilities. iPadOS has
-  storage but no system picker: `saveDialog`/`openDialog` reject there, and the
-  UI must offer recents and Files instead. Guard with `hasNativeFileDialogs()`.
+- `fileStorage` and `nativeFileDialogs` are separate capabilities, because a
+  host can have one without the other. On iPadOS `saveDialog` still rejects:
+  an export picker can only place a file that already exists, so it cannot name
+  a location up front. Such hosts implement `exportDocument`, which chooses and
+  writes in one step; guard with `canExportDocuments()`.
 - The iPadOS bridge keeps app data under the app's `Documents` directory, in a
   dotted subdirectory. Files outside it come from the system document picker
   and are identified by a security-scoped bookmark, not a path — a path to them
