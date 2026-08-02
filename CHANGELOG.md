@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-08-02
+
 ### Features
 
 - Added automatic update checking and in-app installation. Prelude checks for a new release shortly after launch and whenever you pick "Check for Updates…" from the application menu, then shows a dismissible notice with the release notes. Nothing is downloaded or installed without your say-so: you choose Download, watch the progress, and then either restart immediately or leave it to install the next time you quit. If a diagram has unsaved changes, restarting asks before discarding them.
@@ -93,5 +95,7 @@ change before the first stable major release.
 
 [0.1.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.1.0
 
-[Unreleased]: https://github.com/chrislupp/Catinaccio/compare/0.2.0...HEAD
 [0.2.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.2.0
+
+[Unreleased]: https://github.com/chrislupp/Catinaccio/compare/0.3.0...HEAD
+[0.3.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.3.0
