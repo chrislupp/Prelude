@@ -7,9 +7,10 @@ import { validateInput, convert, N2Data } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { useDiagram } from "../context/DiagramContext";
 import { useTheme } from "../context/ThemeContext";
-import { openDiagramDialog, readDiagramFile, loadRecentFiles, applyExtraFields } from "../utils/diagramFile";
-import { getAppVersion, hasFileStorage } from "../utils/desktop";
+import { openDiagramDialog, readDiagramFile, loadRecentFiles, listStoredDiagrams, applyExtraFields } from "../utils/diagramFile";
+import { getAppVersion, hasFileStorage, hasNativeFileDialogs } from "../utils/desktop";
 import SettingsModal from "../components/SettingsModal";
+import StoredFileModal from "../components/StoredFileModal";
 import logo from "../assets/prelude_logo.svg";
 
 const MAX_DIAGRAM_FILE_BYTES = 10 * 1024 * 1024;
@@ -39,6 +40,7 @@ export default function Home() {
   const [recentFiles, setRecentFiles] = useState<string[]>([]);
   const [version, setVersion] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [storedFiles, setStoredFiles] = useState<string[] | null>(null);
   const settingsOpenRef = useRef(settingsOpen);
   settingsOpenRef.current = settingsOpen;
 
@@ -82,6 +84,12 @@ export default function Home() {
   };
 
   const handleOpen = async () => {
+    // Storage without a dialog — iPadOS — means the app has to offer the choice
+    // itself, from the document store it can actually reach.
+    if (hasFileStorage() && !hasNativeFileDialogs()) {
+      setStoredFiles(await listStoredDiagrams());
+      return;
+    }
     if (hasFileStorage()) {
       try {
         const result = await openDiagramDialog();
@@ -92,6 +100,11 @@ export default function Home() {
     } else {
       fileInputRef.current?.click();
     }
+  };
+
+  const handleOpenStored = async (name: string) => {
+    setStoredFiles(null);
+    await handleOpenRecent(name);
   };
 
   const handleOpenRecent = async (path: string) => {
@@ -316,6 +329,14 @@ export default function Home() {
         >
           {version ? `v${version} · ` : ""}Apache-2.0
         </p>
+
+        <StoredFileModal
+          open={storedFiles !== null}
+          mode="open"
+          files={storedFiles ?? []}
+          onCancel={() => setStoredFiles(null)}
+          onConfirm={handleOpenStored}
+        />
 
         <input
           ref={fileInputRef}

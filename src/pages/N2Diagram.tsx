@@ -25,13 +25,15 @@ import type { SavedView, N2ElementWithTab } from "../utils/diagramFile";
 import { captureGeometry, morphDiagram, appleEase } from "../utils/diagramMorph";
 import type { DiagramGeometry } from "../utils/diagramMorph";
 import SettingsModal from "../components/SettingsModal";
+import StoredFileModal from "../components/StoredFileModal";
 import { useTheme } from "../context/ThemeContext";
 import { useDiagramStyle } from "../context/DiagramStyleContext";
 import type { ToolMode } from "../components/Toolbar";
 import { useDiagram } from "../context/DiagramContext";
-import { saveDiagramFile } from "../utils/diagramFile";
+import { saveDiagramFile, listStoredDiagrams } from "../utils/diagramFile";
 import { CONTAINER_TYPES, walkElements, walkVisibleElements } from "../utils/elementTree";
 import { createWheelNavigationClassifier } from "../utils/wheelNavigation";
+import { hasFileStorage, hasNativeFileDialogs } from "../utils/desktop";
 import {
   getDiagramStyle,
   editingAccentAlpha,
@@ -142,6 +144,7 @@ export default function N2Diagram() {
   const { theme } = useTheme();
   const { styleInput: diagramStyleInput, boundary: styleBoundary } = useDiagramStyle();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [saveFiles, setSaveFiles] = useState<string[] | null>(null);
   const undoRef = useRef(undo);
   undoRef.current = undo;
   const redoRef = useRef(redo);
@@ -160,17 +163,29 @@ export default function N2Diagram() {
     if (visible.length !== selectedIds.length) setSelectedIds(visible);
   }, [n2Data, selectedIds]);
 
-  const handleSave = async (saveAs = false) => {
+  const writeDiagram = async (path: string | null) => {
     if (!n2Data) return;
     try {
-      const path = await saveDiagramFile(n2Data, saveAs ? null : filePath);
-      if (path) {
-        setFilePath(path);
+      const saved = await saveDiagramFile(n2Data, path);
+      if (saved) {
+        setFilePath(saved);
         markSaved();
       }
     } catch (err) {
       alert(`Failed to save: ${(err as Error).message ?? err}`);
     }
+  };
+
+  const handleSave = async (saveAs = false) => {
+    if (!n2Data) return;
+    const target = saveAs ? null : filePath;
+    // Where the host has storage but no dialog, saveDiagramFile has no way to
+    // ask for a location; the app has to supply one before calling it.
+    if (!target && hasFileStorage() && !hasNativeFileDialogs()) {
+      setSaveFiles(await listStoredDiagrams());
+      return;
+    }
+    await writeDiagram(target);
   };
   const handleSaveRef = useRef(handleSave);
   handleSaveRef.current = handleSave;
@@ -2046,6 +2061,17 @@ export default function N2Diagram() {
         />
       )}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
+      <StoredFileModal
+        open={saveFiles !== null}
+        mode="save"
+        files={saveFiles ?? []}
+        initialName={filePath?.split("/").pop() ?? "diagram.json"}
+        onCancel={() => setSaveFiles(null)}
+        onConfirm={(name) => {
+          setSaveFiles(null);
+          void writeDiagram(name);
+        }}
+      />
       <AddElementMenu
         open={menuAnchor !== null}
         onClose={handleMenuClose}

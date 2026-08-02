@@ -5,8 +5,10 @@ import { N2Data, N2Element } from "mdo-n2";
 import type { N2Input, N2DisciplineInput, N2ConnectionInput } from "mdo-n2";
 import {
   hasFileStorage,
+  hasNativeFileDialogs,
   saveDialog,
   openDialog,
+  readDir,
   readTextFile,
   writeTextFile,
   exists,
@@ -196,6 +198,27 @@ export async function openDiagramDialog(): Promise<{ path: string; content: stri
   const content = await readTextFile(path);
   await addRecentFile(path);
   return { path, content };
+}
+
+/**
+ * Diagram files sitting in the app's own document store.
+ *
+ * Only meaningful where the host has no file dialog of its own: there the app
+ * has to offer the choice itself, and the store is the only place it can reach
+ * without the user handing it a location. Hosts with a real dialog return
+ * nothing, because on those the picker is the wrong answer.
+ */
+export async function listStoredDiagrams(): Promise<string[]> {
+  if (!hasFileStorage() || hasNativeFileDialogs()) return [];
+  try {
+    const entries = await readDir(await homeDir());
+    return entries
+      .filter((entry) => !entry.isDirectory && entry.name.toLowerCase().endsWith(".json"))
+      .map((entry) => entry.name)
+      .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  } catch {
+    return [];
+  }
 }
 
 export async function readDiagramFile(path: string): Promise<{ path: string; content: string } | null> {
