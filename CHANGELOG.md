@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
+- Added automatic update checking and in-app installation. Prelude checks for a new release shortly after launch and whenever you pick "Check for Updates…" from the application menu, then shows a dismissible notice with the release notes. Nothing is downloaded or installed without your say-so: you choose Download, watch the progress, and then either restart immediately or leave it to install the next time you quit. If a diagram has unsaved changes, restarting asks before discarding them.
+- Added an Updates section to Settings showing the running version, a "Check now" action, and two saved preferences: whether Prelude checks for updates automatically, and whether it offers prerelease builds. Where automatic updates do not apply — an unpackaged build, or a Linux `.deb` install managed by your package manager — the section explains why and links to the releases page instead.
+- Added an application menu with the standard File, Edit, View, Window, and Help entries, hosting "Check for Updates…" and a Release Notes link.
 - Added an Element Library screen, reachable from the launch screen with the new Library action or the `L` key, for viewing and editing your saved element types without opening a diagram. It uses the same two columns as the Element Types screen: the catalog on the left, and an editor for the selected type on the right. Edits stay a draft until you press Save, with an unsaved marker and a prompt before anything would discard them; built-in types are shown read-only and can be duplicated into an editable copy.
 - Rebuilt the Element Types page as two side-by-side columns that scroll independently: an Available catalog on the left, merging your saved types with the built-ins, and the types this diagram defines on the right. An arrow on the card's edge moves a type between them — right to add it to the diagram, left to remove it. Cards are a uniform size showing the name, type, and first few ports; clicking one opens a detail view with the complete input and output lists and every action for that type. Adding puts a copy in the right column, where it is scrolled into view and briefly highlighted; the source card stays put, marked "In diagram", so you can add another copy. Element type tabs (All, Explicit, Implicit, Solver, Driver, Datablock) and a name filter narrow the left column only.
 - Added built-in element types that ship with Prelude and need no setup, starting with the DOE, Genetic Algorithm, IPOPT, Particle Swarm, SLSQP, SNOPT, and UNO drivers. They sit alongside your saved types in the element catalog, tagged read-only, and Duplicate copies one into your own library where you can edit it.
@@ -25,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- Added `electron-updater` as a runtime dependency and an explicit GitHub publish configuration for the update feed. Update checks fail quietly while the repository is private and begin working once its releases are public.
+- Added a universal macOS `zip` target alongside the DMG, and a Linux release job building the AppImage and `.deb`. The macOS updater installs from the zip, so a DMG-only release cannot self-update; both platform jobs now verify their update feed lists the right installer before publishing. Windows installers remain unbuilt pending a code-signing certificate, though the application already supports updating there.
+- Extended Vitest to cover the `electron/` main-process sources alongside `src/`.
 - Disabled Node's process-wide web storage in Vitest workers on Node 25 and later so jsdom localStorage tests remain isolated and reliable.
 - Fixed the secret-scanning workflow to run from the repository checkout with least-privilege access to pull request metadata.
 

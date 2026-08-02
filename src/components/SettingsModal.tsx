@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import type { ReactElement } from "react";
 import { useTheme } from "../context/ThemeContext";
 import type { Theme } from "../context/ThemeContext";
 import DiagramStylePanel from "./DiagramStylePanel";
+import UpdatesPanel from "./UpdatesPanel";
 
 interface SettingsModalProps {
   onClose: () => void;
@@ -12,11 +14,12 @@ const THEMES: { value: Theme; label: string; description: string }[] = [
   { value: "light", label: "Light", description: "Bright shell and white canvas" },
 ];
 
-type SettingsSection = "appearance" | "diagram-style";
+type SettingsSection = "appearance" | "diagram-style" | "updates";
 
 const SECTIONS: { id: SettingsSection; label: string }[] = [
   { id: "diagram-style", label: "Diagram Style" },
   { id: "appearance", label: "Appearance" },
+  { id: "updates", label: "Updates" },
 ];
 
 function AppearancePanel() {
@@ -59,6 +62,12 @@ function AppearancePanel() {
     </div>
   );
 }
+
+const PANELS: Record<SettingsSection, ReactElement> = {
+  "diagram-style": <DiagramStylePanel />,
+  appearance: <AppearancePanel />,
+  updates: <UpdatesPanel />,
+};
 
 export default function SettingsModal({ onClose }: SettingsModalProps) {
   const [section, setSection] = useState<SettingsSection>("diagram-style");
@@ -107,7 +116,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
             </div>
           </nav>
           <div className="min-h-0 flex-1 overflow-y-auto p-6">
-            {section === "appearance" ? <AppearancePanel /> : <DiagramStylePanel />}
+            {PANELS[section]}
           </div>
         </div>
 

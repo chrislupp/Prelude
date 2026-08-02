@@ -1,0 +1,129 @@
+import { useEffect } from "react";
+import { useUpdates } from "../context/UpdateContext";
+import { useDiagram } from "../context/DiagramContext";
+import { formatBytes } from "../utils/formatBytes";
+
+const TRANSIENT_STATUSES = ["up-to-date", "unavailable", "error"];
+const TRANSIENT_DISMISS_MS = 4000;
+
+/**
+ * Non-blocking update notice.
+ *
+ * Sits at z-40, below the z-50 modal backdrops, so it never covers a dialog and
+ * never traps focus — that is what keeps it non-blocking.
+ */
+export default function UpdateNotice() {
+  const { state, visible, download, install, dismiss } = useUpdates();
+  const { dirty } = useDiagram();
+
+  const isTransient = TRANSIENT_STATUSES.includes(state.status);
+
+  useEffect(() => {
+    if (!visible || !isTransient) return;
+    const timer = setTimeout(dismiss, TRANSIENT_DISMISS_MS);
+    return () => clearTimeout(timer);
+  }, [visible, isTransient, dismiss, state.status]);
+
+  if (!visible) return null;
+
+  const handleInstall = () => {
+    // quitAndInstall() closes windows and only then fires before-quit, so the
+    // editor's own unsaved-changes guard never runs. Ask here instead.
+    if (dirty && !window.confirm("You have unsaved changes. Restart and install anyway?")) return;
+    void install();
+  };
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      data-testid="update-notice"
+      className="fixed right-4 bottom-4 z-40 w-96 rounded-xl border border-chrome-700 bg-chrome-900 p-4 shadow-2xl shadow-black/50"
+    >
+      <button
+        onClick={dismiss}
+        aria-label="Dismiss update notice"
+        data-testid="update-dismiss-btn"
+        className="absolute top-2 right-2 rounded px-1.5 text-chrome-400 hover:bg-chrome-800 hover:text-chrome-100"
+      >
+        ×
+      </button>
+
+      {state.status === "available" && (
+        <>
+          <p className="pr-6 text-sm font-medium text-chrome-100">Prelude {state.availableVersion} is available</p>
+          <p className="mt-0.5 text-xs text-chrome-400">You have {state.currentVersion}.</p>
+          {/*
+            Release notes are plain text: the main process already stripped the
+            HTML GitHub returns. Never switch this to dangerouslySetInnerHTML.
+          */}
+          {state.releaseNotes && (
+            <pre className="mt-3 max-h-40 overflow-y-auto whitespace-pre-wrap font-mono text-xs text-chrome-300">
+              {state.releaseNotes}
+            </pre>
+          )}
+          <div className="mt-3 flex gap-2">
+            <button
+              onClick={() => void download()}
+              data-testid="update-download-btn"
+              className="rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-400"
+            >
+              Download
+            </button>
+            <button
+              onClick={dismiss}
+              className="rounded-md bg-chrome-800 px-3 py-1.5 text-sm text-chrome-200 hover:bg-chrome-700 hover:text-chrome-100"
+            >
+              Not now
+            </button>
+          </div>
+        </>
+      )}
+
+      {state.status === "downloading" && (
+        <>
+          <p className="pr-6 text-sm font-medium text-chrome-100">Downloading Prelude {state.availableVersion}…</p>
+          <div
+            role="progressbar"
+            aria-valuenow={state.percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            data-testid="update-progress"
+            className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-chrome-800"
+          >
+            <div className="h-full rounded-full bg-accent-500 transition-[width]" style={{ width: `${state.percent}%` }} />
+          </div>
+          <p className="mt-2 font-mono text-xs text-chrome-400">
+            {state.percent}% · {formatBytes(state.transferred)} of {formatBytes(state.total)}
+          </p>
+        </>
+      )}
+
+      {state.status === "downloaded" && (
+        <>
+          <p className="pr-6 text-sm font-medium text-chrome-100">Prelude {state.availableVersion} is ready to install</p>
+          <div className="mt-3 flex gap-2">
+            <button
+              onClick={handleInstall}
+              data-testid="update-restart-btn"
+              className="rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-400"
+            >
+              Restart Now
+            </button>
+            <button
+              onClick={dismiss}
+              className="rounded-md bg-chrome-800 px-3 py-1.5 text-sm text-chrome-200 hover:bg-chrome-700 hover:text-chrome-100"
+            >
+              Later (installs when you quit)
+            </button>
+          </div>
+        </>
+      )}
+
+      {state.status === "checking" && <p className="pr-6 text-sm text-chrome-200">Checking for updates…</p>}
+
+      {isTransient && <p className="pr-6 text-sm text-chrome-200">{state.message}</p>}
+    </div>
+  );
+}
