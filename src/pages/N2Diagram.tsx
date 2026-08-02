@@ -99,6 +99,9 @@ function makeHoverReveal(
 }
 
 
+/** Long enough not to fire on a tap, short enough not to feel stuck. */
+const LONG_PRESS_MS = 500;
+
 export default function N2Diagram() {
   const navigate = useNavigate();
   const svgRef = useRef<SVGSVGElement>(null);
@@ -603,7 +606,20 @@ export default function N2Diagram() {
     // Click-to-edit handles go in first so add/delete buttons stay clickable on
     // top of them; containers before their children so children stay clickable too
     const allElems = walkVisibleElements(data.disciplines);
+    const toggleSelection = (id: string) =>
+      setSelectedIds((s) => (s.includes(id) ? s.filter((i) => i !== id) : [...s, id]));
+
     for (const { el: elem, parentId } of allElems) {
+      // A long press stands in for Cmd+click on a bare tablet. Set by the
+      // press timer and read by the click that follows, so the press does not
+      // also open the editor.
+      let longPressed = false;
+      let pressTimer: ReturnType<typeof setTimeout> | undefined;
+      const cancelPress = () => {
+        if (pressTimer !== undefined) clearTimeout(pressTimer);
+        pressTimer = undefined;
+      };
+
       n2.append("rect")
         .attr("class", "edit-click-handle")
         .attr("x", elem.x)
@@ -612,11 +628,30 @@ export default function N2Diagram() {
         .attr("height", elem.height)
         .attr("fill", "transparent")
         .style("cursor", "pointer")
+        .on("pointerdown", (event: PointerEvent) => {
+          // Mouse and trackpad already have Cmd+click, and starting a timer for
+          // them would make a slow, ordinary click select instead of edit.
+          if (event.pointerType === "mouse") return;
+          longPressed = false;
+          cancelPress();
+          pressTimer = setTimeout(() => {
+            longPressed = true;
+            toggleSelection(elem.id);
+          }, LONG_PRESS_MS);
+        })
+        .on("pointerup pointercancel pointerleave", cancelPress)
         .on("click", (event: MouseEvent) => {
           event.stopPropagation();
+          cancelPress();
+          // The press already toggled the selection; opening the editor now
+          // would bury the thing the user was selecting.
+          if (longPressed) {
+            longPressed = false;
+            return;
+          }
           // Cmd/Ctrl+click builds a multi-selection for wrapping in a group/partition
           if (event.metaKey || event.ctrlKey) {
-            setSelectedIds((s) => (s.includes(elem.id) ? s.filter((i) => i !== elem.id) : [...s, elem.id]));
+            toggleSelection(elem.id);
             return;
           }
           setEditingElement({

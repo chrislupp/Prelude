@@ -324,6 +324,91 @@ describe("N2Diagram", () => {
     });
   });
 
+  // Cmd+click builds a multi-selection, which a bare tablet has no way to
+  // express; a long press stands in for it.
+  describe("long press as touch multi-select", () => {
+    // Real timers on purpose. Installing fake ones corrupts d3-timer's cached
+    // clock for the rest of the file, and the transition tests fail after it.
+    const wait = (ms: number) => act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    });
+
+    function pointer(type: string, pointerType: string) {
+      const event = new MouseEvent(type, { bubbles: true, clientX: 50, clientY: 50 });
+      Object.defineProperty(event, "pointerType", { value: pointerType });
+      return event;
+    }
+
+    async function renderTwoElements() {
+      const data = new N2Data();
+      data.disciplines.push(new N2Element("A", "a", "explicit"), new N2Element("B", "b", "explicit"));
+      const { container } = renderDiagramWithData(data);
+      await act(async () => {
+        await userEvent.keyboard("a");
+      });
+      return container;
+    }
+
+    const firstHandle = (container: HTMLElement) =>
+      container.querySelector(".edit-click-handle") as SVGRectElement;
+    const selected = (container: HTMLElement) => container.querySelectorAll(".select-highlight").length;
+
+    async function longPress(container: HTMLElement, pointerType = "touch") {
+      const handle = firstHandle(container);
+      await act(async () => {
+        handle.dispatchEvent(pointer("pointerdown", pointerType));
+      });
+      await wait(650);
+      await act(async () => {
+        handle.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+    }
+
+    it("selects on a long press instead of opening the editor", async () => {
+      const container = await renderTwoElements();
+      await longPress(container);
+      expect(selected(container)).toBe(1);
+    });
+
+    it("a brief tap still opens the editor", async () => {
+      const container = await renderTwoElements();
+      const handle = firstHandle(container);
+      await act(async () => {
+        handle.dispatchEvent(pointer("pointerdown", "touch"));
+        handle.dispatchEvent(pointer("pointerup", "touch"));
+        handle.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      expect(selected(container)).toBe(0);
+    });
+
+    // A slow mouse click must still edit; the trackpad already has Cmd+click,
+    // and starting a timer for it would turn a slow click into a selection.
+    it("ignores a slow mouse press", async () => {
+      const container = await renderTwoElements();
+      await longPress(container, "mouse");
+      expect(selected(container)).toBe(0);
+    });
+
+    it("a second long press deselects", async () => {
+      const container = await renderTwoElements();
+      await longPress(container);
+      expect(selected(container)).toBe(1);
+      await longPress(container);
+      expect(selected(container)).toBe(0);
+    });
+
+    it("lifting a finger early cancels the press", async () => {
+      const container = await renderTwoElements();
+      const handle = firstHandle(container);
+      await act(async () => {
+        handle.dispatchEvent(pointer("pointerdown", "touch"));
+        handle.dispatchEvent(pointer("pointerup", "touch"));
+      });
+      await wait(650);
+      expect(selected(container)).toBe(0);
+    });
+  });
+
   // On a touch host there is no mousemove, so the on-canvas controls would
   // otherwise be unreachable: a tap has to stand in for the hover.
   describe("touch reveal of the on-canvas controls", () => {

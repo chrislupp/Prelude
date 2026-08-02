@@ -146,6 +146,16 @@ validation/conversion, layout, SVG rendering, and export helpers.
   different path. That way an iPad with a trackpad still gets hover and a
   touchscreen Mac still gets taps. Mouse input should return early and leave
   the existing desktop behavior untouched.
+- A long press on an element is the touch equivalent of Cmd+click, toggling it
+  in the multi-selection. Mouse input returns early: starting a press timer for
+  it would turn a slow ordinary click into a selection.
+- Hit targets grow only where controls are free-standing (`.touch-roomy`, gated
+  on `(pointer: coarse)`), and the gap grows with them. Do not apply this across
+  dense lists — an expanded hit area overlaps its neighbours there, so the wrong
+  row wins and mis-taps get worse, not better.
+- Do not use `vi.useFakeTimers()` in `N2Diagram.test.tsx`. It corrupts
+  d3-timer's cached clock for the rest of the file and the transition tests fail
+  after it, even once real timers are restored.
 - The on-canvas controls in `N2Diagram` are revealed by an svg-level
   `mousemove` for hover and by a tap (`pointerdown`/`pointerup` within a small
   slop) for touch. Both call the same `revealNear`, so the two paths cannot

@@ -159,3 +159,20 @@ body {
   user-select: none;
 }
 
+
+/* Coarse pointers want roughly a 44pt target; these controls are ~36pt with a
+   4pt gap. Growing the buttons alone would make neighbours overlap and cause
+   more mis-taps than it prevents, so the gap grows with them.
+
+   Deliberately not applied across the app: inside a dense list an expanded hit
+   area overlaps its neighbours, and the wrong row wins. Only free-standing
+   controls, which have room to grow, opt in. */
+@media (pointer: coarse) {
+  .touch-roomy {
+    gap: 0.5rem;
+  }
+
+  .touch-roomy button {
+    padding: 0.75rem;
+  }
+}

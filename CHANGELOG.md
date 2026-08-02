@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Made the on-canvas controls reachable by touch. The "+" between elements and the per-element corner buttons were revealed by pointer movement, which a touch screen never reports, so on a tablet they could not be reached at all; a tap now reveals the same control in the same place, while a drag past a small threshold is still treated as a pan. Mouse input is untouched, so hovering on a desktop behaves exactly as before, and an iPad with a trackpad still gets true hover.
 - Added Cmd+Plus, Cmd+Minus, and Cmd+0 as zoom in, zoom out, and reset on the diagram, alongside the existing Shift variants.
 
+- Added a long press as the touch equivalent of Cmd-clicking an element, so a selection can be built for grouping without a keyboard or trackpad attached. A brief tap still opens the element editor, and a slow click with a mouse or trackpad is untouched.
+- Enlarged the diagram toolbar's buttons and spacing on touch devices, where the previous size was below the comfortable minimum for a fingertip.
 ### Bug Fixes
 
 - Fixed pinching on an iPad trackpad not zooming the diagram. Pinching on the screen worked, but the same gesture on a Magic Keyboard trackpad did nothing, because iPadOS reports it only to the app and never to the content inside it. The two gestures now behave the same, and both leave the toolbar and controls at their own size instead of scaling the whole interface.
