@@ -135,11 +135,24 @@ the corresponding release and comparison links at the end of the file.
   `patch`). Prereleases additionally require exactly one qualifier (`alpha`,
   `beta`, or `rc`). It updates `package.json` and `CHANGELOG.md`, creates a
   signed commit and tag, builds and validates a universal signed/notarized
-  macOS DMG, creates the GitHub Release with only that installer, and merges
-  `main` back into `develop` (or opens a conflict-resolution PR).
-- If artifact creation fails after the tag is pushed, manually dispatch the
-  release workflow with that existing version; recovery builds reuse the tag
-  without creating another release commit or version.
+  macOS DMG and zip plus a Linux AppImage and `.deb`, creates the GitHub
+  Release with those installers and their update feeds, and merges `main` back
+  into `develop` (or opens a conflict-resolution PR).
+- The release commit and tag are pushed before any installer is built, so a
+  build failure leaves a tag behind with no GitHub Release. Recovery depends on
+  why the build failed:
+  - **Transient or infrastructure failures** (a runner outage, a flaky
+    notarization call, an expired secret): manually dispatch the release
+    workflow with that existing version. Recovery builds reuse the tag without
+    creating another release commit or version.
+  - **Failures caused by the repository content at that tag** (a packaging
+    misconfiguration, a broken build script): a manual dispatch cannot help.
+    Every build job checks out `ref: <tag>`, so it rebuilds the same broken
+    tree and fails identically. Fix it at the source instead: confirm no
+    GitHub Release was published, delete the tag, reset `main` back to the
+    release PR's merge commit to drop the release commit, land the fix on
+    `develop`, and open a fresh release PR. The version label recomputes the
+    same version, because the bump is derived from `package.json` on `main`.
 - Required repository configuration: labels listed above; `RELEASE_TOKEN`
   (a PAT able to push, tag, create releases, and open pull requests);
   `CSC_LINK` (base64 Developer ID Application `.p12`); `CSC_KEY_PASSWORD`;
