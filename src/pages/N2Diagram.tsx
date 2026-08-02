@@ -307,17 +307,27 @@ export default function N2Diagram() {
       if (e.key === "x") setToolMode("processes");
       if (e.key === "e") setToolMode("export");
       if (e.key === "t") navigate("/types");
-      if (e.shiftKey && (e.key === "+" || e.key === "=")) {
+      // Cmd/Ctrl as well as Shift: iPadOS gives web content no way to see a
+      // trackpad pinch, so on a Magic Keyboard this is the only zoom the hands
+      // can reach without leaving the keyboard for the on-screen controls.
+      const zoomModifier = e.shiftKey || e.metaKey || e.ctrlKey;
+      if (zoomModifier && (e.key === "+" || e.key === "=")) {
         e.preventDefault();
         const svg = svgRef.current;
         const zb = zoomBehaviorRef.current;
         if (svg && zb) d3.select(svg).call(zb.scaleBy, 1.2);
       }
-      if (e.shiftKey && (e.key === "-" || e.key === "_")) {
+      if (zoomModifier && (e.key === "-" || e.key === "_")) {
         e.preventDefault();
         const svg = svgRef.current;
         const zb = zoomBehaviorRef.current;
         if (svg && zb) d3.select(svg).call(zb.scaleBy, 1 / 1.2);
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === "0") {
+        e.preventDefault();
+        const svg = svgRef.current;
+        const zb = zoomBehaviorRef.current;
+        if (svg && zb) d3.select(svg).call(zb.scaleTo, 1);
       }
     };
     document.addEventListener("keydown", handleKeyDown);
@@ -477,38 +487,78 @@ export default function N2Diagram() {
 
     svg.addEventListener("wheel", handleWheel, { passive: false });
 
-    // GestureEvent is WebKit-only and absent from lib.dom, but it carries the
-    // cumulative pinch scale relative to the gesture's start.
-    const gestureScale = (event: Event) => (event as Event & { scale?: number }).scale ?? 1;
-
-    const handleGestureStart = (event: Event) => {
-      event.preventDefault();
+    // A pinch reaches us two ways and both land here, so they cannot drift:
+    // WebKit's GestureEvent for a pinch on the screen, and PreludeViewController
+    // forwarding a trackpad pinch that web content is never told about. Both
+    // report scale cumulatively against the gesture's start.
+    const beginPinch = (x: number, y: number) => {
       gestureScaleAtStart = d3.zoomTransform(svg).k;
-      gestureAnchor = d3.pointer(event, svg);
+      gestureAnchor = [x, y];
     };
 
-    // scale is cumulative, so anchor on the transform captured at gesture start
-    // rather than compounding per event — compounding drifts badly.
+    // Anchor on the transform captured at the start rather than compounding per
+    // event; compounding drifts badly over a long pinch.
+    const updatePinch = (scale: number) => {
+      if (!gestureActive()) return;
+      svgSelection.call(zoomBehavior.scaleTo, gestureScaleAtStart * scale, gestureAnchor);
+    };
+
+    const endPinch = () => {
+      gestureScaleAtStart = 0;
+    };
+
+    // GestureEvent is WebKit-only and absent from lib.dom.
+    const gestureScale = (event: Event) => (event as Event & { scale?: number }).scale ?? 1;
+
+    // d3.zoom's filter admits touchstart in pan and export mode, so there it
+    // already runs its own pinch handling for screen touches. Acting on the
+    // gesture as well would zoom twice; only take over where it declines.
+    const d3OwnsScreenPinch = () => toolModeRef.current === "pan" || toolModeRef.current === "export";
+
+    const handleGestureStart = (event: Event) => {
+      if (d3OwnsScreenPinch()) return;
+      event.preventDefault();
+      const [x, y] = d3.pointer(event, svg);
+      beginPinch(x, y);
+    };
+
     const handleGestureChange = (event: Event) => {
       event.preventDefault();
-      if (!gestureActive()) return;
-      svgSelection.call(zoomBehavior.scaleTo, gestureScaleAtStart * gestureScale(event), gestureAnchor);
+      updatePinch(gestureScale(event));
     };
 
     const handleGestureEnd = (event: Event) => {
       event.preventDefault();
-      gestureScaleAtStart = 0;
+      endPinch();
     };
 
     svg.addEventListener("gesturestart", handleGestureStart, { passive: false });
     svg.addEventListener("gesturechange", handleGestureChange, { passive: false });
     svg.addEventListener("gestureend", handleGestureEnd, { passive: false });
 
+    // Called from PreludeViewController with the pinch centre in CSS pixels.
+    // The native recognizer covers the whole web view, so a pinch that started
+    // over the toolbar is ignored rather than zooming the diagram behind it.
+    const nativePinch = (phase: string, scale: number, x: number, y: number) => {
+      if (phase === "start") {
+        const hit = document.elementFromPoint(x, y);
+        if (hit !== svg && !(hit !== null && svg.contains(hit))) return;
+        const [px, py] = d3.pointer({ clientX: x, clientY: y }, svg);
+        beginPinch(px, py);
+      } else if (phase === "change") {
+        updatePinch(scale);
+      } else {
+        endPinch();
+      }
+    };
+    (window as unknown as { __preludePinch?: typeof nativePinch }).__preludePinch = nativePinch;
+
     return () => {
       svg.removeEventListener("wheel", handleWheel);
       svg.removeEventListener("gesturestart", handleGestureStart);
       svg.removeEventListener("gesturechange", handleGestureChange);
       svg.removeEventListener("gestureend", handleGestureEnd);
+      delete (window as unknown as { __preludePinch?: typeof nativePinch }).__preludePinch;
     };
   }, [n2Data, theme, diagramStyleInput, styleBoundary]);
 

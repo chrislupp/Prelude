@@ -13,6 +13,11 @@ const config: CapacitorConfig = {
     // launch screen and first paint reads as a stutter on a dark theme.
     backgroundColor: "#0b0e14",
     contentInset: "always",
+    // Left off deliberately. Enabling it does make a trackpad pinch do
+    // something, but the wrong thing: WKWebView scales the whole interface,
+    // toolbar included. PreludeViewController observes the pinch natively and
+    // routes it to the diagram instead.
+    zoomEnabled: false,
   },
 };
 

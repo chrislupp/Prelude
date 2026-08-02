@@ -143,6 +143,15 @@ validation/conversion, layout, SVG rendering, and export helpers.
   `mousemove` for hover and by a tap (`pointerdown`/`pointerup` within a small
   slop) for touch. Both call the same `revealNear`, so the two paths cannot
   drift apart.
+- Pinch reaches the diagram two ways and both call the same
+  `beginPinch`/`updatePinch`/`endPinch`: WebKit's `GestureEvent` for a pinch on
+  the screen, and `window.__preludePinch`, which `PreludeViewController` calls
+  for a trackpad pinch. iPadOS reports a trackpad pinch to UIKit only — web
+  content is never told about it, and enabling Capacitor's `zoomEnabled` to
+  compensate scales the whole interface rather than the diagram.
+- `SceneDelegate` constructs the root view controller in code and never loads
+  `Main.storyboard`. Native subclasses must be named there; editing the
+  storyboard alone compiles and ships but never runs.
 
 ## Testing
 

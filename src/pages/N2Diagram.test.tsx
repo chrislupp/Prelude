@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { useLayoutEffect } from "react";
 import { render, screen, act, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -195,8 +195,19 @@ describe("N2Diagram", () => {
       return Number(/scale\(([\d.]+)\)/.exec(transform)?.[1] ?? 1);
     }
 
-    it("zooms in on a spreading pinch", async () => {
+    // In pan and export mode d3.zoom's own filter admits touchstart, so it
+    // already handles a screen pinch there and this path defers to it. Select
+    // mode is where the GestureEvent path actually owns the gesture.
+    async function renderInSelectMode() {
       const { container } = renderDiagram();
+      await act(async () => {
+        await userEvent.keyboard("a");
+      });
+      return container;
+    }
+
+    it("zooms in on a spreading pinch", async () => {
+      const container = await renderInSelectMode();
       const svg = container.querySelector("svg") as SVGSVGElement;
       await act(async () => {
         svg.dispatchEvent(gesture("gesturestart", 1));
@@ -207,7 +218,7 @@ describe("N2Diagram", () => {
     });
 
     it("treats scale as cumulative rather than compounding it per event", async () => {
-      const { container } = renderDiagram();
+      const container = await renderInSelectMode();
       const svg = container.querySelector("svg") as SVGSVGElement;
       await act(async () => {
         svg.dispatchEvent(gesture("gesturestart", 1));
@@ -221,7 +232,7 @@ describe("N2Diagram", () => {
     });
 
     it("ignores the wheel stream while a pinch is running", async () => {
-      const { container } = renderDiagram();
+      const container = await renderInSelectMode();
       const svg = container.querySelector("svg") as SVGSVGElement;
       await act(async () => {
         svg.dispatchEvent(gesture("gesturestart", 1));
@@ -236,8 +247,69 @@ describe("N2Diagram", () => {
       expect(scaleOf(svg)).toBe(during);
     });
 
+    // iPadOS never tells web content about a trackpad pinch, so
+    // PreludeViewController observes it natively and calls in through here.
+    describe("trackpad pinch forwarded from the native layer", () => {
+      type NativePinch = (phase: string, scale: number, x: number, y: number) => void;
+      const bridge = () => (window as unknown as { __preludePinch?: NativePinch }).__preludePinch;
+
+      it("exposes the hook the native recognizer calls", async () => {
+        await renderInSelectMode();
+        expect(bridge()).toBeInstanceOf(Function);
+      });
+
+      it("zooms the diagram rather than the interface", async () => {
+        const container = await renderInSelectMode();
+        const svg = container.querySelector("svg") as SVGSVGElement;
+        // jsdom has no layout, so stand in for the hit test the guard performs.
+        const spy = vi.spyOn(document, "elementFromPoint").mockReturnValue(svg);
+        await act(async () => {
+          bridge()?.("start", 1, 100, 100);
+          bridge()?.("change", 2, 100, 100);
+          bridge()?.("end", 2, 100, 100);
+        });
+        expect(scaleOf(svg)).toBeCloseTo(2, 1);
+        spy.mockRestore();
+      });
+
+      // A real trackpad gesture was seen ending with a touch still down. If an
+      // end is ever dropped the renderer keeps believing a pinch is running,
+      // and handleWheel returns early forever — panning dies silently.
+      it("hands the wheel back after the pinch ends", async () => {
+        const container = await renderInSelectMode();
+        const svg = container.querySelector("svg") as SVGSVGElement;
+        const spy = vi.spyOn(document, "elementFromPoint").mockReturnValue(svg);
+        await act(async () => {
+          bridge()?.("start", 1, 100, 100);
+          bridge()?.("change", 2, 100, 100);
+          bridge()?.("end", 2, 100, 100);
+        });
+        spy.mockRestore();
+
+        const before = scaleOf(svg);
+        await act(async () => {
+          svg.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -100 }));
+        });
+        expect(scaleOf(svg)).not.toBe(before);
+      });
+
+      it("ignores a pinch that did not start over the canvas", async () => {
+        const container = await renderInSelectMode();
+        const svg = container.querySelector("svg") as SVGSVGElement;
+        // The native recognizer spans the whole web view, so a pinch begun on
+        // the toolbar must not zoom the diagram behind it.
+        const spy = vi.spyOn(document, "elementFromPoint").mockReturnValue(document.body);
+        await act(async () => {
+          bridge()?.("start", 1, 10, 10);
+          bridge()?.("change", 3, 10, 10);
+        });
+        expect(scaleOf(svg)).toBe(1);
+        spy.mockRestore();
+      });
+    });
+
     it("hands the wheel back once the pinch ends", async () => {
-      const { container } = renderDiagram();
+      const container = await renderInSelectMode();
       const svg = container.querySelector("svg") as SVGSVGElement;
       await act(async () => {
         svg.dispatchEvent(gesture("gesturestart", 1));
