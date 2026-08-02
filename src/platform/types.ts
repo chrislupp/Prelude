@@ -32,8 +32,14 @@ export interface OpenDialogOptions {
  * every branch — only teaching the new bridge which capabilities it has.
  */
 export interface PlatformCapabilities {
-  /** User-driven open/save plus a writable app-data directory that survives restarts. */
+  /** A writable store that survives restarts. */
   fileStorage: boolean;
+  /**
+   * The host puts up its own file open/save dialogs. False where storage exists
+   * but the app must choose the location itself — an iOS sandbox, for instance,
+   * where `openDialog` rejects and the UI offers recents and Files instead.
+   */
+  nativeFileDialogs: boolean;
   /** In-app update checking, download, and install. */
   autoUpdate: boolean;
 }

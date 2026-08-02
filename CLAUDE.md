@@ -103,6 +103,13 @@ validation/conversion, layout, SVG rendering, and export helpers.
   false, so a missing guard fails loudly instead of silently dropping a save.
   Update operations stay inert instead, because the UI already renders an
   `unsupported` state for them.
+- `fileStorage` and `nativeFileDialogs` are separate capabilities. iPadOS has
+  storage but no system picker: `saveDialog`/`openDialog` reject there, and the
+  UI must offer recents and Files instead. Guard with `hasNativeFileDialogs()`.
+- The iPadOS bridge keeps everything under the app's `Documents` directory —
+  app data in a dotted subdirectory, user diagrams at the root. Staying inside
+  the sandbox is what lets a stored path survive a relaunch; reaching outside
+  it would require security-scoped bookmarks.
 - Add native functionality through a narrow, typed preload API and an
   explicitly validated IPC handler in `electron/main.ts`.
 - Preserve sender validation, user-mediated file selection, per-renderer file

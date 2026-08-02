@@ -11,7 +11,7 @@ import type { PlatformBridge } from "./types";
 export function createElectronBridge(api: ElectronAPI): PlatformBridge {
   return {
     name: "electron",
-    capabilities: { fileStorage: true, autoUpdate: true },
+    capabilities: { fileStorage: true, nativeFileDialogs: true, autoUpdate: true },
 
     getAppVersion: () => api.getAppVersion(),
 

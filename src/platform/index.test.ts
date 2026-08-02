@@ -53,7 +53,7 @@ describe("platform detection", () => {
 
 describe("web bridge", () => {
   it("reports no capabilities", () => {
-    expect(getPlatform().capabilities).toEqual({ fileStorage: false, autoUpdate: false });
+    expect(getPlatform().capabilities).toEqual({ fileStorage: false, nativeFileDialogs: false, autoUpdate: false });
   });
 
   // Resolving these to an empty value would let a missing hasFileStorage()
@@ -96,7 +96,7 @@ describe("web bridge", () => {
 describe("electron bridge", () => {
   it("reports both capabilities", () => {
     installElectronAPI(fakeElectronAPI());
-    expect(getPlatform().capabilities).toEqual({ fileStorage: true, autoUpdate: true });
+    expect(getPlatform().capabilities).toEqual({ fileStorage: true, nativeFileDialogs: true, autoUpdate: true });
   });
 
   it("delegates to the preload API", async () => {

@@ -19,7 +19,7 @@ export function createWebBridge(): PlatformBridge {
 
   return {
     name: "web",
-    capabilities: { fileStorage: false, autoUpdate: false },
+    capabilities: { fileStorage: false, nativeFileDialogs: false, autoUpdate: false },
 
     getAppVersion: () => Promise.resolve(""),
 

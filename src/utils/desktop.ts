@@ -36,6 +36,13 @@ export const hasFileStorage = (): boolean => capabilities().fileStorage;
 /** In-app update checking and installation. */
 export const canAutoUpdate = (): boolean => capabilities().autoUpdate;
 
+/**
+ * Whether the host puts up its own open/save dialogs. Where this is false but
+ * `hasFileStorage()` is true, the app must pick the location itself —
+ * `saveDialog` and `openDialog` reject.
+ */
+export const hasNativeFileDialogs = (): boolean => capabilities().nativeFileDialogs;
+
 /** Which host this is. For diagnostics — never branch behavior on it. */
 export const platformName = (): string => getPlatform().name;
 
