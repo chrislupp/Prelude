@@ -1888,7 +1888,7 @@ export default function N2Diagram() {
     <div className="relative h-full w-full">
       <svg
         ref={svgRef}
-        className="h-full w-full select-none"
+        className="touch-canvas h-full w-full select-none"
         style={{ cursor, background: toolMode === "export" ? getDiagramStyle().canvas.exportSurround[theme] : getDiagramStyle().canvas.bg[theme] }}
       />
       <Toolbar

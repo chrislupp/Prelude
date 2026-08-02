@@ -33,11 +33,24 @@ this script when testing the desktop application.
 ### Build, package, and test
 
 ```bash
-bun run build                         # TypeScript check and production build
+bun run build                         # TypeScript check and production build (desktop)
 bun run test                          # Full Vitest suite
 bun run test -- src/path/File.test.tsx # One test file
 bun run package                       # Build platform installers with electron-builder
+
+bun run build:web                     # Renderer-only build to dist/ (web and iPadOS)
+bun run dev:web                       # Vite dev server for the web target
+bun run sync:ios                      # build:web, then copy the bundle into ios/
+bun run open:ios                      # Open the Xcode project
 ```
+
+There are two build targets over one `src/`: `electron.vite.config.ts` for the
+desktop app and `vite.config.ts` for the web/Capacitor bundle. Building or
+testing one never touches the other's output.
+
+Building and running the iPadOS app requires a full **Xcode** install, not just
+the Command Line Tools. Capacitor 8 resolves native dependencies with Swift
+Package Manager, so CocoaPods is not needed.
 
 `bun run package` requires valid code-signing configuration for signed macOS
 artifacts. Do not modify generated `out/` or `release/` files by hand.
@@ -58,6 +71,7 @@ src/
 ├── utils/           # File, export, style, and desktop bridge helpers
 └── types/           # Renderer-side Electron API declarations
 
+ios/                 # Capacitor iPadOS shell (generated; Info.plist is hand-edited)
 scripts/             # Development helpers
 build/               # Application icons and packaging resources
 ```
@@ -95,6 +109,16 @@ validation/conversion, layout, SVG rendering, and export helpers.
   grants, app-data path restrictions, and the custom `prelude://` protocol.
 - Do not weaken the CSP, Electron fuses, navigation policy, permissions policy,
   or code-signing requirement without an explicit security review.
+
+### Web and iPadOS shell
+
+- `index.html` carries the desktop CSP. `vite.config.ts` rewrites the CSP and
+  viewport meta tags for the web/Capacitor bundle, so the shipped iPadOS policy
+  is strictly tighter than the desktop one — it drops the `ws://localhost`
+  entries the electron-vite dev server needs. The rewrite throws if either tag
+  stops matching, because silently falling back would ship the looser policy.
+- Keep the two policies separate. Widening `index.html` to suit the app shell
+  widens Electron's policy too.
 
 ## Testing
 
