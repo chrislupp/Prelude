@@ -6,6 +6,18 @@
 @import "@fontsource/ibm-plex-mono/500.css";
 @import "tailwindcss";
 
+/* Tailwind emits `hover:` utilities ungated, so on a touch host iOS applies
+   them on first tap and leaves them stuck until you tap elsewhere — a hover
+   affordance reads as a selected one. Gate every `hover:` utility on a device
+   that can actually hover; a trackpad or Pencil on iPadOS still qualifies. */
+@custom-variant hover {
+  @media (hover: hover) {
+    &:hover {
+      @slot;
+    }
+  }
+}
+
 @theme {
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;

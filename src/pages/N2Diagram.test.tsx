@@ -177,6 +177,69 @@ describe("N2Diagram", () => {
     expect(screen.getByText("Custom Element")).toBeInTheDocument();
   });
 
+  // On a touch host there is no mousemove, so the on-canvas controls would
+  // otherwise be unreachable: a tap has to stand in for the hover.
+  describe("touch reveal of the on-canvas controls", () => {
+    function pointerEvent(type: string, x: number, y: number, pointerType: string) {
+      // jsdom does not implement PointerEvent; the handler only reads
+      // pointerType and the client coords, which a MouseEvent carries.
+      const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
+      Object.defineProperty(event, "pointerType", { value: pointerType });
+      return event;
+    }
+
+    async function renderTwoElementDiagram() {
+      const data = new N2Data();
+      data.disciplines.push(new N2Element("A", "a", "explicit"), new N2Element("B", "b", "explicit"));
+      const { container } = renderDiagramWithData(data);
+      await act(async () => {
+        await userEvent.keyboard("a"); // select mode
+      });
+      return {
+        svg: container.querySelector("svg") as SVGSVGElement,
+        addBtn: container.querySelector(".add-element-btn") as SVGGElement,
+      };
+    }
+
+    it("stays hidden until something reveals it", async () => {
+      const { addBtn } = await renderTwoElementDiagram();
+      expect(addBtn.style.display).toBe("none");
+    });
+
+    it("a tap reveals the same control a hover would", async () => {
+      const { svg, addBtn } = await renderTwoElementDiagram();
+      await act(async () => {
+        svg.dispatchEvent(pointerEvent("pointerdown", 50, 50, "touch"));
+        svg.dispatchEvent(pointerEvent("pointerup", 50, 50, "touch"));
+      });
+      expect(addBtn.style.display).not.toBe("none");
+    });
+
+    it("a pan does not reveal it — the finger travelled too far to be a tap", async () => {
+      const { svg, addBtn } = await renderTwoElementDiagram();
+      await act(async () => {
+        svg.dispatchEvent(pointerEvent("pointerdown", 50, 50, "touch"));
+        svg.dispatchEvent(pointerEvent("pointerup", 200, 200, "touch"));
+      });
+      expect(addBtn.style.display).toBe("none");
+    });
+
+    it("leaves mouse input to the hover path, so the desktop is unchanged", async () => {
+      const { svg, addBtn } = await renderTwoElementDiagram();
+      await act(async () => {
+        svg.dispatchEvent(pointerEvent("pointerdown", 50, 50, "mouse"));
+        svg.dispatchEvent(pointerEvent("pointerup", 50, 50, "mouse"));
+      });
+      expect(addBtn.style.display).toBe("none");
+
+      // ...and the hover path itself still reveals it at the same point.
+      await act(async () => {
+        svg.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 50, clientY: 50 }));
+      });
+      expect(addBtn.style.display).not.toBe("none");
+    });
+  });
+
   it("keeps nodes above existing process paths so they can start another process", async () => {
     const data = new N2Data();
     data.disciplines.push(

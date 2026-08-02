@@ -492,7 +492,12 @@ export default function N2Diagram() {
     n2.selectAll(".delete-element-btn").remove();
     n2.selectAll(".edit-click-handle").remove();
     n2.selectAll(".select-highlight").remove();
-    if (svgRef.current) d3.select(svgRef.current).on("mousemove.addgap", null);
+    if (svgRef.current) {
+      d3.select(svgRef.current)
+        .on("mousemove.addgap", null)
+        .on("pointerdown.addgap", null)
+        .on("pointerup.addgap", null);
+    }
 
     if (toolMode !== "select") return;
 
@@ -679,7 +684,7 @@ export default function N2Diagram() {
     if (elems.length === 0) {
       showAt(gaps[0]);
     } else if (svgRef.current) {
-      d3.select(svgRef.current).on("mousemove.addgap", (event: MouseEvent) => {
+      const revealNear = (event: MouseEvent | PointerEvent) => {
         const node = n2.node();
         if (!node || !svgRef.current) return;
         const [px, py] = d3.pointer(event, node);
@@ -716,7 +721,36 @@ export default function N2Diagram() {
           addBtn.style("display", "none");
           targetOutline.style("display", "none");
         }
-      });
+      };
+
+      const svgSel = d3.select(svgRef.current);
+      svgSel.on("mousemove.addgap", revealNear);
+
+      // A touch host never sends mousemove, so without this the "+" and the
+      // corner buttons could never be reached at all. A tap stands in for the
+      // hover: it reveals the same controls at the same place, and a second
+      // tap on the revealed button activates it.
+      //
+      // Keyed on pointerType rather than a media query, so an iPad with a
+      // trackpad still gets true hover and a Mac with a touchscreen still gets
+      // taps. Mouse input returns early, leaving desktop behavior unchanged.
+      const TAP_SLOP = 10;
+      let tapOrigin: { x: number; y: number } | null = null;
+
+      svgSel
+        .on("pointerdown.addgap", (event: PointerEvent) => {
+          if (event.pointerType === "mouse") return;
+          tapOrigin = { x: event.clientX, y: event.clientY };
+        })
+        .on("pointerup.addgap", (event: PointerEvent) => {
+          if (event.pointerType === "mouse" || !tapOrigin) return;
+          // Anything past the slop was a pan or a pinch, not a tap; revealing
+          // controls under the finger that just dragged the canvas is noise.
+          const travelled = Math.hypot(event.clientX - tapOrigin.x, event.clientY - tapOrigin.y);
+          tapOrigin = null;
+          if (travelled > TAP_SLOP) return;
+          revealNear(event);
+        });
     }
     // Delete buttons cover every element, nested ones included; they stay
     // hidden until the element (or the button itself) is hovered

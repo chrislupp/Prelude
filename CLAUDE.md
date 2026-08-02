@@ -120,6 +120,23 @@ validation/conversion, layout, SVG rendering, and export helpers.
 - Keep the two policies separate. Widening `index.html` to suit the app shell
   widens Electron's policy too.
 
+### Touch input
+
+- `src/index.css` redefines Tailwind's `hover` variant to sit inside
+  `@media (hover: hover)`. Without it, iOS applies a `hover:` utility on first
+  tap and leaves it stuck, so a hover hint reads as a selection. Do not
+  hand-write ungated `:hover` rules.
+- Prefer `pointerdown` over `mousedown` for outside-click dismissal. iOS does
+  not reliably synthesize mouse events for a tap.
+- Branch on `event.pointerType`, not on a media query, when a gesture needs a
+  different path. That way an iPad with a trackpad still gets hover and a
+  touchscreen Mac still gets taps. Mouse input should return early and leave
+  the existing desktop behavior untouched.
+- The on-canvas controls in `N2Diagram` are revealed by an svg-level
+  `mousemove` for hover and by a tap (`pointerdown`/`pointerup` within a small
+  slop) for touch. Both call the same `revealNear`, so the two paths cannot
+  drift apart.
+
 ## Testing
 
 Vitest runs in jsdom with React Testing Library; setup is in

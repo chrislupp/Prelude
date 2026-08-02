@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { N2Element } from "mdo-n2";
 import ConnectionPopover from "./ConnectionPopover";
@@ -139,5 +139,19 @@ describe("ConnectionPopover", () => {
     // Nothing armed anymore — the row click above was cancelled
     await user.keyboard("{Escape}");
     expect(props.onClose).toHaveBeenCalled();
+  });
+
+  // The dismisser listens for pointerdown, not mousedown: iOS does not reliably
+  // synthesize mouse events for a tap, so a touch host could never dismiss.
+  it("closes on an outside tap", () => {
+    const props = renderPopover();
+    fireEvent.pointerDown(document.body);
+    expect(props.onClose).toHaveBeenCalled();
+  });
+
+  it("stays open when the tap lands inside", () => {
+    const props = renderPopover();
+    fireEvent.pointerDown(screen.getByTestId("connection-popover"));
+    expect(props.onClose).not.toHaveBeenCalled();
   });
 });
