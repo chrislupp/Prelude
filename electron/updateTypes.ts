@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 // Shared main <-> preload <-> renderer contract for the auto-updater.
 // Types only: preload bundles this module, so it must have no runtime imports.
 

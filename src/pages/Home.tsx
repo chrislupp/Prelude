@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { validateInput, convert, N2Data } from "mdo-n2";
@@ -5,7 +8,7 @@ import type { N2Input } from "mdo-n2";
 import { useDiagram } from "../context/DiagramContext";
 import { useTheme } from "../context/ThemeContext";
 import { openDiagramDialog, readDiagramFile, loadRecentFiles, applyExtraFields } from "../utils/diagramFile";
-import { isElectron } from "../utils/desktop";
+import { getAppVersion, isElectron } from "../utils/desktop";
 import SettingsModal from "../components/SettingsModal";
 import logo from "../assets/prelude_logo.svg";
 
@@ -34,12 +37,18 @@ export default function Home() {
   const { theme } = useTheme();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [recentFiles, setRecentFiles] = useState<string[]>([]);
+  const [version, setVersion] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsOpenRef = useRef(settingsOpen);
   settingsOpenRef.current = settingsOpen;
 
   useEffect(() => {
     loadRecentFiles().then(setRecentFiles).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!isElectron()) return;
+    getAppVersion().then(setVersion).catch(() => {});
   }, []);
 
   const handleNew = () => {
@@ -305,7 +314,7 @@ export default function Home() {
           className="rise-in mt-14 font-mono text-[11px] text-chrome-400/70"
           style={{ animationDelay: "320ms" }}
         >
-          v0.1.0 · AGPL-3.0
+          {version ? `v${version} · ` : ""}Apache-2.0
         </p>
 
         <input

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 const SAFE_FILE_ID = /^[a-z0-9_-]+$/i;
 
 /** True when an id is usable as an app-managed filename. */

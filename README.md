@@ -21,3 +21,8 @@ bun run package
 ```
 
 For a reproducible install in CI, use `bun ci`.
+
+## License
+
+Prelude is licensed under the [Apache License, Version 2.0](LICENSE). See
+[NOTICE](NOTICE) for attribution.

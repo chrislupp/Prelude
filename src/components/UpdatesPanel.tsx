@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { useEffect, useState } from "react";
 import { useUpdates } from "../context/UpdateContext";
 import { formatBytes } from "../utils/formatBytes";

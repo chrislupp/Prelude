@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { useEffect, useState } from "react";
 import { color as parseCssColor, hsl as d3Hsl } from "d3";
 import { useDiagramStyle } from "../context/DiagramStyleContext";

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { describe, it, expect } from "vitest";
 import { validateInput, convert } from "mdo-n2";
 import type { N2Input } from "mdo-n2";

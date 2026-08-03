@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { join } from "node:path";
 import { promises as fs } from "node:fs";
 import { appDataDirectory, assertConfigPath } from "./appData";

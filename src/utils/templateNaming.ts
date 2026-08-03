@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 /**
  * Naming helpers shared by the element-type and diagram-style libraries: display
  * names get a " (n)" suffix, ids get slugged to a filename-safe form.

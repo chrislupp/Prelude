@@ -4,7 +4,7 @@
 
 Prelude is an augmented N2 Diagram Editor: an Electron desktop application for
 creating, editing, viewing, and exporting N2 (Design Structure Matrix) diagrams
-used in multidisciplinary design optimization. It is licensed under AGPL-3.0.
+used in multidisciplinary design optimization. It is licensed under Apache-2.0.
 
 ## Build System
 
@@ -166,4 +166,11 @@ the corresponding release and comparison links at the end of the file.
 
 ## License
 
-Prelude is distributed under AGPL-3.0. See `LICENSE`.
+Prelude is distributed under Apache-2.0. See `LICENSE` and `NOTICE`.
+
+New first-party source files (`.ts`, `.tsx`, `.mjs`) carry an SPDX header:
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+```
