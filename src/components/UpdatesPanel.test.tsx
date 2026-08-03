@@ -9,12 +9,12 @@ import type { UpdateSettings, UpdateState } from "../utils/desktop";
 import UpdatesPanel from "./UpdatesPanel";
 
 const updates = vi.hoisted(() => ({ value: null as unknown as UpdateContextValue }));
-let isElectronValue = true;
+let canAutoUpdateValue = true;
 
 const desktopMocks = vi.hoisted(() => ({ getAppVersion: vi.fn(async () => "0.2.0") }));
 
 vi.mock("../context/UpdateContext", () => ({ useUpdates: () => updates.value }));
-vi.mock("../utils/desktop", () => ({ isElectron: () => isElectronValue, ...desktopMocks }));
+vi.mock("../utils/desktop", () => ({ canAutoUpdate: () => canAutoUpdateValue, ...desktopMocks }));
 
 function stateFixture(patch: Partial<UpdateState> = {}): UpdateState {
   return {
@@ -52,7 +52,7 @@ function renderPanel(state: Partial<UpdateState> = {}, settings: UpdateSettings 
 describe("UpdatesPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    isElectronValue = true;
+    canAutoUpdateValue = true;
     desktopMocks.getAppVersion.mockResolvedValue("0.2.0");
   });
 

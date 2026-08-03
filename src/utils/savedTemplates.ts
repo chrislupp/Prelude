@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { exists, isElectron, mkdir, readDir, readTextFile, writeTextFile, remove, homeDir, join } from "./desktop";
+import { exists, hasFileStorage, mkdir, readDir, readTextFile, writeTextFile, remove, homeDir, join } from "./desktop";
 import { N2Template } from "mdo-n2";
 import { assertSafeFileId } from "./safeFileId";
 import { slugTemplateId, uniqueTemplateName } from "./templateNaming";
@@ -23,7 +23,7 @@ async function ensureTemplatesDir(): Promise<string> {
 }
 
 export async function loadSavedTemplates(): Promise<N2Template[]> {
-  if (!isElectron()) return [];
+  if (!hasFileStorage()) return [];
 
   const dir = await templatesPath();
   if (!(await exists(dir))) return [];
@@ -131,7 +131,7 @@ export async function duplicateTemplateToLibrary(
   source: N2Template,
   existing: readonly N2Template[],
 ): Promise<N2Template | null> {
-  if (!isElectron()) return null;
+  if (!hasFileStorage()) return null;
 
   const name = uniqueTemplateName(
     source.name,

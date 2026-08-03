@@ -15,9 +15,17 @@
     "build": "tsc && electron-vite build",
     "preview": "electron-vite preview",
     "package": "electron-vite build && electron-builder",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dev:web": "vite",
+    "build:web": "tsc && vite build",
+    "preview:web": "vite preview",
+    "sync:ios": "bun run build:web && cap sync ios",
+    "open:ios": "cap open ios"
   },
   "dependencies": {
+    "@capacitor/core": "^8.5.0",
+    "@capacitor/filesystem": "^8.1.2",
+    "@capacitor/ios": "^8.5.0",
     "@fontsource/ibm-plex-mono": "^5.2.7",
     "@fontsource/ibm-plex-sans": "^5.2.8",
     "d3": "^7.9.0",
@@ -30,6 +38,7 @@
     "svg2pdf.js": "^2.2.4"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.5.0",
     "@tailwindcss/vite": "^4",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",

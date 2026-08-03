@@ -44,6 +44,17 @@ if (!("scrollIntoView" in Element.prototype)) {
   });
 }
 
+// Also no layout means no elementFromPoint. Code that hit-tests a coordinate
+// calls it unconditionally; stub it returning null — the honest answer when
+// nothing has been laid out — so those paths run and tests can spy on it.
+if (!("elementFromPoint" in Document.prototype)) {
+  Object.defineProperty(Document.prototype, "elementFromPoint", {
+    configurable: true,
+    writable: true,
+    value: () => null,
+  });
+}
+
 afterEach(() => {
   cleanup();
 });

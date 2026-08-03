@@ -40,9 +40,9 @@ vi.mock("../utils/savedTemplates", () => ({
     mockDuplicateTemplateToLibrary(...(args as [])),
 }));
 
-let isElectronValue = true;
+let hasFileStorageValue = true;
 vi.mock("../utils/desktop", () => ({
-  isElectron: () => isElectronValue,
+  hasFileStorage: () => hasFileStorageValue,
 }));
 
 function renderPage() {
@@ -76,7 +76,7 @@ describe("TypeEditor", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockN2Data = null;
-    isElectronValue = true;
+    hasFileStorageValue = true;
     mockAddTemplate.mockReturnValue("new_id");
     mockLoadSavedTemplates.mockResolvedValue([]);
     mockDuplicateTemplateToLibrary.mockResolvedValue(null);
@@ -564,15 +564,15 @@ describe("TypeEditor", () => {
       expect(mockDuplicateTemplateToLibrary).toHaveBeenCalledWith(builtin, [saved]);
     });
 
-    it("disables Duplicate outside Electron but still shows the types", async () => {
-      isElectronValue = false;
+    it("disables Duplicate without file storage but still shows the types", async () => {
+      hasFileStorageValue = false;
       renderPage();
 
       expect(available().getAllByTestId("template-card").length).toBeGreaterThan(0);
       await openDetail(available());
       const duplicate = screen.getByTestId("duplicate-builtin-btn");
       expect(duplicate).toBeDisabled();
-      expect(duplicate).toHaveAttribute("title", "Available in the desktop app");
+      expect(duplicate).toHaveAttribute("title", "Not available in the browser");
     });
   });
 

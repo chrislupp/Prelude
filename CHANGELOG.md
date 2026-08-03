@@ -7,10 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Features
+
+- Added an iPadOS application shell built with Capacitor, alongside a web build target for the existing renderer. `bun run build:web` produces the bundle the shell loads, and `bun run sync:ios` copies it into the generated Xcode project in `ios/`. The shell declares itself an editor for JSON diagrams so Prelude can open them from Files, exposes its documents for file sharing, and reserves the safe-area insets so the diagram can run edge to edge without the chrome sliding under the rounded corners or home indicator. The web bundle ships a tighter Content Security Policy than the desktop app, dropping the local websocket entries that only the desktop dev server needs. Building it requires a full Xcode installation.
+- Added file storage for the iPadOS app. Element types, diagram styles, and the recent-files list are kept in the app's own document store, where they survive a restart and are reachable from Files. Because everything stays inside that store, a remembered file still opens on the next launch without the app having to ask for access again.
+- Added opening and saving diagrams on iPadOS through the system file browser, so diagrams can live anywhere you have access to — iCloud Drive, a connected drive, or another app's folder — rather than only inside Prelude's own. A file opened from elsewhere stays remembered: it reappears under Recent and saving writes straight back to it, without asking again.
+- Made the on-canvas controls reachable by touch. The "+" between elements and the per-element corner buttons were revealed by pointer movement, which a touch screen never reports, so on a tablet they could not be reached at all; a tap now reveals the same control in the same place, while a drag past a small threshold is still treated as a pan. Mouse input is untouched, so hovering on a desktop behaves exactly as before, and an iPad with a trackpad still gets true hover.
+- Added Cmd+Plus, Cmd+Minus, and Cmd+0 as zoom in, zoom out, and reset on the diagram, alongside the existing Shift variants.
+
+- Added a long press as the touch equivalent of Cmd-clicking an element, so a selection can be built for grouping without a keyboard or trackpad attached. A brief tap still opens the element editor, and a slow click with a mouse or trackpad is untouched.
+- Enlarged the diagram toolbar's buttons and spacing on touch devices, where the previous size was below the comfortable minimum for a fingertip.
+### Bug Fixes
+
+- Fixed pinching on an iPad trackpad not zooming the diagram. Pinching on the screen worked, but the same gesture on a Magic Keyboard trackpad did nothing, because iPadOS reports it only to the app and never to the content inside it. The two gestures now behave the same, and both leave the toolbar and controls at their own size instead of scaling the whole interface.
+- Fixed the on-screen controls overlapping the status bar and home indicator on iPadOS. The diagram is meant to run edge to edge, but the settings button, toolbar, view controls, selection bar, and export panel were anchored to the screen edge with nothing reserved for the hardware that occupies it, so the settings button sat underneath the clock and battery.
+- Fixed hover styling sticking on touch devices. Hover effects were applied unconditionally, so on a tablet the first tap left a control looking hovered until you tapped elsewhere, making a hover hint read as a selection. They now apply only where the pointer can actually hover.
+- Fixed popovers and menus not closing when you tapped outside them on a touch device, which left the element menu, the connection popover, and the driver connections panel stuck open.
+- Corrected the launch screen footer, which advertised a hardcoded `v0.1.0` regardless of the running build. It now reports the actual application version alongside the license.
+
 ### Documentation & Infrastructure
 
 - Relicensed Prelude under the Apache License, Version 2.0. The `LICENSE` file now carries the Apache-2.0 text, a `NOTICE` file records attribution, and every first-party source file carries an SPDX header.
-- Corrected the launch screen footer, which advertised a hardcoded `v0.1.0` regardless of the running build. It now reports the actual application version alongside the license.
+- Moved host detection behind a platform bridge in `src/platform/`, so the renderer asks what the host can do rather than whether it is Electron. `src/utils/desktop.ts` remains the renderer's only door to native capability; behind it, `hasFileStorage()` and `canAutoUpdate()` replace the former `isElectron()` checks. File operations on a host without storage now reject instead of resolving to an empty value, so a missing guard cannot silently discard a save.
 
 ## [0.3.0] - 2026-08-02
 
