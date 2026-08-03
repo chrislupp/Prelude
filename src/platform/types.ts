@@ -81,6 +81,17 @@ export interface PlatformBridge {
   remove(path: string): Promise<void>;
   homeDir(): Promise<string>;
   join(...parts: string[]): Promise<string>;
+  /**
+   * Where this host keeps app data — saved element types, diagram styles, and
+   * the recent-files list. Absolute on the desktop; relative to the app's own
+   * document store on a sandboxed host.
+   *
+   * A host decides its own convention rather than every caller assembling one,
+   * because what reads as natural differs by platform: a leading dot marks a
+   * config directory on a desktop, but on iPadOS it only makes the directory
+   * invisible in Files, which is the sole way in.
+   */
+  appDataDir(): Promise<string>;
 
   // Updates — inert rather than throwing when capabilities.autoUpdate is false,
   // so the UI can render a real state without special-casing the call.

@@ -74,6 +74,9 @@ export const remove = (path: string): Promise<void> => getPlatform().remove(path
 export const homeDir = (): Promise<string> => getPlatform().homeDir();
 export const join = (...parts: string[]): Promise<string> => getPlatform().join(...parts);
 
+/** Where app data lives on this host. Prefer `appDataPath()` in `appData.ts`. */
+export const appDataDir = (): Promise<string> => getPlatform().appDataDir();
+
 /** Empty string where the host cannot report one. */
 export const getAppVersion = (): Promise<string> => getPlatform().getAppVersion();
 

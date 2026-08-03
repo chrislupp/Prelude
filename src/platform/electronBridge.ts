@@ -27,6 +27,9 @@ export function createElectronBridge(api: ElectronAPI): PlatformBridge {
     remove: (path) => api.remove(path),
     homeDir: () => api.homeDir(),
     join: (...parts) => api.join(...parts),
+    // A dotfile in the home directory, the desktop convention. The main
+    // process independently pins config access to this same path.
+    appDataDir: async () => api.join(await api.homeDir(), ".prelude"),
 
     getUpdateState: () => api.getUpdateState(),
     checkForUpdates: () => api.checkForUpdates(),

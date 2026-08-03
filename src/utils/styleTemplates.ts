@@ -2,7 +2,8 @@
 // Copyright 2026 Christopher Lupp
 
 import type { N2StyleInput } from "mdo-n2";
-import { exists, hasFileStorage, mkdir, readDir, readTextFile, writeTextFile, remove, homeDir, join } from "./desktop";
+import { exists, hasFileStorage, mkdir, readDir, readTextFile, writeTextFile, remove, join } from "./desktop";
+import { appDataPath } from "./appData";
 import { DEFAULT_DIAGRAM_STYLE } from "./diagramStyle";
 import { assertSafeFileId } from "./safeFileId";
 import { slugTemplateId } from "./templateNaming";
@@ -16,7 +17,8 @@ export interface BoundaryStyle {
 /**
  * A named diagram style preset: mdo-n2 style overrides (element type colors,
  * connections, processes, text, shape) plus the app-level container boundary
- * styling. Built-ins ship with the app; user templates live in ~/.prelude/styles.
+ * styling. Built-ins ship with the app; user templates live in the `styles`
+ * subdirectory of the host's app-data store.
  */
 export interface DiagramStyleTemplate {
   id: string;
@@ -162,11 +164,10 @@ export function generateStyleTemplateId(name: string, existing: DiagramStyleTemp
   );
 }
 
-const CONFIG_DIR = ".prelude";
 const STYLES_DIR = "styles";
 
 async function stylesPath(): Promise<string> {
-  return join(await homeDir(), CONFIG_DIR, STYLES_DIR);
+  return appDataPath(STYLES_DIR);
 }
 
 export async function loadUserStyleTemplates(): Promise<DiagramStyleTemplate[]> {

@@ -2,7 +2,8 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { createCapacitorBridge, normalizePath } from "./capacitorBridge";
+import { Directory } from "@capacitor/filesystem";
+import { createCapacitorBridge, normalizePath, resolvePath } from "./capacitorBridge";
 import { PlatformUnsupportedError } from "./types";
 
 const fs = vi.hoisted(() => ({
@@ -26,7 +27,7 @@ vi.mock("@capacitor/core", () => ({ registerPlugin: () => native }));
 
 vi.mock("@capacitor/filesystem", () => ({
   Filesystem: fs,
-  Directory: { Documents: "DOCUMENTS" },
+  Directory: { Documents: "DOCUMENTS", Library: "LIBRARY" },
   Encoding: { UTF8: "utf8" },
 }));
 
@@ -204,6 +205,28 @@ describe("capacitor bridge", () => {
     const bridge = createCapacitorBridge();
     await expect(bridge.homeDir()).resolves.toBe("");
     await expect(bridge.join("", ".prelude", "templates")).resolves.toBe(".prelude/templates");
+  });
+
+  it("keeps app data out of the directory file sharing exposes", async () => {
+    const bridge = createCapacitorBridge();
+    const dir = await bridge.appDataDir();
+    const templates = await bridge.join(dir, "templates", "solver.json");
+
+    // File sharing exposes Documents and nothing else, so the store has to sit
+    // under Library or the user can delete their whole type library from Files.
+    expect(resolvePath(templates)).toEqual({
+      path: "Prelude/templates/solver.json",
+      directory: Directory.Library,
+    });
+  });
+
+  it("keeps user diagrams in the directory file sharing exposes", async () => {
+    // The other half of the same rule: a diagram is the user's to find, move,
+    // and copy off the device, so an unmarked path still means Documents.
+    expect(resolvePath("diagram.json")).toEqual({
+      path: "diagram.json",
+      directory: Directory.Documents,
+    });
   });
 
   it("keeps updates inert rather than rejecting", async () => {

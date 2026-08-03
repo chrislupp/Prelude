@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { exists, hasFileStorage, mkdir, readDir, readTextFile, writeTextFile, remove, homeDir, join } from "./desktop";
+import { exists, hasFileStorage, mkdir, readDir, readTextFile, writeTextFile, remove, join } from "./desktop";
 import { N2Template } from "mdo-n2";
+import { appDataPath } from "./appData";
 import { assertSafeFileId } from "./safeFileId";
 import { slugTemplateId, uniqueTemplateName } from "./templateNaming";
 
-const CONFIG_DIR = ".prelude";
 const TEMPLATES_DIR = "templates";
 
 async function templatesPath(): Promise<string> {
-  const home = await homeDir();
-  return join(home, CONFIG_DIR, TEMPLATES_DIR);
+  return appDataPath(TEMPLATES_DIR);
 }
 
 async function ensureTemplatesDir(): Promise<string> {

@@ -10,19 +10,37 @@ import type { PlatformBridge } from "./types";
 /**
  * iOS/iPadOS bridge over the Capacitor Filesystem plugin.
  *
- * Everything lives under one root — the app's Documents directory, which
- * Info.plist exposes to Files — so a stored path stays valid across launches
- * and recents need no security-scoped bookmarks. App data sits in a dotted
- * subdirectory that Files hides; user diagrams sit at the root, where they are
- * meant to be found.
+ * A path identifies one of three things, and the prefix it carries says which:
  *
- * Files outside that store are reachable too, through the system document
- * picker. Those are identified by a security-scoped bookmark rather than a
- * path, since a path to them is meaningless on the next launch; `isBookmark`
- * decides which of the two a given identifier is.
+ * - No prefix — a user diagram in the app's Documents directory, which
+ *   Info.plist exposes to Files. That is where diagrams are meant to be found,
+ *   and a stored path stays valid across launches.
+ * - `appdata:` — app data (saved types, styles, recents) in the app's Library
+ *   directory. File sharing exposes Documents and nothing else, so a store kept
+ *   here cannot be deleted or damaged from the device, while still being
+ *   included in a backup. Documents is the wrong home for it: everything there
+ *   is the user's to rearrange or throw away, and losing the type library to a
+ *   stray swipe is far worse than not being able to browse it.
+ * - `bookmark:` — a file outside the container entirely, reached through the
+ *   system document picker and identified by a security-scoped bookmark, since
+ *   a path to it is meaningless on the next launch.
+ *
+ * `resolvePath` decides between the first two; `isBookmark` peels off the third
+ * before either is consulted.
  */
 
 const ROOT = Directory.Documents;
+
+/**
+ * Marks a path as app data rather than a user document, selecting the Library
+ * root. A prefix rather than an extra argument on every file operation: the
+ * other bridges have a single filesystem and no use for the distinction, and
+ * paths are already routed this way for bookmarks.
+ */
+const APP_DATA_PREFIX = "appdata:";
+
+/** Not dotted — nothing hides it here, and a plain name reads better in a backup. */
+const APP_DATA_DIR = `${APP_DATA_PREFIX}Prelude`;
 
 /** Collapses "", ".", and duplicate separators so paths compare equal. */
 export function normalizePath(...parts: string[]): string {
@@ -33,6 +51,17 @@ export function normalizePath(...parts: string[]): string {
     else segments.push(part);
   }
   return segments.join("/");
+}
+
+/**
+ * Splits a path into the plugin's two arguments, sending anything marked as app
+ * data to the Library root and everything else to Documents.
+ */
+export function resolvePath(path: string): { path: string; directory: Directory } {
+  if (path.startsWith(APP_DATA_PREFIX)) {
+    return { path: normalizePath(path.slice(APP_DATA_PREFIX.length)), directory: Directory.Library };
+  }
+  return { path: normalizePath(path), directory: ROOT };
 }
 
 function toBase64(data: Uint8Array): string {
@@ -47,7 +76,7 @@ function toBase64(data: Uint8Array): string {
 export function createCapacitorBridge(): PlatformBridge {
   const exists = async (path: string): Promise<boolean> => {
     try {
-      await Filesystem.stat({ path: normalizePath(path), directory: ROOT });
+      await Filesystem.stat(resolvePath(path));
       return true;
     } catch {
       return false;
@@ -91,8 +120,7 @@ export function createCapacitorBridge(): PlatformBridge {
       const normalized = normalizePath(path);
       if (!(await exists(normalized))) return null;
       const result = await Filesystem.readFile({
-        path: normalized,
-        directory: ROOT,
+        ...resolvePath(normalized),
         encoding: Encoding.UTF8,
       });
       return { path: normalized, content: result.data as string };
@@ -108,8 +136,7 @@ export function createCapacitorBridge(): PlatformBridge {
         return result.contents;
       }
       const result = await Filesystem.readFile({
-        path: normalizePath(path),
-        directory: ROOT,
+        ...resolvePath(path),
         encoding: Encoding.UTF8,
       });
       return result.data as string;
@@ -123,8 +150,7 @@ export function createCapacitorBridge(): PlatformBridge {
         return;
       }
       await Filesystem.writeFile({
-        path: normalizePath(path),
-        directory: ROOT,
+        ...resolvePath(path),
         data: contents,
         encoding: Encoding.UTF8,
         recursive: true,
@@ -134,8 +160,7 @@ export function createCapacitorBridge(): PlatformBridge {
     // No encoding means the plugin treats the payload as base64 and writes bytes.
     writeBinaryFile: async (path, data) => {
       await Filesystem.writeFile({
-        path: normalizePath(path),
-        directory: ROOT,
+        ...resolvePath(path),
         data: toBase64(data),
         recursive: true,
       });
@@ -145,7 +170,7 @@ export function createCapacitorBridge(): PlatformBridge {
 
     mkdir: async (path, recursive = true) => {
       try {
-        await Filesystem.mkdir({ path: normalizePath(path), directory: ROOT, recursive });
+        await Filesystem.mkdir({ ...resolvePath(path), recursive });
       } catch (error) {
         // Creating a directory that already exists is not a failure here; the
         // callers use mkdir to ensure a directory, not to claim one.
@@ -154,7 +179,7 @@ export function createCapacitorBridge(): PlatformBridge {
     },
 
     readDir: async (path) => {
-      const result = await Filesystem.readdir({ path: normalizePath(path), directory: ROOT });
+      const result = await Filesystem.readdir(resolvePath(path));
       return result.files.map((file) => ({
         name: file.name,
         isDirectory: file.type === "directory",
@@ -162,18 +187,20 @@ export function createCapacitorBridge(): PlatformBridge {
     },
 
     remove: async (path) => {
-      const normalized = normalizePath(path);
+      const target = resolvePath(path);
       try {
-        await Filesystem.deleteFile({ path: normalized, directory: ROOT });
+        await Filesystem.deleteFile(target);
       } catch {
-        await Filesystem.rmdir({ path: normalized, directory: ROOT, recursive: true });
+        await Filesystem.rmdir({ ...target, recursive: true });
       }
     },
 
     // The sandbox root is the only home there is, and it is the empty prefix
-    // every other path here is relative to.
+    // every other path here is relative to. App data is reached through
+    // appDataDir() instead, since it hangs off a different root.
     homeDir: () => Promise.resolve(""),
     join: (...parts) => Promise.resolve(normalizePath(...parts)),
+    appDataDir: () => Promise.resolve(APP_DATA_DIR),
 
     getUpdateState: () => Promise.resolve(createInitialUpdateState("", "unsupported")),
     checkForUpdates: () => Promise.resolve(),

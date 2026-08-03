@@ -12,6 +12,9 @@ let fileStorage = true;
 vi.mock("./desktop", () => ({
   hasFileStorage: () => fileStorage,
   homeDir: async () => "/home/u",
+  // Matches homeDir + the legacy name, so these tests exercise a desktop-shaped
+  // host where the store never moved and the migration is a no-op.
+  appDataDir: async () => "/home/u/.prelude",
   join: async (...parts: string[]) => parts.join("/"),
   exists: async (path: string) => fs.has(path) || dirs.has(path),
   mkdir: async (path: string) => {
