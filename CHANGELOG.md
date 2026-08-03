@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- Pinned `uuid` to a patched release. The iPadOS tooling pulled an old copy in through the Capacitor CLI, which carried a moderate advisory (GHSA-w5hq-g745-h8pq). It is build tooling only and never reached a shipped application.
 - Relicensed Prelude under the Apache License, Version 2.0. The `LICENSE` file now carries the Apache-2.0 text, a `NOTICE` file records attribution, and every first-party source file carries an SPDX header.
 - Moved host detection behind a platform bridge in `src/platform/`, so the renderer asks what the host can do rather than whether it is Electron. `src/utils/desktop.ts` remains the renderer's only door to native capability; behind it, `hasFileStorage()` and `canAutoUpdate()` replace the former `isElectron()` checks. File operations on a host without storage now reject instead of resolving to an empty value, so a missing guard cannot silently discard a save.
 
