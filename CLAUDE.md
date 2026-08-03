@@ -108,8 +108,27 @@ validation/conversion, layout, SVG rendering, and export helpers.
   an export picker can only place a file that already exists, so it cannot name
   a location up front. Such hosts implement `exportDocument`, which chooses and
   writes in one step; guard with `canExportDocuments()`.
-- The iPadOS bridge keeps app data under the app's `Documents` directory, in a
-  dotted subdirectory. Files outside it come from the system document picker
+- Each host names its own app-data directory through `appDataDir()`, and
+  `src/utils/appData.ts` is the only place that resolves a path inside it.
+  Never rebuild one from `homeDir()` plus a literal — the hosts disagree on
+  purpose, and the iPadOS answer is not even under the same root.
+- On iPadOS a path's prefix says which root it belongs to: `appdata:` is app
+  data under `Library`, `bookmark:` is a file outside the container, and no
+  prefix is a user diagram under `Documents`. `resolvePath` splits the first two
+  apart; a new file operation that formats its own `{ path, directory }` instead
+  of calling it will silently read and write the wrong root.
+- App data must stay out of `Documents`. File sharing exposes that directory and
+  nothing else, so anything kept there can be deleted from Files — losing the
+  whole type library to one swipe. `Library` is unreachable from the device and
+  still included in backups. The corollary is that the store cannot be browsed
+  on the device at all, so nothing may assume the user can inspect or repair it
+  by hand.
+- `appDataPath()` migrates a store left at the old dotted `~/.prelude` location
+  on first use, once per session. It is a no-op wherever the legacy and current
+  paths agree, which is every desktop install. Removing it strands the library
+  of anyone upgrading from a version that predates the move.
+- The iPadOS bridge reaches user diagrams under the app's `Documents` directory.
+  Files outside it come from the system document picker
   and are identified by a security-scoped bookmark, not a path — a path to them
   is meaningless on the next launch. `isBookmark` decides which kind an
   identifier is; bookmarked files never touch the sandbox filesystem.

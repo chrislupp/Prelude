@@ -35,6 +35,7 @@ export function createWebBridge(): PlatformBridge {
     remove: unsupported("remove"),
     homeDir: unsupported("homeDir"),
     join: unsupported("join"),
+    appDataDir: unsupported("appDataDir"),
 
     getUpdateState: () => Promise.resolve(createInitialUpdateState("", "unsupported")),
     checkForUpdates: () => Promise.resolve(),

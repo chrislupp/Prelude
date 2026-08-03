@@ -13,10 +13,10 @@ import {
   writeTextFile,
   exists,
   mkdir,
-  homeDir,
   join,
   openRecent,
 } from "./desktop";
+import { appDataPath } from "./appData";
 import { decodeBookmark, isBookmark } from "../platform/preludeFiles";
 
 /** A saved way of looking at the diagram: camera transform + collapse state. */
@@ -226,7 +226,7 @@ export function diagramFileLabel(path: string): { name: string; location: string
 const MAX_RECENT = 6;
 
 async function recentFilePath(): Promise<string> {
-  return join(await homeDir(), ".prelude", "recent.json");
+  return appDataPath("recent.json");
 }
 
 export async function loadRecentFiles(): Promise<string[]> {
@@ -244,7 +244,7 @@ export async function loadRecentFiles(): Promise<string[]> {
 export async function addRecentFile(path: string): Promise<void> {
   if (!hasFileStorage()) return;
   try {
-    const dir = await join(await homeDir(), ".prelude");
+    const dir = await appDataPath();
     if (!(await exists(dir))) await mkdir(dir, true);
     const current = await loadRecentFiles();
     const updated = [path, ...current.filter((p) => p !== path)].slice(0, MAX_RECENT);

@@ -144,10 +144,19 @@ body {
   margin-left: var(--safe-left);
 }
 
-/* iPadOS rubber-bands the whole document on an overscroll, which drags the
-   fixed diagram chrome away from the edges it is anchored to. */
+/* The document itself never scrolls: every screen is a viewport-sized shell
+   that scrolls its own inner panes. Pinning the height and clipping the
+   overflow keeps a stray oversized child from turning the whole app into a
+   scrolling page — on a touch host that shows a scroll indicator and lets the
+   chrome drift off the edges it is anchored to.
+
+   overscroll-behavior additionally stops iPadOS rubber-banding the document
+   when an inner pane is scrolled past its end. */
 html,
-body {
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
   overscroll-behavior: none;
 }
 
