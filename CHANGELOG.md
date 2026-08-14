@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-08-14
+
 ### Features
 
 - Added an iPadOS application shell built with Capacitor, alongside a web build target for the existing renderer. `bun run build:web` produces the bundle the shell loads, and `bun run sync:ios` copies it into the generated Xcode project in `ios/`. The shell declares itself an editor for JSON diagrams so Prelude can open them from Files, exposes its documents for file sharing, and reserves the safe-area insets so the diagram can run edge to edge without the chrome sliding under the rounded corners or home indicator. The web bundle ships a tighter Content Security Policy than the desktop app, dropping the local websocket entries that only the desktop dev server needs. Building it requires a full Xcode installation.
@@ -126,5 +128,7 @@ change before the first stable major release.
 
 [0.2.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.2.0
 
-[Unreleased]: https://github.com/chrislupp/Catinaccio/compare/0.3.0...HEAD
 [0.3.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.3.0
+
+[Unreleased]: https://github.com/chrislupp/Catinaccio/compare/0.4.0...HEAD
+[0.4.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.4.0
