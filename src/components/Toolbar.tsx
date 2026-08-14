@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { useNavigate } from "react-router";
 
 export type ToolMode = "pan" | "select" | "connections" | "processes" | "export";
@@ -21,7 +24,7 @@ const btnActive = "rounded-lg p-2 bg-accent-500/20 text-accent-400 transition-co
 export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirty = false, onHome, onUndo, onRedo, canUndo = false, canRedo = false, onSettings }: ToolbarProps) {
   const navigate = useNavigate();
   return (
-    <div className="absolute left-4 top-1/2 flex -translate-y-1/2 flex-col gap-1 rounded-2xl border border-chrome-700 bg-chrome-900/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur">
+    <div className="touch-roomy safe-l absolute left-4 top-1/2 flex -translate-y-1/2 flex-col gap-1 rounded-2xl border border-chrome-700 bg-chrome-900/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur">
       <button
         onClick={() => (onHome ? onHome() : navigate("/"))}
         aria-label="Home"

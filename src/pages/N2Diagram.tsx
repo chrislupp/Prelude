@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import * as d3 from "d3";
@@ -96,6 +99,9 @@ function makeHoverReveal(
 }
 
 
+/** Long enough not to fire on a tap, short enough not to feel stuck. */
+const LONG_PRESS_MS = 500;
+
 export default function N2Diagram() {
   const navigate = useNavigate();
   const svgRef = useRef<SVGSVGElement>(null);
@@ -157,17 +163,22 @@ export default function N2Diagram() {
     if (visible.length !== selectedIds.length) setSelectedIds(visible);
   }, [n2Data, selectedIds]);
 
-  const handleSave = async (saveAs = false) => {
+  const writeDiagram = async (path: string | null) => {
     if (!n2Data) return;
     try {
-      const path = await saveDiagramFile(n2Data, saveAs ? null : filePath);
-      if (path) {
-        setFilePath(path);
+      const saved = await saveDiagramFile(n2Data, path);
+      if (saved) {
+        setFilePath(saved);
         markSaved();
       }
     } catch (err) {
       alert(`Failed to save: ${(err as Error).message ?? err}`);
     }
+  };
+
+  const handleSave = async (saveAs = false) => {
+    if (!n2Data) return;
+    await writeDiagram(saveAs ? null : filePath);
   };
   const handleSaveRef = useRef(handleSave);
   handleSaveRef.current = handleSave;
@@ -304,17 +315,27 @@ export default function N2Diagram() {
       if (e.key === "x") setToolMode("processes");
       if (e.key === "e") setToolMode("export");
       if (e.key === "t") navigate("/types");
-      if (e.shiftKey && (e.key === "+" || e.key === "=")) {
+      // Cmd/Ctrl as well as Shift: iPadOS gives web content no way to see a
+      // trackpad pinch, so on a Magic Keyboard this is the only zoom the hands
+      // can reach without leaving the keyboard for the on-screen controls.
+      const zoomModifier = e.shiftKey || e.metaKey || e.ctrlKey;
+      if (zoomModifier && (e.key === "+" || e.key === "=")) {
         e.preventDefault();
         const svg = svgRef.current;
         const zb = zoomBehaviorRef.current;
         if (svg && zb) d3.select(svg).call(zb.scaleBy, 1.2);
       }
-      if (e.shiftKey && (e.key === "-" || e.key === "_")) {
+      if (zoomModifier && (e.key === "-" || e.key === "_")) {
         e.preventDefault();
         const svg = svgRef.current;
         const zb = zoomBehaviorRef.current;
         if (svg && zb) d3.select(svg).call(zb.scaleBy, 1 / 1.2);
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === "0") {
+        e.preventDefault();
+        const svg = svgRef.current;
+        const zb = zoomBehaviorRef.current;
+        if (svg && zb) d3.select(svg).call(zb.scaleTo, 1);
       }
     };
     document.addEventListener("keydown", handleKeyDown);
@@ -441,8 +462,18 @@ export default function N2Diagram() {
     // same event type, so classify each gesture from its delta characteristics.
     const classifyWheelNavigation = createWheelNavigationClassifier();
 
+    // WebKit reports a pinch through its own GestureEvent rather than the
+    // Ctrl-modified wheel stream Chromium uses, so on iPadOS the pinch arrives
+    // as an unmodified wheel and the classifier reads it as a two-finger pan.
+    // While a gesture is running the wheel stream is ignored entirely, so the
+    // two paths cannot both act on the same pinch.
+    let gestureScaleAtStart = 0;
+    let gestureAnchor: [number, number] = [0, 0];
+    const gestureActive = () => gestureScaleAtStart > 0;
+
     const handleWheel = (event: WheelEvent) => {
       event.preventDefault();
+      if (gestureActive()) return;
 
       if (classifyWheelNavigation(event) === "pan") {
         // Two-finger touchpad scroll — preserve both movement axes.
@@ -464,8 +495,78 @@ export default function N2Diagram() {
 
     svg.addEventListener("wheel", handleWheel, { passive: false });
 
+    // A pinch reaches us two ways and both land here, so they cannot drift:
+    // WebKit's GestureEvent for a pinch on the screen, and PreludeViewController
+    // forwarding a trackpad pinch that web content is never told about. Both
+    // report scale cumulatively against the gesture's start.
+    const beginPinch = (x: number, y: number) => {
+      gestureScaleAtStart = d3.zoomTransform(svg).k;
+      gestureAnchor = [x, y];
+    };
+
+    // Anchor on the transform captured at the start rather than compounding per
+    // event; compounding drifts badly over a long pinch.
+    const updatePinch = (scale: number) => {
+      if (!gestureActive()) return;
+      svgSelection.call(zoomBehavior.scaleTo, gestureScaleAtStart * scale, gestureAnchor);
+    };
+
+    const endPinch = () => {
+      gestureScaleAtStart = 0;
+    };
+
+    // GestureEvent is WebKit-only and absent from lib.dom.
+    const gestureScale = (event: Event) => (event as Event & { scale?: number }).scale ?? 1;
+
+    // d3.zoom's filter admits touchstart in pan and export mode, so there it
+    // already runs its own pinch handling for screen touches. Acting on the
+    // gesture as well would zoom twice; only take over where it declines.
+    const d3OwnsScreenPinch = () => toolModeRef.current === "pan" || toolModeRef.current === "export";
+
+    const handleGestureStart = (event: Event) => {
+      if (d3OwnsScreenPinch()) return;
+      event.preventDefault();
+      const [x, y] = d3.pointer(event, svg);
+      beginPinch(x, y);
+    };
+
+    const handleGestureChange = (event: Event) => {
+      event.preventDefault();
+      updatePinch(gestureScale(event));
+    };
+
+    const handleGestureEnd = (event: Event) => {
+      event.preventDefault();
+      endPinch();
+    };
+
+    svg.addEventListener("gesturestart", handleGestureStart, { passive: false });
+    svg.addEventListener("gesturechange", handleGestureChange, { passive: false });
+    svg.addEventListener("gestureend", handleGestureEnd, { passive: false });
+
+    // Called from PreludeViewController with the pinch centre in CSS pixels.
+    // The native recognizer covers the whole web view, so a pinch that started
+    // over the toolbar is ignored rather than zooming the diagram behind it.
+    const nativePinch = (phase: string, scale: number, x: number, y: number) => {
+      if (phase === "start") {
+        const hit = document.elementFromPoint(x, y);
+        if (hit !== svg && !(hit !== null && svg.contains(hit))) return;
+        const [px, py] = d3.pointer({ clientX: x, clientY: y }, svg);
+        beginPinch(px, py);
+      } else if (phase === "change") {
+        updatePinch(scale);
+      } else {
+        endPinch();
+      }
+    };
+    (window as unknown as { __preludePinch?: typeof nativePinch }).__preludePinch = nativePinch;
+
     return () => {
       svg.removeEventListener("wheel", handleWheel);
+      svg.removeEventListener("gesturestart", handleGestureStart);
+      svg.removeEventListener("gesturechange", handleGestureChange);
+      svg.removeEventListener("gestureend", handleGestureEnd);
+      delete (window as unknown as { __preludePinch?: typeof nativePinch }).__preludePinch;
     };
   }, [n2Data, theme, diagramStyleInput, styleBoundary]);
 
@@ -489,7 +590,12 @@ export default function N2Diagram() {
     n2.selectAll(".delete-element-btn").remove();
     n2.selectAll(".edit-click-handle").remove();
     n2.selectAll(".select-highlight").remove();
-    if (svgRef.current) d3.select(svgRef.current).on("mousemove.addgap", null);
+    if (svgRef.current) {
+      d3.select(svgRef.current)
+        .on("mousemove.addgap", null)
+        .on("pointerdown.addgap", null)
+        .on("pointerup.addgap", null);
+    }
 
     if (toolMode !== "select") return;
 
@@ -500,7 +606,20 @@ export default function N2Diagram() {
     // Click-to-edit handles go in first so add/delete buttons stay clickable on
     // top of them; containers before their children so children stay clickable too
     const allElems = walkVisibleElements(data.disciplines);
+    const toggleSelection = (id: string) =>
+      setSelectedIds((s) => (s.includes(id) ? s.filter((i) => i !== id) : [...s, id]));
+
     for (const { el: elem, parentId } of allElems) {
+      // A long press stands in for Cmd+click on a bare tablet. Set by the
+      // press timer and read by the click that follows, so the press does not
+      // also open the editor.
+      let longPressed = false;
+      let pressTimer: ReturnType<typeof setTimeout> | undefined;
+      const cancelPress = () => {
+        if (pressTimer !== undefined) clearTimeout(pressTimer);
+        pressTimer = undefined;
+      };
+
       n2.append("rect")
         .attr("class", "edit-click-handle")
         .attr("x", elem.x)
@@ -509,11 +628,30 @@ export default function N2Diagram() {
         .attr("height", elem.height)
         .attr("fill", "transparent")
         .style("cursor", "pointer")
+        .on("pointerdown", (event: PointerEvent) => {
+          // Mouse and trackpad already have Cmd+click, and starting a timer for
+          // them would make a slow, ordinary click select instead of edit.
+          if (event.pointerType === "mouse") return;
+          longPressed = false;
+          cancelPress();
+          pressTimer = setTimeout(() => {
+            longPressed = true;
+            toggleSelection(elem.id);
+          }, LONG_PRESS_MS);
+        })
+        .on("pointerup pointercancel pointerleave", cancelPress)
         .on("click", (event: MouseEvent) => {
           event.stopPropagation();
+          cancelPress();
+          // The press already toggled the selection; opening the editor now
+          // would bury the thing the user was selecting.
+          if (longPressed) {
+            longPressed = false;
+            return;
+          }
           // Cmd/Ctrl+click builds a multi-selection for wrapping in a group/partition
           if (event.metaKey || event.ctrlKey) {
-            setSelectedIds((s) => (s.includes(elem.id) ? s.filter((i) => i !== elem.id) : [...s, elem.id]));
+            toggleSelection(elem.id);
             return;
           }
           setEditingElement({
@@ -676,7 +814,7 @@ export default function N2Diagram() {
     if (elems.length === 0) {
       showAt(gaps[0]);
     } else if (svgRef.current) {
-      d3.select(svgRef.current).on("mousemove.addgap", (event: MouseEvent) => {
+      const revealNear = (event: MouseEvent | PointerEvent) => {
         const node = n2.node();
         if (!node || !svgRef.current) return;
         const [px, py] = d3.pointer(event, node);
@@ -713,7 +851,36 @@ export default function N2Diagram() {
           addBtn.style("display", "none");
           targetOutline.style("display", "none");
         }
-      });
+      };
+
+      const svgSel = d3.select(svgRef.current);
+      svgSel.on("mousemove.addgap", revealNear);
+
+      // A touch host never sends mousemove, so without this the "+" and the
+      // corner buttons could never be reached at all. A tap stands in for the
+      // hover: it reveals the same controls at the same place, and a second
+      // tap on the revealed button activates it.
+      //
+      // Keyed on pointerType rather than a media query, so an iPad with a
+      // trackpad still gets true hover and a Mac with a touchscreen still gets
+      // taps. Mouse input returns early, leaving desktop behavior unchanged.
+      const TAP_SLOP = 10;
+      let tapOrigin: { x: number; y: number } | null = null;
+
+      svgSel
+        .on("pointerdown.addgap", (event: PointerEvent) => {
+          if (event.pointerType === "mouse") return;
+          tapOrigin = { x: event.clientX, y: event.clientY };
+        })
+        .on("pointerup.addgap", (event: PointerEvent) => {
+          if (event.pointerType === "mouse" || !tapOrigin) return;
+          // Anything past the slop was a pan or a pinch, not a tap; revealing
+          // controls under the finger that just dragged the canvas is noise.
+          const travelled = Math.hypot(event.clientX - tapOrigin.x, event.clientY - tapOrigin.y);
+          tapOrigin = null;
+          if (travelled > TAP_SLOP) return;
+          revealNear(event);
+        });
     }
     // Delete buttons cover every element, nested ones included; they stay
     // hidden until the element (or the button itself) is hovered
@@ -1885,7 +2052,7 @@ export default function N2Diagram() {
     <div className="relative h-full w-full">
       <svg
         ref={svgRef}
-        className="h-full w-full select-none"
+        className="touch-canvas h-full w-full select-none"
         style={{ cursor, background: toolMode === "export" ? getDiagramStyle().canvas.exportSurround[theme] : getDiagramStyle().canvas.bg[theme] }}
       />
       <Toolbar
@@ -2130,7 +2297,7 @@ export default function N2Diagram() {
         />
       )}
       {toolMode === "connections" && (
-        <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 rounded-full border border-chrome-700 bg-chrome-900/90 px-4 py-2 text-xs text-chrome-200 shadow-lg shadow-black/30 backdrop-blur">
+        <div className="safe-b pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 rounded-full border border-chrome-700 bg-chrome-900/90 px-4 py-2 text-xs text-chrome-200 shadow-lg shadow-black/30 backdrop-blur">
           Click a cell to connect <span className="font-semibold text-accent-400">row → column</span>
         </div>
       )}

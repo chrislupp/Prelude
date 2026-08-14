@@ -7,7 +7,7 @@
     "name": "Christopher Lupp",
     "email": "christopherlupp@gmail.com"
   },
-  "license": "AGPL-3.0-only",
+  "license": "Apache-2.0",
   "packageManager": "bun@1.3.14",
   "main": "out/main/main.js",
   "scripts": {
@@ -15,9 +15,17 @@
     "build": "tsc && electron-vite build",
     "preview": "electron-vite preview",
     "package": "electron-vite build && electron-builder",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dev:web": "vite",
+    "build:web": "tsc && vite build",
+    "preview:web": "vite preview",
+    "sync:ios": "bun run build:web && cap sync ios",
+    "open:ios": "cap open ios"
   },
   "dependencies": {
+    "@capacitor/core": "^8.5.0",
+    "@capacitor/filesystem": "^8.1.2",
+    "@capacitor/ios": "^8.5.0",
     "@fontsource/ibm-plex-mono": "^5.2.7",
     "@fontsource/ibm-plex-sans": "^5.2.8",
     "d3": "^7.9.0",
@@ -30,6 +38,7 @@
     "svg2pdf.js": "^2.2.4"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.5.0",
     "@tailwindcss/vite": "^4",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
@@ -49,14 +58,19 @@
   },
   "overrides": {
     "@babel/core": "7.29.7",
-    "brace-expansion": "5.0.8",
+    "brace-expansion": "5.0.9",
+    "dompurify": "3.4.13",
     "electron-builder-squirrel-windows": "26.15.3",
     "esbuild": "0.28.1",
-    "js-yaml": "4.3.0",
+    "fast-uri": "3.1.5",
+    "js-yaml": "4.3.1",
+    "nanoid": "3.3.18",
     "picomatch": "4.0.5",
-    "postcss": "8.5.21",
+    "postcss": "8.5.26",
     "rollup": "4.62.2",
     "tar": "7.5.21",
+    "undici": "7.29.0",
+    "uuid": "11.1.1",
     "ws": "8.21.1"
   },
   "build": {
@@ -70,7 +84,6 @@
       "onlyLoadAppFromAsar": true,
       "grantFileProtocolExtraPrivileges": false
     },
-    "forceCodeSigning": true,
     "publish": [
       {
         "provider": "github",
@@ -108,11 +121,23 @@
       ],
       "icon": "build/icon.icns",
       "hardenedRuntime": true,
-      "notarize": true
+      "notarize": true,
+      "forceCodeSigning": true
     },
     "win": {
-      "target": "nsis",
-      "icon": "build/icon.ico"
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "forceCodeSigning": false
+    },
+    "nsis": {
+      "artifactName": "${productName}-Setup-${version}.${ext}"
     },
     "linux": {
       "target": [

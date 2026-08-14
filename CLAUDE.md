@@ -4,7 +4,7 @@
 
 Prelude is an augmented N2 Diagram Editor: an Electron desktop application for
 creating, editing, viewing, and exporting N2 (Design Structure Matrix) diagrams
-used in multidisciplinary design optimization. It is licensed under AGPL-3.0.
+used in multidisciplinary design optimization. It is licensed under Apache-2.0.
 
 ## Build System
 
@@ -33,11 +33,24 @@ this script when testing the desktop application.
 ### Build, package, and test
 
 ```bash
-bun run build                         # TypeScript check and production build
+bun run build                         # TypeScript check and production build (desktop)
 bun run test                          # Full Vitest suite
 bun run test -- src/path/File.test.tsx # One test file
 bun run package                       # Build platform installers with electron-builder
+
+bun run build:web                     # Renderer-only build to dist/ (web and iPadOS)
+bun run dev:web                       # Vite dev server for the web target
+bun run sync:ios                      # build:web, then copy the bundle into ios/
+bun run open:ios                      # Open the Xcode project
 ```
+
+There are two build targets over one `src/`: `electron.vite.config.ts` for the
+desktop app and `vite.config.ts` for the web/Capacitor bundle. Building or
+testing one never touches the other's output.
+
+Building and running the iPadOS app requires a full **Xcode** install, not just
+the Command Line Tools. Capacitor 8 resolves native dependencies with Swift
+Package Manager, so CocoaPods is not needed.
 
 `bun run package` requires valid code-signing configuration for signed macOS
 artifacts. Do not modify generated `out/` or `release/` files by hand.
@@ -54,9 +67,11 @@ src/
 ├── context/         # Diagram, theme, and diagram-style React contexts
 ├── data/templates/  # Built-in element types bundled into the app (one JSON per type)
 ├── pages/           # Home, N2 editor, and type-editor routes
+├── platform/        # Host bridges (electron, web) behind one capability record
 ├── utils/           # File, export, style, and desktop bridge helpers
 └── types/           # Renderer-side Electron API declarations
 
+ios/                 # Capacitor iPadOS shell (generated; Info.plist is hand-edited)
 scripts/             # Development helpers
 build/               # Application icons and packaging resources
 ```
@@ -77,13 +92,102 @@ validation/conversion, layout, SVG rendering, and export helpers.
 
 - The renderer is sandboxed with context isolation and no Node integration.
 - The renderer must use `src/utils/desktop.ts`; it must never access Node or
-  Electron modules directly.
+  Electron modules directly, and never read `window.electronAPI` itself.
+- `src/platform/` resolves the active host once and hands back a
+  `PlatformBridge`. `src/utils/desktop.ts` re-exports that bridge's operations,
+  so `desktop.ts` remains the single door the rest of the renderer knocks on.
+- Branch on capability, never on host: use `hasFileStorage()` and
+  `canAutoUpdate()` rather than asking whether this is Electron. Adding a host
+  means writing one bridge, not revisiting every call site.
+- File operations reject with `PlatformUnsupportedError` where `fileStorage` is
+  false, so a missing guard fails loudly instead of silently dropping a save.
+  Update operations stay inert instead, because the UI already renders an
+  `unsupported` state for them.
+- `fileStorage` and `nativeFileDialogs` are separate capabilities, because a
+  host can have one without the other. On iPadOS `saveDialog` still rejects:
+  an export picker can only place a file that already exists, so it cannot name
+  a location up front. Such hosts implement `exportDocument`, which chooses and
+  writes in one step; guard with `canExportDocuments()`.
+- Each host names its own app-data directory through `appDataDir()`, and
+  `src/utils/appData.ts` is the only place that resolves a path inside it.
+  Never rebuild one from `homeDir()` plus a literal — the hosts disagree on
+  purpose, and the iPadOS answer is not even under the same root.
+- On iPadOS a path's prefix says which root it belongs to: `appdata:` is app
+  data under `Library`, `bookmark:` is a file outside the container, and no
+  prefix is a user diagram under `Documents`. `resolvePath` splits the first two
+  apart; a new file operation that formats its own `{ path, directory }` instead
+  of calling it will silently read and write the wrong root.
+- App data must stay out of `Documents`. File sharing exposes that directory and
+  nothing else, so anything kept there can be deleted from Files — losing the
+  whole type library to one swipe. `Library` is unreachable from the device and
+  still included in backups. The corollary is that the store cannot be browsed
+  on the device at all, so nothing may assume the user can inspect or repair it
+  by hand.
+- `appDataPath()` migrates a store left at the old dotted `~/.prelude` location
+  on first use, once per session. It is a no-op wherever the legacy and current
+  paths agree, which is every desktop install. Removing it strands the library
+  of anyone upgrading from a version that predates the move.
+- The iPadOS bridge reaches user diagrams under the app's `Documents` directory.
+  Files outside it come from the system document picker
+  and are identified by a security-scoped bookmark, not a path — a path to them
+  is meaningless on the next launch. `isBookmark` decides which kind an
+  identifier is; bookmarked files never touch the sandbox filesystem.
+- Capacitor only auto-registers plugins listed in the generated
+  `capacitor.config.json`, which `cap sync` fills from npm packages. An
+  app-local plugin has to register itself in `capacitorDidLoad`, or the
+  renderer is told it is "not implemented".
 - Add native functionality through a narrow, typed preload API and an
   explicitly validated IPC handler in `electron/main.ts`.
 - Preserve sender validation, user-mediated file selection, per-renderer file
   grants, app-data path restrictions, and the custom `prelude://` protocol.
 - Do not weaken the CSP, Electron fuses, navigation policy, permissions policy,
   or code-signing requirement without an explicit security review.
+
+### Web and iPadOS shell
+
+- `index.html` carries the desktop CSP. `vite.config.ts` rewrites the CSP and
+  viewport meta tags for the web/Capacitor bundle, so the shipped iPadOS policy
+  is strictly tighter than the desktop one — it drops the `ws://localhost`
+  entries the electron-vite dev server needs. The rewrite throws if either tag
+  stops matching, because silently falling back would ship the looser policy.
+- Keep the two policies separate. Widening `index.html` to suit the app shell
+  widens Electron's policy too.
+
+### Touch input
+
+- `src/index.css` redefines Tailwind's `hover` variant to sit inside
+  `@media (hover: hover)`. Without it, iOS applies a `hover:` utility on first
+  tap and leaves it stuck, so a hover hint reads as a selection. Do not
+  hand-write ungated `:hover` rules.
+- Prefer `pointerdown` over `mousedown` for outside-click dismissal. iOS does
+  not reliably synthesize mouse events for a tap.
+- Branch on `event.pointerType`, not on a media query, when a gesture needs a
+  different path. That way an iPad with a trackpad still gets hover and a
+  touchscreen Mac still gets taps. Mouse input should return early and leave
+  the existing desktop behavior untouched.
+- A long press on an element is the touch equivalent of Cmd+click, toggling it
+  in the multi-selection. Mouse input returns early: starting a press timer for
+  it would turn a slow ordinary click into a selection.
+- Hit targets grow only where controls are free-standing (`.touch-roomy`, gated
+  on `(pointer: coarse)`), and the gap grows with them. Do not apply this across
+  dense lists — an expanded hit area overlaps its neighbours there, so the wrong
+  row wins and mis-taps get worse, not better.
+- Do not use `vi.useFakeTimers()` in `N2Diagram.test.tsx`. It corrupts
+  d3-timer's cached clock for the rest of the file and the transition tests fail
+  after it, even once real timers are restored.
+- The on-canvas controls in `N2Diagram` are revealed by an svg-level
+  `mousemove` for hover and by a tap (`pointerdown`/`pointerup` within a small
+  slop) for touch. Both call the same `revealNear`, so the two paths cannot
+  drift apart.
+- Pinch reaches the diagram two ways and both call the same
+  `beginPinch`/`updatePinch`/`endPinch`: WebKit's `GestureEvent` for a pinch on
+  the screen, and `window.__preludePinch`, which `PreludeViewController` calls
+  for a trackpad pinch. iPadOS reports a trackpad pinch to UIKit only — web
+  content is never told about it, and enabling Capacitor's `zoomEnabled` to
+  compensate scales the whole interface rather than the diagram.
+- `SceneDelegate` constructs the root view controller in code and never loads
+  `Main.storyboard`. Native subclasses must be named there; editing the
+  storyboard alone compiles and ships but never runs.
 
 ## Testing
 
@@ -127,17 +231,26 @@ the corresponding release and comparison links at the end of the file.
   target it.
 - CI (`.github/workflows/ci.yml`) builds and tests pushes to `main`, `develop`,
   `release/*`, and `support/*`, plus pull requests into `main` or `develop`.
-  Pull requests into `develop` also run Bun dependency auditing and a secret
-  scan.
+  Pull requests additionally build, test, and smoke-test packaging on Windows;
+  pushes do not, because the point is to catch a Windows-only break before it
+  reaches a tag, not to re-run it on every merge. Pull requests into `develop`
+  also run Bun dependency auditing and a secret scan.
 - The label-driven release pipeline (`.github/workflows/release.yml`) runs when
   a labeled PR is merged into `main`. It requires exactly one release label
   (`release` or `prerelease`) and one version-bump label (`major`, `minor`, or
   `patch`). Prereleases additionally require exactly one qualifier (`alpha`,
   `beta`, or `rc`). It updates `package.json` and `CHANGELOG.md`, creates a
   signed commit and tag, builds and validates a universal signed/notarized
-  macOS DMG and zip plus a Linux AppImage and `.deb`, creates the GitHub
-  Release with those installers and their update feeds, and merges `main` back
-  into `develop` (or opens a conflict-resolution PR).
+  macOS DMG and zip, a Linux AppImage and `.deb`, and an x64 Windows NSIS
+  installer, creates the GitHub Release with those installers and their update
+  feeds, and merges `main` back into `develop` (or opens a
+  conflict-resolution PR).
+- `forceCodeSigning` is set on the `mac` block, not at the top level, and the
+  `win` block sets it to `false`. The Windows installer ships unsigned on
+  purpose, so hoisting the flag back to the top level would fail the Windows
+  release job rather than sign anything. Do not give the Windows job
+  `CSC_LINK`: electron-builder reads that variable on every platform and would
+  try to sign with an Apple certificate.
 - The release commit and tag are pushed before any installer is built, so a
   build failure leaves a tag behind with no GitHub Release. Recovery depends on
   why the build failed:
@@ -166,4 +279,11 @@ the corresponding release and comparison links at the end of the file.
 
 ## License
 
-Prelude is distributed under AGPL-3.0. See `LICENSE`.
+Prelude is distributed under Apache-2.0. See `LICENSE` and `NOTICE`.
+
+New first-party source files (`.ts`, `.tsx`, `.mjs`) carry an SPDX header:
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+```

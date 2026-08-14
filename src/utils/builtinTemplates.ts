@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { N2Template } from "mdo-n2";
 import { isSafeFileId } from "./safeFileId";
 
@@ -18,7 +21,7 @@ import { isSafeFileId } from "./safeFileId";
  * - Unknown keys are ignored, so extra fields can be added later without
  *   breaking older builds.
  * - The payload shape matches what `saveTemplate` writes, so files move between
- *   here and `~/.prelude/templates` unchanged.
+ *   here and the app-data store's `templates` directory unchanged.
  *
  * A malformed file is skipped rather than thrown so a bad edit cannot white-screen
  * the app; `builtinTemplates.test.ts` fails if any file is dropped.

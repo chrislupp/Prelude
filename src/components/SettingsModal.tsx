@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import { useTheme } from "../context/ThemeContext";

@@ -1,11 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { validateInput, convert, N2Data } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { useDiagram } from "../context/DiagramContext";
 import { useTheme } from "../context/ThemeContext";
-import { openDiagramDialog, readDiagramFile, loadRecentFiles, applyExtraFields } from "../utils/diagramFile";
-import { isElectron } from "../utils/desktop";
+import { openDiagramDialog, readDiagramFile, loadRecentFiles, diagramFileLabel, applyExtraFields } from "../utils/diagramFile";
+import { getAppVersion, hasFileStorage } from "../utils/desktop";
 import SettingsModal from "../components/SettingsModal";
 import logo from "../assets/prelude_logo.svg";
 
@@ -34,12 +37,18 @@ export default function Home() {
   const { theme } = useTheme();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [recentFiles, setRecentFiles] = useState<string[]>([]);
+  const [version, setVersion] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsOpenRef = useRef(settingsOpen);
   settingsOpenRef.current = settingsOpen;
 
   useEffect(() => {
     loadRecentFiles().then(setRecentFiles).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    // Resolves to "" on hosts that cannot report a version; the footer omits it.
+    getAppVersion().then(setVersion).catch(() => {});
   }, []);
 
   const handleNew = () => {
@@ -73,7 +82,7 @@ export default function Home() {
   };
 
   const handleOpen = async () => {
-    if (isElectron()) {
+    if (hasFileStorage()) {
       try {
         const result = await openDiagramDialog();
         if (result) loadContent(result.content, result.path);
@@ -185,7 +194,7 @@ export default function Home() {
         onClick={() => setSettingsOpen(true)}
         aria-label="Settings"
         title="Settings"
-        className="absolute right-4 top-4 rounded-lg p-2 text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100"
+        className="safe-t safe-r absolute right-4 top-4 rounded-lg p-2 text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100"
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <circle cx="12" cy="12" r="3" />
@@ -282,17 +291,17 @@ export default function Home() {
                   <button
                     onClick={() => handleOpenRecent(path)}
                     className="group flex w-full items-center gap-2 rounded-lg border border-transparent px-2.5 py-1.5 text-left transition hover:border-chrome-700 hover:bg-chrome-900/80"
-                    title={path}
+                    title={diagramFileLabel(path).name}
                   >
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 shrink-0 text-chrome-400 group-hover:text-accent-400">
                       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                       <polyline points="14 2 14 8 20 8" />
                     </svg>
                     <span className="truncate text-xs text-chrome-300 group-hover:text-chrome-100">
-                      {path.split("/").pop()}
+                      {diagramFileLabel(path).name}
                     </span>
                     <span className="ml-auto truncate pl-3 font-mono text-[10px] text-chrome-400/70">
-                      {path.replace(/\/[^/]+$/, "")}
+                      {diagramFileLabel(path).location}
                     </span>
                   </button>
                 </li>
@@ -305,7 +314,7 @@ export default function Home() {
           className="rise-in mt-14 font-mono text-[11px] text-chrome-400/70"
           style={{ animationDelay: "320ms" }}
         >
-          v0.1.0 · AGPL-3.0
+          {version ? `v${version} · ` : ""}Apache-2.0
         </p>
 
         <input

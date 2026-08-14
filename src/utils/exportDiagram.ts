@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { exportSVG } from "mdo-n2";
 import type { N2Data } from "mdo-n2";
 import { create } from "d3";

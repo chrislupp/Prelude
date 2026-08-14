@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { useState, useEffect, useRef, useLayoutEffect } from "react";
 import type { N2Element } from "mdo-n2";
 
@@ -123,15 +126,15 @@ export default function DriverConnectionsPanel({ open, onClose, driver, elements
   // Close on outside click
   useEffect(() => {
     if (!open) return;
-    const handleClick = (e: MouseEvent) => {
+    const handleClick = (e: PointerEvent) => {
       const target = e.target as Node;
       if (!target.isConnected) return;
       if (panelRef.current && !panelRef.current.contains(target)) {
         onClose();
       }
     };
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
+    document.addEventListener("pointerdown", handleClick);
+    return () => document.removeEventListener("pointerdown", handleClick);
   }, [open, onClose]);
 
   if (!open || !driver) return null;

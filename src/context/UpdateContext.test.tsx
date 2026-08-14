@@ -1,9 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, act } from "@testing-library/react";
 import type { UpdateState } from "../utils/desktop";
 import { UpdateProvider, useUpdates } from "./UpdateContext";
 
-let isElectronValue = true;
+let canAutoUpdateValue = true;
 let pushState: ((state: UpdateState) => void) | null = null;
 const unsubscribe = vi.fn();
 
@@ -20,7 +23,7 @@ const desktopMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../utils/desktop", () => ({
-  isElectron: () => isElectronValue,
+  canAutoUpdate: () => canAutoUpdateValue,
   ...desktopMocks,
 }));
 
@@ -68,7 +71,7 @@ describe("UpdateContext", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
-    isElectronValue = true;
+    canAutoUpdateValue = true;
     pushState = null;
     desktopMocks.getUpdateState.mockResolvedValue(stateFixture());
     desktopMocks.getUpdateSettings.mockResolvedValue({ autoCheck: true, allowPrerelease: false });
@@ -109,7 +112,7 @@ describe("UpdateContext", () => {
   });
 
   it("never touches the bridge outside Electron", async () => {
-    isElectronValue = false;
+    canAutoUpdateValue = false;
     renderProvider();
     await waitFor(() => expect(screen.getByTestId("supported")).toHaveTextContent("false"));
     expect(desktopMocks.getUpdateState).not.toHaveBeenCalled();

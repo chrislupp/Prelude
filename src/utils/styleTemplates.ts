@@ -1,5 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import type { N2StyleInput } from "mdo-n2";
-import { exists, isElectron, mkdir, readDir, readTextFile, writeTextFile, remove, homeDir, join } from "./desktop";
+import { exists, hasFileStorage, mkdir, readDir, readTextFile, writeTextFile, remove, join } from "./desktop";
+import { appDataPath } from "./appData";
 import { DEFAULT_DIAGRAM_STYLE } from "./diagramStyle";
 import { assertSafeFileId } from "./safeFileId";
 import { slugTemplateId } from "./templateNaming";
@@ -13,7 +17,8 @@ export interface BoundaryStyle {
 /**
  * A named diagram style preset: mdo-n2 style overrides (element type colors,
  * connections, processes, text, shape) plus the app-level container boundary
- * styling. Built-ins ship with the app; user templates live in ~/.prelude/styles.
+ * styling. Built-ins ship with the app; user templates live in the `styles`
+ * subdirectory of the host's app-data store.
  */
 export interface DiagramStyleTemplate {
   id: string;
@@ -159,15 +164,14 @@ export function generateStyleTemplateId(name: string, existing: DiagramStyleTemp
   );
 }
 
-const CONFIG_DIR = ".prelude";
 const STYLES_DIR = "styles";
 
 async function stylesPath(): Promise<string> {
-  return join(await homeDir(), CONFIG_DIR, STYLES_DIR);
+  return appDataPath(STYLES_DIR);
 }
 
 export async function loadUserStyleTemplates(): Promise<DiagramStyleTemplate[]> {
-  if (!isElectron()) return [];
+  if (!hasFileStorage()) return [];
   try {
     const dir = await stylesPath();
     if (!(await exists(dir))) return [];
@@ -194,7 +198,7 @@ export async function loadUserStyleTemplates(): Promise<DiagramStyleTemplate[]> 
 }
 
 export async function saveUserStyleTemplate(template: DiagramStyleTemplate): Promise<void> {
-  if (!isElectron()) return;
+  if (!hasFileStorage()) return;
   const dir = await stylesPath();
   if (!(await exists(dir))) await mkdir(dir);
   const data = { name: template.name, style: template.style, boundary: template.boundary };
@@ -202,7 +206,7 @@ export async function saveUserStyleTemplate(template: DiagramStyleTemplate): Pro
 }
 
 export async function deleteUserStyleTemplate(id: string): Promise<void> {
-  if (!isElectron()) return;
+  if (!hasFileStorage()) return;
   const path = await join(await stylesPath(), `${assertSafeFileId(id)}.json`);
   if (await exists(path)) await remove(path);
 }

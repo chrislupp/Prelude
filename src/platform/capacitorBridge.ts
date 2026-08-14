@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
+import { DEFAULT_UPDATE_SETTINGS, createInitialUpdateState } from "../../electron/updateTypes";
+import { PreludeFiles, decodeBookmark, encodeBookmark, isBookmark } from "./preludeFiles";
+import { PlatformUnsupportedError } from "./types";
+import type { PlatformBridge } from "./types";
+
+/**
+ * iOS/iPadOS bridge over the Capacitor Filesystem plugin.
+ *
+ * A path identifies one of three things, and the prefix it carries says which:
+ *
+ * - No prefix — a user diagram in the app's Documents directory, which
+ *   Info.plist exposes to Files. That is where diagrams are meant to be found,
+ *   and a stored path stays valid across launches.
+ * - `appdata:` — app data (saved types, styles, recents) in the app's Library
+ *   directory. File sharing exposes Documents and nothing else, so a store kept
+ *   here cannot be deleted or damaged from the device, while still being
+ *   included in a backup. Documents is the wrong home for it: everything there
+ *   is the user's to rearrange or throw away, and losing the type library to a
+ *   stray swipe is far worse than not being able to browse it.
+ * - `bookmark:` — a file outside the container entirely, reached through the
+ *   system document picker and identified by a security-scoped bookmark, since
+ *   a path to it is meaningless on the next launch.
+ *
+ * `resolvePath` decides between the first two; `isBookmark` peels off the third
+ * before either is consulted.
+ */
+
+const ROOT = Directory.Documents;
+
+/**
+ * Marks a path as app data rather than a user document, selecting the Library
+ * root. A prefix rather than an extra argument on every file operation: the
+ * other bridges have a single filesystem and no use for the distinction, and
+ * paths are already routed this way for bookmarks.
+ */
+const APP_DATA_PREFIX = "appdata:";
+
+/** Not dotted — nothing hides it here, and a plain name reads better in a backup. */
+const APP_DATA_DIR = `${APP_DATA_PREFIX}Prelude`;
+
+/** Collapses "", ".", and duplicate separators so paths compare equal. */
+export function normalizePath(...parts: string[]): string {
+  const segments: string[] = [];
+  for (const part of parts.join("/").split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") segments.pop();
+    else segments.push(part);
+  }
+  return segments.join("/");
+}
+
+/**
+ * Splits a path into the plugin's two arguments, sending anything marked as app
+ * data to the Library root and everything else to Documents.
+ */
+export function resolvePath(path: string): { path: string; directory: Directory } {
+  if (path.startsWith(APP_DATA_PREFIX)) {
+    return { path: normalizePath(path.slice(APP_DATA_PREFIX.length)), directory: Directory.Library };
+  }
+  return { path: normalizePath(path), directory: ROOT };
+}
+
+function toBase64(data: Uint8Array): string {
+  let binary = "";
+  // Chunked: spreading a large array into String.fromCharCode blows the stack.
+  for (let i = 0; i < data.length; i += 0x8000) {
+    binary += String.fromCharCode(...data.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+export function createCapacitorBridge(): PlatformBridge {
+  const exists = async (path: string): Promise<boolean> => {
+    try {
+      await Filesystem.stat(resolvePath(path));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  return {
+    name: "capacitor",
+    capabilities: { fileStorage: true, nativeFileDialogs: true, autoUpdate: false },
+
+    // Capacitor reports the native build's version through its own config; the
+    // launch screen falls back to omitting it rather than showing something wrong.
+    getAppVersion: () => Promise.resolve(""),
+
+    // The export picker needs the file to exist before it can be placed, so
+    // saveDialog cannot ask for a location up front the way a desktop dialog
+    // does. exportDocument does both at once instead.
+    saveDialog: () => Promise.reject(new PlatformUnsupportedError("saveDialog")),
+
+    openDialog: async () => {
+      const result = await PreludeFiles.openDocument();
+      if (result.cancelled || !result.bookmark) return null;
+      return encodeBookmark(result.bookmark, result.name ?? "diagram.json");
+    },
+
+    exportDocument: async (name, contents) => {
+      const result = await PreludeFiles.saveDocument({ name, contents });
+      if (result.cancelled || !result.bookmark) return null;
+      return encodeBookmark(result.bookmark, result.name ?? name);
+    },
+
+    openRecent: async (path) => {
+      if (isBookmark(path)) {
+        const { bookmark, name } = decodeBookmark(path);
+        const result = await PreludeFiles.readBookmark({ bookmark });
+        if (!result.found || result.contents === undefined) return null;
+        // Re-encode: a stale bookmark still resolves but comes back refreshed,
+        // and the caller stores what it is given.
+        return { path: encodeBookmark(result.bookmark ?? bookmark, result.name ?? name), content: result.contents };
+      }
+      const normalized = normalizePath(path);
+      if (!(await exists(normalized))) return null;
+      const result = await Filesystem.readFile({
+        ...resolvePath(normalized),
+        encoding: Encoding.UTF8,
+      });
+      return { path: normalized, content: result.data as string };
+    },
+
+    readTextFile: async (path) => {
+      if (isBookmark(path)) {
+        const { bookmark, name } = decodeBookmark(path);
+        const result = await PreludeFiles.readBookmark({ bookmark });
+        if (!result.found || result.contents === undefined) {
+          throw new Error(`${name} is no longer available`);
+        }
+        return result.contents;
+      }
+      const result = await Filesystem.readFile({
+        ...resolvePath(path),
+        encoding: Encoding.UTF8,
+      });
+      return result.data as string;
+    },
+
+    writeTextFile: async (path, contents) => {
+      if (isBookmark(path)) {
+        const { bookmark, name } = decodeBookmark(path);
+        const result = await PreludeFiles.writeBookmark({ bookmark, contents });
+        if (!result.written) throw new Error(`${name} is no longer available`);
+        return;
+      }
+      await Filesystem.writeFile({
+        ...resolvePath(path),
+        data: contents,
+        encoding: Encoding.UTF8,
+        recursive: true,
+      });
+    },
+
+    // No encoding means the plugin treats the payload as base64 and writes bytes.
+    writeBinaryFile: async (path, data) => {
+      await Filesystem.writeFile({
+        ...resolvePath(path),
+        data: toBase64(data),
+        recursive: true,
+      });
+    },
+
+    exists,
+
+    mkdir: async (path, recursive = true) => {
+      try {
+        await Filesystem.mkdir({ ...resolvePath(path), recursive });
+      } catch (error) {
+        // Creating a directory that already exists is not a failure here; the
+        // callers use mkdir to ensure a directory, not to claim one.
+        if (!(await exists(path))) throw error;
+      }
+    },
+
+    readDir: async (path) => {
+      const result = await Filesystem.readdir(resolvePath(path));
+      return result.files.map((file) => ({
+        name: file.name,
+        isDirectory: file.type === "directory",
+      }));
+    },
+
+    remove: async (path) => {
+      const target = resolvePath(path);
+      try {
+        await Filesystem.deleteFile(target);
+      } catch {
+        await Filesystem.rmdir({ ...target, recursive: true });
+      }
+    },
+
+    // The sandbox root is the only home there is, and it is the empty prefix
+    // every other path here is relative to. App data is reached through
+    // appDataDir() instead, since it hangs off a different root.
+    homeDir: () => Promise.resolve(""),
+    join: (...parts) => Promise.resolve(normalizePath(...parts)),
+    appDataDir: () => Promise.resolve(APP_DATA_DIR),
+
+    getUpdateState: () => Promise.resolve(createInitialUpdateState("", "unsupported")),
+    checkForUpdates: () => Promise.resolve(),
+    downloadUpdate: () => Promise.resolve(),
+    installUpdate: () => Promise.resolve(),
+    getUpdateSettings: () => Promise.resolve({ ...DEFAULT_UPDATE_SETTINGS }),
+    setUpdateSettings: () => Promise.resolve({ ...DEFAULT_UPDATE_SETTINGS }),
+    openReleasePage: () => Promise.resolve(),
+    onUpdateState: () => () => {},
+  };
+}

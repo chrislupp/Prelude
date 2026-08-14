@@ -6,6 +6,18 @@
 @import "@fontsource/ibm-plex-mono/500.css";
 @import "tailwindcss";
 
+/* Tailwind emits `hover:` utilities ungated, so on a touch host iOS applies
+   them on first tap and leaves them stuck until you tap elsewhere — a hover
+   affordance reads as a selected one. Gate every `hover:` utility on a device
+   that can actually hover; a trackpad or Pencil on iPadOS still qualifies. */
+@custom-variant hover {
+  @media (hover: hover) {
+    &:hover {
+      @slot;
+    }
+  }
+}
+
 @theme {
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
@@ -99,3 +111,77 @@ body {
   }
 }
 
+/* Touch hosts. On the desktop the insets resolve to 0px, so these are inert
+   there and no desktop rule needs a counterpart. */
+
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+/* viewport-fit=cover lets the canvas run edge to edge; the chrome still has to
+   clear the status bar, camera housing, and home indicator.
+
+   These are margins, not overrides, so they add to whatever `top-4`/`bottom-6`
+   an element already carries instead of replacing it. Apply the ones matching
+   the edges an element is anchored to. On the desktop every inset is 0px, so
+   they cost nothing there and need no counterpart rule. */
+.safe-t {
+  margin-top: var(--safe-top);
+}
+
+.safe-r {
+  margin-right: var(--safe-right);
+}
+
+.safe-b {
+  margin-bottom: var(--safe-bottom);
+}
+
+.safe-l {
+  margin-left: var(--safe-left);
+}
+
+/* The document itself never scrolls: every screen is a viewport-sized shell
+   that scrolls its own inner panes. Pinning the height and clipping the
+   overflow keeps a stray oversized child from turning the whole app into a
+   scrolling page — on a touch host that shows a scroll indicator and lets the
+   chrome drift off the edges it is anchored to.
+
+   overscroll-behavior additionally stops iPadOS rubber-banding the document
+   when an inner pane is scrolled past its end. */
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* d3.zoom consumes its own touch gestures. Without this, Safari's pan and
+   pinch handling claims them first and the diagram never sees the sequence. */
+.touch-canvas {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+
+/* Coarse pointers want roughly a 44pt target; these controls are ~36pt with a
+   4pt gap. Growing the buttons alone would make neighbours overlap and cause
+   more mis-taps than it prevents, so the gap grows with them.
+
+   Deliberately not applied across the app: inside a dense list an expanded hit
+   area overlaps its neighbours, and the wrong row wins. Only free-standing
+   controls, which have room to grow, opt in. */
+@media (pointer: coarse) {
+  .touch-roomy {
+    gap: 0.5rem;
+  }
+
+  .touch-roomy button {
+    padding: 0.75rem;
+  }
+}

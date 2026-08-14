@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { app, BrowserWindow, dialog, ipcMain, net, protocol, session } from "electron";
 import type { IpcMainInvokeEvent, OpenDialogOptions, SaveDialogOptions } from "electron";
 import { fileURLToPath, pathToFileURL } from "node:url";

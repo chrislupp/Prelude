@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { useEffect } from "react";
 import { useUpdates } from "../context/UpdateContext";
 import { useDiagram } from "../context/DiagramContext";
@@ -39,7 +42,7 @@ export default function UpdateNotice() {
       aria-live="polite"
       aria-atomic="true"
       data-testid="update-notice"
-      className="fixed right-4 bottom-4 z-40 w-96 rounded-xl border border-chrome-700 bg-chrome-900 p-4 shadow-2xl shadow-black/50"
+      className="safe-b safe-r fixed right-4 bottom-4 z-40 w-96 rounded-xl border border-chrome-700 bg-chrome-900 p-4 shadow-2xl shadow-black/50"
     >
       <button
         onClick={dismiss}

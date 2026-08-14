@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router";
 import { useDiagram } from "../context/DiagramContext";
@@ -16,7 +19,7 @@ import type { TypeTab } from "../components/TypeFilterHeader";
 import { useTemplateLibrary, filterLibrary } from "../hooks/useTemplateLibrary";
 import type { LibraryEntry } from "../hooks/useTemplateLibrary";
 import { uniqueTemplateName, hasNamedCopy } from "../utils/templateNaming";
-import { isElectron } from "../utils/desktop";
+import { hasFileStorage } from "../utils/desktop";
 import type { N2Template } from "mdo-n2";
 
 /** How long a freshly added row keeps its highlight ring. */
@@ -268,8 +271,8 @@ export default function TypeEditor() {
         {target.source === "builtin" ? (
           <button
             onClick={() => handleDuplicateBuiltin(tmpl)}
-            disabled={!isElectron()}
-            title={isElectron() ? undefined : "Available in the desktop app"}
+            disabled={!hasFileStorage()}
+            title={hasFileStorage() ? undefined : "Not available in the browser"}
             className={`${actionClass} text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent`}
             data-testid="duplicate-builtin-btn"
           >

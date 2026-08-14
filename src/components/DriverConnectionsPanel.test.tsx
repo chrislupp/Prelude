@@ -1,5 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { N2Element } from "mdo-n2";
 import DriverConnectionsPanel, { isDriverLike } from "./DriverConnectionsPanel";
@@ -130,5 +133,19 @@ describe("DriverConnectionsPanel", () => {
     const props = renderPanel();
     await user.type(screen.getByTestId("driver-panel-filter"), "{Escape}");
     expect(props.onClose).toHaveBeenCalled();
+  });
+
+  // Dismissal is bound to pointerdown so a tap works on a touch host, where
+  // iOS does not reliably synthesize the mouse events this once listened for.
+  it("closes on an outside tap", () => {
+    const props = renderPanel();
+    fireEvent.pointerDown(document.body);
+    expect(props.onClose).toHaveBeenCalled();
+  });
+
+  it("stays open when the tap lands inside", () => {
+    const props = renderPanel();
+    fireEvent.pointerDown(screen.getByTestId("driver-panel-filter"));
+    expect(props.onClose).not.toHaveBeenCalled();
   });
 });

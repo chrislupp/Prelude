@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
@@ -38,6 +41,17 @@ if (!("scrollIntoView" in Element.prototype)) {
     configurable: true,
     writable: true,
     value: () => {},
+  });
+}
+
+// Also no layout means no elementFromPoint. Code that hit-tests a coordinate
+// calls it unconditionally; stub it returning null — the honest answer when
+// nothing has been laid out — so those paths run and tests can spy on it.
+if (!("elementFromPoint" in Document.prototype)) {
+  Object.defineProperty(Document.prototype, "elementFromPoint", {
+    configurable: true,
+    writable: true,
+    value: () => null,
   });
 }
 

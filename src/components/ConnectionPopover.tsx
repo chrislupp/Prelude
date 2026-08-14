@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { useState, useEffect, useRef, useLayoutEffect } from "react";
 import type { N2Element } from "mdo-n2";
 
@@ -89,7 +92,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
   // Close on outside click
   useEffect(() => {
     if (!open) return;
-    const handleClick = (e: MouseEvent) => {
+    const handleClick = (e: PointerEvent) => {
       const target = e.target as Node;
       // Ignore clicks on nodes React already unmounted — they'd misreport as
       // "outside" the popover
@@ -98,8 +101,8 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
         onClose();
       }
     };
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
+    document.addEventListener("pointerdown", handleClick);
+    return () => document.removeEventListener("pointerdown", handleClick);
   }, [open, onClose]);
 
   if (!open || !source || !target) return null;

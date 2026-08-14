@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router";
 import TemplateCard from "../components/TemplateCard";
@@ -15,7 +18,7 @@ import {
   duplicateTemplateToLibrary,
 } from "../utils/savedTemplates";
 import { elementTypeLabel } from "../utils/elementTypeLabels";
-import { isElectron } from "../utils/desktop";
+import { hasFileStorage } from "../utils/desktop";
 import { N2Template } from "mdo-n2";
 
 /** What the right pane is showing. */
@@ -61,7 +64,7 @@ export default function LibraryEditor() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<{ id: string; name: string } | null>(null);
   const [pending, setPending] = useState<(() => void) | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const editable = isElectron();
+  const editable = hasFileStorage();
 
   const visible = useMemo(() => filterLibrary(library, typeTab, search), [library, typeTab, search]);
 

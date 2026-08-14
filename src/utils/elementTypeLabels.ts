@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 /**
  * Display labels for the element type vocabulary in `BUILTIN_ELEMENT_TYPES`.
  *

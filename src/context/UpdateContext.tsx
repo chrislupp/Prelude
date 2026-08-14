@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import * as desktop from "../utils/desktop";
@@ -51,13 +54,13 @@ export interface UpdateContextValue {
 const UpdateContext = createContext<UpdateContextValue | undefined>(undefined);
 
 export function UpdateProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<UpdateState>(() => inertState(desktop.isElectron() ? "idle" : "unsupported"));
+  const [state, setState] = useState<UpdateState>(() => inertState(desktop.canAutoUpdate() ? "idle" : "unsupported"));
   const [settings, setSettings] = useState<UpdateSettings>(DEFAULT_SETTINGS);
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(loadDismissedVersion);
 
   useEffect(() => {
     // Outside Electron there is no bridge to talk to; stay inert.
-    if (!desktop.isElectron()) return;
+    if (!desktop.canAutoUpdate()) return;
 
     let alive = true;
     void Promise.all([desktop.getUpdateState(), desktop.getUpdateSettings()])
@@ -81,23 +84,23 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const check = useCallback(async () => {
-    if (desktop.isElectron()) await desktop.checkForUpdates();
+    if (desktop.canAutoUpdate()) await desktop.checkForUpdates();
   }, []);
 
   const download = useCallback(async () => {
-    if (desktop.isElectron()) await desktop.downloadUpdate();
+    if (desktop.canAutoUpdate()) await desktop.downloadUpdate();
   }, []);
 
   const install = useCallback(async () => {
-    if (desktop.isElectron()) await desktop.installUpdate();
+    if (desktop.canAutoUpdate()) await desktop.installUpdate();
   }, []);
 
   const openReleasePage = useCallback(async () => {
-    if (desktop.isElectron()) await desktop.openReleasePage();
+    if (desktop.canAutoUpdate()) await desktop.openReleasePage();
   }, []);
 
   const updateSettings = useCallback(async (patch: Partial<UpdateSettings>) => {
-    if (!desktop.isElectron()) return;
+    if (!desktop.canAutoUpdate()) return;
     const next = await desktop.setUpdateSettings(patch);
     setSettings(next);
   }, []);
@@ -112,7 +115,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     }
   }, [state.availableVersion]);
 
-  const supported = desktop.isElectron() && state.status !== "unsupported";
+  const supported = desktop.canAutoUpdate() && state.status !== "unsupported";
 
   // The single place the "automatic checks fail silently" rule is enforced:
   // unavailable/error only ever surface for a check the user asked for.

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { N2Data, N2Element } from "mdo-n2";
 import { downloadSVG, downloadPDF, downloadFrameSVG } from "./exportDiagram";

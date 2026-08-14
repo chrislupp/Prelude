@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import * as d3 from "d3";
 import { N2Data, isCollapsedContainer, buildVisibilityMap, remapConnections, remapProcessSteps, computeConnectionEndpoints } from "mdo-n2";
 import type { N2Element, Connection, ConnectionEndpoints } from "mdo-n2";

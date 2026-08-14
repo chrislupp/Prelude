@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { useEffect, useState } from "react";
 import { useUpdates } from "../context/UpdateContext";
 import { formatBytes } from "../utils/formatBytes";
@@ -8,7 +11,8 @@ export default function UpdatesPanel() {
   const [version, setVersion] = useState<string>(state.currentVersion);
 
   useEffect(() => {
-    if (!desktop.isElectron()) return;
+    // Version reporting is not an update capability; every host answers, even
+    // if only with "". Fall back to whatever the update state carried.
     let alive = true;
     void desktop
       .getAppVersion()

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { useState, useEffect, useMemo, useCallback } from "react";
 import type { N2Template } from "mdo-n2";
 import { loadSavedTemplates } from "../utils/savedTemplates";

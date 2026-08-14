@@ -1,4 +1,7 @@
-import { describe, it, expect } from "vitest";
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { describe, it, expect, vi } from "vitest";
 import { useLayoutEffect } from "react";
 import { render, screen, act, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -172,6 +175,301 @@ describe("N2Diagram", () => {
 
     expect(screen.getByTestId("add-element-menu")).toBeInTheDocument();
     expect(screen.getByText("Custom Element")).toBeInTheDocument();
+  });
+
+  // WebKit reports a pinch through GestureEvent rather than the Ctrl-modified
+  // wheel Chromium uses, so on iPadOS an unhandled pinch reads as a pan.
+  describe("pinch zoom via WebKit gesture events", () => {
+    function gesture(type: string, scale: number, x = 100, y = 100) {
+      const event = new UIEvent(type, { bubbles: true, cancelable: true });
+      Object.defineProperties(event, {
+        scale: { value: scale },
+        clientX: { value: x },
+        clientY: { value: y },
+      });
+      return event;
+    }
+
+    function scaleOf(svg: SVGSVGElement) {
+      const transform = svg.querySelector("#n2")?.getAttribute("transform") ?? "";
+      return Number(/scale\(([\d.]+)\)/.exec(transform)?.[1] ?? 1);
+    }
+
+    // In pan and export mode d3.zoom's own filter admits touchstart, so it
+    // already handles a screen pinch there and this path defers to it. Select
+    // mode is where the GestureEvent path actually owns the gesture.
+    async function renderInSelectMode() {
+      const { container } = renderDiagram();
+      await act(async () => {
+        await userEvent.keyboard("a");
+      });
+      return container;
+    }
+
+    it("zooms in on a spreading pinch", async () => {
+      const container = await renderInSelectMode();
+      const svg = container.querySelector("svg") as SVGSVGElement;
+      await act(async () => {
+        svg.dispatchEvent(gesture("gesturestart", 1));
+        svg.dispatchEvent(gesture("gesturechange", 2));
+        svg.dispatchEvent(gesture("gestureend", 2));
+      });
+      expect(scaleOf(svg)).toBeGreaterThan(1);
+    });
+
+    it("treats scale as cumulative rather than compounding it per event", async () => {
+      const container = await renderInSelectMode();
+      const svg = container.querySelector("svg") as SVGSVGElement;
+      await act(async () => {
+        svg.dispatchEvent(gesture("gesturestart", 1));
+        // Three reports of the same cumulative scale must settle at 2x, not 8x.
+        svg.dispatchEvent(gesture("gesturechange", 2));
+        svg.dispatchEvent(gesture("gesturechange", 2));
+        svg.dispatchEvent(gesture("gesturechange", 2));
+        svg.dispatchEvent(gesture("gestureend", 2));
+      });
+      expect(scaleOf(svg)).toBeCloseTo(2, 1);
+    });
+
+    it("ignores the wheel stream while a pinch is running", async () => {
+      const container = await renderInSelectMode();
+      const svg = container.querySelector("svg") as SVGSVGElement;
+      await act(async () => {
+        svg.dispatchEvent(gesture("gesturestart", 1));
+        svg.dispatchEvent(gesture("gesturechange", 2));
+      });
+      const during = scaleOf(svg);
+      await act(async () => {
+        // WebKit also emits wheel events through a pinch; acting on both would
+        // pan the diagram out from under the gesture.
+        svg.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: 40, deltaY: 40 }));
+      });
+      expect(scaleOf(svg)).toBe(during);
+    });
+
+    // iPadOS never tells web content about a trackpad pinch, so
+    // PreludeViewController observes it natively and calls in through here.
+    describe("trackpad pinch forwarded from the native layer", () => {
+      type NativePinch = (phase: string, scale: number, x: number, y: number) => void;
+      const bridge = () => (window as unknown as { __preludePinch?: NativePinch }).__preludePinch;
+
+      it("exposes the hook the native recognizer calls", async () => {
+        await renderInSelectMode();
+        expect(bridge()).toBeInstanceOf(Function);
+      });
+
+      it("zooms the diagram rather than the interface", async () => {
+        const container = await renderInSelectMode();
+        const svg = container.querySelector("svg") as SVGSVGElement;
+        // jsdom has no layout, so stand in for the hit test the guard performs.
+        const spy = vi.spyOn(document, "elementFromPoint").mockReturnValue(svg);
+        await act(async () => {
+          bridge()?.("start", 1, 100, 100);
+          bridge()?.("change", 2, 100, 100);
+          bridge()?.("end", 2, 100, 100);
+        });
+        expect(scaleOf(svg)).toBeCloseTo(2, 1);
+        spy.mockRestore();
+      });
+
+      // A real trackpad gesture was seen ending with a touch still down. If an
+      // end is ever dropped the renderer keeps believing a pinch is running,
+      // and handleWheel returns early forever — panning dies silently.
+      it("hands the wheel back after the pinch ends", async () => {
+        const container = await renderInSelectMode();
+        const svg = container.querySelector("svg") as SVGSVGElement;
+        const spy = vi.spyOn(document, "elementFromPoint").mockReturnValue(svg);
+        await act(async () => {
+          bridge()?.("start", 1, 100, 100);
+          bridge()?.("change", 2, 100, 100);
+          bridge()?.("end", 2, 100, 100);
+        });
+        spy.mockRestore();
+
+        const before = scaleOf(svg);
+        await act(async () => {
+          svg.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -100 }));
+        });
+        expect(scaleOf(svg)).not.toBe(before);
+      });
+
+      it("ignores a pinch that did not start over the canvas", async () => {
+        const container = await renderInSelectMode();
+        const svg = container.querySelector("svg") as SVGSVGElement;
+        // The native recognizer spans the whole web view, so a pinch begun on
+        // the toolbar must not zoom the diagram behind it.
+        const spy = vi.spyOn(document, "elementFromPoint").mockReturnValue(document.body);
+        await act(async () => {
+          bridge()?.("start", 1, 10, 10);
+          bridge()?.("change", 3, 10, 10);
+        });
+        expect(scaleOf(svg)).toBe(1);
+        spy.mockRestore();
+      });
+    });
+
+    it("hands the wheel back once the pinch ends", async () => {
+      const container = await renderInSelectMode();
+      const svg = container.querySelector("svg") as SVGSVGElement;
+      await act(async () => {
+        svg.dispatchEvent(gesture("gesturestart", 1));
+        svg.dispatchEvent(gesture("gesturechange", 2));
+        svg.dispatchEvent(gesture("gestureend", 2));
+      });
+      const after = scaleOf(svg);
+      await act(async () => {
+        svg.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -100 }));
+      });
+      expect(scaleOf(svg)).not.toBe(after);
+    });
+  });
+
+  // Cmd+click builds a multi-selection, which a bare tablet has no way to
+  // express; a long press stands in for it.
+  describe("long press as touch multi-select", () => {
+    // Real timers on purpose. Installing fake ones corrupts d3-timer's cached
+    // clock for the rest of the file, and the transition tests fail after it.
+    const wait = (ms: number) => act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    });
+
+    function pointer(type: string, pointerType: string) {
+      const event = new MouseEvent(type, { bubbles: true, clientX: 50, clientY: 50 });
+      Object.defineProperty(event, "pointerType", { value: pointerType });
+      return event;
+    }
+
+    async function renderTwoElements() {
+      const data = new N2Data();
+      data.disciplines.push(new N2Element("A", "a", "explicit"), new N2Element("B", "b", "explicit"));
+      const { container } = renderDiagramWithData(data);
+      await act(async () => {
+        await userEvent.keyboard("a");
+      });
+      return container;
+    }
+
+    const firstHandle = (container: HTMLElement) =>
+      container.querySelector(".edit-click-handle") as SVGRectElement;
+    const selected = (container: HTMLElement) => container.querySelectorAll(".select-highlight").length;
+
+    async function longPress(container: HTMLElement, pointerType = "touch") {
+      const handle = firstHandle(container);
+      await act(async () => {
+        handle.dispatchEvent(pointer("pointerdown", pointerType));
+      });
+      await wait(650);
+      await act(async () => {
+        handle.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+    }
+
+    it("selects on a long press instead of opening the editor", async () => {
+      const container = await renderTwoElements();
+      await longPress(container);
+      expect(selected(container)).toBe(1);
+    });
+
+    it("a brief tap still opens the editor", async () => {
+      const container = await renderTwoElements();
+      const handle = firstHandle(container);
+      await act(async () => {
+        handle.dispatchEvent(pointer("pointerdown", "touch"));
+        handle.dispatchEvent(pointer("pointerup", "touch"));
+        handle.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      expect(selected(container)).toBe(0);
+    });
+
+    // A slow mouse click must still edit; the trackpad already has Cmd+click,
+    // and starting a timer for it would turn a slow click into a selection.
+    it("ignores a slow mouse press", async () => {
+      const container = await renderTwoElements();
+      await longPress(container, "mouse");
+      expect(selected(container)).toBe(0);
+    });
+
+    it("a second long press deselects", async () => {
+      const container = await renderTwoElements();
+      await longPress(container);
+      expect(selected(container)).toBe(1);
+      await longPress(container);
+      expect(selected(container)).toBe(0);
+    });
+
+    it("lifting a finger early cancels the press", async () => {
+      const container = await renderTwoElements();
+      const handle = firstHandle(container);
+      await act(async () => {
+        handle.dispatchEvent(pointer("pointerdown", "touch"));
+        handle.dispatchEvent(pointer("pointerup", "touch"));
+      });
+      await wait(650);
+      expect(selected(container)).toBe(0);
+    });
+  });
+
+  // On a touch host there is no mousemove, so the on-canvas controls would
+  // otherwise be unreachable: a tap has to stand in for the hover.
+  describe("touch reveal of the on-canvas controls", () => {
+    function pointerEvent(type: string, x: number, y: number, pointerType: string) {
+      // jsdom does not implement PointerEvent; the handler only reads
+      // pointerType and the client coords, which a MouseEvent carries.
+      const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
+      Object.defineProperty(event, "pointerType", { value: pointerType });
+      return event;
+    }
+
+    async function renderTwoElementDiagram() {
+      const data = new N2Data();
+      data.disciplines.push(new N2Element("A", "a", "explicit"), new N2Element("B", "b", "explicit"));
+      const { container } = renderDiagramWithData(data);
+      await act(async () => {
+        await userEvent.keyboard("a"); // select mode
+      });
+      return {
+        svg: container.querySelector("svg") as SVGSVGElement,
+        addBtn: container.querySelector(".add-element-btn") as SVGGElement,
+      };
+    }
+
+    it("stays hidden until something reveals it", async () => {
+      const { addBtn } = await renderTwoElementDiagram();
+      expect(addBtn.style.display).toBe("none");
+    });
+
+    it("a tap reveals the same control a hover would", async () => {
+      const { svg, addBtn } = await renderTwoElementDiagram();
+      await act(async () => {
+        svg.dispatchEvent(pointerEvent("pointerdown", 50, 50, "touch"));
+        svg.dispatchEvent(pointerEvent("pointerup", 50, 50, "touch"));
+      });
+      expect(addBtn.style.display).not.toBe("none");
+    });
+
+    it("a pan does not reveal it — the finger travelled too far to be a tap", async () => {
+      const { svg, addBtn } = await renderTwoElementDiagram();
+      await act(async () => {
+        svg.dispatchEvent(pointerEvent("pointerdown", 50, 50, "touch"));
+        svg.dispatchEvent(pointerEvent("pointerup", 200, 200, "touch"));
+      });
+      expect(addBtn.style.display).toBe("none");
+    });
+
+    it("leaves mouse input to the hover path, so the desktop is unchanged", async () => {
+      const { svg, addBtn } = await renderTwoElementDiagram();
+      await act(async () => {
+        svg.dispatchEvent(pointerEvent("pointerdown", 50, 50, "mouse"));
+        svg.dispatchEvent(pointerEvent("pointerup", 50, 50, "mouse"));
+      });
+      expect(addBtn.style.display).toBe("none");
+
+      // ...and the hover path itself still reveals it at the same point.
+      await act(async () => {
+        svg.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 50, clientY: 50 }));
+      });
+      expect(addBtn.style.display).not.toBe("none");
+    });
   });
 
   it("keeps nodes above existing process paths so they can start another process", async () => {

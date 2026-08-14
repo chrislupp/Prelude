@@ -1,17 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
 import { N2Data, N2Element } from "mdo-n2";
 import type { N2Input, N2DisciplineInput, N2ConnectionInput } from "mdo-n2";
 import {
-  isElectron,
+  canExportDocuments,
+  exportDocument,
+  hasFileStorage,
   saveDialog,
   openDialog,
   readTextFile,
   writeTextFile,
   exists,
   mkdir,
-  homeDir,
   join,
   openRecent,
 } from "./desktop";
+import { appDataPath } from "./appData";
+import { decodeBookmark, isBookmark } from "../platform/preludeFiles";
 
 /** A saved way of looking at the diagram: camera transform + collapse state. */
 export interface SavedView {
@@ -164,7 +170,7 @@ const JSON_FILTER = [{ name: "N2 Diagram", extensions: ["json"] }];
 export async function saveDiagramFile(data: N2Data, path?: string | null): Promise<string | null> {
   const content = JSON.stringify(serializeN2Data(data), null, 2);
 
-  if (!isElectron()) {
+  if (!hasFileStorage()) {
     const blob = new Blob([content], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -177,6 +183,14 @@ export async function saveDiagramFile(data: N2Data, path?: string | null): Promi
 
   let target = path ?? null;
   if (!target) {
+    // Hosts that export cannot be asked for a location before the file exists,
+    // so they take the contents and hand back where it landed.
+    if (canExportDocuments()) {
+      const exported = await exportDocument("diagram.json", content);
+      if (!exported) return null;
+      await addRecentFile(exported);
+      return exported;
+    }
     target = await saveDialog({ filters: JSON_FILTER, defaultPath: "diagram.json" });
     if (!target) return null;
     if (!target.endsWith(".json")) target += ".json";
@@ -202,14 +216,21 @@ export async function readDiagramFile(path: string): Promise<{ path: string; con
   return result;
 }
 
+/** What to show for a stored identifier: bookmarks carry their own name. */
+export function diagramFileLabel(path: string): { name: string; location: string } {
+  if (isBookmark(path)) return { name: decodeBookmark(path).name, location: "" };
+  const name = path.split("/").pop() ?? path;
+  return { name, location: path.slice(0, Math.max(0, path.length - name.length - 1)) };
+}
+
 const MAX_RECENT = 6;
 
 async function recentFilePath(): Promise<string> {
-  return join(await homeDir(), ".prelude", "recent.json");
+  return appDataPath("recent.json");
 }
 
 export async function loadRecentFiles(): Promise<string[]> {
-  if (!isElectron()) return [];
+  if (!hasFileStorage()) return [];
   try {
     const file = await recentFilePath();
     if (!(await exists(file))) return [];
@@ -221,9 +242,9 @@ export async function loadRecentFiles(): Promise<string[]> {
 }
 
 export async function addRecentFile(path: string): Promise<void> {
-  if (!isElectron()) return;
+  if (!hasFileStorage()) return;
   try {
-    const dir = await join(await homeDir(), ".prelude");
+    const dir = await appDataPath();
     if (!(await exists(dir))) await mkdir(dir, true);
     const current = await loadRecentFiles();
     const updated = [path, ...current.filter((p) => p !== path)].slice(0, MAX_RECENT);

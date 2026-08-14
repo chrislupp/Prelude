@@ -1,54 +1,93 @@
-import type { ElectronAPI, UpdateSettings, UpdateState } from "../../electron/preload";
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
 
-export type { UpdateSettings, UpdateState, UpdateStatus, UpdateTrigger } from "../../electron/preload";
+// The renderer's only door to native capability. Nothing here knows which host
+// it is talking to — that lives in src/platform, behind a capability record.
 
-export function isElectron(): boolean {
-  return typeof window !== "undefined" && !!window.electronAPI;
-}
+import { getPlatform } from "../platform";
+import type {
+  DirEntry,
+  OpenDialogOptions,
+  PlatformCapabilities,
+  SaveDialogOptions,
+  UpdateSettings,
+  UpdateState,
+} from "../platform";
 
-function api(): ElectronAPI {
-  if (!window.electronAPI) {
-    throw new Error("electronAPI unavailable — not running in Electron");
-  }
-  return window.electronAPI;
-}
+export type {
+  DirEntry,
+  FileFilter,
+  OpenDialogOptions,
+  PlatformCapabilities,
+  SaveDialogOptions,
+  UpdateSettings,
+  UpdateState,
+  UpdateStatus,
+  UpdateTrigger,
+} from "../platform";
+export { PlatformUnsupportedError } from "../platform";
+import { PlatformUnsupportedError } from "../platform";
 
-export interface FileFilter {
-  name: string;
-  extensions: string[];
-}
+/** Everything this host can do. Prefer the named predicates below. */
+export const capabilities = (): PlatformCapabilities => getPlatform().capabilities;
 
-export const saveDialog = (options: {
-  title?: string;
-  defaultPath?: string;
-  filters?: FileFilter[];
-}): Promise<string | null> => api().saveDialog(options);
+/** Open, save, and an app-data directory that survives a restart. */
+export const hasFileStorage = (): boolean => capabilities().fileStorage;
 
-export const openDialog = (options: { title?: string; filters?: FileFilter[] }): Promise<string | null> =>
-  api().openDialog(options);
+/** In-app update checking and installation. */
+export const canAutoUpdate = (): boolean => capabilities().autoUpdate;
+
+/**
+ * Whether the host puts up its own open/save dialogs. Where this is false but
+ * `hasFileStorage()` is true, the app must pick the location itself —
+ * `saveDialog` and `openDialog` reject.
+ */
+export const hasNativeFileDialogs = (): boolean => capabilities().nativeFileDialogs;
+
+/** Which host this is. For diagnostics — never branch behavior on it. */
+export const platformName = (): string => getPlatform().name;
+
+// File operations reject where hasFileStorage() is false. Guard before calling.
+export const saveDialog = (options: SaveDialogOptions): Promise<string | null> => getPlatform().saveDialog(options);
+
+/** Whether this host picks a location and writes in one step. */
+export const canExportDocuments = (): boolean => typeof getPlatform().exportDocument === "function";
+
+/** Resolves to the saved file's identifier, or null if the user cancelled. */
+export const exportDocument = (name: string, contents: string): Promise<string | null> => {
+  const platform = getPlatform();
+  if (!platform.exportDocument) throw new PlatformUnsupportedError("exportDocument");
+  return platform.exportDocument(name, contents);
+};
+export const openDialog = (options: OpenDialogOptions): Promise<string | null> => getPlatform().openDialog(options);
 export const openRecent = (path: string): Promise<{ path: string; content: string } | null> =>
-  api().openRecent(path);
-
-export const readTextFile = (path: string): Promise<string> => api().readTextFile(path);
+  getPlatform().openRecent(path);
+export const readTextFile = (path: string): Promise<string> => getPlatform().readTextFile(path);
 export const writeTextFile = (path: string, contents: string): Promise<void> =>
-  api().writeTextFile(path, contents);
+  getPlatform().writeTextFile(path, contents);
 export const writeBinaryFile = (path: string, data: Uint8Array): Promise<void> =>
-  api().writeBinaryFile(path, data);
-export const exists = (path: string): Promise<boolean> => api().exists(path);
-export const mkdir = (path: string, recursive = true): Promise<void> => api().mkdir(path, recursive);
-export const readDir = (path: string) => api().readDir(path);
-export const remove = (path: string): Promise<void> => api().remove(path);
-export const homeDir = (): Promise<string> => api().homeDir();
-export const join = (...parts: string[]): Promise<string> => api().join(...parts);
+  getPlatform().writeBinaryFile(path, data);
+export const exists = (path: string): Promise<boolean> => getPlatform().exists(path);
+export const mkdir = (path: string, recursive = true): Promise<void> => getPlatform().mkdir(path, recursive);
+export const readDir = (path: string): Promise<DirEntry[]> => getPlatform().readDir(path);
+export const remove = (path: string): Promise<void> => getPlatform().remove(path);
+export const homeDir = (): Promise<string> => getPlatform().homeDir();
+export const join = (...parts: string[]): Promise<string> => getPlatform().join(...parts);
 
-export const getAppVersion = (): Promise<string> => api().getAppVersion();
-export const getUpdateState = (): Promise<UpdateState> => api().getUpdateState();
-export const checkForUpdates = (): Promise<void> => api().checkForUpdates();
-export const downloadUpdate = (): Promise<void> => api().downloadUpdate();
-export const installUpdate = (): Promise<void> => api().installUpdate();
-export const getUpdateSettings = (): Promise<UpdateSettings> => api().getUpdateSettings();
+/** Where app data lives on this host. Prefer `appDataPath()` in `appData.ts`. */
+export const appDataDir = (): Promise<string> => getPlatform().appDataDir();
+
+/** Empty string where the host cannot report one. */
+export const getAppVersion = (): Promise<string> => getPlatform().getAppVersion();
+
+// Update operations stay inert rather than rejecting where canAutoUpdate() is false.
+export const getUpdateState = (): Promise<UpdateState> => getPlatform().getUpdateState();
+export const checkForUpdates = (): Promise<void> => getPlatform().checkForUpdates();
+export const downloadUpdate = (): Promise<void> => getPlatform().downloadUpdate();
+export const installUpdate = (): Promise<void> => getPlatform().installUpdate();
+export const getUpdateSettings = (): Promise<UpdateSettings> => getPlatform().getUpdateSettings();
 export const setUpdateSettings = (patch: Partial<UpdateSettings>): Promise<UpdateSettings> =>
-  api().setUpdateSettings(patch);
-export const openReleasePage = (): Promise<void> => api().openReleasePage();
+  getPlatform().setUpdateSettings(patch);
+export const openReleasePage = (): Promise<void> => getPlatform().openReleasePage();
 export const onUpdateState = (listener: (state: UpdateState) => void): (() => void) =>
-  api().onUpdateState(listener);
+  getPlatform().onUpdateState(listener);
