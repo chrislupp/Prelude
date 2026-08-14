@@ -80,7 +80,6 @@
       "onlyLoadAppFromAsar": true,
       "grantFileProtocolExtraPrivileges": false
     },
-    "forceCodeSigning": true,
     "publish": [
       {
         "provider": "github",
@@ -118,11 +117,23 @@
       ],
       "icon": "build/icon.icns",
       "hardenedRuntime": true,
-      "notarize": true
+      "notarize": true,
+      "forceCodeSigning": true
     },
     "win": {
-      "target": "nsis",
-      "icon": "build/icon.ico"
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "forceCodeSigning": false
+    },
+    "nsis": {
+      "artifactName": "${productName}-Setup-${version}.${ext}"
     },
     "linux": {
       "target": [
