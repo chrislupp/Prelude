@@ -231,17 +231,26 @@ the corresponding release and comparison links at the end of the file.
   target it.
 - CI (`.github/workflows/ci.yml`) builds and tests pushes to `main`, `develop`,
   `release/*`, and `support/*`, plus pull requests into `main` or `develop`.
-  Pull requests into `develop` also run Bun dependency auditing and a secret
-  scan.
+  Pull requests additionally build, test, and smoke-test packaging on Windows;
+  pushes do not, because the point is to catch a Windows-only break before it
+  reaches a tag, not to re-run it on every merge. Pull requests into `develop`
+  also run Bun dependency auditing and a secret scan.
 - The label-driven release pipeline (`.github/workflows/release.yml`) runs when
   a labeled PR is merged into `main`. It requires exactly one release label
   (`release` or `prerelease`) and one version-bump label (`major`, `minor`, or
   `patch`). Prereleases additionally require exactly one qualifier (`alpha`,
   `beta`, or `rc`). It updates `package.json` and `CHANGELOG.md`, creates a
   signed commit and tag, builds and validates a universal signed/notarized
-  macOS DMG and zip plus a Linux AppImage and `.deb`, creates the GitHub
-  Release with those installers and their update feeds, and merges `main` back
-  into `develop` (or opens a conflict-resolution PR).
+  macOS DMG and zip, a Linux AppImage and `.deb`, and an x64 Windows NSIS
+  installer, creates the GitHub Release with those installers and their update
+  feeds, and merges `main` back into `develop` (or opens a
+  conflict-resolution PR).
+- `forceCodeSigning` is set on the `mac` block, not at the top level, and the
+  `win` block sets it to `false`. The Windows installer ships unsigned on
+  purpose, so hoisting the flag back to the top level would fail the Windows
+  release job rather than sign anything. Do not give the Windows job
+  `CSC_LINK`: electron-builder reads that variable on every platform and would
+  try to sign with an Apple certificate.
 - The release commit and tag are pushed before any installer is built, so a
   build failure leaves a tag behind with no GitHub Release. Recovery depends on
   why the build failed:
