@@ -16,7 +16,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Key on the branch under test, not on the ref. A pull request whose head is
+  # itself in the push list above — `develop` into `main` is the release path —
+  # otherwise lands in two groups (`refs/heads/develop` and `refs/pull/N/merge`)
+  # and builds the same commit twice. Both events resolve to `develop` here, so
+  # the second cancels the first.
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
