@@ -9,6 +9,22 @@ export interface PairConnection {
   inputName: string;
 }
 
+/**
+ * Drivers and solvers don't map an output to an input — they drive (or receive
+ * feedback of) a variable that lives on another element, so their connections
+ * carry a single variable name on both sides (outputName === inputName).
+ */
+export function isDriverLike(el: N2Element | null): boolean {
+  return el?.type === "driver" || el?.type === "solver";
+}
+
+/**
+ * Row key for the driver's side of the patch bay, which is one port rather than
+ * a variable list. The NUL puts it beyond the reach of any variable name, and
+ * stays written as an escape: a raw one would make this file binary to git.
+ */
+const DRIVER_PORT = "\u0000driver";
+
 interface ConnectionPopoverProps {
   open: boolean;
   onClose: () => void;
@@ -33,6 +49,10 @@ interface PortGeom {
  * inputs on the right. Click an output then an input (either order) to wire
  * them; click a wired pair — or the wire itself — to disconnect. Variables
  * themselves are managed on the elements, not here.
+ *
+ * When one side is a driver or solver it has no variables of its own to pair
+ * with, so its column collapses to a single port and only the other element's
+ * candidates are listed. One click on a candidate couples it by name.
  */
 export default function ConnectionPopover({ open, onClose, source, target, connections, onAdd, onRemove, anchorX, anchorY }: ConnectionPopoverProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -107,16 +127,42 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
 
   if (!open || !source || !target) return null;
 
+  // Which column, if either, belongs to a driver. Two of them have nothing to
+  // couple by name, and the matrix opens no cell for that pair, so it simply
+  // falls through to pair mode.
+  const driverSide: Side | null =
+    isDriverLike(source) === isDriverLike(target) ? null : isDriverLike(source) ? "out" : "in";
+
   // Wired legacy names may not exist on the element's lists — union them in
   // so every connection has visible endpoints.
-  const outputs = [...new Set([...source.outputs, ...connections.map((c) => c.outputName)])];
-  const inputs = [...new Set([...target.inputs, ...connections.map((c) => c.inputName)])];
+  const outputs = driverSide === "out" ? [] : [...new Set([...source.outputs, ...connections.map((c) => c.outputName)])];
+  const inputs = driverSide === "in" ? [] : [...new Set([...target.inputs, ...connections.map((c) => c.inputName)])];
 
   const isWired = (out: string, inp: string) => connections.some((c) => c.outputName === out && c.inputName === inp);
+  // In driver mode the element side is whichever column the driver isn't, and
+  // this same expression already reads that side's name off the connection.
   const wireCount = (side: Side, name: string) =>
-    connections.filter((c) => (side === "out" ? c.outputName === name : c.inputName === name)).length;
+    name === DRIVER_PORT
+      ? connections.length
+      : connections.filter((c) => (side === "out" ? c.outputName === name : c.inputName === name)).length;
+
+  // One click couples the variable to the driver by name. An existing coupling
+  // is removed with the names it was stored under, so a legacy mismatched pair
+  // still clears instead of leaving a stale wire behind.
+  const handleDriverVarClick = (name: string) => {
+    const wired = connections.filter((c) => (driverSide === "out" ? c.inputName : c.outputName) === name);
+    if (wired.length > 0) {
+      for (const c of wired) onRemove(c.outputName, c.inputName);
+      return;
+    }
+    onAdd(name, name);
+  };
 
   const handleRowClick = (side: Side, name: string) => {
+    if (driverSide) {
+      handleDriverVarClick(name);
+      return;
+    }
     if (!selected) {
       setSelected({ side, name });
       return;
@@ -162,6 +208,29 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
     else rowRefs.current.delete(key);
   };
 
+  // The driver's whole column: one static port every wire lands on.
+  const driverRow = (side: Side) => {
+    const el = side === "out" ? source : target;
+    return (
+      <div
+        ref={setRowRef(`${side}:${DRIVER_PORT}`)}
+        className={`flex w-full items-center gap-1.5 rounded-md border border-dashed border-chrome-700 px-2 py-1 text-xs ${
+          side === "out" ? "justify-end text-right" : ""
+        } ${connections.length > 0 ? "text-accent-300" : "text-chrome-300"}`}
+        data-testid="driver-port"
+      >
+        {side === "in" && port(side, DRIVER_PORT)}
+        <span className="truncate font-medium">{el.name}</span>
+        {side === "out" && port(side, DRIVER_PORT)}
+      </div>
+    );
+  };
+
+  const columnTitle = (side: Side) => {
+    if (driverSide !== side) return side === "out" ? "Outputs" : "Inputs";
+    return (side === "out" ? source : target).type === "solver" ? "Solver" : "Driver";
+  };
+
   return (
     <div
       ref={popoverRef}
@@ -196,8 +265,9 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
       <div ref={bayRef} className="relative">
         <div className="grid grid-cols-2 gap-x-16">
           <div>
-            <p className="mb-1 text-right text-[11px] font-medium uppercase tracking-wide text-chrome-400">Outputs</p>
+            <p className="mb-1 text-right text-[11px] font-medium uppercase tracking-wide text-chrome-400">{columnTitle("out")}</p>
             <div className="flex flex-col gap-0.5" data-testid="output-list">
+              {driverSide === "out" && driverRow("out")}
               {outputs.map((name) => (
                 <button
                   key={name}
@@ -211,12 +281,15 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
                   {port("out", name)}
                 </button>
               ))}
-              {outputs.length === 0 && <p className="px-2 py-1 text-right text-xs text-chrome-500">No outputs.</p>}
+              {driverSide !== "out" && outputs.length === 0 && (
+                <p className="px-2 py-1 text-right text-xs text-chrome-500">No outputs.</p>
+              )}
             </div>
           </div>
           <div>
-            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-chrome-400">Inputs</p>
+            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-chrome-400">{columnTitle("in")}</p>
             <div className="flex flex-col gap-0.5" data-testid="input-list">
+              {driverSide === "in" && driverRow("in")}
               {inputs.map((name) => (
                 <button
                   key={name}
@@ -230,15 +303,15 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
                   <span className="truncate">{name}</span>
                 </button>
               ))}
-              {inputs.length === 0 && <p className="px-2 py-1 text-xs text-chrome-500">No inputs.</p>}
+              {driverSide !== "in" && inputs.length === 0 && <p className="px-2 py-1 text-xs text-chrome-500">No inputs.</p>}
             </div>
           </div>
         </div>
 
         <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible">
           {connections.map((c) => {
-            const from = ports[`out:${c.outputName}`];
-            const to = ports[`in:${c.inputName}`];
+            const from = ports[driverSide === "out" ? `out:${DRIVER_PORT}` : `out:${c.outputName}`];
+            const to = ports[driverSide === "in" ? `in:${DRIVER_PORT}` : `in:${c.inputName}`];
             if (!from || !to) return null;
             const bend = Math.max(24, (to.x - from.x) / 2);
             const d = `M ${from.x} ${from.y} C ${from.x + bend} ${from.y}, ${to.x - bend} ${to.y}, ${to.x} ${to.y}`;
@@ -263,9 +336,11 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
       </div>
 
       <p className="mt-2 text-[11px] text-chrome-400">
-        {selected
-          ? `Wiring ${selected.name} — click an ${selected.side === "out" ? "input" : "output"} to connect · Esc to cancel`
-          : "Click an output, then an input to wire them · click a wire to remove it"}
+        {driverSide
+          ? `Click a variable to couple it with ${(driverSide === "out" ? source : target).name} · click a wire to remove it`
+          : selected
+            ? `Wiring ${selected.name} — click an ${selected.side === "out" ? "input" : "output"} to connect · Esc to cancel`
+            : "Click an output, then an input to wire them · click a wire to remove it"}
       </p>
     </div>
   );
