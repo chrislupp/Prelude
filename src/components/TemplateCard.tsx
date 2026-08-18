@@ -4,10 +4,12 @@
 import type { N2Template } from "mdo-n2";
 import { elementTypeLabel } from "../utils/elementTypeLabels";
 
-/** The rail button that moves a type between the two columns. */
+/** The full-height action button on one edge of a card. */
 export interface CardArrow {
-  /** "right" adds to the diagram, "left" removes from it. */
+  /** Which edge the rail sits on; a left rail reads as destructive. */
   side: "left" | "right";
+  /** "trash" for a delete; the arrow points the way the type is moving. */
+  variant?: "arrow" | "trash";
   label: string;
   onClick: () => void;
   testId: string;
@@ -25,8 +27,6 @@ interface TemplateCardProps {
   instanceCount?: number;
   /** Built-in cards only, e.g. "Read-only". */
   badge?: string;
-  /** Library cards only: the diagram already holds a copy of this type. */
-  inDiagram?: boolean;
   arrow?: CardArrow;
   /** Flashes the card that was just added to the diagram. */
   isNew?: boolean;
@@ -101,8 +101,19 @@ function ArrowRail({ arrow }: { arrow: CardArrow }) {
         aria-hidden="true"
         className="h-4 w-4"
       >
-        <line x1={pointsLeft ? 19 : 5} y1="12" x2={pointsLeft ? 5 : 19} y2="12" />
-        <polyline points={pointsLeft ? "12 5 5 12 12 19" : "12 5 19 12 12 19"} />
+        {arrow.variant === "trash" ? (
+          <>
+            <polyline points="3 6 5 6 21 6" />
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+            <line x1="10" y1="11" x2="10" y2="17" />
+            <line x1="14" y1="11" x2="14" y2="17" />
+          </>
+        ) : (
+          <>
+            <line x1={pointsLeft ? 19 : 5} y1="12" x2={pointsLeft ? 5 : 19} y2="12" />
+            <polyline points={pointsLeft ? "12 5 5 12 12 19" : "12 5 19 12 12 19"} />
+          </>
+        )}
       </svg>
     </button>
   );
@@ -120,7 +131,6 @@ export default function TemplateCard({
   selected,
   instanceCount,
   badge,
-  inDiagram,
   arrow,
   isNew,
 }: TemplateCardProps) {
@@ -160,15 +170,6 @@ export default function TemplateCard({
               className="shrink-0 rounded bg-accent-500/15 px-1.5 py-0.5 font-mono text-[10px] text-accent-300"
             >
               ×{instanceCount}
-            </span>
-          )}
-          {inDiagram && (
-            <span
-              data-testid="template-card-in-diagram"
-              title="This diagram already has a copy of this type"
-              className="shrink-0 rounded-full bg-accent-500/15 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-accent-300"
-            >
-              In diagram
             </span>
           )}
           {badge && (

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import * as d3 from "d3";
 import { N2Data, isCollapsedContainer, buildVisibilityMap, remapProcessSteps } from "mdo-n2";
@@ -10,7 +10,7 @@ import Toolbar from "../components/Toolbar";
 import { downloadFrameSVG, downloadFramePDF } from "../utils/exportDiagram";
 import ExportControls from "../components/ExportControls";
 import type { ExportFormat } from "../components/ExportControls";
-import AddElementModal from "../components/AddElementModal";
+import AddElementModal, { numberedElementId } from "../components/AddElementModal";
 import type { ElementValues } from "../components/AddElementModal";
 import AddElementMenu from "../components/AddElementMenu";
 import type { N2Template } from "mdo-n2";
@@ -29,6 +29,7 @@ import { useTheme } from "../context/ThemeContext";
 import { useDiagramStyle } from "../context/DiagramStyleContext";
 import type { ToolMode } from "../components/Toolbar";
 import { useDiagram } from "../context/DiagramContext";
+import { useTemplateLibrary, elementTypeChoices } from "../hooks/useTemplateLibrary";
 import { saveDiagramFile } from "../utils/diagramFile";
 import { CONTAINER_TYPES, walkElements, walkVisibleElements } from "../utils/elementTree";
 import { createWheelNavigationClassifier } from "../utils/wheelNavigation";
@@ -113,7 +114,6 @@ export default function N2Diagram() {
   const [insertIndex, setInsertIndex] = useState<number | null>(null);
   const [insertParentId, setInsertParentId] = useState<string | null>(null);
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
-  const [selectedTemplate, setSelectedTemplate] = useState<N2Template | null>(null);
   const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
   const dataRef = useRef<N2Data>(new N2Data());
   const [editingElement, setEditingElement] = useState<{ id: string; values: ElementValues } | null>(null);
@@ -144,6 +144,13 @@ export default function N2Diagram() {
   const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
   const { theme } = useTheme();
   const { styleInput: diagramStyleInput, boundary: styleBoundary } = useDiagramStyle();
+  const { library } = useTemplateLibrary();
+  // Keyed on n2Data rather than its templates array, which every commit mutates
+  // in place — the identity that actually changes is the diagram's.
+  const typeChoices = useMemo(
+    () => elementTypeChoices(n2Data?.templates ?? [], library),
+    [n2Data, library],
+  );
   const [settingsOpen, setSettingsOpen] = useState(false);
   const undoRef = useRef(undo);
   undoRef.current = undo;
@@ -1973,26 +1980,47 @@ export default function N2Diagram() {
     }
   };
 
-  const handleAddElement = (name: string, id: string, type: string, inputs: string[], outputs: string[], templateId?: string, parentId?: string | null) => {
+  const allElementEntries = n2Data ? walkElements(n2Data.disciplines) : [];
+  const allIds = allElementEntries.map(({ el }) => el.id);
+
+  const handleAddElement = (name: string, id: string, type: string, inputs: string[], outputs: string[], _templateId?: string, parentId?: string | null) => {
     const effectiveParent = parentId ?? undefined;
     // The clicked gap's index only applies if the user kept that placement
     const index = effectiveParent === (insertParentId ?? undefined) ? insertIndex ?? undefined : undefined;
-    addElement(name, id, type, index, inputs, outputs, templateId, effectiveParent);
+    addElement(name, id, type, index, inputs, outputs, undefined, effectiveParent);
     setInsertIndex(null);
     setInsertParentId(null);
-    setSelectedTemplate(null);
   };
 
+  // Only the custom path still needs the form; a type already answers every
+  // question it would ask.
   const showAddModal = insertIndex !== null && menuAnchor === null;
 
   const handleMenuSelectCustom = () => {
     setMenuAnchor(null);
-    setSelectedTemplate(null);
   };
 
+  /**
+   * Places the element at once, named after the type, rather than opening a form
+   * to confirm what the type already said. Renaming is a click on the element
+   * away, and costs nothing when the default was what you wanted.
+   */
   const handleMenuSelectTemplate = (tmpl: N2Template) => {
+    // Every element of a type carries that type's name; only the id has to be
+    // unique, so that is the one that gets numbered.
+    addElement(
+      tmpl.name,
+      numberedElementId(tmpl.name, allIds),
+      tmpl.type,
+      insertIndex ?? undefined,
+      [...tmpl.inputs],
+      [...tmpl.outputs],
+      tmpl,
+      insertParentId ?? undefined,
+    );
     setMenuAnchor(null);
-    setSelectedTemplate(tmpl);
+    setInsertIndex(null);
+    setInsertParentId(null);
   };
 
   const handleMenuClose = () => {
@@ -2008,8 +2036,6 @@ export default function N2Diagram() {
     }
   };
 
-  const allElementEntries = n2Data ? walkElements(n2Data.disciplines) : [];
-  const allIds = allElementEntries.map(({ el }) => el.id);
   const containerOptions = allElementEntries
     .filter(({ el }) => CONTAINER_TYPES.has(el.type))
     .map(({ el }) => ({ id: el.id, name: el.name }));
@@ -2091,17 +2117,15 @@ export default function N2Diagram() {
         onClose={handleMenuClose}
         onSelectCustom={handleMenuSelectCustom}
         onSelectTemplate={handleMenuSelectTemplate}
-        templates={n2Data?.templates ?? []}
+        choices={typeChoices}
         anchorX={menuAnchor?.x ?? 0}
         anchorY={menuAnchor?.y ?? 0}
       />
       <AddElementModal
         open={showAddModal}
-        onClose={() => { setInsertIndex(null); setInsertParentId(null); setSelectedTemplate(null); }}
+        onClose={() => { setInsertIndex(null); setInsertParentId(null); }}
         onSubmit={handleAddElement}
         existingIds={allIds}
-        templates={selectedTemplate ? [selectedTemplate] : []}
-        preselectedTemplateId={selectedTemplate?.id}
         containers={containerOptions}
         defaultParentId={insertParentId ?? undefined}
       />

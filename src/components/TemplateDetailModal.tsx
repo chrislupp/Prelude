@@ -11,7 +11,6 @@ interface TemplateDetailModalProps {
   onClose: () => void;
   instanceCount?: number;
   badge?: string;
-  inDiagram?: boolean;
   /** Every action for this type; the parent owns all behavior. */
   actions?: React.ReactNode;
 }
@@ -44,7 +43,6 @@ export default function TemplateDetailModal({
   onClose,
   instanceCount,
   badge,
-  inDiagram,
   actions,
 }: TemplateDetailModalProps) {
   // Escape closes this modal rather than falling through to the page handler,
@@ -93,14 +91,6 @@ export default function TemplateDetailModal({
               className="rounded-full border border-chrome-700 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-chrome-400"
             >
               {badge}
-            </span>
-          )}
-          {inDiagram && (
-            <span
-              data-testid="template-detail-in-diagram"
-              className="rounded-full bg-accent-500/15 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-accent-300"
-            >
-              In diagram
             </span>
           )}
           {instanceCount !== undefined && instanceCount > 0 && (

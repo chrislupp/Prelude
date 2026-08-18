@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Features
+
+- Element types can now be used straight from the add-element menu on the diagram. The menu lists your saved types and the built-in ones alongside the types the diagram already defines, so placing an optimizer no longer means visiting the Element Types screen first to copy it across. Choosing a library type adds it to the diagram behind the scenes, as part of the same step that places the element — and as a single undo. Placing the same type again links to the copy already there rather than accumulating near-duplicates, and a type you have edited in this diagram keeps your edits.
+- Choosing a type from the add-element menu now places the element immediately, without stopping at a form. The element takes the type's name and its ports, since the type already answers everything the form used to ask. Every element of a type carries that type's name, so the id is what tells them apart: it is numbered from the name, starting at one — `doe_1`, `doe_2`, and so on. Anything you want to change afterwards — the name, the id, where it sits — is a click on the element away. Adding a custom element still opens the form, because there is nothing to default from.
+- Simplified the Element Types screen to the types this diagram actually uses. It previously showed the library in a second column purely so types could be shuttled into the diagram before use, which is now unnecessary. Editing a type, saving one up to the library, and removing one all work as before, and the type filter and name search now narrow that single list. The library itself is still managed on the Element Library screen.
+
 ## [0.4.0] - 2026-08-14
 
 ### Features

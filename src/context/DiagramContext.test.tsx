@@ -4,7 +4,7 @@
 import { describe, it, expect } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { N2Data } from "mdo-n2";
+import { N2Data, N2Template } from "mdo-n2";
 import { DiagramProvider, useDiagram } from "./DiagramContext";
 
 const wrapper = ({ children }: { children: ReactNode }) => <DiagramProvider>{children}</DiagramProvider>;
@@ -365,5 +365,127 @@ describe("saved views", () => {
       changed = result.current.applyViewCollapse(["g1"]);
     });
     expect(changed).toBe(false);
+  });
+});
+
+describe("element types", () => {
+  const libraryType = (name = "SNOPT", type = "driver") => {
+    const tmpl = new N2Template("builtin_snopt", name, type);
+    // The shipped catalog is frozen; the diagram must end up with its own arrays.
+    tmpl.inputs = Object.freeze(["obj"]) as unknown as string[];
+    tmpl.outputs = Object.freeze(["x"]) as unknown as string[];
+    return tmpl;
+  };
+
+  const addFrom = (result: { current: ReturnType<typeof useDiagram> }, tmpl: N2Template, id = "opt") =>
+    act(() => result.current.addElement(id, id, tmpl.type, undefined, [...tmpl.inputs], [...tmpl.outputs], tmpl));
+
+  it("copies a library type into the diagram when an element uses it", () => {
+    const { result } = setup();
+    const tmpl = libraryType();
+
+    addFrom(result, tmpl);
+
+    const templates = result.current.n2Data!.templates;
+    expect(templates).toHaveLength(1);
+    // The diagram gets its own id, slugged from the name, not the library's.
+    expect(templates[0]!.id).toBe("snopt");
+    expect(templates[0]!.name).toBe("SNOPT");
+    expect(templates[0]!.type).toBe("driver");
+    expect(result.current.n2Data!.disciplines[0]!.templateId).toBe("snopt");
+  });
+
+  it("gives the diagram mutable copies of a frozen library type's ports", () => {
+    const { result } = setup();
+    const tmpl = libraryType();
+
+    addFrom(result, tmpl);
+
+    const copy = result.current.n2Data!.templates[0]!;
+    expect(copy.inputs).toEqual(["obj"]);
+    expect(Object.isFrozen(copy.inputs)).toBe(false);
+    expect(copy.inputs).not.toBe(tmpl.inputs);
+    expect(copy.outputs).not.toBe(tmpl.outputs);
+  });
+
+  it("reuses the diagram's existing type rather than piling up copies", () => {
+    const { result } = setup();
+    const tmpl = libraryType();
+
+    addFrom(result, tmpl, "opt1");
+    addFrom(result, tmpl, "opt2");
+
+    expect(result.current.n2Data!.templates).toHaveLength(1);
+    expect(result.current.n2Data!.disciplines.map((d) => d.templateId)).toEqual(["snopt", "snopt"]);
+  });
+
+  it("links to a same-named type the diagram already had, keeping its edits", () => {
+    const { result } = setup();
+    act(() => result.current.addTemplate("SNOPT", "driver", ["my_obj"], []));
+
+    addFrom(result, libraryType());
+
+    const templates = result.current.n2Data!.templates;
+    expect(templates).toHaveLength(1);
+    // The user's own version wins; the library copy does not overwrite it.
+    expect(templates[0]!.inputs).toEqual(["my_obj"]);
+    expect(result.current.n2Data!.disciplines[0]!.templateId).toBe(templates[0]!.id);
+  });
+
+  it("keeps a differently named library type separate", () => {
+    const { result } = setup();
+
+    addFrom(result, libraryType("SNOPT"), "opt1");
+    addFrom(result, libraryType("IPOPT"), "opt2");
+
+    expect(result.current.n2Data!.templates.map((t) => t.name)).toEqual(["SNOPT", "IPOPT"]);
+    expect(result.current.n2Data!.templates.map((t) => t.id)).toEqual(["snopt", "ipopt"]);
+  });
+
+  it("adds the element and its type as one undoable step", () => {
+    const { result } = setup();
+
+    addFrom(result, libraryType());
+    expect(result.current.n2Data!.templates).toHaveLength(1);
+
+    act(() => result.current.undo());
+
+    // A half-undo would strand a type no element uses.
+    expect(result.current.n2Data!.disciplines).toEqual([]);
+    expect(result.current.n2Data!.templates).toEqual([]);
+  });
+
+  it("leaves an element unlinked when no type is given", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("A", "a", "explicit"));
+
+    expect(result.current.n2Data!.disciplines[0]!.templateId).toBeUndefined();
+    expect(result.current.n2Data!.templates).toEqual([]);
+  });
+
+  it("propagates a type edit to every element linked to it", () => {
+    const { result } = setup();
+    const tmpl = libraryType();
+    addFrom(result, tmpl, "opt1");
+    addFrom(result, tmpl, "opt2");
+
+    act(() => result.current.updateTemplate("snopt", "SNOPT", "solver", ["a"], ["b"]));
+
+    for (const el of result.current.n2Data!.disciplines) {
+      expect(el.type).toBe("solver");
+      expect(el.inputs).toEqual(["a"]);
+      expect(el.outputs).toEqual(["b"]);
+    }
+  });
+
+  it("unlinks rather than deletes the elements when a type is removed", () => {
+    const { result } = setup();
+    addFrom(result, libraryType());
+
+    act(() => result.current.removeTemplate("snopt"));
+
+    expect(result.current.n2Data!.templates).toEqual([]);
+    expect(result.current.n2Data!.disciplines).toHaveLength(1);
+    expect(result.current.n2Data!.disciplines[0]!.templateId).toBeUndefined();
   });
 });

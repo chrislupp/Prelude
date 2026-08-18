@@ -14,20 +14,6 @@ export function uniqueTemplateName(name: string, taken: readonly string[]): stri
   return `${name} (${n})`;
 }
 
-/**
- * True when `taken` already holds `name` or one of the " (n)" copies
- * `uniqueTemplateName` would have produced from it. Library types carry no link
- * to the diagram types made from them, so the name is the only trail back.
- */
-export function hasNamedCopy(name: string, taken: readonly string[]): boolean {
-  return taken.some((candidate) => {
-    if (candidate === name) return true;
-    if (!candidate.startsWith(`${name} (`) || !candidate.endsWith(")")) return false;
-    const suffix = candidate.slice(name.length + 2, -1);
-    return /^\d+$/.test(suffix);
-  });
-}
-
 /** Slugs a name into a filename-safe id, suffixed with `_2`, `_3`, … when taken. */
 export function slugTemplateId(name: string, existingIds: Iterable<string>): string {
   const base =
