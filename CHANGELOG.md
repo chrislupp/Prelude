@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Clicking a cell now always opens the connection popover, including where the two elements leave only one possible pairing. That case used to wire itself and close, which made the same click do two different things depending on how many variables happened to be declared, and left the connection you had just made unexplained. It now takes one more click and shows you what was wired.
 - Simplified the Element Types screen to the types this diagram actually uses. It previously showed the library in a second column purely so types could be shuttled into the diagram before use, which is now unnecessary. Editing a type, saving one up to the library, and removing one all work as before, and the type filter and name search now narrow that single list. The library itself is still managed on the Element Library screen.
 
+### Documentation & Infrastructure
+
+- Stopped continuous integration building the same commit twice. A pull request opened from a branch that is also built on push — `develop` into `main`, which is how every release is made — matched both triggers, and the two runs were grouped separately, so neither replaced the other. They now share a group keyed on the branch, leaving the pull request's run, which covers Windows as well.
+
 ## [0.4.0] - 2026-08-14
 
 ### Features
