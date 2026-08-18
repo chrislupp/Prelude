@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-08-18
+
 ### Features
 
 - Element types can now be used straight from the add-element menu on the diagram. The menu lists your saved types and the built-in ones alongside the types the diagram already defines, so placing an optimizer no longer means visiting the Element Types screen first to copy it across. Choosing a library type adds it to the diagram behind the scenes, as part of the same step that places the element — and as a single undo. Placing the same type again links to the copy already there rather than accumulating near-duplicates, and a type you have edited in this diagram keeps your edits.
@@ -142,5 +144,7 @@ change before the first stable major release.
 
 [0.3.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.3.0
 
-[Unreleased]: https://github.com/chrislupp/Catinaccio/compare/0.4.0...HEAD
 [0.4.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.4.0
+
+[Unreleased]: https://github.com/chrislupp/Catinaccio/compare/0.5.0...HEAD
+[0.5.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.5.0
