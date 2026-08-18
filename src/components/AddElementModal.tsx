@@ -31,6 +31,20 @@ function uniqueId(base: string, existing: string[]): string {
   return `${base}_${n}`;
 }
 
+/**
+ * A numbered id for `name`: `doe_1`, `doe_2`, … Used where an element is placed
+ * from a type and the modal never opens to have the id reviewed. Every element
+ * of a type shares that type's name, so the id is what tells them apart — and a
+ * bare `doe` sitting next to `doe_2` would read as if the first were special.
+ * The base falls back, because a skipped modal cannot report an empty id.
+ */
+export function numberedElementId(name: string, existing: string[]): string {
+  const base = slugify(name) || "element";
+  let n = 1;
+  while (existing.includes(`${base}_${n}`)) n++;
+  return `${base}_${n}`;
+}
+
 export interface ElementValues {
   name: string;
   id: string;
@@ -48,9 +62,9 @@ interface AddElementModalProps {
   mode?: "add" | "edit";
   initialValues?: ElementValues;
   existingIds?: string[];
+  /** Edit mode only: used to name the type a linked element points at. */
   templates?: N2Template[];
   onUnlink?: (elementId: string) => void;
-  preselectedTemplateId?: string;
   /** Group/partition elements this element may be placed inside (excluding itself and its subtree). */
   containers?: { id: string; name: string }[];
   /** Pre-selected parent in add mode (e.g. when adding via a gap button inside a container). */
@@ -64,7 +78,7 @@ interface AddElementModalProps {
   };
 }
 
-export default function AddElementModal({ open, onClose, onSubmit, mode = "add", initialValues, existingIds = [], templates = [], onUnlink, preselectedTemplateId, containers = [], defaultParentId, memberEditing }: AddElementModalProps) {
+export default function AddElementModal({ open, onClose, onSubmit, mode = "add", initialValues, existingIds = [], templates = [], onUnlink, containers = [], defaultParentId, memberEditing }: AddElementModalProps) {
   const [name, setName] = useState("");
   const [id, setId] = useState("");
   const [type, setType] = useState<string>("explicit");
@@ -73,20 +87,17 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
   const [outputs, setOutputs] = useState<string[]>([]);
   const [inputText, setInputText] = useState("");
   const [outputText, setOutputText] = useState("");
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
   const [isLinked, setIsLinked] = useState(false);
   const [parentId, setParentId] = useState<string>("");
   const [memberToAdd, setMemberToAdd] = useState("");
   const nameInputRef = useRef<HTMLInputElement>(null);
 
-  // Get type from selected template when one is active
-  const selectedTemplate = selectedTemplateId ? templates.find((t) => t.id === selectedTemplateId) : undefined;
-  const effectiveType = selectedTemplate ? selectedTemplate.type : type;
+  const supportsIO = IO_SUPPORTED_TYPES.has(type);
 
-  const supportsIO = IO_SUPPORTED_TYPES.has(effectiveType);
-
-  // I/O is read-only when a template is active
-  const isTemplateActive = selectedTemplateId !== "" || isLinked;
+  // A linked element's type owns its I/O, so the fields are read-only until it
+  // is unlinked. Adding never lands here: a type is chosen from the add menu,
+  // which places the element outright.
+  const isTemplateActive = isLinked;
 
   // Reset state when modal opens
   useEffect(() => {
@@ -98,7 +109,6 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         setIdManuallyEdited(true);
         setInputs(initialValues.inputs ? [...initialValues.inputs] : []);
         setOutputs(initialValues.outputs ? [...initialValues.outputs] : []);
-        setSelectedTemplateId("");
         setIsLinked(!!initialValues.templateId);
         setParentId(initialValues.parentId ?? "");
       } else {
@@ -108,7 +118,6 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         setIdManuallyEdited(false);
         setInputs([]);
         setOutputs([]);
-        setSelectedTemplateId(preselectedTemplateId ?? "");
         setIsLinked(false);
         setParentId(defaultParentId ?? "");
       }
@@ -117,29 +126,10 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
       setMemberToAdd("");
       requestAnimationFrame(() => nameInputRef.current?.focus());
     }
-  }, [open, mode, initialValues, preselectedTemplateId, defaultParentId]);
-
-  // When a template is selected in add mode, populate I/O from template
-  useEffect(() => {
-    if (mode !== "add" || !selectedTemplateId) return;
-    const tmpl = templates.find((t) => t.id === selectedTemplateId);
-    if (tmpl) {
-      setInputs([...tmpl.inputs]);
-      setOutputs([...tmpl.outputs]);
-    }
-  }, [selectedTemplateId, mode, templates]);
+  }, [open, mode, initialValues, defaultParentId]);
 
   const handleTypeChange = (newType: string) => {
     setType(newType);
-  };
-
-  const handleTemplateChange = (templateId: string) => {
-    setSelectedTemplateId(templateId);
-    if (!templateId) {
-      // Back to custom — reset I/O
-      setInputs([]);
-      setOutputs([]);
-    }
   };
 
   const handleUnlink = () => {
@@ -184,14 +174,12 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
   const canSubmit = name.trim() !== "" && trimmedId !== "" && !isDuplicateId;
   const isEdit = mode === "edit";
 
-  // Determine the templateId to submit
-  const submitTemplateId = isEdit
-    ? (isLinked ? initialValues?.templateId : undefined)
-    : (selectedTemplateId || undefined);
+  // An edit keeps the element on its type unless the user unlinked it.
+  const submitTemplateId = isEdit && isLinked ? initialValues?.templateId : undefined;
 
   const handleSubmit = () => {
     if (canSubmit) {
-      onSubmit(name.trim(), id.trim(), effectiveType, supportsIO ? inputs : [], supportsIO ? outputs : [], submitTemplateId, parentId || null);
+      onSubmit(name.trim(), id.trim(), type, supportsIO ? inputs : [], supportsIO ? outputs : [], submitTemplateId, parentId || null);
     }
   };
 
@@ -239,48 +227,24 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           </div>
         )}
 
-        {/* Template selector (add mode only, shown before type, hidden when preselected) */}
-        {mode === "add" && templates.length > 0 && !preselectedTemplateId && (
-          <>
-            <label className="mb-1 block text-sm font-medium text-chrome-300">Template</label>
-            <select
-              value={selectedTemplateId}
-              onChange={(e) => handleTemplateChange(e.target.value)}
-              className="mb-3 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-              data-testid="template-select"
-            >
-              <option value="">Custom element</option>
-              {templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </>
-        )}
-
-        {/* Type selector: hidden when a template is selected (template defines the type) */}
-        {!selectedTemplateId && (
-          <>
-            <label className="mb-1 block text-sm font-medium text-chrome-300">Type</label>
-            <select
-              value={type}
-              onChange={(e) => handleTypeChange(e.target.value)}
-              disabled={isLinked}
-              className={`mb-3 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 ${isLinked ? "opacity-60" : ""}`}
-              data-testid="element-type-select"
-            >
-              {(memberEditing && memberEditing.members.length > 0
-                ? ELEMENT_TYPES.filter((t) => t.value === "group" || t.value === "partition")
-                : ELEMENT_TYPES
-              ).map((t) => (
-                <option key={t.value} value={t.value}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
-          </>
-        )}
+        {/* A linked element takes its type from the type it points at. */}
+        <label className="mb-1 block text-sm font-medium text-chrome-300">Type</label>
+        <select
+          value={type}
+          onChange={(e) => handleTypeChange(e.target.value)}
+          disabled={isLinked}
+          className={`mb-3 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 ${isLinked ? "opacity-60" : ""}`}
+          data-testid="element-type-select"
+        >
+          {(memberEditing && memberEditing.members.length > 0
+            ? ELEMENT_TYPES.filter((t) => t.value === "group" || t.value === "partition")
+            : ELEMENT_TYPES
+          ).map((t) => (
+            <option key={t.value} value={t.value}>
+              {t.label}
+            </option>
+          ))}
+        </select>
 
         <label className="mb-1 block text-sm font-medium text-chrome-300">Name</label>
         <input

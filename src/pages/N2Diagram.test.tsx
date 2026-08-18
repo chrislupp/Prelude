@@ -3,7 +3,7 @@
 
 import { describe, it, expect, vi } from "vitest";
 import { useLayoutEffect } from "react";
-import { render, screen, act, fireEvent } from "@testing-library/react";
+import { render, screen, act, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { N2Data, N2Element } from "mdo-n2";
@@ -11,6 +11,7 @@ import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import N2Diagram from "./N2Diagram";
+import { BUILTIN_ELEMENT_TEMPLATES } from "../utils/builtinTemplates";
 
 function renderDiagram() {
   return render(
@@ -175,6 +176,148 @@ describe("N2Diagram", () => {
 
     expect(screen.getByTestId("add-element-menu")).toBeInTheDocument();
     expect(screen.getByText("Custom Element")).toBeInTheDocument();
+  });
+
+  // The library is offered straight from the canvas: a type does not have to be
+  // added to the diagram on the Element Types screen before it can be placed.
+  describe("adding an element from the library", () => {
+    // The diagram's own types and templates[] are only observable through the
+    // context, so a probe renders what the real provider ends up holding.
+    function Probe() {
+      const { n2Data } = useDiagram();
+      const first = n2Data?.disciplines[0];
+      return (
+        <>
+          <p data-testid="probe">
+            {(n2Data?.templates ?? []).map((t) => `${t.id}/${t.name}/${t.type}`).join(",")}|
+            {(n2Data?.disciplines ?? []).map((d) => `${d.name}#${d.id}:${d.templateId ?? "-"}`).join(",")}
+          </p>
+          <p data-testid="probe-ports">
+            {(first?.inputs ?? []).join(",")}|{(first?.outputs ?? []).join(",")}
+          </p>
+        </>
+      );
+    }
+
+    async function openMenu() {
+      const { container } = render(
+        <MemoryRouter>
+          <ThemeProvider>
+            <DiagramStyleProvider>
+              <DiagramProvider>
+                <LoadDiagram data={new N2Data()} />
+                <N2Diagram />
+                <Probe />
+              </DiagramProvider>
+            </DiagramStyleProvider>
+          </ThemeProvider>
+        </MemoryRouter>,
+      );
+      await act(async () => {
+        await userEvent.keyboard("a");
+      });
+      const addBtn = container.querySelector(".add-element-btn") as SVGGElement;
+      await act(async () => {
+        addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 100, clientY: 100 }));
+      });
+      return container;
+    }
+
+    const probe = () => screen.getByTestId("probe").textContent!;
+    // A placed element renders its name on the canvas as well, so a pick has to
+    // be scoped to the menu or it matches the label it just created.
+    const menu = () => within(screen.getByTestId("add-element-menu"));
+
+    it("offers the shipped types even though the diagram defines none", async () => {
+      await openMenu();
+
+      // No diagram types yet, so the catalog is the only group.
+      expect(screen.getByTestId("menu-group-heading")).toHaveTextContent("Library");
+      const rows = screen.getAllByTestId("add-from-template");
+      expect(rows.length).toBe(BUILTIN_ELEMENT_TEMPLATES.length);
+      expect(screen.getByText(BUILTIN_ELEMENT_TEMPLATES[0]!.name)).toBeInTheDocument();
+    });
+
+    // The library id is namespaced (builtin_*); the diagram slugs its own.
+    const slugOf = (name: string) =>
+      name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+
+    it("places the element outright, named after the type, without a form", async () => {
+      const builtin = BUILTIN_ELEMENT_TEMPLATES[0]!;
+      await openMenu();
+      expect(probe()).toBe("|");
+
+      await act(async () => {
+        await userEvent.click(menu().getByText(builtin.name));
+      });
+
+      // No modal: the type already answered everything the form would ask.
+      expect(screen.queryByTestId("add-element-backdrop")).toBeNull();
+      expect(screen.queryByTestId("add-element-menu")).toBeNull();
+
+      const slug = slugOf(builtin.name);
+      const [templates, elements] = probe().split("|");
+      expect(templates).toBe(`${slug}/${builtin.name}/${builtin.type}`);
+      // Named after the type, with a numbered id derived from that name.
+      expect(elements).toBe(`${builtin.name}#${slug}_1:${slug}`);
+    });
+
+    it("carries the type's ports onto the element it places", async () => {
+      // The first built-in with ports, so the assertion is not vacuous.
+      const builtin = BUILTIN_ELEMENT_TEMPLATES.find(
+        (t) => t.inputs.length > 0 || t.outputs.length > 0,
+      );
+      if (!builtin) return;
+
+      await openMenu();
+      await act(async () => {
+        await userEvent.click(menu().getByText(builtin.name));
+      });
+
+      const el = screen.getByTestId("probe-ports").textContent;
+      expect(el).toBe(`${builtin.inputs.join(",")}|${builtin.outputs.join(",")}`);
+    });
+
+    it("deconflicts only the id when that type is placed again", async () => {
+      const builtin = BUILTIN_ELEMENT_TEMPLATES[0]!;
+      await openMenu();
+
+      await act(async () => {
+        await userEvent.click(menu().getByText(builtin.name));
+      });
+      // Reopen the menu for a second element of the same type.
+      await act(async () => {
+        await userEvent.keyboard("a");
+      });
+      const addBtn = document.querySelector(".add-element-btn") as SVGGElement;
+      await act(async () => {
+        addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 100, clientY: 100 }));
+      });
+      await act(async () => {
+        await userEvent.click(menu().getByText(builtin.name));
+      });
+
+      const slug = slugOf(builtin.name);
+      const [templates, elements] = probe().split("|");
+      expect(templates).toBe(`${slug}/${builtin.name}/${builtin.type}`);
+      // Both keep the type's name; only the id, which has to be unique, differs.
+      // Sorted because the second click landed on the leading gap.
+      expect(elements!.split(",").sort()).toEqual([
+        `${builtin.name}#${slug}_1:${slug}`,
+        `${builtin.name}#${slug}_2:${slug}`,
+      ]);
+    });
+
+    it("still opens the form for a custom element", async () => {
+      await openMenu();
+
+      await act(async () => {
+        await userEvent.click(screen.getByTestId("add-custom-element"));
+      });
+
+      expect(screen.getByTestId("add-element-backdrop")).toBeInTheDocument();
+      expect(probe()).toBe("|");
+    });
   });
 
   // WebKit reports a pinch through GestureEvent rather than the Ctrl-modified

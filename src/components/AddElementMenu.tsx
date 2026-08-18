@@ -4,21 +4,35 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { N2Template } from "mdo-n2";
 import { elementTypeLabel } from "../utils/elementTypeLabels";
+import type { ElementTypeChoice } from "../hooks/useTemplateLibrary";
 
 interface AddElementMenuProps {
   open: boolean;
   onClose: () => void;
   onSelectCustom: () => void;
   onSelectTemplate: (template: N2Template) => void;
-  templates: N2Template[];
+  /** Diagram types and library types in one list, already deduplicated. */
+  choices: ElementTypeChoice[];
   anchorX: number;
   anchorY: number;
 }
 
-// Item at index 0 is "Custom Element" (null template), rest are templates
-type Item = { type: "custom" } | { type: "template"; template: N2Template };
+// Item at index 0 is "Custom Element" (no type), rest are element types
+type Item = { type: "custom" } | { type: "choice"; choice: ElementTypeChoice };
 
-export default function AddElementMenu({ open, onClose, onSelectCustom, onSelectTemplate, templates, anchorX, anchorY }: AddElementMenuProps) {
+/**
+ * Which heading an item sits under. The diagram's own types come first because
+ * they are the ones this diagram has already committed to; the rest are the
+ * catalog, which a pick silently copies in.
+ */
+const GROUPS = { diagram: "In this diagram", library: "Library" } as const;
+
+function groupOf(item: Item): keyof typeof GROUPS | null {
+  if (item.type === "custom") return null;
+  return item.choice.source === "diagram" ? "diagram" : "library";
+}
+
+export default function AddElementMenu({ open, onClose, onSelectCustom, onSelectTemplate, choices, anchorX, anchorY }: AddElementMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -26,14 +40,15 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
   const [activeIndex, setActiveIndex] = useState(0);
 
   const query = search.toLowerCase();
-  const filtered = templates.filter(
-    (t) => t.name.toLowerCase().includes(query) || t.type.toLowerCase().includes(query),
+  const filtered = choices.filter(
+    ({ template }) =>
+      template.name.toLowerCase().includes(query) || template.type.toLowerCase().includes(query),
   );
 
   // Build the flat item list
   const items: Item[] = [];
   if (!search) items.push({ type: "custom" });
-  for (const tmpl of filtered) items.push({ type: "template", template: tmpl });
+  for (const choice of filtered) items.push({ type: "choice", choice });
 
   // Reset active index when search or open changes
   useEffect(() => {
@@ -57,7 +72,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
 
   const selectItem = useCallback((item: Item) => {
     if (item.type === "custom") onSelectCustom();
-    else onSelectTemplate(item.template);
+    else onSelectTemplate(item.choice.template);
   }, [onSelectCustom, onSelectTemplate]);
 
   useEffect(() => {
@@ -96,7 +111,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
       data-testid="add-element-menu"
       onKeyDown={handleKeyDown}
     >
-      {templates.length > 0 && (
+      {choices.length > 0 && (
         <div className="px-2 pt-1 pb-1">
           <input
             ref={searchRef}
@@ -130,12 +145,22 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
               </button>
             );
           }
-          const tmpl = item.template;
-          // Insert divider before first template when custom is shown
-          const showDivider = i === 1 && items[0].type === "custom";
+          const tmpl = item.choice.template;
+          // Head each run of types with its origin. The wrapper keeps one child
+          // per item, so activeIndex still indexes this list for scrolling.
+          const group = groupOf(item)!;
+          const prev = i > 0 ? items[i - 1] : null;
+          const heading = !prev || groupOf(prev) !== group;
           return (
-            <div key={tmpl.id}>
-              {showDivider && <div className="my-1 border-t border-chrome-700" />}
+            <div key={`${item.choice.source}:${tmpl.id}`}>
+              {heading && (
+                <p
+                  className={`px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.09em] text-chrome-400 ${prev ? "mt-1 border-t border-chrome-700" : ""}`}
+                  data-testid="menu-group-heading"
+                >
+                  {GROUPS[group]}
+                </p>
+              )}
               <button
                 onClick={() => onSelectTemplate(tmpl)}
                 onMouseEnter={() => setActiveIndex(i)}

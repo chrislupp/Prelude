@@ -4,7 +4,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import AddElementModal from "./AddElementModal";
+import AddElementModal, { numberedElementId } from "./AddElementModal";
 
 const noop = () => {};
 
@@ -389,84 +389,62 @@ describe("AddElementModal", () => {
     });
   });
 
+  // Adding from a type no longer routes through this form: the add menu places
+  // the element outright. What remains here is the edit-mode view of an element
+  // that is already linked.
   describe("template integration", () => {
     const templates = [
       { id: "t1", name: "Aero Solver", type: "solver", inputs: ["velocity", "altitude"], outputs: ["drag", "lift"] },
       { id: "t2", name: "Aero Discipline", type: "explicit", inputs: ["mach"], outputs: ["cl"] },
     ] as any[];
 
-    it("shows template selector when templates exist", async () => {
+    it("offers no template picker when adding, even with types available", () => {
       renderModal({ templates });
-      expect(screen.getByTestId("template-select")).toBeInTheDocument();
-    });
-
-    it("shows all templates regardless of current type", () => {
-      renderModal({ templates });
-      const select = screen.getByTestId("template-select") as HTMLSelectElement;
-      const options = Array.from(select.options).map((o) => o.value);
-      expect(options).toContain("t1");
-      expect(options).toContain("t2");
-    });
-
-    it("does not show template selector when no templates at all", () => {
-      renderModal();
       expect(screen.queryByTestId("template-select")).not.toBeInTheDocument();
-    });
-
-    it("pre-fills I/O when template is selected", async () => {
-      renderModal({ templates });
-      await userEvent.selectOptions(screen.getByTestId("template-select"), "t1");
-
-      await waitFor(() => {
-        expect(screen.getAllByTestId("input-chip")).toHaveLength(2);
-        expect(screen.getAllByTestId("output-chip")).toHaveLength(2);
-      });
-    });
-
-    it("hides type selector when template is selected", async () => {
-      renderModal({ templates });
-      await userEvent.selectOptions(screen.getByTestId("template-select"), "t1");
-
-      expect(screen.queryByTestId("element-type-select")).not.toBeInTheDocument();
-    });
-
-    it("shows type selector when no template is selected", () => {
-      renderModal({ templates });
+      // The type selector is not displaced by one either.
       expect(screen.getByTestId("element-type-select")).toBeInTheDocument();
     });
 
-    it("submits with templateId and template type when template is selected", async () => {
+    it("adds an unlinked element, whatever types exist", async () => {
       const onSubmit = vi.fn();
       renderModal({ onSubmit, templates });
 
-      await userEvent.selectOptions(screen.getByTestId("template-select"), "t1");
       await userEvent.type(screen.getByTestId("element-name-input"), "Instance 1");
       await userEvent.click(screen.getByRole("button", { name: "Add" }));
 
       expect(onSubmit).toHaveBeenCalledWith(
-        "Instance 1", "instance_1", "solver", ["velocity", "altitude"], ["drag", "lift"], "t1", null,
+        "Instance 1", "instance_1", "explicit", [], [], undefined, null,
       );
     });
 
-    it("restores type selector when template deselected", async () => {
-      renderModal({ templates });
+    it("keeps a linked element on its type across an edit", async () => {
+      const onSubmit = vi.fn();
+      renderModal({
+        onSubmit,
+        mode: "edit",
+        initialValues: { name: "Instance", id: "inst", type: "solver", inputs: ["velocity"], outputs: ["drag"], templateId: "t1" },
+        templates,
+      });
 
-      await userEvent.selectOptions(screen.getByTestId("template-select"), "t1");
-      expect(screen.queryByTestId("element-type-select")).not.toBeInTheDocument();
+      await userEvent.clear(screen.getByTestId("element-name-input"));
+      await userEvent.type(screen.getByTestId("element-name-input"), "Renamed");
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
-      await userEvent.selectOptions(screen.getByTestId("template-select"), "");
-      expect(screen.getByTestId("element-type-select")).toBeInTheDocument();
+      expect(onSubmit).toHaveBeenCalledWith(
+        "Renamed", "inst", "solver", ["velocity"], ["drag"], "t1", null,
+      );
     });
 
-    it("resets I/O when template deselected", async () => {
-      renderModal({ templates });
-
-      await userEvent.selectOptions(screen.getByTestId("template-select"), "t1");
-      await userEvent.selectOptions(screen.getByTestId("template-select"), "");
-
-      await waitFor(() => {
-        expect(screen.queryByTestId("input-chip")).not.toBeInTheDocument();
+    it("shows a linked element's I/O as read-only chips", () => {
+      renderModal({
+        mode: "edit",
+        initialValues: { name: "Instance", id: "inst", type: "solver", inputs: ["velocity"], outputs: ["drag"], templateId: "t1" },
+        templates,
       });
+
+      expect(screen.getByTestId("input-chip")).toHaveTextContent("velocity");
+      expect(screen.queryByTestId("input-text")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("add-input-btn")).not.toBeInTheDocument();
     });
 
     it("shows linked template banner in edit mode", () => {
@@ -579,5 +557,33 @@ describe("AddElementModal", () => {
       const select = screen.getByTestId("element-type-select") as HTMLSelectElement;
       expect(select.options.length).toBe(7);
     });
+  });
+});
+
+describe("numberedElementId", () => {
+  it("starts at 1 even when nothing is taken", () => {
+    expect(numberedElementId("DOE", [])).toBe("doe_1");
+  });
+
+  it("takes the lowest free number", () => {
+    expect(numberedElementId("DOE", ["doe_1"])).toBe("doe_2");
+    expect(numberedElementId("DOE", ["doe_1", "doe_2"])).toBe("doe_3");
+    // A gap is reused rather than skipped past.
+    expect(numberedElementId("DOE", ["doe_2"])).toBe("doe_1");
+  });
+
+  it("ignores ids that only share the base", () => {
+    expect(numberedElementId("DOE", ["doe", "doe_x", "doerly_1"])).toBe("doe_1");
+  });
+
+  it("slugs the name the way the modal does", () => {
+    expect(numberedElementId("Aero Solver!", [])).toBe("aero_solver_1");
+    expect(numberedElementId("  Genetic Algorithm  ", [])).toBe("genetic_algorithm_1");
+  });
+
+  it("falls back to a usable base when the name slugs to nothing", () => {
+    // No modal opens on this path, so an empty id could not be reported.
+    expect(numberedElementId("!!!", [])).toBe("element_1");
+    expect(numberedElementId("", ["element_1"])).toBe("element_2");
   });
 });

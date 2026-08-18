@@ -9,28 +9,16 @@ import type { TemplateValues } from "../components/TemplateModal";
 import TemplateCard from "../components/TemplateCard";
 import TemplateDetailModal from "../components/TemplateDetailModal";
 import ConfirmDialog from "../components/ConfirmDialog";
-import {
-  saveTemplate,
-  deleteSavedTemplate,
-  duplicateTemplateToLibrary,
-} from "../utils/savedTemplates";
-import TypeFilterHeader, { ColumnHeading } from "../components/TypeFilterHeader";
+import { saveTemplate } from "../utils/savedTemplates";
+import TypeFilterHeader from "../components/TypeFilterHeader";
 import type { TypeTab } from "../components/TypeFilterHeader";
-import { useTemplateLibrary, filterLibrary } from "../hooks/useTemplateLibrary";
-import type { LibraryEntry } from "../hooks/useTemplateLibrary";
-import { uniqueTemplateName, hasNamedCopy } from "../utils/templateNaming";
-import { hasFileStorage } from "../utils/desktop";
+import { useTemplateLibrary } from "../hooks/useTemplateLibrary";
 import type { N2Template } from "mdo-n2";
 
 /** How long a freshly added row keeps its highlight ring. */
 const FLASH_MS = 1800;
 
 const actionClass = "rounded px-2 py-1 text-xs";
-
-/** Which card's detail modal is open, and therefore which actions it offers. */
-type DetailTarget =
-  | { kind: "diagram"; template: N2Template }
-  | { kind: "library"; template: N2Template; source: "saved" | "builtin" };
 
 /** One walk of the element tree yields every type's instance count. */
 function countInstances(disciplines: { templateId?: string; children: any[] }[]): Map<string, number> {
@@ -72,15 +60,14 @@ function EmptyMessage({ title, hint, testId, children }: {
 export default function TypeEditor() {
   const navigate = useNavigate();
   const { n2Data, addTemplate, updateTemplate, removeTemplate } = useDiagram();
-  const { savedTemplates, savedIds, library, refresh: refreshSaved } = useTemplateLibrary();
+  const { savedIds, refresh: refreshSaved } = useTemplateLibrary();
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<{ id: string; values: TemplateValues } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string; instanceCount: number } | null>(null);
-  const [confirmDeleteSaved, setConfirmDeleteSaved] = useState<{ id: string; name: string } | null>(null);
   const [typeTab, setTypeTab] = useState<TypeTab>("all");
   const [search, setSearch] = useState("");
   const [newTemplateId, setNewTemplateId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<DetailTarget | null>(null);
+  const [detail, setDetail] = useState<N2Template | null>(null);
   const diagramListRef = useRef<HTMLDivElement>(null);
 
   // Escape key navigates back to diagram (unless a modal is open)
@@ -91,22 +78,23 @@ export default function TypeEditor() {
         e.target instanceof HTMLTextAreaElement ||
         e.target instanceof HTMLSelectElement
       ) return;
-      if (showAddModal || editingTemplate || confirmDelete || confirmDeleteSaved || detail) return;
+      if (showAddModal || editingTemplate || confirmDelete || detail) return;
       if (e.key === "Escape") navigate("/diagram");
       if (e.key === "n") setShowAddModal(true);
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [navigate, showAddModal, editingTemplate, confirmDelete, confirmDeleteSaved, detail]);
+  }, [navigate, showAddModal, editingTemplate, confirmDelete, detail]);
 
   const templates = n2Data?.templates ?? [];
   const disciplines = n2Data?.disciplines ?? [];
   const existingNames = templates.map((t) => t.name);
   const instanceCounts = useMemo(() => countInstances(disciplines), [disciplines]);
 
-  const visibleLibrary = useMemo(
-    () => filterLibrary(library, typeTab, search),
-    [library, typeTab, search],
+  const query = search.trim().toLowerCase();
+  const visibleTemplates = templates.filter(
+    (t) =>
+      (typeTab === "all" || t.type === typeTab) && (!query || t.name.toLowerCase().includes(query)),
   );
 
   /** Bring a freshly added type into view in the diagram column and flash it. */
@@ -158,54 +146,16 @@ export default function TypeEditor() {
     refreshSaved();
   };
 
-  const handleDeleteSaved = async () => {
-    if (confirmDeleteSaved) {
-      await deleteSavedTemplate(confirmDeleteSaved.id);
-      setConfirmDeleteSaved(null);
-      refreshSaved();
-    }
-  };
-
-  const handleAddToDiagram = (tmpl: N2Template) => {
-    const name = uniqueTemplateName(tmpl.name, existingNames);
-    revealNew(addTemplate(name, tmpl.type, [...tmpl.inputs], [...tmpl.outputs]));
-  };
-
-  const handleDuplicateBuiltin = async (tmpl: N2Template) => {
-    try {
-      await duplicateTemplateToLibrary(tmpl, savedTemplates);
-      refreshSaved();
-    } catch (e) {
-      console.error("Failed to duplicate built-in type:", e);
-    }
-  };
-
-  const renderLibraryCard = ({ template: tmpl, source }: LibraryEntry) => (
-    // A library id and a diagram id can slug alike, so namespace the key.
-    <TemplateCard
-      key={`library:${tmpl.id}`}
-      template={tmpl}
-      onOpen={() => setDetail({ kind: "library", template: tmpl, source })}
-      badge={source === "builtin" ? "Read-only" : undefined}
-      inDiagram={hasNamedCopy(tmpl.name, existingNames)}
-      arrow={{
-        side: "right",
-        label: `Add ${tmpl.name} to the diagram`,
-        onClick: () => handleAddToDiagram(tmpl),
-        testId: "add-to-diagram-btn",
-      }}
-    />
-  );
-
   const renderDiagramCard = (tmpl: N2Template) => (
     <TemplateCard
-      key={`diagram:${tmpl.id}`}
+      key={tmpl.id}
       template={tmpl}
-      onOpen={() => setDetail({ kind: "diagram", template: tmpl })}
+      onOpen={() => setDetail(tmpl)}
       instanceCount={instanceCounts.get(tmpl.id) ?? 0}
       isNew={newTemplateId === tmpl.id}
       arrow={{
         side: "left",
+        variant: "trash",
         label: `Remove ${tmpl.name} from the diagram`,
         onClick: () => handleDeleteClick(tmpl.id, tmpl.name),
         testId: "remove-from-diagram-btn",
@@ -214,85 +164,44 @@ export default function TypeEditor() {
   );
 
   /** Every action for the type whose detail modal is open. */
-  const renderDetailActions = (target: DetailTarget) => {
-    const tmpl = target.template;
-    if (target.kind === "diagram") {
-      return (
-        <>
-          <button
-            onClick={() => {
-              setDetail(null);
-              setEditingTemplate({
-                id: tmpl.id,
-                values: { name: tmpl.name, type: tmpl.type, inputs: [...tmpl.inputs], outputs: [...tmpl.outputs] },
-              });
-            }}
-            className={`${actionClass} text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100`}
-            data-testid="edit-type-btn"
-          >
-            Edit
-          </button>
-          <button
-            onClick={() => handleSave(tmpl)}
-            className={`${actionClass} ${
-              savedIds.has(tmpl.id)
-                ? "text-accent-400 hover:bg-accent-500/15"
-                : "text-sky-400 hover:bg-sky-500/15"
-            }`}
-            data-testid="save-type-btn"
-          >
-            {savedIds.has(tmpl.id) ? "Saved" : "Save to library"}
-          </button>
-          <button
-            onClick={() => {
-              setDetail(null);
-              handleDeleteClick(tmpl.id, tmpl.name);
-            }}
-            className={`${actionClass} text-red-400 hover:bg-red-500/15`}
-            data-testid="remove-from-diagram-detail-btn"
-          >
-            Remove from diagram
-          </button>
-        </>
-      );
-    }
-    return (
-      <>
-        <button
-          onClick={() => {
-            setDetail(null);
-            handleAddToDiagram(tmpl);
-          }}
-          className={`${actionClass} text-sky-400 hover:bg-sky-500/15`}
-          data-testid="add-to-diagram-detail-btn"
-        >
-          Add to diagram
-        </button>
-        {target.source === "builtin" ? (
-          <button
-            onClick={() => handleDuplicateBuiltin(tmpl)}
-            disabled={!hasFileStorage()}
-            title={hasFileStorage() ? undefined : "Not available in the browser"}
-            className={`${actionClass} text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent`}
-            data-testid="duplicate-builtin-btn"
-          >
-            Duplicate
-          </button>
-        ) : (
-          <button
-            onClick={() => {
-              setDetail(null);
-              setConfirmDeleteSaved({ id: tmpl.id, name: tmpl.name });
-            }}
-            className={`${actionClass} text-red-400 hover:bg-red-500/15`}
-            data-testid="delete-saved-type-btn"
-          >
-            Delete from library
-          </button>
-        )}
-      </>
-    );
-  };
+  const renderDetailActions = (tmpl: N2Template) => (
+    <>
+      <button
+        onClick={() => {
+          setDetail(null);
+          setEditingTemplate({
+            id: tmpl.id,
+            values: { name: tmpl.name, type: tmpl.type, inputs: [...tmpl.inputs], outputs: [...tmpl.outputs] },
+          });
+        }}
+        className={`${actionClass} text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100`}
+        data-testid="edit-type-btn"
+      >
+        Edit
+      </button>
+      <button
+        onClick={() => handleSave(tmpl)}
+        className={`${actionClass} ${
+          savedIds.has(tmpl.id)
+            ? "text-accent-400 hover:bg-accent-500/15"
+            : "text-sky-400 hover:bg-sky-500/15"
+        }`}
+        data-testid="save-type-btn"
+      >
+        {savedIds.has(tmpl.id) ? "Saved" : "Save to library"}
+      </button>
+      <button
+        onClick={() => {
+          setDetail(null);
+          handleDeleteClick(tmpl.id, tmpl.name);
+        }}
+        className={`${actionClass} text-red-400 hover:bg-red-500/15`}
+        data-testid="remove-from-diagram-detail-btn"
+      >
+        Remove from diagram
+      </button>
+    </>
+  );
 
   return (
     <div className="flex h-full flex-col bg-chrome-950">
@@ -316,96 +225,72 @@ export default function TypeEditor() {
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col">
-        {/* Both headings live in one stretch row with a single bottom rule, so
-            the two columns line up by construction rather than by matching
-            paddings — the left one is taller, carrying the filters. */}
-        <div className="flex shrink-0 border-b border-chrome-700 bg-chrome-900" data-testid="column-headers">
-          {/* Heading, type filter, and search share one line and wrap only when
-              the window is too narrow to hold them. */}
-          <div
-            className="flex w-1/2 flex-wrap items-start gap-x-3 gap-y-1.5 border-r border-chrome-700 px-5 py-2.5"
-            data-testid="available-header"
-          >
-            <TypeFilterHeader
-              title="Available"
-              count={visibleLibrary.length}
-              typeTab={typeTab}
-              onSelectTab={setTypeTab}
-              search={search}
-              onSearchChange={setSearch}
-              controls="available-list"
-            />
-          </div>
-
-          <div className="flex w-1/2 items-start px-5 py-2.5" data-testid="diagram-header">
-            <ColumnHeading title="In This Diagram" count={templates.length} />
-          </div>
+        {/* Heading, type filter, and search share one line and wrap only when
+            the window is too narrow to hold them. */}
+        <div
+          className="flex shrink-0 flex-wrap items-start gap-x-3 gap-y-1.5 border-b border-chrome-700 bg-chrome-900 px-5 py-2.5"
+          data-testid="diagram-header"
+        >
+          <TypeFilterHeader
+            title="In This Diagram"
+            count={visibleTemplates.length}
+            typeTab={typeTab}
+            onSelectTab={setTypeTab}
+            search={search}
+            onSearchChange={setSearch}
+            controls="diagram-list"
+          />
         </div>
 
-        <div className="flex min-h-0 flex-1">
-          {/* Left: the catalog you add from. Filters narrow this column only;
-              the diagram column always shows everything. */}
-          <div
-            id="available-list"
-            role="tabpanel"
-            aria-labelledby={`type-tab-${typeTab}`}
-            data-testid="available-list"
-            className="w-1/2 overflow-y-auto border-r border-chrome-700 px-5 py-4"
-          >
-            {visibleLibrary.length === 0 ? (
-              <EmptyMessage
-                title="No available types match this filter"
-                hint={search.trim() ? `Nothing named "${search.trim()}"` : undefined}
-                testId="no-matches"
+        {/* The types this diagram defines. Placing an element from the library
+            lands a copy here on its own, so nothing has to be added up front. */}
+        <div
+          id="diagram-list"
+          role="tabpanel"
+          aria-labelledby={`type-tab-${typeTab}`}
+          ref={diagramListRef}
+          data-testid="diagram-list"
+          className="min-h-0 flex-1 overflow-y-auto px-5 py-4"
+        >
+          {templates.length === 0 ? (
+            <EmptyMessage
+              title="No element types defined yet"
+              hint="Types arrive on their own when you add an element from the library"
+              testId="empty-state"
+            >
+              <button
+                onClick={() => setShowAddModal(true)}
+                className="mt-4 rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400"
               >
-                <button
-                  onClick={() => {
-                    setSearch("");
-                    setTypeTab("all");
-                  }}
-                  className="mt-3 rounded-md px-3 py-1.5 text-xs text-accent-300 hover:bg-chrome-800"
-                >
-                  Clear filters
-                </button>
-              </EmptyMessage>
-            ) : (
-              visibleLibrary.map(renderLibraryCard)
-            )}
-          </div>
-
-          {/* Right: what this diagram actually holds. Adding from the left
-              lands a copy here, scrolled into view and flashed. */}
-          <div
-            ref={diagramListRef}
-            data-testid="diagram-list"
-            className="w-1/2 overflow-y-auto px-5 py-4"
-          >
-            {templates.length === 0 ? (
-              <EmptyMessage
-                title="No element types defined yet"
-                hint="Add one from the left, or create a new type from scratch"
-                testId="empty-state"
+                Add Type
+              </button>
+            </EmptyMessage>
+          ) : visibleTemplates.length === 0 ? (
+            <EmptyMessage
+              title="No types match this filter"
+              hint={search.trim() ? `Nothing named "${search.trim()}"` : undefined}
+              testId="no-matches"
+            >
+              <button
+                onClick={() => {
+                  setSearch("");
+                  setTypeTab("all");
+                }}
+                className="mt-3 rounded-md px-3 py-1.5 text-xs text-accent-300 hover:bg-chrome-800"
               >
-                <button
-                  onClick={() => setShowAddModal(true)}
-                  className="mt-4 rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400"
-                >
-                  Add Type
-                </button>
-              </EmptyMessage>
-            ) : (
-              templates.map(renderDiagramCard)
-            )}
-          </div>
+                Clear filters
+              </button>
+            </EmptyMessage>
+          ) : (
+            visibleTemplates.map(renderDiagramCard)
+          )}
         </div>
       </div>
 
       <TemplateDetailModal
-        template={detail?.template ?? null}
+        template={detail}
         onClose={() => setDetail(null)}
-        instanceCount={detail?.kind === "diagram" ? instanceCounts.get(detail.template.id) ?? 0 : undefined}
-        badge={detail?.kind === "library" && detail.source === "builtin" ? "Read-only" : undefined}
-        inDiagram={detail?.kind === "library" ? hasNamedCopy(detail.template.name, existingNames) : undefined}
+        instanceCount={detail ? instanceCounts.get(detail.id) ?? 0 : undefined}
         actions={detail ? renderDetailActions(detail) : undefined}
       />
 
@@ -434,18 +319,6 @@ export default function TypeEditor() {
           onConfirm={handleConfirmDelete}
           backdropTestId="delete-confirm-backdrop"
           confirmTestId="confirm-delete-btn"
-        />
-      )}
-
-      {confirmDeleteSaved && (
-        <ConfirmDialog
-          title="Delete Saved Type"
-          message={`This will permanently remove "${confirmDeleteSaved.name}" from your saved types.`}
-          confirmLabel="Delete"
-          onCancel={() => setConfirmDeleteSaved(null)}
-          onConfirm={handleDeleteSaved}
-          backdropTestId="delete-saved-confirm-backdrop"
-          confirmTestId="confirm-delete-saved-btn"
         />
       )}
     </div>
