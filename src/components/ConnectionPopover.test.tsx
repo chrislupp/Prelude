@@ -5,7 +5,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { N2Element } from "mdo-n2";
-import ConnectionPopover from "./ConnectionPopover";
+import ConnectionPopover, { isDriverLike } from "./ConnectionPopover";
 import type { PairConnection } from "./ConnectionPopover";
 
 function makeElements() {
@@ -35,6 +35,15 @@ function renderPopover(overrides: Partial<Parameters<typeof ConnectionPopover>[0
   render(<ConnectionPopover {...props} />);
   return props;
 }
+
+describe("isDriverLike", () => {
+  it("matches drivers and solvers only", () => {
+    expect(isDriverLike(new N2Element("O", "o", "driver"))).toBe(true);
+    expect(isDriverLike(new N2Element("S", "s", "solver"))).toBe(true);
+    expect(isDriverLike(new N2Element("D", "d", "explicit"))).toBe(false);
+    expect(isDriverLike(null)).toBe(false);
+  });
+});
 
 describe("ConnectionPopover", () => {
   it("renders nothing when closed", () => {
@@ -153,5 +162,75 @@ describe("ConnectionPopover", () => {
     const props = renderPopover();
     fireEvent.pointerDown(screen.getByTestId("connection-popover"));
     expect(props.onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe("ConnectionPopover with a driver on one side", () => {
+  function makeDriver(type = "driver") {
+    return new N2Element(type === "solver" ? "Newton" : "Optimizer", "opt", type);
+  }
+
+  it("lists only the driven element's inputs, and one port for the driver", () => {
+    const { target } = makeElements();
+    renderPopover({ source: makeDriver(), target });
+    expect(screen.getByTestId("driver-port")).toHaveTextContent("Optimizer");
+    expect(screen.getByTestId("input-list")).toHaveTextContent("loads");
+    expect(screen.getByTestId("output-list")).not.toHaveTextContent("lift");
+    expect(screen.getByText("Driver")).toBeInTheDocument();
+  });
+
+  it("lists only the feeding element's outputs when the driver is the target", () => {
+    const { source } = makeElements();
+    renderPopover({ source, target: makeDriver("solver") });
+    expect(screen.getByTestId("output-list")).toHaveTextContent("lift");
+    expect(screen.getByTestId("input-list")).not.toHaveTextContent("loads");
+    expect(screen.getByText("Solver")).toBeInTheDocument();
+  });
+
+  it("couples a variable to the driver on one click, under the same name", async () => {
+    const user = userEvent.setup();
+    const { target } = makeElements();
+    const props = renderPopover({ source: makeDriver(), target });
+    await user.click(screen.getByTestId("input-item-loads"));
+    expect(props.onAdd).toHaveBeenCalledWith("loads", "loads");
+  });
+
+  it("clicking a coupled variable disconnects it rather than arming a pair", async () => {
+    const user = userEvent.setup();
+    const { target } = makeElements();
+    const props = renderPopover({
+      source: makeDriver(),
+      target,
+      connections: [{ outputName: "loads", inputName: "loads" }],
+    });
+    await user.click(screen.getByTestId("input-item-loads"));
+    expect(props.onRemove).toHaveBeenCalledWith("loads", "loads");
+    expect(props.onAdd).not.toHaveBeenCalled();
+  });
+
+  // A coupling saved before drivers paired by name carries two different names;
+  // it still has to be removable, and only under the names it was stored with.
+  it("clears a legacy mismatched coupling with its own names", async () => {
+    const user = userEvent.setup();
+    const { target } = makeElements();
+    const props = renderPopover({
+      source: makeDriver(),
+      target,
+      connections: [{ outputName: "x_opt", inputName: "loads" }],
+    });
+    await user.click(screen.getByTestId("input-item-loads"));
+    expect(props.onRemove).toHaveBeenCalledWith("x_opt", "loads");
+  });
+
+  it("draws a wire from the driver port to each coupled variable", async () => {
+    const user = userEvent.setup();
+    const { target } = makeElements();
+    const props = renderPopover({
+      source: makeDriver(),
+      target,
+      connections: [{ outputName: "loads", inputName: "loads" }],
+    });
+    await user.click(screen.getByTestId("wire-loads-loads"));
+    expect(props.onRemove).toHaveBeenCalledWith("loads", "loads");
   });
 });

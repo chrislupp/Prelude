@@ -644,7 +644,7 @@ describe("N2Diagram", () => {
   });
 });
 
-describe("connection cell hover preview", () => {
+describe("connection cells", () => {
   function makePairCase(connected: boolean) {
     const data = new N2Data();
     const aero = new N2Element("Aero", "aero", "explicit");
@@ -695,6 +695,28 @@ describe("connection cell hover preview", () => {
     expect(path).toBeInTheDocument();
     expect(path).not.toHaveAttribute("stroke-dasharray");
   });
+
+  // Even one output against one input goes through the popover: wiring is
+  // always something you see and confirm, never a side effect of the click
+  it("opens the popover on an unambiguous pair instead of wiring it behind the click", async () => {
+    const { container } = renderDiagramWithData(makePairCase(false));
+    await act(async () => {
+      await userEvent.keyboard("c");
+    });
+    const cell = container.querySelector(".connection-cell") as SVGRectElement;
+    await act(async () => {
+      cell.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 40, clientY: 40 }));
+    });
+
+    expect(screen.getByTestId("connection-popover")).toBeInTheDocument();
+    expect(container.querySelector('circle[data-source="aero"][data-target="struct"]')).not.toBeInTheDocument();
+
+    await act(async () => {
+      await userEvent.click(screen.getByTestId("output-item-loads"));
+      await userEvent.click(screen.getByTestId("input-item-loads"));
+    });
+    expect(container.querySelector('circle[data-source="aero"][data-target="struct"]')).toBeInTheDocument();
+  });
 });
 
 describe("driver connections", () => {
@@ -703,49 +725,53 @@ describe("driver connections", () => {
     const opt = new N2Element("Optimizer", "opt", "driver");
     const struct = new N2Element("Structures", "struct", "explicit");
     struct.addInput("thickness");
+    struct.addInput("sweep");
     struct.addOutput("mass");
+    struct.addOutput("stress");
     data.disciplines.push(opt, struct);
     return data;
   }
 
-  it("replaces driver pair cells with a click target on the driver itself", async () => {
+  /** Cells are built row-major: 0 is opt → struct, 1 is struct → opt. */
+  async function clickCell(container: HTMLElement, index: number) {
+    const cell = container.querySelectorAll(".connection-cell")[index] as SVGRectElement;
+    await act(async () => {
+      cell.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 50, clientY: 50 }));
+    });
+  }
+
+  it("keeps driver pairs in the cell matrix like any other pair", async () => {
     const { container } = renderDiagramWithData(makeOptimizerCase());
     await act(async () => {
       await userEvent.keyboard("c");
     });
-    // No off-diagonal pair cells: the only two elements form a driver pair
-    expect(container.querySelectorAll(".connection-cell")).toHaveLength(0);
-    expect(container.querySelectorAll(".driver-connect-target")).toHaveLength(1);
+    expect(container.querySelectorAll(".connection-cell")).toHaveLength(2);
   });
 
-  it("opens the namespaced variable panel when the driver is clicked", async () => {
+  it("lists only the element's inputs when the driver drives it", async () => {
     const { container } = renderDiagramWithData(makeOptimizerCase());
     await act(async () => {
       await userEvent.keyboard("c");
     });
-    const target = container.querySelector(".driver-connect-target") as SVGRectElement;
-    await act(async () => {
-      target.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 50, clientY: 50 }));
-    });
+    await clickCell(container, 0);
 
-    expect(screen.getByTestId("driver-connections-panel")).toBeInTheDocument();
-    expect(screen.getByTestId("driver-panel-title")).toHaveTextContent("Optimizer");
-    expect(screen.getByTestId("driven-section")).toHaveTextContent("thickness");
-    expect(screen.getByTestId("feedback-section")).toHaveTextContent("mass");
+    expect(screen.getByTestId("connection-popover-title")).toHaveTextContent("Optimizer");
+    expect(screen.getByTestId("driver-port")).toHaveTextContent("Optimizer");
+    const inputs = screen.getByTestId("input-list");
+    expect(inputs).toHaveTextContent("thickness");
+    expect(inputs).toHaveTextContent("sweep");
+    // The driver contributes no variables of its own
+    expect(screen.getByTestId("output-list")).not.toHaveTextContent("mass");
   });
 
-  it("checking a driven variable creates a same-name connection from the driver", async () => {
+  it("clicking a variable couples it to the driver under the same name", async () => {
     const { container } = renderDiagramWithData(makeOptimizerCase());
     await act(async () => {
       await userEvent.keyboard("c");
     });
-    const target = container.querySelector(".driver-connect-target") as SVGRectElement;
+    await clickCell(container, 0);
     await act(async () => {
-      target.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 50, clientY: 50 }));
-    });
-    const row = screen.getByTestId("var-row-struct.thickness").querySelector("input") as HTMLInputElement;
-    await act(async () => {
-      await userEvent.click(row);
+      await userEvent.click(screen.getByTestId("input-item-thickness"));
     });
 
     const coupling = container.querySelector('circle[data-source="opt"][data-target="struct"]');
@@ -754,27 +780,28 @@ describe("driver connections", () => {
     expect(coupling).toHaveAttribute("data-input", "thickness");
   });
 
-  it("checking a feedback variable creates a same-name connection into the driver", async () => {
+  it("lists only the element's outputs when it feeds back into the driver", async () => {
     const { container } = renderDiagramWithData(makeOptimizerCase());
     await act(async () => {
       await userEvent.keyboard("c");
     });
-    const target = container.querySelector(".driver-connect-target") as SVGRectElement;
-    await act(async () => {
-      target.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 50, clientY: 50 }));
-    });
-    const row = screen.getByTestId("var-row-struct.mass").querySelector("input") as HTMLInputElement;
-    await act(async () => {
-      await userEvent.click(row);
-    });
+    await clickCell(container, 1);
 
+    const outputs = screen.getByTestId("output-list");
+    expect(outputs).toHaveTextContent("mass");
+    expect(outputs).toHaveTextContent("stress");
+    expect(screen.getByTestId("input-list")).not.toHaveTextContent("thickness");
+
+    await act(async () => {
+      await userEvent.click(screen.getByTestId("output-item-mass"));
+    });
     const coupling = container.querySelector('circle[data-source="struct"][data-target="opt"]');
     expect(coupling).toBeInTheDocument();
     expect(coupling).toHaveAttribute("data-output", "mass");
     expect(coupling).toHaveAttribute("data-input", "mass");
   });
 
-  it("unchecking a driven variable removes the connection", async () => {
+  it("clicking a coupled variable removes the connection", async () => {
     const data = makeOptimizerCase();
     const opt = data.disciplines[0];
     opt.addOutput("thickness");
@@ -784,17 +811,34 @@ describe("driver connections", () => {
     await act(async () => {
       await userEvent.keyboard("c");
     });
-    const target = container.querySelector(".driver-connect-target") as SVGRectElement;
+    await clickCell(container, 0);
     await act(async () => {
-      target.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 50, clientY: 50 }));
-    });
-    const row = screen.getByTestId("var-row-struct.thickness").querySelector("input") as HTMLInputElement;
-    expect(row.checked).toBe(true);
-    await act(async () => {
-      await userEvent.click(row);
+      await userEvent.click(screen.getByTestId("input-item-thickness"));
     });
 
     expect(container.querySelector('circle[data-source="opt"][data-target="struct"]')).not.toBeInTheDocument();
+  });
+
+  it("still opens the popover when the element offers a single candidate", async () => {
+    const data = new N2Data();
+    const opt = new N2Element("Optimizer", "opt", "driver");
+    const struct = new N2Element("Structures", "struct", "explicit");
+    struct.addInput("thickness");
+    data.disciplines.push(opt, struct);
+
+    const { container } = renderDiagramWithData(data);
+    await act(async () => {
+      await userEvent.keyboard("c");
+    });
+    await clickCell(container, 0);
+
+    expect(screen.getByTestId("connection-popover")).toBeInTheDocument();
+    expect(container.querySelector('circle[data-source="opt"][data-target="struct"]')).not.toBeInTheDocument();
+
+    await act(async () => {
+      await userEvent.click(screen.getByTestId("input-item-thickness"));
+    });
+    expect(container.querySelector('circle[data-source="opt"][data-target="struct"]')).toHaveAttribute("data-output", "thickness");
   });
 });
 
