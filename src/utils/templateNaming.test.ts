@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect } from "vitest";
-import { uniqueTemplateName, slugTemplateId, hasNamedCopy } from "./templateNaming";
+import { uniqueTemplateName, slugTemplateId } from "./templateNaming";
 import { assertSafeFileId } from "./safeFileId";
 
 describe("uniqueTemplateName", () => {
@@ -43,30 +43,5 @@ describe("slugTemplateId", () => {
     for (const name of ["Generic Explicit", "!!!", "../escape", "Aero (2)", "ÄÖÜ"]) {
       expect(() => assertSafeFileId(slugTemplateId(name, []))).not.toThrow();
     }
-  });
-});
-
-describe("hasNamedCopy", () => {
-  it("finds an exact match", () => {
-    expect(hasNamedCopy("Aero", ["Struct", "Aero"])).toBe(true);
-    expect(hasNamedCopy("Aero", ["Struct"])).toBe(false);
-    expect(hasNamedCopy("Aero", [])).toBe(false);
-  });
-
-  it("finds the copies uniqueTemplateName would have produced", () => {
-    expect(hasNamedCopy("Aero", ["Aero (2)"])).toBe(true);
-    expect(hasNamedCopy("Aero", ["Aero (17)"])).toBe(true);
-  });
-
-  it("does not mistake a different name that merely starts the same", () => {
-    expect(hasNamedCopy("Aero", ["Aero Solver"])).toBe(false);
-    expect(hasNamedCopy("Aero", ["Aero (draft)"])).toBe(false);
-    expect(hasNamedCopy("Aero", ["Aero ()"])).toBe(false);
-    expect(hasNamedCopy("Aero", ["Aerodynamics"])).toBe(false);
-  });
-
-  it("treats regex-significant characters as literal text", () => {
-    expect(hasNamedCopy("A.B", ["AxB"])).toBe(false);
-    expect(hasNamedCopy("A.B", ["A.B (2)"])).toBe(true);
   });
 });

@@ -50,6 +50,40 @@ export function useTemplateLibrary() {
   return { savedTemplates, savedIds, library, refresh };
 }
 
+export type ElementTypeSource = "diagram" | LibrarySource;
+export type ElementTypeChoice = { template: N2Template; source: ElementTypeSource };
+
+/** Saved entries first among equals, so a user's edit shadows the shipped type. */
+function savedFirst(a: LibraryEntry, b: LibraryEntry): number {
+  return (
+    a.template.name.localeCompare(b.template.name) ||
+    (a.source === b.source ? 0 : a.source === "saved" ? -1 : 1)
+  );
+}
+
+/**
+ * Every element type a user can place: the ones this diagram already defines,
+ * then the catalog. Placing a library type copies it into the diagram by name,
+ * so a catalog entry the diagram already has a type for is dropped — offering
+ * both would be two rows that do the same thing.
+ */
+export function elementTypeChoices(
+  diagramTemplates: readonly N2Template[],
+  library: readonly LibraryEntry[],
+): ElementTypeChoice[] {
+  const seen = new Set<string>();
+  const choices: ElementTypeChoice[] = [];
+  const take = (template: N2Template, source: ElementTypeSource) => {
+    if (seen.has(template.name)) return;
+    seen.add(template.name);
+    choices.push({ template, source });
+  };
+  // Diagram types keep document order; the catalog is alphabetical.
+  for (const template of diagramTemplates) take(template, "diagram");
+  for (const { template, source } of [...library].sort(savedFirst)) take(template, source);
+  return choices;
+}
+
 /** Narrows a catalog to one element type and a name query. */
 export function filterLibrary(
   library: readonly LibraryEntry[],

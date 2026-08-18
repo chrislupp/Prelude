@@ -3,7 +3,7 @@
 
 import { describe, it, expect, vi } from "vitest";
 import { useLayoutEffect } from "react";
-import { render, screen, act, fireEvent } from "@testing-library/react";
+import { render, screen, act, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { N2Data, N2Element } from "mdo-n2";
@@ -11,6 +11,7 @@ import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import N2Diagram from "./N2Diagram";
+import { BUILTIN_ELEMENT_TEMPLATES } from "../utils/builtinTemplates";
 
 function renderDiagram() {
   return render(
@@ -175,6 +176,148 @@ describe("N2Diagram", () => {
 
     expect(screen.getByTestId("add-element-menu")).toBeInTheDocument();
     expect(screen.getByText("Custom Element")).toBeInTheDocument();
+  });
+
+  // The library is offered straight from the canvas: a type does not have to be
+  // added to the diagram on the Element Types screen before it can be placed.
+  describe("adding an element from the library", () => {
+    // The diagram's own types and templates[] are only observable through the
+    // context, so a probe renders what the real provider ends up holding.
+    function Probe() {
+      const { n2Data } = useDiagram();
+      const first = n2Data?.disciplines[0];
+      return (
+        <>
+          <p data-testid="probe">
+            {(n2Data?.templates ?? []).map((t) => `${t.id}/${t.name}/${t.type}`).join(",")}|
+            {(n2Data?.disciplines ?? []).map((d) => `${d.name}#${d.id}:${d.templateId ?? "-"}`).join(",")}
+          </p>
+          <p data-testid="probe-ports">
+            {(first?.inputs ?? []).join(",")}|{(first?.outputs ?? []).join(",")}
+          </p>
+        </>
+      );
+    }
+
+    async function openMenu() {
+      const { container } = render(
+        <MemoryRouter>
+          <ThemeProvider>
+            <DiagramStyleProvider>
+              <DiagramProvider>
+                <LoadDiagram data={new N2Data()} />
+                <N2Diagram />
+                <Probe />
+              </DiagramProvider>
+            </DiagramStyleProvider>
+          </ThemeProvider>
+        </MemoryRouter>,
+      );
+      await act(async () => {
+        await userEvent.keyboard("a");
+      });
+      const addBtn = container.querySelector(".add-element-btn") as SVGGElement;
+      await act(async () => {
+        addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 100, clientY: 100 }));
+      });
+      return container;
+    }
+
+    const probe = () => screen.getByTestId("probe").textContent!;
+    // A placed element renders its name on the canvas as well, so a pick has to
+    // be scoped to the menu or it matches the label it just created.
+    const menu = () => within(screen.getByTestId("add-element-menu"));
+
+    it("offers the shipped types even though the diagram defines none", async () => {
+      await openMenu();
+
+      // No diagram types yet, so the catalog is the only group.
+      expect(screen.getByTestId("menu-group-heading")).toHaveTextContent("Library");
+      const rows = screen.getAllByTestId("add-from-template");
+      expect(rows.length).toBe(BUILTIN_ELEMENT_TEMPLATES.length);
+      expect(screen.getByText(BUILTIN_ELEMENT_TEMPLATES[0]!.name)).toBeInTheDocument();
+    });
+
+    // The library id is namespaced (builtin_*); the diagram slugs its own.
+    const slugOf = (name: string) =>
+      name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+
+    it("places the element outright, named after the type, without a form", async () => {
+      const builtin = BUILTIN_ELEMENT_TEMPLATES[0]!;
+      await openMenu();
+      expect(probe()).toBe("|");
+
+      await act(async () => {
+        await userEvent.click(menu().getByText(builtin.name));
+      });
+
+      // No modal: the type already answered everything the form would ask.
+      expect(screen.queryByTestId("add-element-backdrop")).toBeNull();
+      expect(screen.queryByTestId("add-element-menu")).toBeNull();
+
+      const slug = slugOf(builtin.name);
+      const [templates, elements] = probe().split("|");
+      expect(templates).toBe(`${slug}/${builtin.name}/${builtin.type}`);
+      // Named after the type, with a numbered id derived from that name.
+      expect(elements).toBe(`${builtin.name}#${slug}_1:${slug}`);
+    });
+
+    it("carries the type's ports onto the element it places", async () => {
+      // The first built-in with ports, so the assertion is not vacuous.
+      const builtin = BUILTIN_ELEMENT_TEMPLATES.find(
+        (t) => t.inputs.length > 0 || t.outputs.length > 0,
+      );
+      if (!builtin) return;
+
+      await openMenu();
+      await act(async () => {
+        await userEvent.click(menu().getByText(builtin.name));
+      });
+
+      const el = screen.getByTestId("probe-ports").textContent;
+      expect(el).toBe(`${builtin.inputs.join(",")}|${builtin.outputs.join(",")}`);
+    });
+
+    it("deconflicts only the id when that type is placed again", async () => {
+      const builtin = BUILTIN_ELEMENT_TEMPLATES[0]!;
+      await openMenu();
+
+      await act(async () => {
+        await userEvent.click(menu().getByText(builtin.name));
+      });
+      // Reopen the menu for a second element of the same type.
+      await act(async () => {
+        await userEvent.keyboard("a");
+      });
+      const addBtn = document.querySelector(".add-element-btn") as SVGGElement;
+      await act(async () => {
+        addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 100, clientY: 100 }));
+      });
+      await act(async () => {
+        await userEvent.click(menu().getByText(builtin.name));
+      });
+
+      const slug = slugOf(builtin.name);
+      const [templates, elements] = probe().split("|");
+      expect(templates).toBe(`${slug}/${builtin.name}/${builtin.type}`);
+      // Both keep the type's name; only the id, which has to be unique, differs.
+      // Sorted because the second click landed on the leading gap.
+      expect(elements!.split(",").sort()).toEqual([
+        `${builtin.name}#${slug}_1:${slug}`,
+        `${builtin.name}#${slug}_2:${slug}`,
+      ]);
+    });
+
+    it("still opens the form for a custom element", async () => {
+      await openMenu();
+
+      await act(async () => {
+        await userEvent.click(screen.getByTestId("add-custom-element"));
+      });
+
+      expect(screen.getByTestId("add-element-backdrop")).toBeInTheDocument();
+      expect(probe()).toBe("|");
+    });
   });
 
   // WebKit reports a pinch through GestureEvent rather than the Ctrl-modified
@@ -501,7 +644,7 @@ describe("N2Diagram", () => {
   });
 });
 
-describe("connection cell hover preview", () => {
+describe("connection cells", () => {
   function makePairCase(connected: boolean) {
     const data = new N2Data();
     const aero = new N2Element("Aero", "aero", "explicit");
@@ -552,6 +695,28 @@ describe("connection cell hover preview", () => {
     expect(path).toBeInTheDocument();
     expect(path).not.toHaveAttribute("stroke-dasharray");
   });
+
+  // Even one output against one input goes through the popover: wiring is
+  // always something you see and confirm, never a side effect of the click
+  it("opens the popover on an unambiguous pair instead of wiring it behind the click", async () => {
+    const { container } = renderDiagramWithData(makePairCase(false));
+    await act(async () => {
+      await userEvent.keyboard("c");
+    });
+    const cell = container.querySelector(".connection-cell") as SVGRectElement;
+    await act(async () => {
+      cell.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 40, clientY: 40 }));
+    });
+
+    expect(screen.getByTestId("connection-popover")).toBeInTheDocument();
+    expect(container.querySelector('circle[data-source="aero"][data-target="struct"]')).not.toBeInTheDocument();
+
+    await act(async () => {
+      await userEvent.click(screen.getByTestId("output-item-loads"));
+      await userEvent.click(screen.getByTestId("input-item-loads"));
+    });
+    expect(container.querySelector('circle[data-source="aero"][data-target="struct"]')).toBeInTheDocument();
+  });
 });
 
 describe("driver connections", () => {
@@ -560,49 +725,53 @@ describe("driver connections", () => {
     const opt = new N2Element("Optimizer", "opt", "driver");
     const struct = new N2Element("Structures", "struct", "explicit");
     struct.addInput("thickness");
+    struct.addInput("sweep");
     struct.addOutput("mass");
+    struct.addOutput("stress");
     data.disciplines.push(opt, struct);
     return data;
   }
 
-  it("replaces driver pair cells with a click target on the driver itself", async () => {
+  /** Cells are built row-major: 0 is opt → struct, 1 is struct → opt. */
+  async function clickCell(container: HTMLElement, index: number) {
+    const cell = container.querySelectorAll(".connection-cell")[index] as SVGRectElement;
+    await act(async () => {
+      cell.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 50, clientY: 50 }));
+    });
+  }
+
+  it("keeps driver pairs in the cell matrix like any other pair", async () => {
     const { container } = renderDiagramWithData(makeOptimizerCase());
     await act(async () => {
       await userEvent.keyboard("c");
     });
-    // No off-diagonal pair cells: the only two elements form a driver pair
-    expect(container.querySelectorAll(".connection-cell")).toHaveLength(0);
-    expect(container.querySelectorAll(".driver-connect-target")).toHaveLength(1);
+    expect(container.querySelectorAll(".connection-cell")).toHaveLength(2);
   });
 
-  it("opens the namespaced variable panel when the driver is clicked", async () => {
+  it("lists only the element's inputs when the driver drives it", async () => {
     const { container } = renderDiagramWithData(makeOptimizerCase());
     await act(async () => {
       await userEvent.keyboard("c");
     });
-    const target = container.querySelector(".driver-connect-target") as SVGRectElement;
-    await act(async () => {
-      target.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 50, clientY: 50 }));
-    });
+    await clickCell(container, 0);
 
-    expect(screen.getByTestId("driver-connections-panel")).toBeInTheDocument();
-    expect(screen.getByTestId("driver-panel-title")).toHaveTextContent("Optimizer");
-    expect(screen.getByTestId("driven-section")).toHaveTextContent("thickness");
-    expect(screen.getByTestId("feedback-section")).toHaveTextContent("mass");
+    expect(screen.getByTestId("connection-popover-title")).toHaveTextContent("Optimizer");
+    expect(screen.getByTestId("driver-port")).toHaveTextContent("Optimizer");
+    const inputs = screen.getByTestId("input-list");
+    expect(inputs).toHaveTextContent("thickness");
+    expect(inputs).toHaveTextContent("sweep");
+    // The driver contributes no variables of its own
+    expect(screen.getByTestId("output-list")).not.toHaveTextContent("mass");
   });
 
-  it("checking a driven variable creates a same-name connection from the driver", async () => {
+  it("clicking a variable couples it to the driver under the same name", async () => {
     const { container } = renderDiagramWithData(makeOptimizerCase());
     await act(async () => {
       await userEvent.keyboard("c");
     });
-    const target = container.querySelector(".driver-connect-target") as SVGRectElement;
+    await clickCell(container, 0);
     await act(async () => {
-      target.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 50, clientY: 50 }));
-    });
-    const row = screen.getByTestId("var-row-struct.thickness").querySelector("input") as HTMLInputElement;
-    await act(async () => {
-      await userEvent.click(row);
+      await userEvent.click(screen.getByTestId("input-item-thickness"));
     });
 
     const coupling = container.querySelector('circle[data-source="opt"][data-target="struct"]');
@@ -611,27 +780,28 @@ describe("driver connections", () => {
     expect(coupling).toHaveAttribute("data-input", "thickness");
   });
 
-  it("checking a feedback variable creates a same-name connection into the driver", async () => {
+  it("lists only the element's outputs when it feeds back into the driver", async () => {
     const { container } = renderDiagramWithData(makeOptimizerCase());
     await act(async () => {
       await userEvent.keyboard("c");
     });
-    const target = container.querySelector(".driver-connect-target") as SVGRectElement;
-    await act(async () => {
-      target.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 50, clientY: 50 }));
-    });
-    const row = screen.getByTestId("var-row-struct.mass").querySelector("input") as HTMLInputElement;
-    await act(async () => {
-      await userEvent.click(row);
-    });
+    await clickCell(container, 1);
 
+    const outputs = screen.getByTestId("output-list");
+    expect(outputs).toHaveTextContent("mass");
+    expect(outputs).toHaveTextContent("stress");
+    expect(screen.getByTestId("input-list")).not.toHaveTextContent("thickness");
+
+    await act(async () => {
+      await userEvent.click(screen.getByTestId("output-item-mass"));
+    });
     const coupling = container.querySelector('circle[data-source="struct"][data-target="opt"]');
     expect(coupling).toBeInTheDocument();
     expect(coupling).toHaveAttribute("data-output", "mass");
     expect(coupling).toHaveAttribute("data-input", "mass");
   });
 
-  it("unchecking a driven variable removes the connection", async () => {
+  it("clicking a coupled variable removes the connection", async () => {
     const data = makeOptimizerCase();
     const opt = data.disciplines[0];
     opt.addOutput("thickness");
@@ -641,17 +811,34 @@ describe("driver connections", () => {
     await act(async () => {
       await userEvent.keyboard("c");
     });
-    const target = container.querySelector(".driver-connect-target") as SVGRectElement;
+    await clickCell(container, 0);
     await act(async () => {
-      target.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 50, clientY: 50 }));
-    });
-    const row = screen.getByTestId("var-row-struct.thickness").querySelector("input") as HTMLInputElement;
-    expect(row.checked).toBe(true);
-    await act(async () => {
-      await userEvent.click(row);
+      await userEvent.click(screen.getByTestId("input-item-thickness"));
     });
 
     expect(container.querySelector('circle[data-source="opt"][data-target="struct"]')).not.toBeInTheDocument();
+  });
+
+  it("still opens the popover when the element offers a single candidate", async () => {
+    const data = new N2Data();
+    const opt = new N2Element("Optimizer", "opt", "driver");
+    const struct = new N2Element("Structures", "struct", "explicit");
+    struct.addInput("thickness");
+    data.disciplines.push(opt, struct);
+
+    const { container } = renderDiagramWithData(data);
+    await act(async () => {
+      await userEvent.keyboard("c");
+    });
+    await clickCell(container, 0);
+
+    expect(screen.getByTestId("connection-popover")).toBeInTheDocument();
+    expect(container.querySelector('circle[data-source="opt"][data-target="struct"]')).not.toBeInTheDocument();
+
+    await act(async () => {
+      await userEvent.click(screen.getByTestId("input-item-thickness"));
+    });
+    expect(container.querySelector('circle[data-source="opt"][data-target="struct"]')).toHaveAttribute("data-output", "thickness");
   });
 });
 

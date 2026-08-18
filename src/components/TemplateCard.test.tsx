@@ -100,14 +100,6 @@ describe("TemplateCard", () => {
     expect(screen.getByTestId("template-card-badge")).toHaveTextContent("Read-only");
   });
 
-  it("marks a library type the diagram already holds", () => {
-    const { rerender } = renderCard();
-    expect(screen.queryByTestId("template-card-in-diagram")).toBeNull();
-
-    rerender(<TemplateCard template={makeTemplate()} onOpen={vi.fn()} inDiagram />);
-    expect(screen.getByTestId("template-card-in-diagram")).toBeInTheDocument();
-  });
-
   it("marks a freshly added card so it can flash", () => {
     const { rerender } = renderCard();
     expect(screen.getByTestId("template-card")).not.toHaveAttribute("data-new");
@@ -147,6 +139,24 @@ describe("TemplateCard", () => {
     it("leads the card body when it points left", () => {
       renderCard({ arrow: { ...arrow, side: "left" } });
       expect(arrowPosition()).toBe(0);
+    });
+
+    it("draws a trash can instead of an arrow when the action deletes", () => {
+      const { rerender } = renderCard({ arrow: { ...arrow, side: "left" } });
+      const polylinePoints = () =>
+        [...screen.getByTestId("arrow").querySelectorAll("polyline")].map((p) =>
+          p.getAttribute("points"),
+        );
+      expect(polylinePoints()).toEqual(["12 5 5 12 12 19"]);
+
+      rerender(
+        <TemplateCard
+          template={makeTemplate()}
+          onOpen={vi.fn()}
+          arrow={{ ...arrow, side: "left", variant: "trash" }}
+        />,
+      );
+      expect(polylinePoints()).toEqual(["3 6 5 6 21 6"]);
     });
   });
 });

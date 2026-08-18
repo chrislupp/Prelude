@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import * as d3 from "d3";
 import { N2Data, isCollapsedContainer, buildVisibilityMap, remapProcessSteps } from "mdo-n2";
@@ -10,12 +10,11 @@ import Toolbar from "../components/Toolbar";
 import { downloadFrameSVG, downloadFramePDF } from "../utils/exportDiagram";
 import ExportControls from "../components/ExportControls";
 import type { ExportFormat } from "../components/ExportControls";
-import AddElementModal from "../components/AddElementModal";
+import AddElementModal, { numberedElementId } from "../components/AddElementModal";
 import type { ElementValues } from "../components/AddElementModal";
 import AddElementMenu from "../components/AddElementMenu";
 import type { N2Template } from "mdo-n2";
-import ConnectionPopover from "../components/ConnectionPopover";
-import DriverConnectionsPanel, { isDriverLike } from "../components/DriverConnectionsPanel";
+import ConnectionPopover, { isDriverLike } from "../components/ConnectionPopover";
 import ProcessModal from "../components/ProcessModal";
 import type { ProcessValues } from "../components/ProcessModal";
 import ProcessDraftBar from "../components/ProcessDraftBar";
@@ -29,6 +28,7 @@ import { useTheme } from "../context/ThemeContext";
 import { useDiagramStyle } from "../context/DiagramStyleContext";
 import type { ToolMode } from "../components/Toolbar";
 import { useDiagram } from "../context/DiagramContext";
+import { useTemplateLibrary, elementTypeChoices } from "../hooks/useTemplateLibrary";
 import { saveDiagramFile } from "../utils/diagramFile";
 import { CONTAINER_TYPES, walkElements, walkVisibleElements } from "../utils/elementTree";
 import { createWheelNavigationClassifier } from "../utils/wheelNavigation";
@@ -113,7 +113,6 @@ export default function N2Diagram() {
   const [insertIndex, setInsertIndex] = useState<number | null>(null);
   const [insertParentId, setInsertParentId] = useState<string | null>(null);
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
-  const [selectedTemplate, setSelectedTemplate] = useState<N2Template | null>(null);
   const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
   const dataRef = useRef<N2Data>(new N2Data());
   const [editingElement, setEditingElement] = useState<{ id: string; values: ElementValues } | null>(null);
@@ -122,7 +121,6 @@ export default function N2Diagram() {
   const selectedIdsRef = useRef(selectedIds);
   selectedIdsRef.current = selectedIds;
   const [connCell, setConnCell] = useState<{ sourceId: string; targetId: string; x: number; y: number } | null>(null);
-  const [driverPanel, setDriverPanel] = useState<{ driverId: string; x: number; y: number } | null>(null);
   const [hoverConn, setHoverConn] = useState<{ x: number; y: number; sourceId: string; targetId: string; conns: { outputName: string; inputName: string }[] } | null>(null);
   const [pinnedConns, setPinnedConns] = useState<{ sourceId: string; targetId: string; dx?: number; dy?: number }[]>([]);
   const [editingProcess, setEditingProcess] = useState<ProcessValues | null>(null);
@@ -144,6 +142,13 @@ export default function N2Diagram() {
   const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
   const { theme } = useTheme();
   const { styleInput: diagramStyleInput, boundary: styleBoundary } = useDiagramStyle();
+  const { library } = useTemplateLibrary();
+  // Keyed on n2Data rather than its templates array, which every commit mutates
+  // in place — the identity that actually changes is the diagram's.
+  const typeChoices = useMemo(
+    () => elementTypeChoices(n2Data?.templates ?? [], library),
+    [n2Data, library],
+  );
   const [settingsOpen, setSettingsOpen] = useState(false);
   const undoRef = useRef(undo);
   undoRef.current = undo;
@@ -958,17 +963,16 @@ export default function N2Diagram() {
     }
   }, [toolMode, n2Data, removeElementById, selectedIds, theme]);
 
-  // Connections mode: every off-diagonal cell is a click target.
-  // Click an empty cell to connect source (row) → target (column); when the
-  // variable pair is unambiguous the connection is created instantly,
-  // otherwise (and for existing couplings) a popover opens on the cell.
+  // Connections mode: every off-diagonal cell is a click target. Clicking one
+  // opens the popover on the cell to wire source (row) → target (column), even
+  // where only one variable pair is possible — the wiring stays visible and
+  // undoable in place rather than happening behind the click.
   useEffect(() => {
     const n2 = n2GroupRef.current;
     if (!n2) return;
 
     n2.selectAll(".connection-cell").remove();
     n2.selectAll(".connection-preview").remove();
-    n2.selectAll(".driver-connect-target").remove();
 
     if (toolMode !== "connections") return;
 
@@ -979,44 +983,13 @@ export default function N2Diagram() {
       .map(({ el }) => el)
       .filter((el) => !CONTAINER_TYPES.has(el.type));
 
-    // Driver/solver couplings aren't output→input pairs, so their cells don't
-    // belong in the pair matrix — click the driver itself to pick, by
-    // namespaced variable, what it drives and what feeds back into it.
-    for (const el of elems) {
-      if (!isDriverLike(el)) continue;
-      n2.append("rect")
-        .attr("class", "driver-connect-target")
-        .attr("x", el.x)
-        .attr("y", el.y)
-        .attr("width", el.width)
-        .attr("height", el.height)
-        .attr("rx", el.radius)
-        .attr("fill", "transparent")
-        .style("cursor", "pointer")
-        .on("mouseenter", function () {
-          d3.select(this)
-            .attr("fill", editingAccentAlpha(0.1))
-            .attr("stroke", getDiagramStyle().editingAccent)
-            .attr("stroke-width", 1.5)
-            .attr("stroke-dasharray", "4 3");
-        })
-        .on("mouseleave", function () {
-          d3.select(this).attr("fill", "transparent").attr("stroke", null).attr("stroke-width", null).attr("stroke-dasharray", null);
-        })
-        .on("click", (event: MouseEvent) => {
-          event.stopPropagation();
-          setDriverPanel({ driverId: el.id, x: event.clientX, y: event.clientY });
-        })
-        .append("title")
-        .text(`Edit ${el.name} couplings`);
-    }
-
     for (let i = 0; i < elems.length; i++) {
       for (let j = 0; j < elems.length; j++) {
         if (i === j) continue;
         const src = elems[i];
         const tgt = elems[j];
-        if (isDriverLike(src) || isDriverLike(tgt)) continue;
+        // Two drivers have no variables to couple with each other
+        if (isDriverLike(src) && isDriverLike(tgt)) continue;
         // Cell (row i, col j): row band from source, column band from target
         const cellX = tgt.x;
         const cellY = src.y;
@@ -1071,17 +1044,11 @@ export default function N2Diagram() {
           })
           .on("click", (event: MouseEvent) => {
             event.stopPropagation();
-            const existing = src.conn.filter((c) => c.targetElementId === tgt.id);
-            // Instant create when there's exactly one possible variable pair
-            if (existing.length === 0 && src.outputs.length === 1 && tgt.inputs.length === 1) {
-              addConnectionAutoVars(src.id, tgt.id, src.outputs[0], tgt.inputs[0]);
-              return;
-            }
             setConnCell({ sourceId: src.id, targetId: tgt.id, x: event.clientX, y: event.clientY });
           });
       }
     }
-  }, [toolMode, n2Data, addConnectionAutoVars, theme]);
+  }, [toolMode, n2Data, theme]);
 
   // Select mode: drag a group's name tab to redock it on another boundary
   // slot. One snapped preview tracks the pointer; dropping persists the slot.
@@ -1973,26 +1940,47 @@ export default function N2Diagram() {
     }
   };
 
-  const handleAddElement = (name: string, id: string, type: string, inputs: string[], outputs: string[], templateId?: string, parentId?: string | null) => {
+  const allElementEntries = n2Data ? walkElements(n2Data.disciplines) : [];
+  const allIds = allElementEntries.map(({ el }) => el.id);
+
+  const handleAddElement = (name: string, id: string, type: string, inputs: string[], outputs: string[], _templateId?: string, parentId?: string | null) => {
     const effectiveParent = parentId ?? undefined;
     // The clicked gap's index only applies if the user kept that placement
     const index = effectiveParent === (insertParentId ?? undefined) ? insertIndex ?? undefined : undefined;
-    addElement(name, id, type, index, inputs, outputs, templateId, effectiveParent);
+    addElement(name, id, type, index, inputs, outputs, undefined, effectiveParent);
     setInsertIndex(null);
     setInsertParentId(null);
-    setSelectedTemplate(null);
   };
 
+  // Only the custom path still needs the form; a type already answers every
+  // question it would ask.
   const showAddModal = insertIndex !== null && menuAnchor === null;
 
   const handleMenuSelectCustom = () => {
     setMenuAnchor(null);
-    setSelectedTemplate(null);
   };
 
+  /**
+   * Places the element at once, named after the type, rather than opening a form
+   * to confirm what the type already said. Renaming is a click on the element
+   * away, and costs nothing when the default was what you wanted.
+   */
   const handleMenuSelectTemplate = (tmpl: N2Template) => {
+    // Every element of a type carries that type's name; only the id has to be
+    // unique, so that is the one that gets numbered.
+    addElement(
+      tmpl.name,
+      numberedElementId(tmpl.name, allIds),
+      tmpl.type,
+      insertIndex ?? undefined,
+      [...tmpl.inputs],
+      [...tmpl.outputs],
+      tmpl,
+      insertParentId ?? undefined,
+    );
     setMenuAnchor(null);
-    setSelectedTemplate(tmpl);
+    setInsertIndex(null);
+    setInsertParentId(null);
   };
 
   const handleMenuClose = () => {
@@ -2008,8 +1996,6 @@ export default function N2Diagram() {
     }
   };
 
-  const allElementEntries = n2Data ? walkElements(n2Data.disciplines) : [];
-  const allIds = allElementEntries.map(({ el }) => el.id);
   const containerOptions = allElementEntries
     .filter(({ el }) => CONTAINER_TYPES.has(el.type))
     .map(({ el }) => ({ id: el.id, name: el.name }));
@@ -2091,17 +2077,15 @@ export default function N2Diagram() {
         onClose={handleMenuClose}
         onSelectCustom={handleMenuSelectCustom}
         onSelectTemplate={handleMenuSelectTemplate}
-        templates={n2Data?.templates ?? []}
+        choices={typeChoices}
         anchorX={menuAnchor?.x ?? 0}
         anchorY={menuAnchor?.y ?? 0}
       />
       <AddElementModal
         open={showAddModal}
-        onClose={() => { setInsertIndex(null); setInsertParentId(null); setSelectedTemplate(null); }}
+        onClose={() => { setInsertIndex(null); setInsertParentId(null); }}
         onSubmit={handleAddElement}
         existingIds={allIds}
-        templates={selectedTemplate ? [selectedTemplate] : []}
-        preselectedTemplateId={selectedTemplate?.id}
         containers={containerOptions}
         defaultParentId={insertParentId ?? undefined}
       />
@@ -2134,31 +2118,6 @@ export default function N2Diagram() {
         onRemove={(out, inp) => connCell && removeConnection(connCell.sourceId, connCell.targetId, out, inp)}
         anchorX={connCell?.x ?? 0}
         anchorY={connCell?.y ?? 0}
-      />
-      <DriverConnectionsPanel
-        open={driverPanel !== null}
-        onClose={() => setDriverPanel(null)}
-        driver={driverPanel ? n2Data?.findElement(driverPanel.driverId) ?? null : null}
-        elements={
-          driverPanel && n2Data
-            ? walkVisibleElements(n2Data.disciplines)
-                .map(({ el }) => el)
-                .filter((el) => !CONTAINER_TYPES.has(el.type) && !isDriverLike(el))
-            : []
-        }
-        incoming={
-          driverPanel && n2Data
-            ? walkElements(n2Data.disciplines).flatMap(({ el }) =>
-                el.conn
-                  .filter((c) => c.targetElementId === driverPanel.driverId && c.outputName === c.inputName)
-                  .map((c) => ({ elementId: el.id, variable: c.outputName })),
-              )
-            : []
-        }
-        onConnect={(sourceId, targetId, name) => addConnectionAutoVars(sourceId, targetId, name, name)}
-        onDisconnect={(sourceId, targetId, name) => removeConnection(sourceId, targetId, name, name)}
-        anchorX={driverPanel?.x ?? 0}
-        anchorY={driverPanel?.y ?? 0}
       />
       {toolMode === "pan" && hoverConn && n2Data && (() => {
         const src = n2Data.findElement(hoverConn.sourceId);

@@ -22,7 +22,12 @@ interface DiagramContextValue {
   setFilePath: (path: string | null) => void;
   dirty: boolean;
   markSaved: () => void;
-  addElement: (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], templateId?: string, parentId?: string) => void;
+  /**
+   * `template` is the type to link to, given as the type itself rather than an
+   * id: it may come from the library and not yet exist in this diagram, in
+   * which case it is copied in as part of the same commit.
+   */
+  addElement: (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], template?: N2Template, parentId?: string) => void;
   removeElementById: (elementId: string) => void;
   /** Updates an element anywhere in the tree; newParentId moves it (null = top level, undefined = keep). */
   updateElementById: (elementId: string, name: string, id: string, type: string, inputs?: string[], outputs?: string[], newParentId?: string | null) => void;
@@ -77,6 +82,23 @@ function generateTemplateId(name: string, existing: N2Template[]): string {
   let n = 2;
   while (ids.has(`${base}_${n}`)) n++;
   return `${base}_${n}`;
+}
+
+/**
+ * Returns the id of the diagram's own copy of `template`, adding one if it has
+ * none. Library types carry no link into a diagram, so the name is their
+ * identity here: placing SNOPT a second time reuses the one entry rather than
+ * piling up `snopt_2`, `snopt_3`. The caller commits.
+ */
+function linkTemplate(data: N2Data, template: N2Template): string {
+  const existing = data.templates.find((t) => t.name === template.name);
+  if (existing) return existing.id;
+  const copy = new N2Template(generateTemplateId(template.name, data.templates), template.name, template.type);
+  // Copies, because a built-in's arrays are frozen and a diagram type is editable.
+  copy.inputs = [...template.inputs];
+  copy.outputs = [...template.outputs];
+  data.templates.push(copy);
+  return copy.id;
 }
 
 function findAllElements(disciplines: N2Element[]): N2Element[] {
@@ -163,10 +185,10 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   const canRedo = futureRef.current.length > 0;
 
   const addElement = useCallback(
-    (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], templateId?: string, parentId?: string) => {
+    (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], template?: N2Template, parentId?: string) => {
       const current = n2Data ?? new N2Data();
       const elem = new N2Element(name, id, type);
-      if (templateId) elem.templateId = templateId;
+      if (template) elem.templateId = linkTemplate(current, template);
       if (inputs) inputs.forEach((v) => elem.addInput(v));
       if (outputs) outputs.forEach((v) => elem.addOutput(v));
       const parent = parentId ? findAllElements(current.disciplines).find((e) => e.id === parentId) : undefined;
