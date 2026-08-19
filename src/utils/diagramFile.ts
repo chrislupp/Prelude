@@ -209,6 +209,11 @@ export async function openDiagramDialog(): Promise<{ path: string; content: stri
   return { path, content };
 }
 
+/**
+ * Reads a diagram the user picked from the recent list. Resolves to null when
+ * the file is no longer there — the entry is stale and the caller should drop
+ * it (see `removeRecentFile`).
+ */
 export async function readDiagramFile(path: string): Promise<{ path: string; content: string } | null> {
   const result = await openRecent(path);
   if (!result) return null;
@@ -248,6 +253,25 @@ export async function addRecentFile(path: string): Promise<void> {
     if (!(await exists(dir))) await mkdir(dir, true);
     const current = await loadRecentFiles();
     const updated = [path, ...current.filter((p) => p !== path)].slice(0, MAX_RECENT);
+    await writeTextFile(await join(dir, "recent.json"), JSON.stringify(updated, null, 2));
+  } catch (e) {
+    console.warn("Failed to update recent files:", e);
+  }
+}
+
+/**
+ * Drops an identifier from the recent list. Used when opening the entry fails:
+ * a file that is gone, or one the host can no longer reach, is not worth
+ * offering again.
+ */
+export async function removeRecentFile(path: string): Promise<void> {
+  if (!hasFileStorage()) return;
+  try {
+    const current = await loadRecentFiles();
+    const updated = current.filter((p) => p !== path);
+    if (updated.length === current.length) return;
+    const dir = await appDataPath();
+    if (!(await exists(dir))) await mkdir(dir, true);
     await writeTextFile(await join(dir, "recent.json"), JSON.stringify(updated, null, 2));
   } catch (e) {
     console.warn("Failed to update recent files:", e);

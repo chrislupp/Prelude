@@ -1,13 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
 import { ThemeProvider } from "../context/ThemeContext";
+
+// The recent list is host-backed and empty on the web bridge jsdom resolves to,
+// so it is stood in for here. Everything else in the module stays real.
+const recent = vi.hoisted(() => ({
+  list: [] as string[],
+  read: vi.fn(),
+  remove: vi.fn(),
+}));
+
+vi.mock("../utils/diagramFile", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../utils/diagramFile")>();
+  return {
+    ...actual,
+    loadRecentFiles: () => Promise.resolve(recent.list),
+    readDiagramFile: (path: string) => recent.read(path),
+    removeRecentFile: (path: string) => recent.remove(path),
+  };
+});
+
 import Home from "./Home";
 
 // Helper to capture the context value on the diagram page
@@ -36,6 +55,10 @@ function renderHome(onData?: (data: unknown) => void) {
     </MemoryRouter>,
   );
 }
+
+beforeEach(() => {
+  recent.list = [];
+});
 
 describe("Home", () => {
   it("renders title and subtitle", () => {
@@ -93,7 +116,7 @@ describe("Home", () => {
     });
   });
 
-  it("shows alert for invalid JSON file", async () => {
+  it("explains an invalid diagram in a dialog rather than an alert", async () => {
     const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
     renderHome();
     const fileInput = screen.getByTestId("file-input");
@@ -104,15 +127,20 @@ describe("Home", () => {
     await userEvent.upload(fileInput, file);
 
     await waitFor(() => {
-      expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining("Invalid file"));
+      expect(screen.getByTestId("error-dialog")).toBeInTheDocument();
     });
+    expect(screen.getByText("Not a diagram")).toBeInTheDocument();
+    expect(screen.getByText(/“bad.json”/)).toBeInTheDocument();
+    // The validator's own wording is kept as detail, not as the headline.
+    expect(screen.getByTestId("error-dialog-detail")).toBeInTheDocument();
+    expect(alertSpy).not.toHaveBeenCalled();
 
     // Should still be on home page
     expect(screen.getByText("Prelude")).toBeInTheDocument();
     alertSpy.mockRestore();
   });
 
-  it("shows alert for malformed JSON", async () => {
+  it("explains malformed JSON in a dialog", async () => {
     const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
     renderHome();
     const fileInput = screen.getByTestId("file-input");
@@ -122,10 +150,94 @@ describe("Home", () => {
     await userEvent.upload(fileInput, file);
 
     await waitFor(() => {
-      expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining("Failed to load file"));
+      expect(screen.getByText("Could not read file")).toBeInTheDocument();
     });
-
+    expect(alertSpy).not.toHaveBeenCalled();
     alertSpy.mockRestore();
+  });
+
+  it("dismisses the error dialog and leaves shortcuts alone while it is up", async () => {
+    renderHome();
+    const file = new File(["not json at all"], "bad.json", { type: "application/json" });
+    await userEvent.upload(screen.getByTestId("file-input"), file);
+    await waitFor(() => expect(screen.getByTestId("error-dialog")).toBeInTheDocument());
+
+    // A page shortcut must not fire behind the modal.
+    fireEvent.keyDown(document, { key: "l" });
+    expect(screen.queryByTestId("library-page")).toBeNull();
+
+    await userEvent.click(screen.getByTestId("error-dialog-dismiss"));
+    expect(screen.queryByTestId("error-dialog")).toBeNull();
+  });
+});
+
+describe("Home recent files", () => {
+  const RECENT = "/Users/u/diagrams/wing.json";
+
+  beforeEach(() => {
+    recent.list = [RECENT];
+    recent.read.mockReset();
+    recent.remove.mockReset().mockResolvedValue(undefined);
+  });
+
+  const clickRecent = async () => {
+    const entry = await screen.findByRole("button", { name: /wing\.json/ });
+    await userEvent.click(entry);
+  };
+
+  it("opens a recent diagram without any further confirmation", async () => {
+    const content = JSON.stringify({
+      disciplines: [{ id: "a", name: "A", type: "explicit", inputs: ["x"], outputs: ["y"] }],
+    });
+    recent.read.mockResolvedValue({ path: RECENT, content });
+
+    renderHome();
+    await clickRecent();
+
+    await waitFor(() => expect(screen.getByTestId("diagram-page")).toBeInTheDocument());
+    expect(recent.read).toHaveBeenCalledWith(RECENT);
+  });
+
+  it("drops an entry whose file is gone and explains why", async () => {
+    recent.read.mockResolvedValue(null);
+
+    renderHome();
+    await clickRecent();
+
+    await waitFor(() => expect(screen.getByText(/wing\.json.* could not be found\./)).toBeInTheDocument());
+    // The pruning is shown by the list, not spelled out in the message.
+    expect(recent.remove).toHaveBeenCalledWith(RECENT);
+
+    await userEvent.click(screen.getByTestId("error-dialog-dismiss"));
+    expect(screen.queryByRole("button", { name: /wing\.json/ })).toBeNull();
+  });
+
+  it("drops an entry that fails to read, keeping the host's message as detail", async () => {
+    recent.read.mockRejectedValue(new Error("EACCES: permission denied"));
+
+    renderHome();
+    await clickRecent();
+
+    await waitFor(() => expect(screen.getByText("Could not open file")).toBeInTheDocument());
+    expect(screen.getByTestId("error-dialog-detail")).toHaveTextContent("EACCES: permission denied");
+    expect(recent.remove).toHaveBeenCalledWith(RECENT);
+
+    await userEvent.click(screen.getByTestId("error-dialog-dismiss"));
+    expect(screen.queryByRole("button", { name: /wing\.json/ })).toBeNull();
+  });
+
+  it("keeps an entry that opens but holds an invalid diagram", async () => {
+    recent.read.mockResolvedValue({ path: RECENT, content: JSON.stringify({ disciplines: [] }) });
+
+    renderHome();
+    await clickRecent();
+
+    await waitFor(() => expect(screen.getByText("Not a diagram")).toBeInTheDocument());
+    // The file is there and readable — only its contents are wrong, so it stays.
+    expect(recent.remove).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByTestId("error-dialog-dismiss"));
+    expect(screen.getByRole("button", { name: /wing\.json/ })).toBeInTheDocument();
   });
 });
 
