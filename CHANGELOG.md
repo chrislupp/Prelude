@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Features
+
+- Removed the version and license line from the bottom of the launch screen. The version is still reported in Settings, under Updates.
+
+### Bug Fixes
+
+- Clicking a recent diagram that is no longer there now removes it from the list instead of leaving it to fail again. A file that has been renamed, moved, or deleted cannot be recovered by clicking it a second time, so the entry disappears as the reason is given. An entry that opens but turns out not to hold a valid diagram is kept, since the file itself is still where you left it.
+- Opening a recent diagram no longer asks you to confirm it first. The list only ever contains files you have already chosen, so the extra dialog stood between you and the file you had just clicked without telling you anything you did not already know.
+- Replaced the system alerts on the launch screen with a dialog that says what went wrong in the app's own terms. A file that is not a diagram, one that is not valid JSON, and one that is over the import limit are now distinguished, and the underlying technical message is kept alongside rather than made the headline.
+
+### Documentation & Infrastructure
+
+- Gave the test suite a timeout the Windows continuous integration runner can meet. The first test in a file that renders a diagram containing an element pays for loading the native canvas the text measurement runs on, which is negligible on a developer machine but has taken as long as eighteen seconds on that runner — over the five-second default, failing two tests that are otherwise among the fastest in the suite.
+
 ## [0.5.0] - 2026-08-18
 
 ### Features

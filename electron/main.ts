@@ -175,15 +175,14 @@ function registerIpc(): void {
   ipcMain.handle("dialog:openRecent", async (event, path: string) => {
     assertTrustedSender(event);
     const candidate = normalizePath(path);
-    const confirmation = await dialog.showMessageBox({
-      type: "question",
-      buttons: ["Cancel", "Open"],
-      defaultId: 0,
-      cancelId: 0,
-      message: "Open recent diagram?",
-      detail: candidate,
-    });
-    if (confirmation.response !== 1) return null;
+    // A vanished entry answers null rather than throwing: the renderer drops it
+    // from the recent list, which is the only useful outcome. An error here
+    // would be reported as a failure the user cannot act on.
+    try {
+      if (!(await fs.stat(candidate)).isFile()) return null;
+    } catch {
+      return null;
+    }
     const grantedPath = grantFilePath(event, candidate);
     return { path: grantedPath, content: await readTextFile(grantedPath) };
   });

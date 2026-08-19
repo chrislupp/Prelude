@@ -1,11 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { validateInput, convert } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
-import { serializeN2Data, applyExtraFields } from "./diagramFile";
+
+// In-memory stand-in for the ~/.prelude tree behind the desktop bridge, for the
+// recent-list tests below. The serialization tests touch none of it.
+const store = vi.hoisted(() => ({ files: new Map<string, string>(), dirs: new Set<string>(), fileStorage: true }));
+
+vi.mock("./desktop", () => ({
+  hasFileStorage: () => store.fileStorage,
+  canExportDocuments: () => false,
+  exportDocument: async () => null,
+  saveDialog: async () => null,
+  openDialog: async () => null,
+  openRecent: async () => null,
+  homeDir: async () => "/home/u",
+  appDataDir: async () => "/home/u/.prelude",
+  join: async (...parts: string[]) => parts.join("/"),
+  exists: async (path: string) => store.files.has(path) || store.dirs.has(path),
+  mkdir: async (path: string) => {
+    store.dirs.add(path);
+  },
+  readDir: async () => [],
+  remove: async (path: string) => {
+    store.files.delete(path);
+  },
+  readTextFile: async (path: string) => {
+    const content = store.files.get(path);
+    if (content === undefined) throw new Error(`ENOENT: ${path}`);
+    return content;
+  },
+  writeTextFile: async (path: string, contents: string) => {
+    store.files.set(path, contents);
+  },
+}));
+
+import { serializeN2Data, applyExtraFields, addRecentFile, loadRecentFiles, removeRecentFile } from "./diagramFile";
 import type { N2DataWithViews, N2ElementWithTab } from "./diagramFile";
+
+const RECENT_FILE = "/home/u/.prelude/recent.json";
 
 const sample: N2Input & { processes?: { steps: string[]; arrow?: boolean }[] } = {
   templates: [{ id: "aero_tmpl", name: "Aero", type: "explicit", inputs: ["x"], outputs: ["L"] }],
@@ -147,5 +182,42 @@ describe("saved views persistence", () => {
       ],
     });
     expect((data as N2DataWithViews).views?.map((v) => v.id)).toEqual(["ok"]);
+  });
+});
+
+describe("recent files", () => {
+  beforeEach(() => {
+    store.files.clear();
+    store.dirs.clear();
+    store.dirs.add("/home/u/.prelude");
+    store.fileStorage = true;
+  });
+
+  it("drops a stale entry and leaves the rest in order", async () => {
+    await addRecentFile("/d/one.json");
+    await addRecentFile("/d/two.json");
+    await addRecentFile("/d/three.json");
+    expect(await loadRecentFiles()).toEqual(["/d/three.json", "/d/two.json", "/d/one.json"]);
+
+    await removeRecentFile("/d/two.json");
+
+    expect(await loadRecentFiles()).toEqual(["/d/three.json", "/d/one.json"]);
+    expect(JSON.parse(store.files.get(RECENT_FILE)!)).toEqual(["/d/three.json", "/d/one.json"]);
+  });
+
+  it("leaves the list untouched when the entry is not in it", async () => {
+    await addRecentFile("/d/one.json");
+    const before = store.files.get(RECENT_FILE);
+
+    await removeRecentFile("/d/missing.json");
+
+    expect(store.files.get(RECENT_FILE)).toBe(before);
+    expect(await loadRecentFiles()).toEqual(["/d/one.json"]);
+  });
+
+  it("writes nothing on a host without file storage", async () => {
+    store.fileStorage = false;
+    await removeRecentFile("/d/one.json");
+    expect(store.files.has(RECENT_FILE)).toBe(false);
   });
 });

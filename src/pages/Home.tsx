@@ -7,12 +7,27 @@ import { validateInput, convert, N2Data } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { useDiagram } from "../context/DiagramContext";
 import { useTheme } from "../context/ThemeContext";
-import { openDiagramDialog, readDiagramFile, loadRecentFiles, diagramFileLabel, applyExtraFields } from "../utils/diagramFile";
-import { getAppVersion, hasFileStorage } from "../utils/desktop";
+import {
+  openDiagramDialog,
+  readDiagramFile,
+  loadRecentFiles,
+  removeRecentFile,
+  diagramFileLabel,
+  applyExtraFields,
+} from "../utils/diagramFile";
+import { hasFileStorage } from "../utils/desktop";
 import SettingsModal from "../components/SettingsModal";
+import ErrorDialog from "../components/ErrorDialog";
 import logo from "../assets/prelude_logo.svg";
 
 const MAX_DIAGRAM_FILE_BYTES = 10 * 1024 * 1024;
+
+/** What the error dialog is currently saying, or null when nothing is wrong. */
+interface FileError {
+  title?: string;
+  message: string;
+  detail?: string;
+}
 
 // Deterministic pseudo-random starfield so the backdrop is stable per launch
 const STARS = Array.from({ length: 90 }, (_, i) => {
@@ -37,18 +52,15 @@ export default function Home() {
   const { theme } = useTheme();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [recentFiles, setRecentFiles] = useState<string[]>([]);
-  const [version, setVersion] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [fileError, setFileError] = useState<FileError | null>(null);
   const settingsOpenRef = useRef(settingsOpen);
   settingsOpenRef.current = settingsOpen;
+  const fileErrorRef = useRef(fileError);
+  fileErrorRef.current = fileError;
 
   useEffect(() => {
     loadRecentFiles().then(setRecentFiles).catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    // Resolves to "" on hosts that cannot report a version; the footer omits it.
-    getAppVersion().then(setVersion).catch(() => {});
   }, []);
 
   const handleNew = () => {
@@ -57,13 +69,18 @@ export default function Home() {
     navigate("/diagram");
   };
 
-  const loadContent = (content: string, path: string | null) => {
+  const loadContent = (content: string, path: string | null, name?: string) => {
+    const subject = name ? `“${name}”` : "That file";
     try {
       const json = JSON.parse(content);
 
       const validation = validateInput(json);
       if (!validation.valid) {
-        alert(`Invalid file:\n${validation.errors.join("\n")}`);
+        setFileError({
+          title: "Not a diagram",
+          message: `${subject} is not a valid N2 diagram.`,
+          detail: validation.errors.join("\n"),
+        });
         return;
       }
 
@@ -77,7 +94,11 @@ export default function Home() {
       setFilePath(path);
       navigate("/diagram");
     } catch (err) {
-      alert(`Failed to load file: ${(err as Error).message}`);
+      setFileError({
+        title: "Could not read file",
+        message: `${subject} is not valid JSON.`,
+        detail: (err as Error).message,
+      });
     }
   };
 
@@ -85,26 +106,55 @@ export default function Home() {
     if (hasFileStorage()) {
       try {
         const result = await openDiagramDialog();
-        if (result) loadContent(result.content, result.path);
+        if (result) loadContent(result.content, result.path, diagramFileLabel(result.path).name);
       } catch (err) {
-        alert(`Failed to open file: ${(err as Error).message}`);
+        setFileError({
+          title: "Could not open file",
+          message: "That file could not be opened.",
+          detail: (err as Error).message,
+        });
       }
     } else {
       fileInputRef.current?.click();
     }
   };
 
+  /**
+   * A recent entry that no longer opens is dropped from the list rather than
+   * left behind to fail again — a file that has been moved, renamed, or deleted
+   * cannot be recovered by clicking it a second time.
+   */
+  const forgetRecent = (path: string) => {
+    setRecentFiles((current) => current.filter((p) => p !== path));
+    removeRecentFile(path).catch(() => {});
+  };
+
   const handleOpenRecent = async (path: string) => {
+    const { name } = diagramFileLabel(path);
     try {
       const result = await readDiagramFile(path);
-      if (result) loadContent(result.content, result.path);
+      if (!result) {
+        forgetRecent(path);
+        setFileError({
+          message: `“${name}” could not be found. It may have been moved or deleted.`,
+        });
+        return;
+      }
+      loadContent(result.content, result.path, name);
     } catch (err) {
-      alert(`Failed to open file: ${(err as Error).message}`);
+      forgetRecent(path);
+      setFileError({
+        title: "Could not open file",
+        message: `“${name}” could not be opened.`,
+        detail: (err as Error).message,
+      });
     }
   };
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // The error dialog is modal: it handles its own keys and swallows the rest.
+      if (fileErrorRef.current) return;
       if ((e.metaKey || e.ctrlKey) && e.key === ",") {
         e.preventDefault();
         setSettingsOpen((o) => !o);
@@ -125,17 +175,23 @@ export default function Home() {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > MAX_DIAGRAM_FILE_BYTES) {
-      alert("File exceeds the 10 MB import limit");
+      setFileError({
+        title: "File too large",
+        message: `“${file.name}” is over the 10 MB limit.`,
+      });
       e.target.value = "";
       return;
     }
 
     const reader = new FileReader();
     reader.onload = () => {
-      loadContent(reader.result as string, null);
+      loadContent(reader.result as string, null, file.name);
     };
     reader.onerror = () => {
-      alert("Failed to read file");
+      setFileError({
+        title: "Could not read file",
+        message: `“${file.name}” could not be read.`,
+      });
     };
     reader.readAsText(file);
 
@@ -202,6 +258,14 @@ export default function Home() {
         </svg>
       </button>
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
+      {fileError && (
+        <ErrorDialog
+          title={fileError.title}
+          message={fileError.message}
+          detail={fileError.detail}
+          onDismiss={() => setFileError(null)}
+        />
+      )}
 
       <div className="relative flex flex-col items-center">
         <img
@@ -309,13 +373,6 @@ export default function Home() {
             </ul>
           </div>
         )}
-
-        <p
-          className="rise-in mt-14 font-mono text-[11px] text-chrome-400/70"
-          style={{ animationDelay: "320ms" }}
-        >
-          {version ? `v${version} · ` : ""}Apache-2.0
-        </p>
 
         <input
           ref={fileInputRef}
