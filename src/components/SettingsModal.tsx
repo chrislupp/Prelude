@@ -3,19 +3,13 @@
 
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
-import { useTheme } from "../context/ThemeContext";
-import type { Theme } from "../context/ThemeContext";
+import AppearancePanel from "./AppearancePanel";
 import DiagramStylePanel from "./DiagramStylePanel";
 import UpdatesPanel from "./UpdatesPanel";
 
 interface SettingsModalProps {
   onClose: () => void;
 }
-
-const THEMES: { value: Theme; label: string; description: string }[] = [
-  { value: "dark", label: "Dark", description: "Graphite shell and dark canvas" },
-  { value: "light", label: "Light", description: "Bright shell and white canvas" },
-];
 
 type SettingsSection = "appearance" | "diagram-style" | "updates";
 
@@ -24,47 +18,6 @@ const SECTIONS: { id: SettingsSection; label: string }[] = [
   { id: "appearance", label: "Appearance" },
   { id: "updates", label: "Updates" },
 ];
-
-function AppearancePanel() {
-  const { theme, setTheme } = useTheme();
-  return (
-    <div>
-      <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">Appearance</p>
-      <div className="flex gap-3">
-        {THEMES.map((t) => (
-          <button
-            key={t.value}
-            onClick={() => setTheme(t.value)}
-            data-testid={`theme-${t.value}-btn`}
-            aria-pressed={theme === t.value}
-            className={`flex flex-1 flex-col gap-2 rounded-lg border p-3 text-left transition ${
-              theme === t.value
-                ? "border-accent-500 bg-accent-500/10"
-                : "border-chrome-700 hover:border-chrome-600 hover:bg-chrome-800"
-            }`}
-          >
-            <span
-              className={`h-10 w-full rounded-md border ${
-                t.value === "dark" ? "border-[#252d39] bg-[#11151d]" : "border-[#d2d9e2] bg-[#ffffff]"
-              }`}
-              aria-hidden
-            >
-              <span
-                className={`mt-2 ml-2 block h-1.5 w-1/2 rounded-full ${
-                  t.value === "dark" ? "bg-[#333d4d]" : "bg-[#d2d9e2]"
-                }`}
-              />
-              <span className="mt-1 ml-2 block h-1.5 w-1/3 rounded-full bg-accent-500/70" />
-            </span>
-            <span className="text-sm font-medium text-chrome-100">{t.label}</span>
-            <span className="text-xs text-chrome-400">{t.description}</span>
-          </button>
-        ))}
-      </div>
-      <p className="mt-3 text-xs text-chrome-400">Your choice is saved as the default for future launches.</p>
-    </div>
-  );
-}
 
 const PANELS: Record<SettingsSection, ReactElement> = {
   "diagram-style": <DiagramStylePanel />,

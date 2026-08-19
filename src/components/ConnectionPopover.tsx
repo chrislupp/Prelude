@@ -187,7 +187,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
     return [
       "flex w-full items-center gap-1.5 rounded-md px-2 py-1 font-mono text-xs",
       side === "out" ? "justify-end text-right" : "",
-      armed ? "bg-accent-500/20 text-accent-200 ring-1 ring-accent-500" : wired ? "text-accent-300 hover:bg-chrome-800/70" : "text-chrome-200 hover:bg-chrome-800/70",
+      armed ? "bg-accent-500/20 text-accent-300 ring-1 ring-accent-500" : wired ? "text-accent-300 hover:bg-chrome-800/70" : "text-chrome-200 hover:bg-chrome-800/70",
     ].join(" ");
   };
 
@@ -197,7 +197,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
     return (
       <span
         className={`h-2 w-2 shrink-0 rounded-full border ${
-          wired || armed ? "border-accent-400 bg-accent-400" : "border-chrome-500 bg-transparent"
+          wired || armed ? "border-accent-400 bg-accent-400" : "border-chrome-400 bg-transparent"
         }`}
       />
     );
@@ -282,7 +282,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
                 </button>
               ))}
               {driverSide !== "out" && outputs.length === 0 && (
-                <p className="px-2 py-1 text-right text-xs text-chrome-500">No outputs.</p>
+                <p className="px-2 py-1 text-right text-xs text-chrome-400">No outputs.</p>
               )}
             </div>
           </div>
@@ -303,7 +303,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
                   <span className="truncate">{name}</span>
                 </button>
               ))}
-              {driverSide !== "in" && inputs.length === 0 && <p className="px-2 py-1 text-xs text-chrome-500">No inputs.</p>}
+              {driverSide !== "in" && inputs.length === 0 && <p className="px-2 py-1 text-xs text-chrome-400">No inputs.</p>}
             </div>
           </div>
         </div>

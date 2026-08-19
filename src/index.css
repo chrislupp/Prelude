@@ -28,7 +28,7 @@
   --color-chrome-800: #1a2029;
   --color-chrome-700: #252d39;
   --color-chrome-600: #333d4d;
-  --color-chrome-400: #5b6878;
+  --color-chrome-400: #738090;
   --color-chrome-300: #8b97a7;
   --color-chrome-200: #c2cad4;
   --color-chrome-100: #e8ecf0;
@@ -61,10 +61,16 @@ html.light {
   --color-accent-300: #0a7d77;
 }
 
+/* The inherited color matters as much as the background. Without it the
+   document default is black, so any element that ends up with no text color of
+   its own — a `text-*` utility naming a step the ramp doesn't define compiles
+   to nothing at all — renders black on the dark shell and is invisible rather
+   than merely wrong. Inheriting primary text makes that failure legible. */
 html,
 body {
   font-family: var(--font-sans);
   background-color: var(--color-chrome-950);
+  color: var(--color-chrome-100);
 }
 
 /* Launch-screen entrance: staggered rise via animation-delay */

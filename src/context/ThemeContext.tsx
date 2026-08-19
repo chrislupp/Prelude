@@ -1,41 +1,154 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
+import {
+  BUILT_IN_PALETTES,
+  DEFAULT_PALETTE_ID,
+  findPalette,
+  paletteCssVariables,
+} from "../theme/palette";
+import type { Appearance, Palette, PaletteTokens } from "../theme/palette";
 
-export type Theme = "dark" | "light";
+/**
+ * The resolved appearance. It stays a binary even though the user can now ask
+ * for "system", because the diagram renderer keys off it — `N2Data.isDarkMode`
+ * and the canvas backgrounds in `diagramStyle` are indexed by exactly these
+ * two values, and every palette has to answer to one of them.
+ */
+export type Theme = Appearance;
 
-const STORAGE_KEY = "prelude-theme";
+/** What the user chose. "system" resolves to a `Theme` on every media change. */
+export type AppearanceMode = Theme | "system";
+
+const THEME_STORAGE_KEY = "prelude-theme";
+const PALETTE_STORAGE_KEY = "prelude-palette";
+
+const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 interface ThemeContextValue {
+  /** The appearance in force right now, with "system" already resolved. */
   theme: Theme;
+  /** Pins an appearance. Equivalent to `setAppearanceMode` with a non-system value. */
   setTheme: (theme: Theme) => void;
+  appearanceMode: AppearanceMode;
+  setAppearanceMode: (mode: AppearanceMode) => void;
+  palette: Palette;
+  /**
+   * The active palette's half for the current appearance. Canvas painting
+   * happens in D3, outside the reach of a utility class, so it reads the same
+   * token values Tailwind is compiling rather than a parallel set of literals.
+   */
+  tokens: PaletteTokens;
+  setPaletteId: (id: string) => void;
+  /** Every palette the picker can offer, default first. */
+  palettes: Palette[];
 }
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
-export function loadStoredTheme(): Theme {
+function readStored(key: string): string | null {
   try {
-    return localStorage.getItem(STORAGE_KEY) === "light" ? "light" : "dark";
+    return localStorage.getItem(key);
   } catch {
-    return "dark";
+    return null;
   }
 }
 
+function writeStored(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // localStorage unavailable (e.g. restricted webview) — the choice still
+    // applies for the session, it just won't survive a relaunch.
+  }
+}
+
+export function loadStoredAppearanceMode(): AppearanceMode {
+  const stored = readStored(THEME_STORAGE_KEY);
+  return stored === "light" || stored === "system" ? stored : "dark";
+}
+
+export function loadStoredPaletteId(): string {
+  return findPalette(readStored(PALETTE_STORAGE_KEY)).id;
+}
+
+/**
+ * Reports the OS preference, or dark where the host cannot say. Older webviews
+ * and jsdom have no `matchMedia`; dark is the app's own default, so an
+ * unanswerable query lands on the same appearance as a fresh install.
+ */
+export function prefersDarkAppearance(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return true;
+  return window.matchMedia(DARK_QUERY).matches;
+}
+
+function resolveAppearance(mode: AppearanceMode, systemPrefersDark: boolean): Theme {
+  if (mode !== "system") return mode;
+  return systemPrefersDark ? "dark" : "light";
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>(loadStoredTheme);
+  const [appearanceMode, setAppearanceModeState] = useState<AppearanceMode>(loadStoredAppearanceMode);
+  const [paletteId, setPaletteIdState] = useState<string>(loadStoredPaletteId);
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(prefersDarkAppearance);
+
+  // Only worth listening while the user is actually following the system.
+  useEffect(() => {
+    if (appearanceMode !== "system") return;
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia(DARK_QUERY);
+    setSystemPrefersDark(query.matches);
+    const onChange = (event: MediaQueryListEvent) => setSystemPrefersDark(event.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, [appearanceMode]);
+
+  const theme = resolveAppearance(appearanceMode, systemPrefersDark);
+  const palette = useMemo(() => findPalette(paletteId), [paletteId]);
 
   useEffect(() => {
-    document.documentElement.classList.toggle("light", theme === "light");
-    try {
-      localStorage.setItem(STORAGE_KEY, theme);
-    } catch {
-      // localStorage unavailable (e.g. restricted webview) — theme still applies for the session
+    const root = document.documentElement;
+    root.classList.toggle("light", theme === "light");
+    root.dataset.palette = palette.id;
+    // Inline properties outrank the `@theme` and `html.light` blocks in
+    // index.css, which stay as the pre-hydration default.
+    for (const [name, value] of Object.entries(paletteCssVariables(palette.modes[theme]))) {
+      root.style.setProperty(name, value);
     }
-  }, [theme]);
+  }, [palette, theme]);
 
-  return <ThemeContext.Provider value={{ theme, setTheme }}>{children}</ThemeContext.Provider>;
+  useEffect(() => {
+    writeStored(THEME_STORAGE_KEY, appearanceMode);
+  }, [appearanceMode]);
+
+  useEffect(() => {
+    writeStored(PALETTE_STORAGE_KEY, paletteId);
+  }, [paletteId]);
+
+  const setAppearanceMode = useCallback((mode: AppearanceMode) => setAppearanceModeState(mode), []);
+  const setTheme = useCallback((next: Theme) => setAppearanceModeState(next), []);
+  const setPaletteId = useCallback(
+    (id: string) => setPaletteIdState(findPalette(id).id),
+    [],
+  );
+
+  const value = useMemo(
+    () => ({
+      theme,
+      setTheme,
+      appearanceMode,
+      setAppearanceMode,
+      palette,
+      tokens: palette.modes[theme],
+      setPaletteId,
+      palettes: BUILT_IN_PALETTES,
+    }),
+    [theme, setTheme, appearanceMode, setAppearanceMode, palette, setPaletteId],
+  );
+
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme(): ThemeContextValue {
@@ -43,3 +156,5 @@ export function useTheme(): ThemeContextValue {
   if (!ctx) throw new Error("useTheme must be used within a ThemeProvider");
   return ctx;
 }
+
+export { DEFAULT_PALETTE_ID };
