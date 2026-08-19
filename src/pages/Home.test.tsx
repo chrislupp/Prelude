@@ -90,6 +90,22 @@ describe("Home", () => {
     expect(screen.queryByTestId("settings-modal")).not.toBeInTheDocument();
   });
 
+  it("opens settings from the rail", async () => {
+    renderHome();
+    await userEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.getByTestId("settings-modal")).toBeInTheDocument();
+  });
+
+  it("names the actions to take when nothing has been opened yet", async () => {
+    renderHome();
+    const empty = await screen.findByTestId("recent-empty");
+    // The invitation calls the controls by the names they carry in the rail,
+    // so it reads as directions rather than as an apology for being empty.
+    expect(empty).toHaveTextContent("New starts a blank diagram");
+    expect(empty).toHaveTextContent("Open loads one you already have");
+    expect(screen.queryByTestId("recent-files")).toBeNull();
+  });
+
   it("clicking Open triggers file input", async () => {
     renderHome();
     const fileInput = screen.getByTestId("file-input") as HTMLInputElement;
@@ -224,6 +240,14 @@ describe("Home recent files", () => {
 
     await userEvent.click(screen.getByTestId("error-dialog-dismiss"));
     expect(screen.queryByRole("button", { name: /wing\.json/ })).toBeNull();
+  });
+
+  it("shows the shelf instead of the empty invitation once there is an entry", async () => {
+    recent.read.mockResolvedValue(null);
+    renderHome();
+
+    expect(await screen.findByTestId("recent-files")).toBeInTheDocument();
+    expect(screen.queryByTestId("recent-empty")).toBeNull();
   });
 
   it("keeps an entry that opens but holds an invalid diagram", async () => {

@@ -18,7 +18,6 @@ import { hasFileStorage } from "../utils/desktop";
 import SettingsModal from "../components/SettingsModal";
 import ErrorDialog from "../components/ErrorDialog";
 import RecentFiles from "../components/RecentFiles";
-import logo from "../assets/prelude_logo.svg";
 
 const MAX_DIAGRAM_FILE_BYTES = 10 * 1024 * 1024;
 
@@ -27,6 +26,54 @@ interface FileError {
   title?: string;
   message: string;
   detail?: string;
+}
+
+interface RailActionProps {
+  label: string;
+  hint: string;
+  shortcut: string;
+  /** The one action the page is really offering; every other row stays quiet. */
+  primary?: boolean;
+  onClick: () => void;
+  delay: number;
+  icon: React.ReactNode;
+}
+
+/**
+ * One row of the rail. The label is also the accessible name: the hint and the
+ * keycap describe the action rather than name it, and folding all three into the
+ * name would read the row out as a sentence.
+ */
+function RailAction({ label, hint, shortcut, primary, onClick, delay, icon }: RailActionProps) {
+  return (
+    <button
+      onClick={onClick}
+      aria-label={label}
+      style={{ animationDelay: `${delay}ms` }}
+      className={`rise-in group flex items-center gap-3 rounded-lg border px-3 py-3 text-left transition ${
+        primary
+          ? "border-accent-500/40 bg-accent-500/10 hover:border-accent-500/70 hover:bg-accent-500/20"
+          : "border-chrome-800 hover:border-chrome-600 hover:bg-chrome-800"
+      }`}
+    >
+      <span
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition ${
+          primary
+            ? "bg-accent-500/25 text-accent-300 group-hover:bg-accent-500/35"
+            : "bg-chrome-800 text-chrome-300 group-hover:bg-chrome-700 group-hover:text-accent-400"
+        }`}
+      >
+        {icon}
+      </span>
+      <span className="flex min-w-0 flex-col">
+        <span className="text-sm font-semibold text-chrome-100">{label}</span>
+        <span className="text-xs leading-snug text-chrome-400">{hint}</span>
+      </span>
+      <kbd className="ml-auto shrink-0 rounded border border-chrome-700 bg-chrome-950 px-1.5 py-0.5 font-mono text-[10px] text-chrome-300">
+        {shortcut}
+      </kbd>
+    </button>
+  );
 }
 
 export default function Home() {
@@ -182,21 +229,10 @@ export default function Home() {
   };
 
   return (
-    // The recent tiles can outgrow a short window, so the page scrolls and the
-    // content stays centred whenever there is still room for it.
-    <div className="relative h-screen w-screen overflow-y-auto bg-chrome-950">
-      {/* App settings — fixed, so scrolling the shelf does not carry it off */}
-      <button
-        onClick={() => setSettingsOpen(true)}
-        aria-label="Settings"
-        title="Settings"
-        className="safe-t safe-r fixed right-4 top-4 z-10 rounded-lg p-2 text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100"
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-          <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-        </svg>
-      </button>
+    // Two panes, each scrolling itself: the rail holds what you can do, the
+    // shelf holds what you have already done. Below `md` the rail stacks on top,
+    // where its actions spread across the width instead of down it.
+    <div className="flex h-full w-full flex-col overflow-hidden bg-chrome-950 md:flex-row">
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
       {fileError && (
         <ErrorDialog
@@ -207,97 +243,139 @@ export default function Home() {
         />
       )}
 
-      {/* `justify-center-safe`, not `justify-center`: once the shelf is taller
-          than the window, centring would push the logo off the top of the
-          scroll range where nothing can bring it back. */}
-      <div className="safe-t safe-b relative flex min-h-full flex-col items-center justify-center-safe px-6 py-12">
-        <img
-          src={logo}
-          alt=""
-          className="rise-in h-20 w-auto"
-          style={{ animationDelay: "0ms", filter: "drop-shadow(0 0 24px rgba(99,82,210,0.4))" }}
-        />
-        <h1
-          className="rise-in mt-5 text-5xl font-bold tracking-tight text-chrome-100"
-          style={{ animationDelay: "80ms" }}
-        >
-          Prelude
-        </h1>
-        <p
-          className="rise-in mt-2 font-mono text-sm tracking-[0.25em] text-accent-400 uppercase"
-          style={{ animationDelay: "140ms" }}
-        >
-          N2 Diagram Editor
-        </p>
+      <aside className="safe-pt safe-pb safe-pl shrink-0 overflow-y-auto border-b border-chrome-800 bg-chrome-900 md:w-72 md:border-b-0 md:border-r">
+        <div className="flex h-full flex-col px-5 py-6">
+          <div className="rise-in" style={{ animationDelay: "0ms" }}>
+            <h1 className="text-xl font-semibold tracking-tight text-chrome-100">Prelude</h1>
+            <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.22em] text-accent-400">
+              N2 Diagram Editor
+            </p>
+          </div>
 
-        <div className="rise-in mt-12 flex flex-wrap justify-center gap-4" style={{ animationDelay: "220ms" }}>
-          <button
-            onClick={handleNew}
-            aria-label="New"
-            className="group flex w-56 flex-col items-start gap-3 rounded-xl border border-chrome-700 bg-chrome-900/80 p-5 text-left backdrop-blur transition hover:border-accent-500/60 hover:bg-chrome-800"
-          >
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-500/15 text-accent-400 transition group-hover:bg-accent-500/25">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-5 w-5">
-                <line x1="12" y1="5" x2="12" y2="19" />
-                <line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
-            </span>
-            <span className="text-base font-semibold text-chrome-100">New</span>
-            <span className="flex w-full items-center justify-between text-xs text-chrome-400">
-              Start a blank diagram
-              <kbd className="rounded border border-chrome-700 bg-chrome-950 px-1.5 py-0.5 font-mono text-[10px] text-chrome-300">N</kbd>
-            </span>
-          </button>
+          <nav className="mt-7 grid grid-cols-1 gap-2 sm:grid-cols-3 md:mt-9 md:grid-cols-1">
+            <RailAction
+              label="New"
+              hint="Start a blank diagram"
+              shortcut="N"
+              primary
+              onClick={handleNew}
+              delay={60}
+              icon={
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-4.5 w-4.5">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+              }
+            />
+            <RailAction
+              label="Open"
+              hint="Open a saved diagram"
+              shortcut="O"
+              onClick={handleOpen}
+              delay={110}
+              icon={
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
+                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                </svg>
+              }
+            />
+            <RailAction
+              label="Library"
+              hint="Edit element types"
+              shortcut="L"
+              onClick={() => navigate("/library")}
+              delay={160}
+              icon={
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
+                  <rect x="3" y="3" width="7" height="7" />
+                  <rect x="14" y="3" width="7" height="7" />
+                  <rect x="3" y="14" width="7" height="7" />
+                  <rect x="14" y="14" width="7" height="7" />
+                </svg>
+              }
+            />
+          </nav>
 
+          {/* Anchored to the foot of the rail, which on a tall window is what
+              keeps the column from reading as top-heavy. Below `md` the rail is
+              only as tall as its contents, so it simply follows the actions. */}
           <button
-            onClick={handleOpen}
-            aria-label="Open"
-            className="group flex w-56 flex-col items-start gap-3 rounded-xl border border-chrome-700 bg-chrome-900/80 p-5 text-left backdrop-blur transition hover:border-accent-500/60 hover:bg-chrome-800"
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Settings"
+            title="Settings"
+            className="rise-in mt-6 flex items-center gap-3 rounded-lg px-3 py-2.5 text-left text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100 md:mt-auto"
+            style={{ animationDelay: "210ms" }}
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-500/15 text-accent-400 transition group-hover:bg-accent-500/25">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-              </svg>
-            </span>
-            <span className="text-base font-semibold text-chrome-100">Open</span>
-            <span className="flex w-full items-center justify-between text-xs text-chrome-400">
-              Load a diagram JSON
-              <kbd className="rounded border border-chrome-700 bg-chrome-950 px-1.5 py-0.5 font-mono text-[10px] text-chrome-300">O</kbd>
-            </span>
-          </button>
-
-          <button
-            onClick={() => navigate("/library")}
-            aria-label="Library"
-            className="group flex w-56 flex-col items-start gap-3 rounded-xl border border-chrome-700 bg-chrome-900/80 p-5 text-left backdrop-blur transition hover:border-accent-500/60 hover:bg-chrome-800"
-          >
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-500/15 text-accent-400 transition group-hover:bg-accent-500/25">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-                <rect x="3" y="3" width="7" height="7" />
-                <rect x="14" y="3" width="7" height="7" />
-                <rect x="3" y="14" width="7" height="7" />
-                <rect x="14" y="14" width="7" height="7" />
-              </svg>
-            </span>
-            <span className="text-base font-semibold text-chrome-100">Library</span>
-            <span className="flex w-full items-center justify-between text-xs text-chrome-400">
-              Edit element types
-              <kbd className="rounded border border-chrome-700 bg-chrome-950 px-1.5 py-0.5 font-mono text-[10px] text-chrome-300">L</kbd>
-            </span>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5 shrink-0">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+            <span className="text-sm">Settings</span>
           </button>
         </div>
+      </aside>
 
-        <RecentFiles paths={recentFiles} onOpen={handleOpenRecent} />
+      <main className="min-h-0 flex-1">
+        <div className="safe-pt safe-pb safe-pr h-full overflow-y-auto">
+          <div className="px-6 py-7 md:px-8 md:py-8">
+            <p
+              className="rise-in mb-4 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400"
+              style={{ animationDelay: "220ms" }}
+            >
+              Recent
+            </p>
 
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".json"
-          className="hidden"
-          onChange={handleFileChange}
-          data-testid="file-input"
-        />
-      </div>
+            {recentFiles.length > 0 ? (
+              <RecentFiles paths={recentFiles} onOpen={handleOpenRecent} />
+            ) : (
+              // An empty shelf is drawn as the thing that would fill it: a
+              // matrix with its diagonal laid out and nothing connected yet.
+              // It occupies the space a first tile would, so the pane reads as
+              // waiting rather than as broken.
+              <div
+                className="rise-in flex max-w-lg items-center gap-6 rounded-xl border border-dashed border-chrome-700 px-6 py-8"
+                style={{ animationDelay: "280ms" }}
+                data-testid="recent-empty"
+              >
+                <svg viewBox="0 0 96 96" aria-hidden="true" className="h-24 w-24 shrink-0">
+                  {[0, 1, 2, 3].map((row) =>
+                    [0, 1, 2, 3].map((col) => (
+                      <rect
+                        key={`${row}-${col}`}
+                        x={col * 24 + 0.5}
+                        y={row * 24 + 0.5}
+                        width={23}
+                        height={23}
+                        strokeWidth={1}
+                        className={
+                          row === col
+                            ? "fill-accent-500/20 stroke-accent-500/50"
+                            : "fill-none stroke-chrome-700"
+                        }
+                      />
+                    )),
+                  )}
+                </svg>
+                <div>
+                  <p className="text-sm font-medium text-chrome-200">Nothing here yet</p>
+                  <p className="mt-1.5 text-xs leading-relaxed text-chrome-400">
+                    New starts a blank diagram. Open loads one you already have.
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json"
+        className="hidden"
+        onChange={handleFileChange}
+        data-testid="file-input"
+      />
     </div>
   );
 }
