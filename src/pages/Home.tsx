@@ -6,7 +6,6 @@ import { useNavigate } from "react-router";
 import { validateInput, convert, N2Data } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { useDiagram } from "../context/DiagramContext";
-import { useTheme } from "../context/ThemeContext";
 import {
   openDiagramDialog,
   readDiagramFile,
@@ -29,27 +28,9 @@ interface FileError {
   detail?: string;
 }
 
-// Deterministic pseudo-random starfield so the backdrop is stable per launch
-const STARS = Array.from({ length: 90 }, (_, i) => {
-  const h = Math.sin(i * 127.1) * 43758.5453;
-  const r = (n: number) => {
-    const v = Math.sin(i * 311.7 + n * 74.7) * 43758.5453;
-    return v - Math.floor(v);
-  };
-  return {
-    x: (h - Math.floor(h)) * 100,
-    y: r(1) * 100,
-    size: 1 + r(2) * 1.6,
-    delay: r(3) * 6,
-    duration: 3 + r(4) * 5,
-    bright: r(5) > 0.8,
-  };
-});
-
 export default function Home() {
   const navigate = useNavigate();
   const { setN2Data, setFilePath } = useDiagram();
-  const { theme } = useTheme();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [recentFiles, setRecentFiles] = useState<string[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -201,50 +182,6 @@ export default function Home() {
 
   return (
     <div className="relative flex h-screen w-screen items-center justify-center overflow-hidden bg-chrome-950">
-      {/* Sky gradient: night for dark, hazy morning for light */}
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            theme === "dark"
-              ? "radial-gradient(120% 90% at 50% 110%, #0d2240 0%, #0b1526 45%, #0b0e14 100%)"
-              : "radial-gradient(120% 90% at 50% 110%, #dce7f3 0%, #e8eef5 45%, #eef1f5 100%)",
-        }}
-      />
-      {/* Starfield only comes out at night */}
-      {theme === "dark" && (
-        <div className="pointer-events-none absolute inset-0" aria-hidden>
-          {STARS.map((s, i) => (
-            <span
-              key={i}
-              className="absolute rounded-full"
-              style={{
-                left: `${s.x}%`,
-                top: `${s.y}%`,
-                width: s.size,
-                height: s.size,
-                background: s.bright ? "var(--color-star)" : "#c2cad4",
-                animation: `twinkle ${s.duration}s ease-in-out ${s.delay}s infinite`,
-              }}
-            />
-          ))}
-        </div>
-      )}
-      {/* Faint N2 diagonal motif */}
-      <svg
-        className="pointer-events-none absolute -right-24 -top-24 h-[28rem] w-[28rem] text-chrome-100 opacity-[0.05]"
-        viewBox="0 0 200 200"
-        aria-hidden
-      >
-        {[0, 1, 2, 3].map((i) => (
-          <rect key={i} x={i * 45 + 5} y={i * 45 + 5} width="40" height="22" rx="6" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        ))}
-        <path d="M70 16 H115 V61" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        <circle cx="115" cy="16" r="4" fill="currentColor" />
-        <path d="M50 106 H25 V72" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        <circle cx="25" cy="106" r="4" fill="currentColor" />
-      </svg>
-
       {/* App settings */}
       <button
         onClick={() => setSettingsOpen(true)}

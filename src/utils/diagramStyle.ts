@@ -15,16 +15,15 @@ type Rect = { x: number; y: number; width: number; height: number };
 /**
  * The single source of truth for how the N2 *diagram* looks — everything the
  * app layers on top of mdo-n2's element rendering. Swap this template (via
- * {@link setDiagramStyle}) and redraw to restyle every diagram surface: the
- * editor canvas, the export preview, and the exported artifact. It governs the
- * diagram only; UI chrome (toolbar, panels) is styled separately with Tailwind.
+ * {@link setDiagramStyle}) and redraw to restyle the diagram everywhere it is
+ * drawn: the editor canvas, the export preview, and the exported artifact.
+ *
+ * It governs the marks only, not the surface they sit on. The backdrop behind
+ * the diagram is app chrome and comes from the active theme, like the toolbar
+ * and the panels — see `ThemeContext`. Exports carry their own white
+ * background, so the theme never reaches the artifact.
  */
 export interface DiagramStyle {
-  /** Canvas fill behind the diagram, per theme, plus the dimmed export surround. */
-  canvas: {
-    bg: { dark: string; light: string };
-    exportSurround: { dark: string; light: string };
-  };
   /** Group/partition boundary rects. */
   container: {
     groupStroke: string;
@@ -38,9 +37,6 @@ export interface DiagramStyle {
     gap: number; // space between label and boundary line
     hitPad: number; // invisible padding around the label for dragging
   };
-  /** Accent used for in-diagram interaction previews (connections/processes). */
-  editingAccent: string;
-  editingAccentRgb: string; // "r,g,b" for building translucent fills
   /**
    * Recolor rules for the dark canvas: mdo-n2's element colors are tuned for a
    * white sheet, so on the dark canvas each is lifted to a legible tint.
@@ -55,10 +51,6 @@ export interface DiagramStyle {
 }
 
 export const DEFAULT_DIAGRAM_STYLE: DiagramStyle = {
-  canvas: {
-    bg: { dark: "#0f131a", light: "#ffffff" },
-    exportSurround: { dark: "#1a2029", light: "#e5e7eb" },
-  },
   container: {
     groupStroke: "#a9c7e8",
     groupDash: "10 10",
@@ -70,8 +62,6 @@ export const DEFAULT_DIAGRAM_STYLE: DiagramStyle = {
     gap: 4,
     hitPad: 6,
   },
-  editingAccent: "#3b82f6",
-  editingAccentRgb: "59,130,246",
   dark: {
     typeTints: {
       "#00274c": "#a9c7e8", // explicit / group (navy)
@@ -98,11 +88,6 @@ export function getDiagramStyle(): DiagramStyle {
 /** Swap the active diagram style template; redraw the diagram to apply it. */
 export function setDiagramStyle(style: DiagramStyle): void {
   active = style;
-}
-
-/** Translucent form of the editing accent (for hover-preview fills). */
-export function editingAccentAlpha(alpha: number): string {
-  return `rgba(${active.editingAccentRgb},${alpha})`;
 }
 
 function normalizeColor(c: string | null | undefined): string | null {

@@ -10,6 +10,7 @@ import { N2Data, N2Element } from "mdo-n2";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
 import { ThemeProvider } from "../context/ThemeContext";
+import { findPalette } from "../theme/palette";
 import N2Diagram from "./N2Diagram";
 import { BUILTIN_ELEMENT_TEMPLATES } from "../utils/builtinTemplates";
 
@@ -58,6 +59,17 @@ describe("N2Diagram", () => {
     const { container } = renderDiagram();
     const rect = container.querySelector("svg > rect");
     expect(rect).toBeInTheDocument();
+  });
+
+  // The backdrop is app chrome, not part of the diagram, so it follows the
+  // theme rather than the diagram style. Exports carry their own white
+  // background, so no artifact changes with it.
+  it("paints the backdrop with the active theme's page color", () => {
+    localStorage.setItem("prelude-palette", "ocean");
+    const { container } = renderDiagram();
+    const page = findPalette("ocean").modes.dark.chrome[950];
+    expect(container.querySelector("svg > rect")).toHaveAttribute("fill", page);
+    expect((container.querySelector("svg") as SVGSVGElement).style.background).toBe(page);
   });
 
   it("SVG contains a <g id='n2'> transform group", () => {
@@ -151,6 +163,22 @@ describe("N2Diagram", () => {
     });
     const addBtn = container.querySelector(".add-element-btn");
     expect(addBtn).toBeInTheDocument();
+  });
+
+  // The on-canvas controls are drawn in D3, out of reach of a utility class,
+  // so they read the palette directly. A control left on a literal would keep
+  // Prelude's teal on every theme.
+  it("draws the '+' button in the active theme's accent", async () => {
+    localStorage.setItem("prelude-palette", "ember");
+    const { container } = renderDiagram();
+    await act(async () => {
+      await userEvent.keyboard("a");
+    });
+    const ember = findPalette("ember").modes.dark;
+    const circle = container.querySelector(".add-element-btn circle") as SVGCircleElement;
+    expect(circle).toHaveAttribute("fill", ember.accent[500]);
+    expect(circle).toHaveAttribute("stroke", ember.accentForeground);
+    expect(container.querySelector(".add-target-outline")).toHaveAttribute("stroke", ember.accent[500]);
   });
 
   it("'+' button does not appear in pan mode", () => {

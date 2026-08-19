@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { useTheme } from "../context/ThemeContext";
+import type { AppearanceMode } from "../context/ThemeContext";
+import type { Palette, PaletteTokens } from "../theme/palette";
+
+const MODES: { value: AppearanceMode; label: string }[] = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
+
+/**
+ * A palette's own colors, laid out the way the app lays them out: page,
+ * panel, text, accent. Everything is an inline style because these swatches
+ * have to show a palette that is not the active one — the utility classes all
+ * resolve to whatever is currently applied to `<html>`.
+ */
+function PalettePreview({ tokens, className = "" }: { tokens: PaletteTokens; className?: string }) {
+  return (
+    <span
+      className={`flex items-center gap-1.5 overflow-hidden rounded-md border p-2 ${className}`}
+      style={{ background: tokens.chrome[950], borderColor: tokens.chrome[700] }}
+      aria-hidden
+    >
+      <span
+        className="h-8 w-7 shrink-0 rounded-sm border"
+        style={{ background: tokens.chrome[900], borderColor: tokens.chrome[700] }}
+      />
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="block h-1.5 w-full rounded-full" style={{ background: tokens.chrome[200] }} />
+        <span className="block h-1.5 w-3/5 rounded-full" style={{ background: tokens.chrome[600] }} />
+        <span className="block h-1.5 w-2/5 rounded-full" style={{ background: tokens.accent[500] }} />
+      </span>
+    </span>
+  );
+}
+
+/** System follows the OS, so it previews both halves rather than picking one. */
+function ModePreview({ palette, mode }: { palette: Palette; mode: AppearanceMode }) {
+  if (mode !== "system") return <PalettePreview tokens={palette.modes[mode]} />;
+  return (
+    <span className="flex overflow-hidden rounded-md" aria-hidden>
+      <PalettePreview tokens={palette.modes.light} className="w-1/2 rounded-r-none border-r-0" />
+      <PalettePreview tokens={palette.modes.dark} className="w-1/2 rounded-l-none" />
+    </span>
+  );
+}
+
+function SectionLabel({ children }: { children: string }) {
+  return (
+    <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">{children}</p>
+  );
+}
+
+/** The card chrome shared by the mode buttons and the palette cards. */
+function choiceClasses(selected: boolean): string {
+  return `flex flex-col gap-2 rounded-lg border p-3 text-left transition ${
+    selected
+      ? "border-accent-500 bg-accent-500/10"
+      : "border-chrome-700 hover:border-chrome-600 hover:bg-chrome-800"
+  }`;
+}
+
+export default function AppearancePanel() {
+  const { theme, appearanceMode, setAppearanceMode, palette, setPaletteId, palettes } = useTheme();
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <SectionLabel>Appearance</SectionLabel>
+        <div className="flex gap-3">
+          {MODES.map((mode) => (
+            <button
+              key={mode.value}
+              onClick={() => setAppearanceMode(mode.value)}
+              data-testid={`theme-${mode.value}-btn`}
+              aria-pressed={appearanceMode === mode.value}
+              className={`flex-1 ${choiceClasses(appearanceMode === mode.value)}`}
+            >
+              <ModePreview palette={palette} mode={mode.value} />
+              <span className="text-sm font-medium text-chrome-100">{mode.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <SectionLabel>Theme</SectionLabel>
+        <div className="grid grid-cols-2 gap-3">
+          {palettes.map((option) => (
+            <button
+              key={option.id}
+              onClick={() => setPaletteId(option.id)}
+              data-testid={`palette-${option.id}-btn`}
+              aria-pressed={palette.id === option.id}
+              className={choiceClasses(palette.id === option.id)}
+            >
+              <PalettePreview tokens={option.modes[theme]} />
+              <span className="text-sm font-medium text-chrome-100">{option.label}</span>
+              <span className="text-xs text-chrome-400">{option.description}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <p className="text-xs text-chrome-400">
+        Your choice is saved as the default for future launches. Themes cover the app and the
+        editor&rsquo;s on-canvas controls; the colors of the elements themselves live under Diagram
+        Style.
+      </p>
+    </div>
+  );
+}

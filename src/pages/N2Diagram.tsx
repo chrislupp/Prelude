@@ -33,8 +33,6 @@ import { saveDiagramFile } from "../utils/diagramFile";
 import { CONTAINER_TYPES, walkElements, walkVisibleElements } from "../utils/elementTree";
 import { createWheelNavigationClassifier } from "../utils/wheelNavigation";
 import {
-  getDiagramStyle,
-  editingAccentAlpha,
   styleContainerBoundaries,
   recolorForDarkCanvas,
   drawContainerTabs,
@@ -140,7 +138,7 @@ export default function N2Diagram() {
   const [linkFontToScale, setLinkFontToScale] = useState(true);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
   const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
-  const { theme } = useTheme();
+  const { theme, tokens } = useTheme();
   const { styleInput: diagramStyleInput, boundary: styleBoundary } = useDiagramStyle();
   const { library } = useTemplateLibrary();
   // Keyed on n2Data rather than its templates array, which every commit mutates
@@ -362,7 +360,7 @@ export default function N2Diagram() {
       .append("rect")
       .attr("width", "100%")
       .attr("height", "100%")
-      .attr("fill", getDiagramStyle().canvas.bg[theme]);
+      .attr("fill", tokens.chrome[950]);
 
     // Group that receives pan/zoom transform
     const n2 = svgSelection.append("g").attr("id", "n2");
@@ -573,7 +571,7 @@ export default function N2Diagram() {
       svg.removeEventListener("gestureend", handleGestureEnd);
       delete (window as unknown as { __preludePinch?: typeof nativePinch }).__preludePinch;
     };
-  }, [n2Data, theme, diagramStyleInput, styleBoundary]);
+  }, [n2Data, theme, tokens, diagramStyleInput, styleBoundary]);
 
   // Update SVG background rect when switching to/from export mode
   useEffect(() => {
@@ -581,9 +579,9 @@ export default function N2Diagram() {
     if (!svg) return;
     const bgRect = d3.select(svg).select<SVGRectElement>(":scope > rect");
     if (!bgRect.empty()) {
-      bgRect.attr("fill", toolMode === "export" ? getDiagramStyle().canvas.exportSurround[theme] : getDiagramStyle().canvas.bg[theme]);
+      bgRect.attr("fill", toolMode === "export" ? tokens.chrome[800] : tokens.chrome[950]);
     }
-  }, [toolMode, theme]);
+  }, [toolMode, tokens]);
 
   // Add/remove "+" buttons when tool mode changes (without re-rendering the diagram)
   useEffect(() => {
@@ -676,8 +674,9 @@ export default function N2Diagram() {
         .attr("width", elem.width)
         .attr("height", elem.height)
         .attr("rx", elem.radius)
-        .attr("fill", "rgba(0,178,169,0.08)")
-        .attr("stroke", "#00b2a9")
+        .attr("fill", tokens.accent[500])
+        .attr("fill-opacity", 0.08)
+        .attr("stroke", tokens.accent[500])
         .attr("stroke-width", 2)
         .attr("pointer-events", "none");
     }
@@ -716,7 +715,7 @@ export default function N2Diagram() {
       .append("rect")
       .attr("class", "add-target-outline")
       .attr("fill", "none")
-      .attr("stroke", "#00b2a9")
+      .attr("stroke", tokens.accent[500])
       .attr("stroke-width", 1.5)
       .attr("stroke-dasharray", "4 3")
       .attr("pointer-events", "none")
@@ -735,8 +734,8 @@ export default function N2Diagram() {
     addBtnInner
       .append("circle")
       .attr("r", btnSize / 2)
-      .attr("fill", "#00b2a9")
-      .attr("stroke", "#ffffff")
+      .attr("fill", tokens.accent[500])
+      .attr("stroke", tokens.accentForeground)
       .attr("stroke-width", 1.5);
 
     addBtnInner
@@ -745,7 +744,7 @@ export default function N2Diagram() {
       .attr("y1", -btnSize * 0.25)
       .attr("x2", 0)
       .attr("y2", btnSize * 0.25)
-      .attr("stroke", "#ffffff")
+      .attr("stroke", tokens.accentForeground)
       .attr("stroke-width", 1.5)
       .attr("stroke-linecap", "round");
 
@@ -755,16 +754,16 @@ export default function N2Diagram() {
       .attr("y1", 0)
       .attr("x2", btnSize * 0.25)
       .attr("y2", 0)
-      .attr("stroke", "#ffffff")
+      .attr("stroke", tokens.accentForeground)
       .attr("stroke-width", 1.5)
       .attr("stroke-linecap", "round");
 
     addBtn
       .on("mouseenter", function () {
-        d3.select(this).select("circle").attr("fill", "#2cc8c0");
+        d3.select(this).select("circle").attr("fill", tokens.accent[400]);
       })
       .on("mouseleave", function () {
-        d3.select(this).select("circle").attr("fill", "#00b2a9");
+        d3.select(this).select("circle").attr("fill", tokens.accent[500]);
       });
 
     let activeGap = gaps[0];
@@ -961,7 +960,7 @@ export default function N2Diagram() {
         removeElementById(elem.id);
       });
     }
-  }, [toolMode, n2Data, removeElementById, selectedIds, theme]);
+  }, [toolMode, n2Data, removeElementById, selectedIds, tokens]);
 
   // Connections mode: every off-diagonal cell is a click target. Clicking one
   // opens the popover on the cell to wire source (row) → target (column), even
@@ -1027,7 +1026,7 @@ export default function N2Diagram() {
               .append("path")
               .attr("d", `M ${x1},${y1} L ${xMid},${y1} L ${xMid},${y2}`)
               .attr("fill", "none")
-              .attr("stroke", getDiagramStyle().editingAccent)
+              .attr("stroke", tokens.accent[500])
               .attr("stroke-width", lineWidth)
               .attr("stroke-linejoin", "round")
               .attr("opacity", 0.85);
@@ -1036,7 +1035,7 @@ export default function N2Diagram() {
               .attr("cx", xMid)
               .attr("cy", y1)
               .attr("r", dotRadius + 1)
-              .attr("fill", getDiagramStyle().editingAccent)
+              .attr("fill", tokens.accent[500])
               .attr("opacity", 0.9);
           })
           .on("mouseleave", () => {
@@ -1048,7 +1047,7 @@ export default function N2Diagram() {
           });
       }
     }
-  }, [toolMode, n2Data, theme]);
+  }, [toolMode, n2Data, tokens]);
 
   // Select mode: drag a group's name tab to redock it on another boundary
   // slot. One snapped preview tracks the pointer; dropping persists the slot.
@@ -1169,7 +1168,7 @@ export default function N2Diagram() {
         .attr("y1", y)
         .attr("x2", x + cdx + w / 2)
         .attr("y2", y + cdy + h / 2)
-        .attr("stroke", "#64748b")
+        .attr("stroke", tokens.chrome[400])
         .attr("stroke-width", 1)
         .attr("stroke-dasharray", "3 3");
       n2.append("circle")
@@ -1178,7 +1177,7 @@ export default function N2Diagram() {
         .attr("cy", y)
         .attr("r", 6)
         .attr("fill", "none")
-        .attr("stroke", getDiagramStyle().editingAccent)
+        .attr("stroke", tokens.accent[500])
         .attr("stroke-width", 1.5);
       const card = n2
         .append("g")
@@ -1211,14 +1210,14 @@ export default function N2Diagram() {
         .attr("width", w)
         .attr("height", h)
         .attr("rx", 6)
-        .attr("fill", theme === "dark" ? "#11151d" : "#ffffff")
+        .attr("fill", tokens.chrome[900])
         .attr("fill-opacity", 0.95)
-        .attr("stroke", theme === "dark" ? "#334155" : "#d2d9e2");
+        .attr("stroke", tokens.chrome[700]);
       card
         .append("text")
         .attr("x", 10)
         .attr("y", 17)
-        .attr("fill", theme === "dark" ? "#e2e8f0" : "#1f2937")
+        .attr("fill", tokens.chrome[100])
         .attr("font-size", 11)
         .attr("font-weight", 600)
         .text(title);
@@ -1227,7 +1226,7 @@ export default function N2Diagram() {
           .append("text")
           .attr("x", 10)
           .attr("y", 34 + i * lineH)
-          .attr("fill", theme === "dark" ? "#93c5fd" : "#1d4ed8")
+          .attr("fill", tokens.accent[300])
           .attr("font-size", 10)
           .attr("font-family", "ui-monospace, SFMono-Regular, Menlo, monospace")
           .text(l);
@@ -1244,7 +1243,7 @@ export default function N2Diagram() {
       close
         .append("path")
         .attr("d", "M -3 -3 L 3 3 M 3 -3 L -3 3")
-        .attr("stroke", "#94a3b8")
+        .attr("stroke", tokens.chrome[400])
         .attr("stroke-width", 1.5)
         .attr("stroke-linecap", "round");
     }
@@ -1272,7 +1271,7 @@ export default function N2Diagram() {
           );
         });
     }
-  }, [toolMode, n2Data, pinnedConns, theme]);
+  }, [toolMode, n2Data, pinnedConns, tokens]);
 
   // Pan (view) mode: hover-revealed collapse/expand toggle on groups and
   // partitions — collapsing is view manipulation, so it lives here rather
@@ -1308,8 +1307,8 @@ export default function N2Diagram() {
       tglInner
         .append("circle")
         .attr("r", btnSize / 2)
-        .attr("fill", "#00b2a9")
-        .attr("stroke", "#ffffff")
+        .attr("fill", tokens.accent[500])
+        .attr("stroke", tokens.accentForeground)
         .attr("stroke-width", 1);
 
       // Chevron points left when expanded (will fold in), right when collapsed
@@ -1317,17 +1316,17 @@ export default function N2Diagram() {
         .append("path")
         .attr("d", collapsed ? "M -1.5 -3 L 1.5 0 L -1.5 3" : "M 1.5 -3 L -1.5 0 L 1.5 3")
         .attr("fill", "none")
-        .attr("stroke", "#ffffff")
+        .attr("stroke", tokens.accentForeground)
         .attr("stroke-width", 1.5)
         .attr("stroke-linecap", "round")
         .attr("stroke-linejoin", "round");
 
       tglGroup
         .on("mouseenter", function () {
-          d3.select(this).select("circle").attr("fill", "#2cc8c0");
+          d3.select(this).select("circle").attr("fill", tokens.accent[400]);
         })
         .on("mouseleave", function () {
-          d3.select(this).select("circle").attr("fill", "#00b2a9");
+          d3.select(this).select("circle").attr("fill", tokens.accent[500]);
         });
 
       const reveal = makeHoverReveal(tglGroup, tglInner, btnSize);
@@ -1362,7 +1361,7 @@ export default function N2Diagram() {
         }
       });
     }
-  }, [toolMode, n2Data, toggleCollapsed, theme]);
+  }, [toolMode, n2Data, toggleCollapsed, tokens]);
 
   // Processes mode: clickable process paths
   useEffect(() => {
@@ -1445,7 +1444,7 @@ export default function N2Diagram() {
       }
       segmentOffset += segCount;
     }
-  }, [toolMode, n2Data, theme]);
+  }, [toolMode, n2Data, tokens]);
 
   // Processes mode: click elements in order to draft a new process.
   // Numbered badges and a dashed preview path show the sequence; the
@@ -1507,10 +1506,10 @@ export default function N2Diagram() {
         .attr("fill", "transparent")
         .style("cursor", "pointer")
         .on("mouseenter", function () {
-          d3.select(this).attr("fill", editingAccentAlpha(0.1));
+          d3.select(this).attr("fill", tokens.accent[500]).attr("fill-opacity", 0.1);
         })
         .on("mouseleave", function () {
-          d3.select(this).attr("fill", "transparent");
+          d3.select(this).attr("fill", "transparent").attr("fill-opacity", null);
         })
         .on("click", (event: MouseEvent) => {
           event.stopPropagation();
@@ -1547,7 +1546,7 @@ export default function N2Diagram() {
         .append("path")
         .attr("d", `M ${srcCx},${srcCy} L ${tgtCx},${srcCy} L ${tgtCx},${tgtEdgeY}`)
         .attr("fill", "none")
-        .attr("stroke", getDiagramStyle().editingAccent)
+        .attr("stroke", tokens.accent[500])
         .attr("stroke-width", 1.5)
         .attr("stroke-dasharray", "5 4")
         .attr("opacity", 0.7);
@@ -1565,8 +1564,8 @@ export default function N2Diagram() {
         .attr("cx", cx)
         .attr("cy", cy)
         .attr("r", 9)
-        .attr("fill", getDiagramStyle().editingAccent)
-        .attr("stroke", "#ffffff")
+        .attr("fill", tokens.accent[500])
+        .attr("stroke", tokens.accentForeground)
         .attr("stroke-width", 1.5);
       overlay
         .append("text")
@@ -1574,12 +1573,12 @@ export default function N2Diagram() {
         .attr("y", cy)
         .attr("text-anchor", "middle")
         .attr("dominant-baseline", "central")
-        .attr("fill", "#ffffff")
+        .attr("fill", tokens.accentForeground)
         .attr("font-size", 10)
         .attr("font-weight", 600)
         .text(i + 1);
     });
-  }, [toolMode, n2Data, draftSteps, theme]);
+  }, [toolMode, n2Data, draftSteps, tokens]);
 
   const handleZoomChange = (newZoom: number) => {
     const svg = svgRef.current;
@@ -1844,7 +1843,7 @@ export default function N2Diagram() {
         sg.remove();
       }
     };
-  }, [toolMode, exportFrame, exportFontPt, diagramScale, linkFontToScale, theme]);
+  }, [toolMode, exportFrame, exportFontPt, diagramScale, linkFontToScale, tokens]);
 
   const computeFrameSize = (w: number, h: number, unit: string) => ({
     w: w * UNIT_TO_INCHES[unit] * PTS_PER_INCH,
@@ -2039,7 +2038,7 @@ export default function N2Diagram() {
       <svg
         ref={svgRef}
         className="touch-canvas h-full w-full select-none"
-        style={{ cursor, background: toolMode === "export" ? getDiagramStyle().canvas.exportSurround[theme] : getDiagramStyle().canvas.bg[theme] }}
+        style={{ cursor, background: toolMode === "export" ? tokens.chrome[800] : tokens.chrome[950] }}
       />
       <Toolbar
         activeMode={toolMode}

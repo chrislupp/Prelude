@@ -7,6 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { ThemeProvider } from "../context/ThemeContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
 import { UpdateProvider } from "../context/UpdateContext";
+import { findPalette } from "../theme/palette";
 import SettingsModal from "./SettingsModal";
 
 function renderModal(onClose = vi.fn()) {
@@ -30,6 +31,8 @@ describe("SettingsModal", () => {
   beforeEach(() => {
     localStorage.clear();
     document.documentElement.classList.remove("light");
+    document.documentElement.removeAttribute("style");
+    delete document.documentElement.dataset.palette;
   });
 
   async function openAppearance() {
@@ -58,6 +61,34 @@ describe("SettingsModal", () => {
     expect(screen.getByTestId("theme-light-btn")).toHaveAttribute("aria-pressed", "true");
     expect(document.documentElement.classList.contains("light")).toBe(true);
     expect(localStorage.getItem("prelude-theme")).toBe("light");
+  });
+
+  it("offers System alongside Light and Dark", async () => {
+    await openAppearance();
+    await userEvent.click(screen.getByTestId("theme-system-btn"));
+    expect(screen.getByTestId("theme-system-btn")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("theme-dark-btn")).toHaveAttribute("aria-pressed", "false");
+    expect(localStorage.getItem("prelude-theme")).toBe("system");
+  });
+
+  it("lists Prelude and the T3 Code themes, with Prelude selected by default", async () => {
+    await openAppearance();
+    for (const id of ["prelude", "t3-chat", "grove", "ocean", "ember", "iris"]) {
+      expect(screen.getByTestId(`palette-${id}-btn`)).toBeInTheDocument();
+    }
+    expect(screen.getByTestId("palette-prelude-btn")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("choosing a theme restyles the app and persists the choice", async () => {
+    await openAppearance();
+    await userEvent.click(screen.getByTestId("palette-grove-btn"));
+    expect(screen.getByTestId("palette-grove-btn")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("palette-prelude-btn")).toHaveAttribute("aria-pressed", "false");
+    expect(document.documentElement.dataset.palette).toBe("grove");
+    expect(document.documentElement.style.getPropertyValue("--color-chrome-950")).toBe(
+      findPalette("grove").modes.dark.chrome[950],
+    );
+    expect(localStorage.getItem("prelude-palette")).toBe("grove");
   });
 
   it("offers an Updates section showing the current version", async () => {
