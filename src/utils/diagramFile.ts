@@ -221,6 +221,16 @@ export async function readDiagramFile(path: string): Promise<{ path: string; con
   return result;
 }
 
+/**
+ * Reads a recent entry without claiming the user opened it. Used to draw the
+ * thumbnails on the home screen: `readDiagramFile` promotes the entry to the
+ * front of the list, so previewing all six would rewrite the recent order into
+ * its own reverse every time the home screen appeared.
+ */
+export async function peekDiagramFile(path: string): Promise<{ path: string; content: string } | null> {
+  return openRecent(path);
+}
+
 /** What to show for a stored identifier: bookmarks carry their own name. */
 export function diagramFileLabel(path: string): { name: string; location: string } {
   if (isBookmark(path)) return { name: decodeBookmark(path).name, location: "" };
