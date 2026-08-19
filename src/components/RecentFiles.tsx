@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTheme } from "../context/ThemeContext";
+import { useDiagramStyle } from "../context/DiagramStyleContext";
+import { diagramFileLabel, peekDiagramFile } from "../utils/diagramFile";
+import { renderDiagramPreview, previewDataUrl } from "../utils/diagramPreview";
+
+/**
+ * Where a preview stands. `missing` and `empty` are kept apart because they
+ * mean different things to the person looking at the tile: one file is gone,
+ * the other is there but holds something this app cannot draw.
+ */
+type PreviewState =
+  | { status: "loading" }
+  | { status: "ready"; svg: string }
+  | { status: "empty" }
+  | { status: "missing" };
+
+/**
+ * Tail end of a directory path. The leading segments of an absolute path are
+ * the least distinguishing part of it, and a tile is too narrow to hold them —
+ * the last two folders are what tells two same-named diagrams apart. The full
+ * path stays on the tile's tooltip for anyone with a pointer.
+ */
+export function shortLocation(location: string): string {
+  const parts = location.split("/").filter(Boolean);
+  if (parts.length === 0) return "";
+  const tail = parts.slice(-2).join("/");
+  return parts.length > 2 ? `…/${tail}` : location.startsWith("/") ? `/${tail}` : tail;
+}
+
+interface RecentFilesProps {
+  paths: string[];
+  onOpen: (path: string) => void;
+}
+
+/**
+ * The recent diagrams shelf: one tile per entry, each showing the diagram it
+ * would open rather than only its name.
+ *
+ * Previews are strictly best-effort and never touch the stored list. A file
+ * that has gone missing keeps its tile until it is tapped, which is when it is
+ * dropped — removing tiles while the list animates in would move the target out
+ * from under a finger already on its way down.
+ */
+export default function RecentFiles({ paths, onOpen }: RecentFilesProps) {
+  const { theme, tokens } = useTheme();
+  const { styleInput } = useDiagramStyle();
+  const [contents, setContents] = useState<Record<string, string | null>>({});
+  const contentsRef = useRef(contents);
+  contentsRef.current = contents;
+
+  // Read one at a time. Six files is a trivial amount of I/O, but each preview
+  // costs a full diagram layout, and doing them in lockstep would hold the main
+  // thread for the whole batch instead of letting tiles appear as they finish.
+  // Keyed on the list rather than its identity so dropping one stale entry does
+  // not re-read the five that are still there.
+  const key = paths.join("\n");
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      for (const path of paths) {
+        if (path in contentsRef.current) continue;
+        let content: string | null = null;
+        try {
+          content = (await peekDiagramFile(path))?.content ?? null;
+        } catch {
+          content = null;
+        }
+        if (cancelled) return;
+        setContents((current) => ({ ...current, [path]: content }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  const previews = useMemo(() => {
+    const background = tokens.chrome[950];
+    const out: Record<string, PreviewState> = {};
+    for (const path of paths) {
+      const content = contents[path];
+      if (content === undefined) {
+        out[path] = { status: "loading" };
+        continue;
+      }
+      if (content === null) {
+        out[path] = { status: "missing" };
+        continue;
+      }
+      const svg = renderDiagramPreview(content, {
+        style: styleInput,
+        background,
+        dark: theme === "dark",
+      });
+      out[path] = svg ? { status: "ready", svg } : { status: "empty" };
+    }
+    return out;
+  }, [paths, contents, styleInput, theme, tokens]);
+
+  if (paths.length === 0) return null;
+
+  return (
+    <div className="rise-in mt-8 w-[44rem] max-w-full" style={{ animationDelay: "280ms" }} data-testid="recent-files">
+      <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">Recent</p>
+      <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+        {paths.map((path) => {
+          const { name, location } = diagramFileLabel(path);
+          const preview = previews[path] ?? { status: "loading" as const };
+          return (
+            <li key={path}>
+              <button
+                onClick={() => onOpen(path)}
+                title={location ? `${name}\n${location}` : name}
+                className="group flex w-full flex-col overflow-hidden rounded-xl border border-chrome-800 bg-chrome-900/60 text-left backdrop-blur transition hover:border-accent-500/60 hover:bg-chrome-800 active:scale-[0.98] active:border-accent-500/60"
+              >
+                <span
+                  className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden border-b border-chrome-800 group-hover:border-accent-500/30"
+                  style={{ background: tokens.chrome[950] }}
+                >
+                  {preview.status === "ready" ? (
+                    <img
+                      src={previewDataUrl(preview.svg)}
+                      alt=""
+                      draggable={false}
+                      className="h-full w-full object-contain"
+                    />
+                  ) : preview.status === "loading" ? (
+                    <span className="h-full w-full animate-pulse bg-chrome-800/40" data-testid="preview-loading" />
+                  ) : (
+                    <span
+                      className="flex flex-col items-center gap-1.5 text-chrome-600"
+                      data-testid={preview.status === "missing" ? "preview-missing" : "preview-empty"}
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={1.25}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                        className="h-7 w-7"
+                      >
+                        <rect x="3" y="3" width="18" height="18" rx="2" />
+                        <path d="M3 9h18M9 9v12" />
+                        {preview.status === "missing" && <path d="m4 20 16-16" />}
+                      </svg>
+                      <span className="font-mono text-[9px] uppercase tracking-[0.15em]">
+                        {preview.status === "missing" ? "Missing" : "No preview"}
+                      </span>
+                    </span>
+                  )}
+                </span>
+                <span className="flex min-w-0 flex-col gap-0.5 px-3 py-2.5">
+                  <span className="truncate text-xs font-medium text-chrome-200 group-hover:text-chrome-100">
+                    {name}
+                  </span>
+                  <span className="truncate font-mono text-[10px] text-chrome-400 group-hover:text-chrome-300">
+                    {shortLocation(location) || " "}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}

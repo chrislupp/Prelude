@@ -17,6 +17,7 @@ import {
 import { hasFileStorage } from "../utils/desktop";
 import SettingsModal from "../components/SettingsModal";
 import ErrorDialog from "../components/ErrorDialog";
+import RecentFiles from "../components/RecentFiles";
 import logo from "../assets/prelude_logo.svg";
 
 const MAX_DIAGRAM_FILE_BYTES = 10 * 1024 * 1024;
@@ -181,13 +182,15 @@ export default function Home() {
   };
 
   return (
-    <div className="relative flex h-screen w-screen items-center justify-center overflow-hidden bg-chrome-950">
-      {/* App settings */}
+    // The recent tiles can outgrow a short window, so the page scrolls and the
+    // content stays centred whenever there is still room for it.
+    <div className="relative h-screen w-screen overflow-y-auto bg-chrome-950">
+      {/* App settings — fixed, so scrolling the shelf does not carry it off */}
       <button
         onClick={() => setSettingsOpen(true)}
         aria-label="Settings"
         title="Settings"
-        className="safe-t safe-r absolute right-4 top-4 rounded-lg p-2 text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100"
+        className="safe-t safe-r fixed right-4 top-4 z-10 rounded-lg p-2 text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100"
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <circle cx="12" cy="12" r="3" />
@@ -204,7 +207,10 @@ export default function Home() {
         />
       )}
 
-      <div className="relative flex flex-col items-center">
+      {/* `justify-center-safe`, not `justify-center`: once the shelf is taller
+          than the window, centring would push the logo off the top of the
+          scroll range where nothing can bring it back. */}
+      <div className="safe-t safe-b relative flex min-h-full flex-col items-center justify-center-safe px-6 py-12">
         <img
           src={logo}
           alt=""
@@ -224,7 +230,7 @@ export default function Home() {
           N2 Diagram Editor
         </p>
 
-        <div className="rise-in mt-12 flex gap-4" style={{ animationDelay: "220ms" }}>
+        <div className="rise-in mt-12 flex flex-wrap justify-center gap-4" style={{ animationDelay: "220ms" }}>
           <button
             onClick={handleNew}
             aria-label="New"
@@ -281,35 +287,7 @@ export default function Home() {
           </button>
         </div>
 
-        {recentFiles.length > 0 && (
-          <div className="rise-in mt-8 w-[44rem]" style={{ animationDelay: "280ms" }} data-testid="recent-files">
-            <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">
-              Recent
-            </p>
-            <ul className="flex flex-col gap-1">
-              {recentFiles.map((path) => (
-                <li key={path}>
-                  <button
-                    onClick={() => handleOpenRecent(path)}
-                    className="group flex w-full items-center gap-2 rounded-lg border border-transparent px-2.5 py-1.5 text-left transition hover:border-chrome-700 hover:bg-chrome-900/80"
-                    title={diagramFileLabel(path).name}
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 shrink-0 text-chrome-400 group-hover:text-accent-400">
-                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                      <polyline points="14 2 14 8 20 8" />
-                    </svg>
-                    <span className="truncate text-xs text-chrome-300 group-hover:text-chrome-100">
-                      {diagramFileLabel(path).name}
-                    </span>
-                    <span className="ml-auto truncate pl-3 font-mono text-[10px] text-chrome-400/70">
-                      {diagramFileLabel(path).location}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        <RecentFiles paths={recentFiles} onOpen={handleOpenRecent} />
 
         <input
           ref={fileInputRef}
