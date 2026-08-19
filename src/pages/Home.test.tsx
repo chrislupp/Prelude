@@ -61,10 +61,12 @@ beforeEach(() => {
 });
 
 describe("Home", () => {
-  it("renders title and subtitle", () => {
+  it("leaves the app's name to the window title bar", () => {
     renderHome();
-    expect(screen.getByText("Prelude")).toBeInTheDocument();
-    expect(screen.getByText("N2 Diagram Editor")).toBeInTheDocument();
+    // The rail opens on the actions. A wordmark here would only repeat what the
+    // title bar already says, at the top of the screen where the offer goes.
+    expect(screen.queryByRole("heading", { name: "Prelude" })).toBeNull();
+    expect(screen.queryByText("N2 Diagram Editor")).toBeNull();
   });
 
   it("renders New and Open buttons", () => {
@@ -152,7 +154,7 @@ describe("Home", () => {
     expect(alertSpy).not.toHaveBeenCalled();
 
     // Should still be on home page
-    expect(screen.getByText("Prelude")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New" })).toBeInTheDocument();
     alertSpy.mockRestore();
   });
 

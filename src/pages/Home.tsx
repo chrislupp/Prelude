@@ -244,22 +244,20 @@ export default function Home() {
       )}
 
       <aside className="safe-pt safe-pb safe-pl shrink-0 overflow-y-auto border-b border-chrome-800 bg-chrome-900 md:w-72 md:border-b-0 md:border-r">
-        <div className="flex h-full flex-col px-5 py-6">
-          <div className="rise-in" style={{ animationDelay: "0ms" }}>
-            <h1 className="text-xl font-semibold tracking-tight text-chrome-100">Prelude</h1>
-            <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.22em] text-accent-400">
-              N2 Diagram Editor
-            </p>
-          </div>
-
-          <nav className="mt-7 grid grid-cols-1 gap-2 sm:grid-cols-3 md:mt-9 md:grid-cols-1">
+        {/* No wordmark at the head of the rail: the window title bar already
+            carries the app's name, and repeating it here would spend the top of
+            the screen saying what the screen is rather than what it offers. The
+            padding matches the shelf's, so the first action lines up with the
+            heading beside it. */}
+        <div className="flex h-full flex-col px-5 py-7 md:py-8">
+          <nav className="grid grid-cols-1 gap-2 sm:grid-cols-3 md:grid-cols-1">
             <RailAction
               label="New"
               hint="Start a blank diagram"
               shortcut="N"
               primary
               onClick={handleNew}
-              delay={60}
+              delay={0}
               icon={
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-4.5 w-4.5">
                   <line x1="12" y1="5" x2="12" y2="19" />
@@ -272,7 +270,7 @@ export default function Home() {
               hint="Open a saved diagram"
               shortcut="O"
               onClick={handleOpen}
-              delay={110}
+              delay={50}
               icon={
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
                   <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
@@ -284,7 +282,7 @@ export default function Home() {
               hint="Edit element types"
               shortcut="L"
               onClick={() => navigate("/library")}
-              delay={160}
+              delay={100}
               icon={
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
                   <rect x="3" y="3" width="7" height="7" />
@@ -304,7 +302,7 @@ export default function Home() {
             aria-label="Settings"
             title="Settings"
             className="rise-in mt-6 flex items-center gap-3 rounded-lg px-3 py-2.5 text-left text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100 md:mt-auto"
-            style={{ animationDelay: "210ms" }}
+            style={{ animationDelay: "150ms" }}
           >
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5 shrink-0">
               <circle cx="12" cy="12" r="3" />
@@ -320,7 +318,7 @@ export default function Home() {
           <div className="px-6 py-7 md:px-8 md:py-8">
             <p
               className="rise-in mb-4 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400"
-              style={{ animationDelay: "220ms" }}
+              style={{ animationDelay: "120ms" }}
             >
               Recent
             </p>
@@ -334,7 +332,7 @@ export default function Home() {
               // waiting rather than as broken.
               <div
                 className="rise-in flex max-w-lg items-center gap-6 rounded-xl border border-dashed border-chrome-700 px-6 py-8"
-                style={{ animationDelay: "280ms" }}
+                style={{ animationDelay: "180ms" }}
                 data-testid="recent-empty"
               >
                 <svg viewBox="0 0 96 96" aria-hidden="true" className="h-24 w-24 shrink-0">

@@ -115,7 +115,7 @@ export default function RecentFiles({ paths, onOpen }: RecentFilesProps) {
           const { name, location } = diagramFileLabel(path);
           const preview = previews[path] ?? { status: "loading" as const };
           return (
-            <li key={path} className="rise-in" style={{ animationDelay: `${280 + index * 55}ms` }}>
+            <li key={path} className="rise-in" style={{ animationDelay: `${180 + index * 55}ms` }}>
               {/* The preview is filled with the page's own background, so the
                   outline is the only thing that says where the tile ends. It
                   sits a step clear of the page rather than a step off it —
