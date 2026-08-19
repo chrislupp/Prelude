@@ -105,7 +105,6 @@ describe("ThemeContext", () => {
       const prelude = findPalette("prelude").modes.dark;
       expect(cssVar("--color-chrome-950")).toBe(prelude.chrome[950]);
       expect(cssVar("--color-accent-500")).toBe(prelude.accent[500]);
-      expect(cssVar("--color-star")).toBe(prelude.star);
       expect(root().dataset.palette).toBe("prelude");
     });
 

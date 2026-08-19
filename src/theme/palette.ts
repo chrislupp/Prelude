@@ -6,11 +6,11 @@ import type { Oklch } from "./oklch";
 
 /**
  * A palette supplies the values behind the design tokens; it does not add new
- * ones. Every component already styles itself from the `chrome` ramp, the
- * `accent` ramp, and `--color-star`, so switching palettes is a matter of
- * rewriting those custom properties on `<html>` and nothing else. Adding a
- * token here means auditing every component; adding a palette means adding a
- * row to `BUILT_IN_PALETTES`.
+ * ones. Every component already styles itself from the `chrome` ramp and the
+ * `accent` ramp, so switching palettes is a matter of rewriting those custom
+ * properties on `<html>` and nothing else. Adding a token here means auditing
+ * every component; adding a palette means adding a row to
+ * `BUILT_IN_PALETTES`.
  */
 
 export type Appearance = "light" | "dark";
@@ -37,8 +37,6 @@ export interface PaletteTokens {
    * them.
    */
   accentForeground: string;
-  /** Highlight for the launch screen's starfield. */
-  star: string;
 }
 
 export interface Palette {
@@ -138,9 +136,9 @@ function enforceContrast(color: Oklch, backgrounds: Oklch[], limit: number): Okl
 }
 
 /**
- * The four colors a palette is derived from. Anything else — borders, muted
- * text, hover surfaces — is interpolation, so a new palette is four decisions
- * rather than twenty-six.
+ * The three colors a palette is derived from. Anything else — borders, muted
+ * text, hover surfaces — is interpolation, so a new palette is three decisions
+ * rather than a table of twenty-eight values.
  */
 export interface KeyColors {
   /** The page background. Its hue tints the whole chrome ramp. */
@@ -149,8 +147,6 @@ export interface KeyColors {
   text: string;
   /** The brand color, at the weight it is meant to read on `canvas`. */
   accent: string;
-  /** The launch screen's star highlight. */
-  star: string;
 }
 
 export function deriveTokens(appearance: Appearance, keys: KeyColors): PaletteTokens {
@@ -205,7 +201,6 @@ export function deriveTokens(appearance: Appearance, keys: KeyColors): PaletteTo
     chrome,
     accent: accents,
     accentForeground: accent.l > ACCENT_INK_THRESHOLD ? darkInk : lightInk,
-    star: keys.star,
   };
 }
 
@@ -250,7 +245,6 @@ export const PRELUDE_PALETTE: Palette = {
       },
       accent: { 600: "#008f88", 500: "#00b2a9", 400: "#2cc8c0", 300: "#7fdedb" },
       accentForeground: "#ffffff",
-      star: "#ffd87a",
     },
     light: {
       chrome: {
@@ -266,7 +260,6 @@ export const PRELUDE_PALETTE: Palette = {
       },
       accent: { 600: "#008f88", 500: "#00b2a9", 400: "#009a92", 300: "#0a7d77" },
       accentForeground: "#ffffff",
-      star: "#ffd87a",
     },
   },
 };
@@ -292,13 +285,11 @@ export const T3_PALETTES: Palette[] = [
       canvas: "oklch(0.982446 0.010114 325.653)",
       text: "oklch(0.325698 0.116116 325.037)",
       accent: "oklch(0.591646 0.217985 0.584)",
-      star: "oklch(0.76859 0.164659 70.08)",
     },
     dark: {
       canvas: "oklch(0.22813 0.020366 307.469)",
       text: "oklch(0.980735 0.004092 301.426)",
       accent: "oklch(0.591646 0.217985 0.584)",
-      star: "oklch(0.76859 0.164659 70.08)",
     },
   }),
   derived("grove", "Grove", "Deep forest green, from T3 Code", {
@@ -306,13 +297,11 @@ export const T3_PALETTES: Palette[] = [
       canvas: "oklch(0.972369 0.005497 157.15)",
       text: "oklch(0.222003 0.03479 328.979)",
       accent: "oklch(0.523295 0.112292 158.089)",
-      star: "oklch(0.772406 0.172798 65.367)",
     },
     dark: {
       canvas: "oklch(0.260865 0.02152 162.75)",
       text: "oklch(0.990339 0.008411 325.64)",
       accent: "oklch(0.796228 0.133058 157.319)",
-      star: "oklch(0.772406 0.172798 65.367)",
     },
   }),
   derived("ocean", "Ocean", "Cool marine blue, from T3 Code", {
@@ -320,13 +309,11 @@ export const T3_PALETTES: Palette[] = [
       canvas: "oklch(0.974199 0.002856 241.597)",
       text: "oklch(0.222003 0.03479 328.979)",
       accent: "oklch(0.536684 0.120219 247.01)",
-      star: "oklch(0.772406 0.172798 65.367)",
     },
     dark: {
       canvas: "oklch(0.242641 0.024125 250.573)",
       text: "oklch(0.990339 0.008411 325.64)",
       accent: "oklch(0.758933 0.105833 241.548)",
-      star: "oklch(0.772406 0.172798 65.367)",
     },
   }),
   derived("ember", "Ember", "Warm rust and amber, from T3 Code", {
@@ -334,13 +321,11 @@ export const T3_PALETTES: Palette[] = [
       canvas: "oklch(0.976527 0.002685 60.725)",
       text: "oklch(0.222003 0.03479 328.979)",
       accent: "oklch(0.552831 0.129438 44.656)",
-      star: "oklch(0.772406 0.172798 65.367)",
     },
     dark: {
       canvas: "oklch(0.245899 0.019144 42.044)",
       text: "oklch(0.990339 0.008411 325.64)",
       accent: "oklch(0.762174 0.124117 52.082)",
-      star: "oklch(0.772406 0.172798 65.367)",
     },
   }),
   derived("iris", "Iris", "Violet on cool slate, from T3 Code", {
@@ -348,13 +333,11 @@ export const T3_PALETTES: Palette[] = [
       canvas: "oklch(0.976531 0.003855 303.226)",
       text: "oklch(0.222003 0.03479 328.979)",
       accent: "oklch(0.525348 0.15373 294.176)",
-      star: "oklch(0.772406 0.172798 65.367)",
     },
     dark: {
       canvas: "oklch(0.225975 0.031062 293.741)",
       text: "oklch(0.990339 0.008411 325.64)",
       accent: "oklch(0.671712 0.169136 293.929)",
-      star: "oklch(0.772406 0.172798 65.367)",
     },
   }),
 ];
@@ -373,7 +356,7 @@ export function findPalette(id: string | null | undefined): Palette {
 
 /** The custom properties to set on `<html>`, matching Tailwind's `@theme` names. */
 export function paletteCssVariables(tokens: PaletteTokens): Record<string, string> {
-  const variables: Record<string, string> = { "--color-star": tokens.star };
+  const variables: Record<string, string> = {};
   for (const step of CHROME_STEPS) variables[`--color-chrome-${step}`] = tokens.chrome[step];
   for (const step of ACCENT_STEPS) variables[`--color-accent-${step}`] = tokens.accent[step];
   return variables;

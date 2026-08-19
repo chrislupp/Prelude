@@ -44,7 +44,6 @@ describe("palette", () => {
         for (const step of CHROME_STEPS) expect(tokens.chrome[step], `${palette.id}/${appearance}/chrome-${step}`).toBeTruthy();
         for (const step of ACCENT_STEPS) expect(tokens.accent[step], `${palette.id}/${appearance}/accent-${step}`).toBeTruthy();
         expect(tokens.accentForeground).toBeTruthy();
-        expect(tokens.star).toBeTruthy();
       }
     }
   });
@@ -162,7 +161,6 @@ describe("palette", () => {
       canvas: "oklch(0.2 0.02 260)",
       text: "oklch(0.95 0.01 260)",
       accent: "oklch(0.7 0.12 190)",
-      star: "oklch(0.9 0.12 87)",
     };
 
     it("anchors the ramp ends on the canvas and text colors", () => {
@@ -170,7 +168,6 @@ describe("palette", () => {
       expect(parseOklch(tokens.chrome[950])).toMatchObject({ l: 0.2, c: 0.02 });
       expect(parseOklch(tokens.chrome[100])).toMatchObject({ l: 0.95, c: 0.01 });
       expect(tokens.accent[500]).toBe("oklch(0.7 0.12 190)");
-      expect(tokens.star).toBe(keys.star);
     });
 
     // Interpolating hue as well would swing mid-ramp greys through whatever
@@ -198,7 +195,6 @@ describe("palette", () => {
         canvas: "oklch(0.97 0.005 260)",
         text: "oklch(0.2 0.03 260)",
         accent: "oklch(0.85 0.12 190)",
-        star: keys.star,
       });
       expect(light.accentForeground).toBe(light.chrome[100]);
     });
@@ -228,8 +224,7 @@ describe("palette", () => {
       const variables = paletteCssVariables(PRELUDE_PALETTE.modes.dark);
       expect(variables["--color-chrome-950"]).toBe("#0b0e14");
       expect(variables["--color-accent-500"]).toBe("#00b2a9");
-      expect(variables["--color-star"]).toBe("#ffd87a");
-      expect(Object.keys(variables)).toHaveLength(CHROME_STEPS.length + ACCENT_STEPS.length + 1);
+      expect(Object.keys(variables)).toHaveLength(CHROME_STEPS.length + ACCENT_STEPS.length);
     });
 
     // A palette that left a variable unset would inherit the previous one.

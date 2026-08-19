@@ -38,9 +38,6 @@
   --color-accent-500: #00b2a9;
   --color-accent-400: #2cc8c0;
   --color-accent-300: #7fdedb;
-
-  /* Star highlight for the launch screen */
-  --color-star: #ffd87a;
 }
 
 /* Light theme: the chrome ramp inverts (950 stays "page background",
@@ -105,16 +102,6 @@ body {
 .flyout-in {
   transform-origin: left center;
   animation: flyout-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes twinkle {
-  0%,
-  100% {
-    opacity: 0.9;
-  }
-  50% {
-    opacity: 0.25;
-  }
 }
 
 /* Touch hosts. On the desktop the insets resolve to 0px, so these are inert
