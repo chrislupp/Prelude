@@ -104,6 +104,13 @@ body {
   animation: flyout-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .rise-in,
+  .flyout-in {
+    animation: none;
+  }
+}
+
 /* Touch hosts. On the desktop the insets resolve to 0px, so these are inert
    there and no desktop rule needs a counterpart. */
 
@@ -135,6 +142,27 @@ body {
 
 .safe-l {
   margin-left: var(--safe-left);
+}
+
+/* Padding counterparts, for a pane that owns a screen edge rather than floating
+   near one. A margin would pull the pane away from the edge and leave a strip of
+   bare shell beside it; padding keeps the pane's background running all the way
+   out and insets only what is inside. Apply to a wrapper, not to the element
+   carrying `px-*`/`py-*` — these set the whole property, so they do not add. */
+.safe-pt {
+  padding-top: var(--safe-top);
+}
+
+.safe-pr {
+  padding-right: var(--safe-right);
+}
+
+.safe-pb {
+  padding-bottom: var(--safe-bottom);
+}
+
+.safe-pl {
+  padding-left: var(--safe-left);
 }
 
 /* The document itself never scrolls: every screen is a viewport-sized shell

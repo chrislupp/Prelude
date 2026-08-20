@@ -105,18 +105,26 @@ export default function RecentFiles({ paths, onOpen }: RecentFilesProps) {
   if (paths.length === 0) return null;
 
   return (
-    <div className="rise-in mt-8 w-[44rem] max-w-full" style={{ animationDelay: "280ms" }} data-testid="recent-files">
-      <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">Recent</p>
-      <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-        {paths.map((path) => {
+    // Capped rather than full-bleed: past three columns a tile either stretches
+    // into a banner or shrinks below the size at which its preview says
+    // anything. The room left over is the field the shelf sits on, and it is
+    // meant to show. The page above owns the heading and the spacing.
+    <div className="max-w-[62rem]" data-testid="recent-files">
+      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {paths.map((path, index) => {
           const { name, location } = diagramFileLabel(path);
           const preview = previews[path] ?? { status: "loading" as const };
           return (
-            <li key={path}>
+            <li key={path} className="rise-in" style={{ animationDelay: `${180 + index * 55}ms` }}>
+              {/* The preview is filled with the page's own background, so the
+                  outline is the only thing that says where the tile ends. It
+                  sits a step clear of the page rather than a step off it —
+                  `chrome-800` is near enough to the page in both appearances
+                  that the tile dissolves into it. */}
               <button
                 onClick={() => onOpen(path)}
                 title={location ? `${name}\n${location}` : name}
-                className="group flex w-full flex-col overflow-hidden rounded-xl border border-chrome-800 bg-chrome-900/60 text-left backdrop-blur transition hover:border-accent-500/60 hover:bg-chrome-800 active:scale-[0.98] active:border-accent-500/60"
+                className="group flex w-full flex-col overflow-hidden rounded-xl border border-chrome-700 bg-chrome-900/60 text-left backdrop-blur transition hover:border-accent-500/60 hover:bg-chrome-800 active:scale-[0.98] active:border-accent-500/60"
               >
                 <span
                   className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden border-b border-chrome-800 group-hover:border-accent-500/30"

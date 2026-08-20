@@ -61,10 +61,12 @@ beforeEach(() => {
 });
 
 describe("Home", () => {
-  it("renders title and subtitle", () => {
+  it("leaves the app's name to the window title bar", () => {
     renderHome();
-    expect(screen.getByText("Prelude")).toBeInTheDocument();
-    expect(screen.getByText("N2 Diagram Editor")).toBeInTheDocument();
+    // The rail opens on the actions. A wordmark here would only repeat what the
+    // title bar already says, at the top of the screen where the offer goes.
+    expect(screen.queryByRole("heading", { name: "Prelude" })).toBeNull();
+    expect(screen.queryByText("N2 Diagram Editor")).toBeNull();
   });
 
   it("renders New and Open buttons", () => {
@@ -88,6 +90,22 @@ describe("Home", () => {
     expect(screen.getByTestId("settings-modal")).toBeInTheDocument();
     fireEvent.keyDown(document, { key: ",", ctrlKey: true });
     expect(screen.queryByTestId("settings-modal")).not.toBeInTheDocument();
+  });
+
+  it("opens settings from the rail", async () => {
+    renderHome();
+    await userEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.getByTestId("settings-modal")).toBeInTheDocument();
+  });
+
+  it("names the actions to take when nothing has been opened yet", async () => {
+    renderHome();
+    const empty = await screen.findByTestId("recent-empty");
+    // The invitation calls the controls by the names they carry in the rail,
+    // so it reads as directions rather than as an apology for being empty.
+    expect(empty).toHaveTextContent("New starts a blank diagram");
+    expect(empty).toHaveTextContent("Open loads one you already have");
+    expect(screen.queryByTestId("recent-files")).toBeNull();
   });
 
   it("clicking Open triggers file input", async () => {
@@ -136,7 +154,7 @@ describe("Home", () => {
     expect(alertSpy).not.toHaveBeenCalled();
 
     // Should still be on home page
-    expect(screen.getByText("Prelude")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New" })).toBeInTheDocument();
     alertSpy.mockRestore();
   });
 
@@ -224,6 +242,14 @@ describe("Home recent files", () => {
 
     await userEvent.click(screen.getByTestId("error-dialog-dismiss"));
     expect(screen.queryByRole("button", { name: /wing\.json/ })).toBeNull();
+  });
+
+  it("shows the shelf instead of the empty invitation once there is an entry", async () => {
+    recent.read.mockResolvedValue(null);
+    renderHome();
+
+    expect(await screen.findByTestId("recent-files")).toBeInTheDocument();
+    expect(screen.queryByTestId("recent-empty")).toBeNull();
   });
 
   it("keeps an entry that opens but holds an invalid diagram", async () => {

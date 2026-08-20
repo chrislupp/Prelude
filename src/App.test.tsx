@@ -30,7 +30,7 @@ function renderAt(path: string) {
 describe("App routing", () => {
   it("renders Home page at /", () => {
     renderAt("/");
-    expect(screen.getByText("Prelude")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New" })).toBeInTheDocument();
   });
 
   it("renders N2Diagram at /diagram", () => {
