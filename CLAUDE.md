@@ -87,6 +87,14 @@ validation/conversion, layout, SVG rendering, and export helpers.
 - `N2Diagram` owns D3 zoom/pan through refs; shared diagram state lives in
   `DiagramContext`.
 - Diagram JSON is validated with `mdo-n2` before conversion to `N2Data`.
+- Keyboard shortcuts come from `src/utils/shortcuts.ts`: `isActionChord` to
+  match one, `formatActionShortcut`/`formatKey`/`actionKeyLabel` to name one.
+  Never write ⌘ or Ctrl into a label — the same build ships to both keyboards,
+  so a hard-coded symbol is wrong on one of them. `isActionChord` requires the
+  modifiers not asked for to be absent, which is what keeps ⌘H and ⇧⌘H apart.
+- Before binding a chord, check `electron/menu.ts` and the macOS system
+  shortcuts. A menu accelerator is consumed before the renderer sees the key,
+  so ⌘H (Hide) reaches the page on Windows and Linux and never on macOS.
 
 ### Electron
 

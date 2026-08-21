@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
@@ -181,7 +181,7 @@ describe("Home", () => {
     await waitFor(() => expect(screen.getByTestId("error-dialog")).toBeInTheDocument());
 
     // A page shortcut must not fire behind the modal.
-    fireEvent.keyDown(document, { key: "l" });
+    fireEvent.keyDown(document, { key: "l", metaKey: true });
     expect(screen.queryByTestId("library-page")).toBeNull();
 
     await userEvent.click(screen.getByTestId("error-dialog-dismiss"));
@@ -280,18 +280,85 @@ describe("Home library entry point", () => {
     expect(screen.getByTestId("library-page")).toBeInTheDocument();
   });
 
-  it("opens the element library on L", async () => {
+  it("opens the element library on the action chord", async () => {
     renderHome();
-    fireEvent.keyDown(document, { key: "l" });
+    fireEvent.keyDown(document, { key: "l", metaKey: true });
     await waitFor(() => expect(screen.getByTestId("library-page")).toBeInTheDocument());
   });
+});
 
-  it("does not fire L while typing in a field", async () => {
+describe("Home shortcuts", () => {
+  it("starts a diagram on the action chord, on either keyboard", () => {
     renderHome();
-    const input = document.createElement("input");
-    document.body.appendChild(input);
-    fireEvent.keyDown(input, { key: "l" });
+    fireEvent.keyDown(document, { key: "n", metaKey: true });
+    expect(screen.getByTestId("diagram-page")).toBeInTheDocument();
+  });
+
+  it("takes Ctrl for the same chord, so one build serves every platform", () => {
+    renderHome();
+    fireEvent.keyDown(document, { key: "l", ctrlKey: true });
+    expect(screen.getByTestId("library-page")).toBeInTheDocument();
+  });
+
+  it("opens a file on the action chord", async () => {
+    renderHome();
+    const clickSpy = vi.spyOn(screen.getByTestId("file-input") as HTMLInputElement, "click");
+    fireEvent.keyDown(document, { key: "o", metaKey: true });
+    await waitFor(() => expect(clickSpy).toHaveBeenCalled());
+  });
+
+  // The bare letters used to be the shortcuts. They are not any more: a stray
+  // keypress on a page with nothing to type into should do nothing at all.
+  it.each(["n", "o", "l"])("leaves the bare %s alone", (key) => {
+    renderHome();
+    fireEvent.keyDown(document, { key });
+    expect(screen.queryByTestId("diagram-page")).toBeNull();
     expect(screen.queryByTestId("library-page")).toBeNull();
-    input.remove();
+  });
+
+  it("leaves the Shift combination to whatever else may claim it", () => {
+    renderHome();
+    fireEvent.keyDown(document, { key: "n", metaKey: true, shiftKey: true });
+    expect(screen.queryByTestId("diagram-page")).toBeNull();
+  });
+
+  it("does not fire behind the settings modal", async () => {
+    renderHome();
+    await userEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.keyDown(document, { key: "n", metaKey: true });
+    expect(screen.queryByTestId("diagram-page")).toBeNull();
+    expect(screen.getByTestId("settings-modal")).toBeInTheDocument();
+  });
+
+  // The rail says what each row does; the chord is on the tooltip, where it is
+  // read once rather than sitting in the row forever.
+  it("keeps the chord off the row and on its tooltip", () => {
+    renderHome();
+    const row = screen.getByRole("button", { name: "New" });
+    expect(row.querySelector("kbd")).toBeNull();
+    expect(row).toHaveAttribute("title", "New (Ctrl+N)");
+    expect(row).toHaveAttribute("aria-keyshortcuts", "Control+N");
+  });
+
+  // The tooltip has to name the key the hands can find, so the rail is
+  // rendered once per keyboard rather than trusting whichever one jsdom is.
+  it("names the modifier the platform in hand actually has", () => {
+    const setPlatform = (value: string) =>
+      Object.defineProperty(navigator, "platform", { value, configurable: true });
+
+    setPlatform("MacIntel");
+    renderHome();
+    expect(screen.getByRole("button", { name: "New" })).toHaveAttribute("title", "New (⌘N)");
+    expect(screen.getByRole("button", { name: "Open" })).toHaveAttribute("title", "Open (⌘O)");
+    expect(screen.getByRole("button", { name: "Library" })).toHaveAttribute("title", "Library (⌘L)");
+    expect(screen.getByRole("button", { name: "New" })).toHaveAttribute("aria-keyshortcuts", "Meta+N");
+
+    cleanup();
+    setPlatform("Win32");
+    renderHome();
+    expect(screen.getByRole("button", { name: "New" })).toHaveAttribute("title", "New (Ctrl+N)");
+    expect(screen.getByRole("button", { name: "Open" })).toHaveAttribute("title", "Open (Ctrl+O)");
+    expect(screen.getByRole("button", { name: "Library" })).toHaveAttribute("title", "Library (Ctrl+L)");
+    setPlatform("");
   });
 });

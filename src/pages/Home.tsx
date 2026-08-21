@@ -15,6 +15,7 @@ import {
   applyExtraFields,
 } from "../utils/diagramFile";
 import { hasFileStorage } from "../utils/desktop";
+import { ariaKeyShortcut, formatActionShortcut, isActionChord } from "../utils/shortcuts";
 import SettingsModal from "../components/SettingsModal";
 import ErrorDialog from "../components/ErrorDialog";
 import RecentFiles from "../components/RecentFiles";
@@ -31,7 +32,8 @@ interface FileError {
 interface RailActionProps {
   label: string;
   hint: string;
-  shortcut: string;
+  /** The letter of the action chord, e.g. "n" for ⌘N. */
+  shortcutKey: string;
   /** The one action the page is really offering; every other row stays quiet. */
   primary?: boolean;
   onClick: () => void;
@@ -40,15 +42,22 @@ interface RailActionProps {
 }
 
 /**
- * One row of the rail. The label is also the accessible name: the hint and the
- * keycap describe the action rather than name it, and folding all three into the
- * name would read the row out as a sentence.
+ * One row of the rail. The label is also the accessible name: the hint
+ * describes the action rather than names it, and folding both into the name
+ * would read the row out as a sentence.
+ *
+ * The shortcut is on the tooltip rather than on a keycap in the row. A keycap
+ * is a permanent reminder of something you only need to be told once, and it
+ * has to be read every time the row is. `aria-keyshortcuts` keeps it reachable
+ * where there is no pointer to hover with.
  */
-function RailAction({ label, hint, shortcut, primary, onClick, delay, icon }: RailActionProps) {
+function RailAction({ label, hint, shortcutKey, primary, onClick, delay, icon }: RailActionProps) {
   return (
     <button
       onClick={onClick}
       aria-label={label}
+      title={`${label} (${formatActionShortcut(shortcutKey)})`}
+      aria-keyshortcuts={ariaKeyShortcut(shortcutKey)}
       style={{ animationDelay: `${delay}ms` }}
       className={`rise-in group flex items-center gap-3 rounded-lg border px-3 py-3 text-left transition ${
         primary
@@ -69,9 +78,6 @@ function RailAction({ label, hint, shortcut, primary, onClick, delay, icon }: Ra
         <span className="text-sm font-semibold text-chrome-100">{label}</span>
         <span className="text-xs leading-snug text-chrome-400">{hint}</span>
       </span>
-      <kbd className="ml-auto shrink-0 rounded border border-chrome-700 bg-chrome-950 px-1.5 py-0.5 font-mono text-[10px] text-chrome-300">
-        {shortcut}
-      </kbd>
     </button>
   );
 }
@@ -189,11 +195,27 @@ export default function Home() {
         setSettingsOpen((o) => !o);
         return;
       }
-      if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
+      // The settings modal owns the page while it is up; the rail behind it is
+      // not what the keyboard is pointed at.
       if (settingsOpenRef.current) return;
-      if (e.key === "n") handleNew();
-      if (e.key === "o") handleOpen();
-      if (e.key === "l") navigate("/library");
+      // These carry the action modifier, so no text field has a claim on them
+      // and none of them can be typed into one by accident. In a plain browser
+      // the chords the browser reserves for itself (⌘N above all) never reach
+      // the page at all; the buttons are the way in there.
+      if (isActionChord(e, "n")) {
+        e.preventDefault();
+        handleNew();
+        return;
+      }
+      if (isActionChord(e, "o")) {
+        e.preventDefault();
+        handleOpen();
+        return;
+      }
+      if (isActionChord(e, "l")) {
+        e.preventDefault();
+        navigate("/library");
+      }
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
@@ -254,7 +276,7 @@ export default function Home() {
             <RailAction
               label="New"
               hint="Start a blank diagram"
-              shortcut="N"
+              shortcutKey="n"
               primary
               onClick={handleNew}
               delay={0}
@@ -268,7 +290,7 @@ export default function Home() {
             <RailAction
               label="Open"
               hint="Open a saved diagram"
-              shortcut="O"
+              shortcutKey="o"
               onClick={handleOpen}
               delay={50}
               icon={
@@ -280,7 +302,7 @@ export default function Home() {
             <RailAction
               label="Library"
               hint="Edit element types"
-              shortcut="L"
+              shortcutKey="l"
               onClick={() => navigate("/library")}
               delay={100}
               icon={

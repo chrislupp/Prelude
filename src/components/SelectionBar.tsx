@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { actionKeyLabel, formatActionShortcut } from "../utils/shortcuts";
+
 export interface SelectedElement {
   id: string;
   name: string;
@@ -21,7 +23,7 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
     >
       {selected.length === 0 ? (
         <p className="text-sm text-chrome-300">
-          ⌘-click elements to select them
+          {actionKeyLabel()}-click elements to select them
           <span className="ml-2 text-xs text-chrome-400">· wrap a selection in a group or partition</span>
         </p>
       ) : (
@@ -44,14 +46,14 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
             className="shrink-0 rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-chrome-950 hover:bg-accent-400"
             data-testid="wrap-group-btn"
           >
-            Group ⌘G
+            Group {formatActionShortcut("g")}
           </button>
           <button
             onClick={() => onWrap("partition")}
             className="shrink-0 rounded-md bg-accent-500/20 px-3 py-1.5 text-sm font-medium text-accent-300 hover:bg-accent-500/30"
             data-testid="wrap-partition-btn"
           >
-            Partition ⇧⌘G
+            Partition {formatActionShortcut("g", { shift: true })}
           </button>
           <button
             onClick={onClear}
