@@ -2,6 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { useNavigate } from "react-router";
+import { formatActionShortcut } from "../utils/shortcuts";
 
 export type ToolMode = "pan" | "select" | "connections" | "processes" | "export";
 
@@ -28,7 +29,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       <button
         onClick={() => (onHome ? onHome() : navigate("/"))}
         aria-label="Home"
-        title="Home"
+        title={`Home (${formatActionShortcut("h", { shift: true })})`}
         className={btn}
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
@@ -99,7 +100,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       <hr className="mx-2 border-chrome-700" />
       <button
         aria-label="Undo"
-        title="Undo (⌘Z)"
+        title={`Undo (${formatActionShortcut("z")})`}
         onClick={onUndo}
         disabled={!canUndo}
         className={`${btn} disabled:pointer-events-none disabled:opacity-30`}
@@ -111,7 +112,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       </button>
       <button
         aria-label="Redo"
-        title="Redo (⇧⌘Z)"
+        title={`Redo (${formatActionShortcut("z", { shift: true })})`}
         onClick={onRedo}
         disabled={!canRedo}
         className={`${btn} disabled:pointer-events-none disabled:opacity-30`}
@@ -123,7 +124,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       </button>
       <button
         aria-label="Save"
-        title="Save (⌘S)"
+        title={`Save (${formatActionShortcut("s")})`}
         onClick={onSave}
         className={`relative ${btn}`}
       >

@@ -79,6 +79,8 @@ export default function TypeEditor() {
         e.target instanceof HTMLSelectElement
       ) return;
       if (showAddModal || editingTemplate || confirmDelete || detail) return;
+      // Modifier combos belong to the chords, not to the single-key shortcuts.
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "Escape") navigate("/diagram");
       if (e.key === "n") setShowAddModal(true);
     };

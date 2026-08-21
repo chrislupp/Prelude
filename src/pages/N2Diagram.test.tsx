@@ -5,7 +5,7 @@ import { describe, it, expect, vi } from "vitest";
 import { useLayoutEffect } from "react";
 import { render, screen, act, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Routes, Route } from "react-router";
 import { N2Data, N2Element } from "mdo-n2";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
@@ -1153,5 +1153,109 @@ describe("morph end state", () => {
     // Diagonal layout: b sits below-right of a, not stacked on the same box
     expect(Number(b.getAttribute("x"))).toBe(Number(a.getAttribute("x")) + Number(a.getAttribute("width")));
     expect(Number(b.getAttribute("y"))).toBe(Number(a.getAttribute("y")) + Number(a.getAttribute("height")));
+  });
+});
+
+describe("N2Diagram leaving for Home", () => {
+  function renderRouted() {
+    return render(
+      <MemoryRouter initialEntries={["/diagram"]}>
+        <ThemeProvider>
+          <DiagramStyleProvider>
+            <DiagramProvider>
+              <Routes>
+                <Route path="/diagram" element={<N2Diagram />} />
+                <Route path="/" element={<div data-testid="home-page" />} />
+              </Routes>
+            </DiagramProvider>
+          </DiagramStyleProvider>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+  }
+
+  it("goes back on the action chord with Shift", () => {
+    renderRouted();
+    fireEvent.keyDown(document, { key: "h", metaKey: true, shiftKey: true });
+    expect(screen.getByTestId("home-page")).toBeInTheDocument();
+  });
+
+  it("takes Ctrl for the same chord", () => {
+    renderRouted();
+    fireEvent.keyDown(document, { key: "h", ctrlKey: true, shiftKey: true });
+    expect(screen.getByTestId("home-page")).toBeInTheDocument();
+  });
+
+  // Plain Cmd+H is Hide on macOS, which the app menu takes before the page is
+  // told about it. Binding it here would work on one platform and look broken
+  // on another, so the bare chord is deliberately left alone.
+  it("leaves the bare chord to the system", () => {
+    renderRouted();
+    fireEvent.keyDown(document, { key: "h", metaKey: true });
+    expect(screen.queryByTestId("home-page")).toBeNull();
+  });
+
+  it("asks before abandoning unsaved changes, like the Home button does", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const { container } = renderRouted();
+
+    // Placing an element is the shortest route to a diagram with edits to lose.
+    await act(async () => {
+      await userEvent.keyboard("a");
+    });
+    const addBtn = container.querySelector(".add-element-btn") as SVGGElement;
+    await act(async () => {
+      addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 100, clientY: 100 }));
+    });
+    await act(async () => {
+      await userEvent.click(screen.getAllByTestId("add-from-template")[0]!);
+    });
+
+    fireEvent.keyDown(document, { key: "h", metaKey: true, shiftKey: true });
+    expect(confirmSpy).toHaveBeenCalled();
+    expect(screen.queryByTestId("home-page")).toBeNull();
+    confirmSpy.mockRestore();
+  });
+});
+
+// The gesture takes either modifier, so it is the same gesture on every
+// keyboard: ⌘ on a Mac, Ctrl on a PC.
+describe("modifier click as multi-select", () => {
+  async function renderTwoElements() {
+    const data = new N2Data();
+    data.disciplines.push(new N2Element("A", "a", "explicit"), new N2Element("B", "b", "explicit"));
+    const { container } = renderDiagramWithData(data);
+    await act(async () => {
+      await userEvent.keyboard("a");
+    });
+    return container;
+  }
+
+  async function clickHandle(container: HTMLElement, init: MouseEventInit) {
+    const handle = container.querySelector(".edit-click-handle") as SVGRectElement;
+    await act(async () => {
+      handle.dispatchEvent(new MouseEvent("click", { bubbles: true, ...init }));
+    });
+  }
+
+  const selected = (container: HTMLElement) => container.querySelectorAll(".select-highlight").length;
+
+  it("selects on Cmd+click", async () => {
+    const container = await renderTwoElements();
+    await clickHandle(container, { metaKey: true });
+    expect(selected(container)).toBe(1);
+  });
+
+  it("selects on Ctrl+click, which is the modifier a PC has", async () => {
+    const container = await renderTwoElements();
+    await clickHandle(container, { ctrlKey: true });
+    expect(selected(container)).toBe(1);
+  });
+
+  it("opens the editor on a plain click instead", async () => {
+    const container = await renderTwoElements();
+    await clickHandle(container, {});
+    expect(selected(container)).toBe(0);
+    expect(screen.getByTestId("add-element-backdrop")).toBeInTheDocument();
   });
 });

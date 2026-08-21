@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import SelectionBar from "./SelectionBar";
 
@@ -25,10 +25,26 @@ const twoSelected = [
 ];
 
 describe("SelectionBar", () => {
-  it("shows the cmd-click hint when nothing is selected", () => {
+  // jsdom reports no platform, which is not an Apple one, so the hint names
+  // the modifier a PC keyboard has.
+  it("shows the action-click hint when nothing is selected", () => {
     renderBar();
-    expect(screen.getByText(/⌘-click elements to select them/)).toBeInTheDocument();
+    expect(screen.getByText(/Ctrl-click elements to select them/)).toBeInTheDocument();
     expect(screen.queryByTestId("wrap-group-btn")).not.toBeInTheDocument();
+  });
+
+  it("names the modifier the platform in hand has", () => {
+    Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
+    renderBar({ selected: twoSelected });
+    expect(screen.getByTestId("wrap-group-btn")).toHaveTextContent("Group ⌘G");
+    expect(screen.getByTestId("wrap-partition-btn")).toHaveTextContent("Partition ⇧⌘G");
+
+    cleanup();
+    Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
+    renderBar({ selected: twoSelected });
+    expect(screen.getByTestId("wrap-group-btn")).toHaveTextContent("Group Ctrl+G");
+    expect(screen.getByTestId("wrap-partition-btn")).toHaveTextContent("Partition Ctrl+Shift+G");
+    Object.defineProperty(navigator, "platform", { value: "", configurable: true });
   });
 
   it("renders a chip per selected element", () => {

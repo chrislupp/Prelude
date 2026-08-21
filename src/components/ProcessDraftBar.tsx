@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { formatActionShortcut, formatKey } from "../utils/shortcuts";
+
 export interface DraftStep {
   id: string;
   name: string;
@@ -60,7 +62,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
             className="shrink-0 rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-40"
             data-testid="draft-commit-btn"
           >
-            Add process ⏎
+            Add process {formatKey("Enter")}
           </button>
           <button
             onClick={onCancel}
@@ -69,7 +71,9 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
           >
             Cancel
           </button>
-          <span className="shrink-0 text-[10px] text-chrome-400">⌫ / ⌘Z undo step</span>
+          <span className="shrink-0 text-[10px] text-chrome-400">
+            {formatKey("Backspace")} / {formatActionShortcut("z")} undo step
+          </span>
         </>
       )}
     </div>

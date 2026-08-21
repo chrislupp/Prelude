@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within, waitFor } from "@testing-library/react";
+import { render, screen, within, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router";
 import LibraryEditor from "./LibraryEditor";
@@ -304,6 +304,21 @@ describe("LibraryEditor", () => {
       renderPage();
       await userEvent.click(screen.getByTestId("new-library-type-btn"));
       expect(screen.queryByTestId("delete-library-type-btn")).toBeNull();
+    });
+
+    it("opens the blank form on N", () => {
+      renderPage();
+      fireEvent.keyDown(document, { key: "n" });
+      expect(screen.getByTestId("template-name-input")).toHaveValue("");
+    });
+
+    // ⌘N belongs to Home's New Diagram. Arriving here with the key still down
+    // must not also open a draft type.
+    it("leaves the action chord alone", () => {
+      renderPage();
+      fireEvent.keyDown(document, { key: "n", metaKey: true });
+      fireEvent.keyDown(document, { key: "n", ctrlKey: true });
+      expect(screen.queryByTestId("template-name-input")).toBeNull();
     });
   });
 

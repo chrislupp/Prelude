@@ -32,6 +32,7 @@ import { useTemplateLibrary, elementTypeChoices } from "../hooks/useTemplateLibr
 import { saveDiagramFile } from "../utils/diagramFile";
 import { CONTAINER_TYPES, walkElements, walkVisibleElements } from "../utils/elementTree";
 import { createWheelNavigationClassifier } from "../utils/wheelNavigation";
+import { isActionChord } from "../utils/shortcuts";
 import {
   styleContainerBoundaries,
   recolorForDarkCanvas,
@@ -270,6 +271,15 @@ export default function N2Diagram() {
       if ((e.metaKey || e.ctrlKey) && e.key === ",") {
         e.preventDefault();
         setSettingsOpen((o) => !o);
+        return;
+      }
+      // Shift as well as the action key: plain ⌘H is the system's Hide on
+      // macOS, claimed by the app menu before the page is ever told about it,
+      // so a shortcut bound there would work on Windows and Linux and appear
+      // broken on the Mac.
+      if (isActionChord(e, "h", { shift: true })) {
+        e.preventDefault();
+        handleHomeRef.current();
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {

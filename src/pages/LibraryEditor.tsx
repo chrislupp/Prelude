@@ -186,6 +186,9 @@ export default function LibraryEditor() {
         e.target instanceof HTMLSelectElement
       ) return;
       if (confirmDeleteId || pending) return;
+      // A modifier combo is somebody else's chord — ⌘N from Home must not also
+      // land here as the bare "new type" key.
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "Escape") {
         if (dirty) closePane();
         else navigate("/");
