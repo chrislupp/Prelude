@@ -98,6 +98,13 @@ describe("Home", () => {
     expect(screen.getByTestId("settings-modal")).toBeInTheDocument();
   });
 
+  it("names the settings chord on the tooltip, as the rows above do", () => {
+    renderHome();
+    const settings = screen.getByRole("button", { name: "Settings" });
+    expect(settings).toHaveAttribute("title", "Settings (Ctrl+,)");
+    expect(settings).toHaveAttribute("aria-keyshortcuts", "Control+,");
+  });
+
   it("names the actions to take when nothing has been opened yet", async () => {
     renderHome();
     const empty = await screen.findByTestId("recent-empty");
