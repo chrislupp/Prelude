@@ -2,12 +2,9 @@
 // Copyright 2026 Christopher Lupp
 
 import { useEffect, useState } from "react";
-import Link from "@docusaurus/Link";
 import useBaseUrl from "@docusaurus/useBaseUrl";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import Layout from "@theme/Layout";
-import N2Figure from "../components/N2Figure";
-import { HERO_DIAGRAM } from "../data/heroDiagram";
 import {
   DOWNLOADS,
   PLATFORM_LABELS,
@@ -39,48 +36,6 @@ const FLOATING_TYPES = [
   { label: "solver", color: "#8e88e8", className: styles.chipTopRight },
   { label: "datablock", color: "#d4705f", className: styles.chipLowRight },
 ];
-
-type GlyphKind = "diagonal" | "upper" | "outside";
-
-/**
- * A three-by-three matrix with the region under discussion filled in. It says
- * the same thing the heading does, in the notation the reader already knows.
- */
-function MatrixGlyph({ kind }: { kind: GlyphKind }) {
-  const cells = [0, 1, 2].flatMap((row) => [0, 1, 2].map((col) => ({ row, col })));
-  const filled = ({ row, col }: { row: number; col: number }) =>
-    kind === "diagonal" ? row === col : kind === "upper" ? col > row : false;
-
-  return (
-    <svg className={styles.regionGlyph} viewBox="0 0 32 32" aria-hidden="true">
-      <g transform={kind === "outside" ? "scale(0.74)" : undefined}>
-        {cells.map(({ row, col }) => (
-          <rect
-            key={`${row}-${col}`}
-            x={col * 10.5 + 0.75}
-            y={row * 10.5 + 0.75}
-            width={9}
-            height={9}
-            rx={1.5}
-            fill={filled({ row, col }) ? "var(--p-accent)" : "none"}
-            stroke={filled({ row, col }) ? "none" : "var(--p-rule)"}
-            strokeWidth={1}
-          />
-        ))}
-      </g>
-      {kind === "outside" && (
-        <path
-          d="M23 23 L30 30 M30 24.5 V30 H24.5"
-          fill="none"
-          stroke="var(--p-accent)"
-          strokeWidth={1.8}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      )}
-    </svg>
-  );
-}
 
 function Check({ children }: { children: React.ReactNode }) {
   return (
@@ -114,24 +69,6 @@ function AppWindow({ src, title, alt, wide }: { src: string; title: string; alt:
     </figure>
   );
 }
-
-const REGIONS: { region: string; glyph: GlyphKind; body: string }[] = [
-  {
-    region: "On the diagonal",
-    glyph: "diagonal",
-    body: "Disciplines, drivers, solvers, and data blocks — each drawn as its type, each carrying the variables you give it.",
-  },
-  {
-    region: "Off the diagonal",
-    glyph: "upper",
-    body: "The couplings. Above the diagonal a variable feeds forward; below it, back — which is what makes a problem coupled.",
-  },
-  {
-    region: "Beyond the matrix",
-    glyph: "outside",
-    body: "Process lines over the top for the order it solves in, and an export at the figure size the page asks for.",
-  },
-];
 
 function useLatestRelease(fields: SiteFields): ReleaseInfo {
   const [release, setRelease] = useState<ReleaseInfo>(() => ({
@@ -273,82 +210,6 @@ export default function Home() {
           </div>
         </section>
 
-        <section className={styles.section}>
-          <div className={`${styles.inner} ${styles.split} ${styles.splitFlip}`}>
-            <div className={styles.splitCopy}>
-              <p className={styles.eyebrow}>The output</p>
-              <h2 className={styles.sectionTitle}>This is the actual output.</h2>
-              <p className={styles.sectionLede}>
-                The diagram beside this is not a picture of a Prelude export. It is drawn in your browser
-                by <a href="https://www.npmjs.com/package/mdo-n2">mdo-n2</a>, the same library the
-                app renders and exports with, from the same file the quick start builds.
-              </p>
-              <ul className={styles.checkList}>
-                <Check>Elements land on the diagonal in execution order.</Check>
-                <Check>
-                  Aerodynamics and structures are coupled both ways, so one link sits below the
-                  diagonal.
-                </Check>
-                <Check>Diagram files are plain JSON you can generate.</Check>
-              </ul>
-            </div>
-            <figure className={`${styles.window} ${styles.paperWindow}`}>
-              <div className={styles.windowBar}>
-                <span className={styles.dots} aria-hidden="true">
-                  <i /> <i /> <i />
-                </span>
-                <span className={styles.windowTitle}>aerostructural-wing.svg</span>
-              </div>
-              <N2Figure input={HERO_DIAGRAM} />
-            </figure>
-          </div>
-        </section>
-
-        <section className={styles.section}>
-          <div className={styles.inner}>
-            <header className={styles.sectionHead}>
-              <p className={styles.eyebrow}>How to read it</p>
-              <h2 className={styles.sectionTitle}>Position is the meaning.</h2>
-              <p className={styles.sectionLede}>
-                An N2 diagram says something by where things sit. Prelude is organized the same way.
-              </p>
-            </header>
-            <div className={styles.strip}>
-              {REGIONS.map((region) => (
-                <div key={region.region} className={styles.cell}>
-                  <MatrixGlyph kind={region.glyph} />
-                  <span className={styles.cellPlatform}>{region.region}</span>
-                  <span className={styles.cellNote}>{region.body}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className={styles.closer}>
-          <div className={styles.inner}>
-            <p className={styles.eyebrow}>Open source</p>
-            <h2 className={styles.closerTitle}>Start with a blank diagonal.</h2>
-            <p className={styles.closerLede}>
-              The quick start builds the diagram above from an empty file in about five minutes.
-            </p>
-            <div className={styles.closerActions}>
-              <a
-                className={styles.primaryAction}
-                href={
-                  suggested
-                    ? downloadUrl(suggested, release, fields.repoOwner, fields.repoName)
-                    : release.pageUrl
-                }
-              >
-                {suggested ? `Download for ${PLATFORM_LABELS[suggested.platform]}` : "Download Prelude"}
-              </a>
-              <Link className={styles.secondaryAction} to="/docs/quick-start">
-                Read the quick start
-              </Link>
-            </div>
-          </div>
-        </section>
       </main>
     </Layout>
   );

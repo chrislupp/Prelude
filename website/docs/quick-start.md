@@ -6,9 +6,9 @@ sidebar_position: 3
 
 # Quick start
 
-This builds the diagram from the [home page](/): an aerostructural wing driven
-by an optimizer, where aerodynamics and structures are coupled in both
-directions.
+This builds an aerostructural wing driven by an optimizer, where aerodynamics
+and structures are coupled in both directions — the example every MDO course
+opens with, and the smallest one that has real feedback in it.
 
 ## 1. Start a diagram
 

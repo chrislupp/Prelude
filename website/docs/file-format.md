@@ -16,8 +16,7 @@ opened in Prelude to be arranged and exported.
 
 ## A complete example
 
-This is the diagram on the [home page](/) and the one the
-[quick start](./quick-start.md) builds:
+This is the diagram the [quick start](./quick-start.md) builds:
 
 ```json
 {

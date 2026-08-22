@@ -226,10 +226,6 @@
   height: auto;
 }
 
-.paperWindow {
-  align-self: start;
-}
-
 /* ── Sections ─────────────────────────────────────────────────────────── */
 
 .section {
@@ -278,50 +274,6 @@
   line-height: 1.65;
 }
 
-/* ── Cell strip ───────────────────────────────────────────────────────── */
-
-.strip {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  border: 1px solid var(--p-rule);
-  border-radius: 14px;
-  overflow: hidden;
-}
-
-.cell {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  padding: 1.5rem;
-  color: inherit;
-  text-decoration: none;
-  transition: background-color 0.15s ease;
-}
-
-.cell + .cell {
-  border-left: 1px solid var(--p-rule);
-}
-
-.cellPlatform {
-  font-weight: 600;
-  font-size: 1rem;
-  color: var(--p-text);
-}
-
-.cellNote {
-  margin-top: 0.35rem;
-  font-size: 0.875rem;
-  line-height: 1.55;
-  color: var(--p-mute);
-}
-
-.regionGlyph {
-  display: block;
-  width: 30px;
-  height: 30px;
-  margin-bottom: 0.9rem;
-}
-
 /* ── Checks ───────────────────────────────────────────────────────────── */
 
 .checkList {
@@ -362,48 +314,8 @@
   gap: clamp(2rem, 5vw, 4rem);
 }
 
-.splitFlip .splitCopy {
-  order: 2;
-}
-
 .splitCopy {
   min-width: 0;
-}
-
-/* ── Closer ───────────────────────────────────────────────────────────── */
-
-.closer {
-  padding: clamp(4rem, 8vw, 7rem) 0 clamp(4.5rem, 9vw, 8rem);
-  border-top: 1px solid var(--p-rule);
-  text-align: center;
-}
-
-.closer .eyebrow {
-  justify-content: center;
-}
-
-.closerTitle {
-  margin: 0;
-  font-family: var(--p-display);
-  font-size: clamp(2.1rem, 4.6vw, 3.4rem);
-  font-weight: 500;
-  letter-spacing: -0.038em;
-  line-height: 1.06;
-}
-
-.closerLede {
-  margin: 1.1rem auto 0;
-  max-width: 34rem;
-  color: var(--p-mute);
-  line-height: 1.65;
-}
-
-.closerActions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.75rem;
-  margin-top: 2.25rem;
 }
 
 .secondaryAction {
@@ -447,21 +359,8 @@
 }
 
 @media (max-width: 940px) {
-  .strip {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .cell + .cell {
-    border-left: 0;
-    border-top: 1px solid var(--p-rule);
-  }
-
   .split {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .splitFlip .splitCopy {
-    order: 0;
   }
 }
 

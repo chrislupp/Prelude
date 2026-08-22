@@ -50,5 +50,6 @@ process line drawn over the matrix shows the order the whole thing executes in.
 ## Credits
 
 Prelude renders through [`mdo-n2`](https://www.npmjs.com/package/mdo-n2), a
-standalone library for laying out and drawing augmented N2 diagrams. The same
-library draws the diagram on this site's [home page](/).
+standalone library for laying out and drawing augmented N2 diagrams. It is
+published separately, so a diagram can also be generated and rendered without
+the app.
