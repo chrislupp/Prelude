@@ -82,60 +82,71 @@ export default function Settings() {
 
   return (
     <div className="flex h-full w-full bg-chrome-900">
+      {/* The safe-area helpers set the padding of the edge they name, so they
+          have to be the only padding on it — a `px`/`py` beside them is
+          silently dropped. The rail's own padding goes on the wrapper inside. */}
       <nav
         aria-label="Settings sections"
-        className="safe-pt safe-pb safe-pl flex w-60 shrink-0 flex-col overflow-y-auto border-r border-chrome-700 px-4 py-5"
+        className="safe-pt safe-pb safe-pl w-64 shrink-0 overflow-y-auto border-r border-chrome-700"
       >
-        {/* The way out sits above the page's own name, the way a back control
-            sits above the title of the thing it leaves. */}
-        <button
-          onClick={leave}
-          data-testid="settings-back-btn"
-          className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-chrome-400 transition hover:bg-chrome-800 hover:text-chrome-100"
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-            className="h-4 w-4 shrink-0"
+        <div className="flex flex-col px-4 py-5">
+          {/* The way out sits above the page's own name, the way a back control
+              sits above the title of the thing it leaves. Nothing is drawn
+              between them — the empty rail is the separation, as it is on the
+              launch screen. Everything in the column starts on one axis: the
+              arrow, the label, and each row's text. */}
+          <button
+            onClick={leave}
+            data-testid="settings-back-btn"
+            className="flex items-center gap-2.5 rounded-md px-3 py-2.5 text-sm text-chrome-400 transition hover:bg-chrome-800 hover:text-chrome-100"
           >
-            <path d="M19 12H5" />
-            <path d="m12 19-7-7 7-7" />
-          </svg>
-          <span className="truncate">{back.label}</span>
-        </button>
-
-        <h1 className="mb-5 mt-6 px-2 text-lg font-semibold text-chrome-100">Settings</h1>
-
-        <div className="flex flex-col gap-1">
-          {SECTIONS.map((s) => (
-            <button
-              key={s.id}
-              onClick={() => setSection(s.id)}
-              data-testid={`settings-section-${s.id}`}
-              aria-pressed={section === s.id}
-              className={`rounded-md px-2 py-1.5 text-left text-sm transition ${
-                section === s.id
-                  ? "bg-accent-500/15 font-medium text-accent-300"
-                  : "text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
-              }`}
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0"
             >
-              {s.label}
-            </button>
-          ))}
+              <path d="M19 12H5" />
+              <path d="m12 19-7-7 7-7" />
+            </svg>
+            <span className="truncate">{back.label}</span>
+          </button>
+
+          <h1 className="mb-2.5 mt-8 px-3 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">
+            Settings
+          </h1>
+
+          <div className="flex flex-col gap-1">
+            {SECTIONS.map((s) => (
+              <button
+                key={s.id}
+                onClick={() => setSection(s.id)}
+                data-testid={`settings-section-${s.id}`}
+                aria-pressed={section === s.id}
+                className={`rounded-md px-3 py-2.5 text-left text-sm transition ${
+                  section === s.id
+                    ? "bg-accent-500/10 font-medium text-accent-300"
+                    : "text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
+                }`}
+              >
+                {s.label}
+                </button>
+              ))}
+          </div>
         </div>
       </nav>
 
-      {/* Left-aligned rather than centred in what is left over: the content
-          reads as the column the rail opens onto, and the width it is capped
-          at is the width the style preview wants. */}
+      {/* Centred in the space the rail leaves, and capped at the width the
+          style preview wants — so a wide window puts the panel in the middle of
+          the room rather than banking it against the rail with the rest of the
+          screen left empty. */}
       <div className="safe-pt safe-pb safe-pr min-h-0 flex-1 overflow-y-auto">
-        <div className="max-w-5xl px-10 py-8">{PANELS[section]}</div>
+        <div className="mx-auto max-w-6xl px-10 py-10">{PANELS[section]}</div>
       </div>
     </div>
   );

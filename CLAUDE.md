@@ -176,6 +176,10 @@ validation/conversion, layout, SVG rendering, and export helpers.
 - A long press on an element is the touch equivalent of Cmd+click, toggling it
   in the multi-selection. Mouse input returns early: starting a press timer for
   it would turn a slow ordinary click into a selection.
+- The `safe-p*` utilities set the padding of the edge they name, so each must be
+  the only padding on that edge. A `px-`/`py-` on the same element is silently
+  dropped — they lose on source order, not specificity — leaving the pane flush
+  against the window. Put the real padding on a wrapper inside.
 - Hit targets grow only where controls are free-standing (`.touch-roomy`, gated
   on `(pointer: coarse)`), and the gap grows with them. Do not apply this across
   dense lists — an expanded hit area overlaps its neighbours there, so the wrong

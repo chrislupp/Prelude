@@ -121,6 +121,13 @@ function ColorTextField({
  */
 const COLOR_COLS = { label: "w-[7rem] shrink-0", hex: "w-[4rem]", rgb: "w-[6.25rem]", hsl: "w-[6.75rem]" };
 
+/**
+ * What one color row adds up to. The number rows are held to it so both end on
+ * the same edge — a value box that stopped short of the swatch above it would
+ * read as a column that had slipped rather than one that was set.
+ */
+const ROW_WIDTH = "max-w-[27.5rem]";
+
 function ColorRow({
   label,
   value,
@@ -187,18 +194,29 @@ function NumberField({
   );
 }
 
+/**
+ * The width every run of controls is set to, centred under the preview.
+ *
+ * It is two color rows and the gap between them — the widest thing here that
+ * cannot be reflowed — so the rows fill their tracks instead of leaving a
+ * gutter down one side of each. The preview above stays the full column, which
+ * is the one place the extra width buys anything: it is the picture, and the
+ * controls are the measure underneath it.
+ */
+const MEASURE = "mx-auto w-full max-w-[59rem]";
+
 /** A named run of color rows, with the notation columns labelled once above it. */
 function ColorGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="mb-2 text-xs font-medium text-chrome-200">{title}</p>
+      <p className="mb-2.5 text-xs font-medium text-chrome-200">{title}</p>
       <div className="mb-1.5 flex items-center gap-1.5" aria-hidden>
         <span className={COLOR_COLS.label} />
         <span className={`${COLOR_COLS.hex} font-mono text-[9px] uppercase tracking-wider text-chrome-400`}>Hex</span>
         <span className={`${COLOR_COLS.rgb} font-mono text-[9px] uppercase tracking-wider text-chrome-400`}>RGB</span>
         <span className={`${COLOR_COLS.hsl} font-mono text-[9px] uppercase tracking-wider text-chrome-400`}>HSL</span>
       </div>
-      <div className="flex flex-col gap-2">{children}</div>
+      <div className="flex flex-col gap-2.5">{children}</div>
     </div>
   );
 }
@@ -242,7 +260,7 @@ export default function DiagramStylePanel() {
   };
 
   return (
-    <div className="flex flex-col gap-10">
+    <div className="flex flex-col gap-12">
       {/* The preview leads and then stays: every control below it changes what
           it shows, and a picture you have to scroll back up to is no help in
           deciding whether an edit was an improvement. It carries no heading —
@@ -250,12 +268,13 @@ export default function DiagramStylePanel() {
           and it bleeds over the column's top padding so nothing slides out
           from under it. Height, not width, is what sizes the drawing, so it
           takes as much of the window as it can without crowding out the
-          controls it belongs to. */}
-      <div className="sticky top-0 z-10 -mt-8 bg-chrome-900 pb-5 pt-8">
+          controls it belongs to — and grows with the column, so widening one
+          does not leave the drawing marooned in more empty sheet. */}
+      <div className="sticky top-0 z-10 -mt-10 bg-chrome-900 pb-4 pt-10">
         <StylePreview
           style={styleInput}
           boundary={boundary}
-          className="h-[min(42vh,28rem)] w-full rounded-xl border border-chrome-700"
+          className="h-[min(46vh,30rem)] w-full rounded-xl border border-chrome-700"
           testId="style-live-preview"
         />
         <div
@@ -264,9 +283,9 @@ export default function DiagramStylePanel() {
         />
       </div>
 
-      <section>
+      <section className={MEASURE}>
         <SectionLabel>Style</SectionLabel>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {templates.map((template) => {
             const selected = template.id === baseTemplateId;
             return (
@@ -312,7 +331,7 @@ export default function DiagramStylePanel() {
           })}
         </div>
 
-        <div className="mt-4 flex items-center gap-2">
+        <div className="mt-5 flex items-center gap-2">
           {saving ? (
             <>
               <input
@@ -373,12 +392,12 @@ export default function DiagramStylePanel() {
         </div>
       </section>
 
-      <section>
+      <section className={MEASURE}>
         <SectionLabel>Colors</SectionLabel>
         {/* Split by what the color belongs to rather than run as one list of
             eleven: the boxes on the diagonal are one decision, the marks
             between them another. Two columns only where the row fits twice. */}
-        <div className="grid grid-cols-1 gap-x-10 gap-y-8 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-x-12 gap-y-10 xl:grid-cols-2">
           <ColorGroup title="Elements">
             {ELEMENT_TYPES.map(({ key, label }) => (
               <ColorRow
@@ -420,10 +439,10 @@ export default function DiagramStylePanel() {
         </div>
       </section>
 
-      <div className="grid grid-cols-1 gap-x-10 gap-y-8 xl:grid-cols-2">
+      <div className={`grid grid-cols-1 gap-x-12 gap-y-10 xl:grid-cols-2 ${MEASURE}`}>
         <section>
           <SectionLabel>Lines &amp; points</SectionLabel>
-          <div className="flex max-w-xs flex-col gap-2.5">
+          <div className={`flex flex-col gap-3 ${ROW_WIDTH}`}>
             <NumberField
               label="Connection width"
               value={resolved.connection.lineWidth}
@@ -464,7 +483,7 @@ export default function DiagramStylePanel() {
 
         <section>
           <SectionLabel>Text &amp; shape</SectionLabel>
-          <div className="flex max-w-xs flex-col gap-2.5">
+          <div className={`flex flex-col gap-3 ${ROW_WIDTH}`}>
             <label className="flex items-center justify-between gap-2">
               <span className="text-xs text-chrome-300">Font family</span>
               <input
@@ -504,7 +523,7 @@ export default function DiagramStylePanel() {
         </section>
       </div>
 
-      <p className="text-xs text-chrome-400">
+      <p className={`text-xs text-chrome-400 ${MEASURE}`}>
         Changes apply to the open diagram immediately and are used for exports and new diagrams.
       </p>
     </div>

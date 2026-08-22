@@ -67,10 +67,10 @@ export default function AppearancePanel() {
   const { theme, appearanceMode, setAppearanceMode, palette, setPaletteId, palettes } = useTheme();
 
   return (
-    <div className="flex flex-col gap-10">
+    <div className="flex flex-col gap-12">
       <div>
         <SectionLabel>Mode</SectionLabel>
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-3 gap-5">
           {MODES.map((mode) => (
             <button
               key={mode.value}
@@ -88,7 +88,7 @@ export default function AppearancePanel() {
 
       <div>
         <SectionLabel>Theme</SectionLabel>
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-5 lg:grid-cols-3">
           {palettes.map((option) => (
             <button
               key={option.id}
