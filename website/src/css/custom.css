@@ -80,12 +80,31 @@ body {
   background-color: var(--p-ink);
 }
 
-/* Infima's dark footer sets its own background variable, so overriding the
-   theme-level one alone leaves the footer a shade nothing else on the site
-   uses. */
+/* A quiet imprint: the mark, the year, the licence, on the page's own colour
+   under a hairline. Everything a footer usually carries is already in the menu
+   bar, so there is nothing else to put here. */
 .footer--dark {
-  --ifm-footer-background-color: var(--p-panel);
+  --ifm-footer-background-color: transparent;
   border-top: 1px solid var(--p-rule);
+  padding: 2rem 0 2.25rem;
+  font-size: 0.875rem;
+}
+
+.footer__bottom {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin: 0;
+  text-align: left;
+}
+
+.footer__logo {
+  margin: 0;
+  height: 16px;
+}
+
+.footer__copyright {
+  color: var(--p-dim);
 }
 
 /* Docusaurus renders the navbar title in the base weight; the wordmark is set

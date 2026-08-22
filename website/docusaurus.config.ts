@@ -80,43 +80,10 @@ const config: Config = {
     },
     footer: {
       style: "dark",
-      links: [
-        {
-          title: "Docs",
-          items: [
-            { label: "Introduction", to: "/docs/intro" },
-            { label: "Install", to: "/docs/install" },
-            { label: "Quick start", to: "/docs/quick-start" },
-            { label: "Keyboard shortcuts", to: "/docs/keyboard-shortcuts" },
-          ],
-        },
-        {
-          title: "Project",
-          items: [
-            { label: "GitHub", href: `https://github.com/${organizationName}/${projectName}` },
-            { label: "Releases", href: `https://github.com/${organizationName}/${projectName}/releases` },
-            {
-              label: "Changelog",
-              href: `https://github.com/${organizationName}/${projectName}/blob/main/CHANGELOG.md`,
-            },
-            { label: "mdo-n2 on npm", href: "https://www.npmjs.com/package/mdo-n2" },
-          ],
-        },
-        {
-          title: "License",
-          items: [
-            {
-              label: "Apache-2.0",
-              href: `https://github.com/${organizationName}/${projectName}/blob/main/LICENSE`,
-            },
-            {
-              label: "Notice",
-              href: `https://github.com/${organizationName}/${projectName}/blob/main/NOTICE`,
-            },
-          ],
-        },
-      ],
-      copyright: `Copyright © ${new Date().getFullYear()} Christopher Lupp. Apache-2.0.`,
+      logo: { alt: "Prelude", src: "img/logo.svg", height: 16, width: 44 },
+      // No links. The documentation and the repository are both one click away
+      // in the menu bar, and a footer that repeats them is a second menu.
+      copyright: `© ${new Date().getFullYear()} Christopher Lupp · Apache-2.0`,
     },
     prism: {
       theme: prismThemes.vsDark,

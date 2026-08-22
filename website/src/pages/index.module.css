@@ -277,7 +277,6 @@
 
 .section {
   padding: clamp(3.5rem, 7vw, 6rem) 0;
-  border-top: 1px solid var(--p-rule);
   scroll-margin-top: 4rem;
 }
 
