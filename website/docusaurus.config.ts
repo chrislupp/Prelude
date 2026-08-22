@@ -80,9 +80,9 @@ const config: Config = {
     },
     footer: {
       style: "dark",
-      logo: { alt: "Prelude", src: "img/logo.svg", height: 16, width: 44 },
-      // No links. The documentation and the repository are both one click away
-      // in the menu bar, and a footer that repeats them is a second menu.
+      // No mark and no links. The wordmark is already at the top of every page,
+      // and the documentation and the repository are both one click away in the
+      // menu bar — a footer that repeats them is a second menu.
       copyright: `© ${new Date().getFullYear()} Christopher Lupp · Apache-2.0`,
     },
     prism: {

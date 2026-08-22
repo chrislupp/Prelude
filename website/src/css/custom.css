@@ -80,7 +80,7 @@ body {
   background-color: var(--p-ink);
 }
 
-/* A quiet imprint: the mark, the year, the licence, on the page's own colour
+/* A quiet imprint, centred: the year and the licence on the page's own colour
    under a hairline. Everything a footer usually carries is already in the menu
    bar, so there is nothing else to put here. */
 .footer--dark {
@@ -91,16 +91,8 @@ body {
 }
 
 .footer__bottom {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
   margin: 0;
-  text-align: left;
-}
-
-.footer__logo {
-  margin: 0;
-  height: 16px;
+  text-align: center;
 }
 
 .footer__copyright {
