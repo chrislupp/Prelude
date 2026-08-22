@@ -263,6 +263,16 @@ the corresponding release and comparison links at the end of the file.
   release job rather than sign anything. Do not give the Windows job
   `CSC_LINK`: electron-builder reads that variable on every platform and would
   try to sign with an Apple certificate.
+- The Windows `nsis` block sets `oneClick: false`, so the installer is the
+  assisted one with an install-mode page and a directory page. The one-click
+  default installs silently into `%LOCALAPPDATA%` with no way to choose
+  anything, which reads as the app having installed itself somewhere. Keep
+  `perMachine: false`: it is what makes the install-mode page appear at all,
+  with a per-user install preselected and elevation requested only if the user
+  asks for all users. Setting it to `true` removes the choice and forces a UAC
+  prompt on every install — one that names an unknown publisher, since this
+  build is unsigned. `allowToChangeInstallationDirectory` is ignored unless
+  `oneClick` is false, so the two travel together.
 - The release commit and tag are pushed before any installer is built, so a
   build failure leaves a tag behind with no GitHub Release. Recovery depends on
   why the build failed:
