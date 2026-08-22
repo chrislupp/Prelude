@@ -25,16 +25,22 @@ interface SiteFields {
 }
 
 /**
- * The element types, drawn as the app draws them and in the colours the
- * diagram itself uses. They float around the headline the way a product page
- * shows the things it works with — here that is the vocabulary you build a
- * diagram out of, not a set of logos.
+ * The element types, coloured and shaped the way the app draws them on its
+ * dark canvas rather than by eye.
+ *
+ * The colours are the hand-tuned dark tints from `src/utils/diagramStyle.ts` —
+ * mdo-n2's palette is set for a white sheet, and the app lifts each colour to a
+ * legible tint on the dark canvas. Taking the tinted values means a chip
+ * matches the screenshot below it. A driver and a solver are drawn as pills,
+ * every other element as a rounded box, which is what identifies them at a
+ * glance in the diagram itself.
  */
-const FLOATING_TYPES = [
-  { label: "driver", color: "#a06ee8", className: styles.chipTopLeft },
-  { label: "implicit", color: "#6f9fe0", className: styles.chipLowLeft },
-  { label: "solver", color: "#8e88e8", className: styles.chipTopRight },
-  { label: "datablock", color: "#d4705f", className: styles.chipLowRight },
+const ELEMENT_TYPES = [
+  { label: "driver", color: "#d7a6e6", pill: true, className: styles.chipA },
+  { label: "solver", color: "#aba6e0", pill: true, className: styles.chipB },
+  { label: "explicit", color: "#a9c7e8", pill: false, className: styles.chipC },
+  { label: "implicit", color: "#8fb8e6", pill: false, className: styles.chipD },
+  { label: "datablock", color: "#e6a092", pill: false, className: styles.chipE },
 ];
 
 function Check({ children }: { children: React.ReactNode }) {
@@ -114,11 +120,15 @@ export default function Home() {
           <div className={styles.heroGrid} aria-hidden="true" />
           <div className={styles.heroCopy}>
             <div className={styles.chips} aria-hidden="true">
-              {FLOATING_TYPES.map((type) => (
+              {ELEMENT_TYPES.map((type) => (
                 <span
                   key={type.label}
                   className={`${styles.chip} ${type.className}`}
-                  style={{ borderColor: type.color, color: type.color }}
+                  style={{
+                    borderColor: type.color,
+                    color: type.color,
+                    borderRadius: type.pill ? "999px" : "10px",
+                  }}
                 >
                   {type.label}
                 </span>

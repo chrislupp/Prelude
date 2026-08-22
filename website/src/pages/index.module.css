@@ -36,9 +36,11 @@
   pointer-events: none;
 }
 
-/* The element types you build a diagram out of, in the colours the diagram
-   draws them in. They are the vocabulary, not decoration — which is why each
-   one is named. */
+/* The element types you build a diagram out of. The stroke colour, the 2px
+   weight, and the label carrying the stroke's own colour are the diagram's;
+   the fill is the page's, so a chip reads as an outline on the background
+   rather than a box cut out of the canvas. Only the radius differs per type,
+   so it is set per chip in the markup. */
 .chips {
   position: absolute;
   inset: 0;
@@ -47,41 +49,48 @@
 
 .chip {
   position: absolute;
-  padding: 0.5rem 0.85rem;
-  border: 1.5px solid;
-  border-radius: 12px;
-  background: rgba(17, 21, 29, 0.72);
-  font-family: var(--ifm-font-family-monospace);
-  font-size: 0.72rem;
-  letter-spacing: 0.04em;
-  backdrop-filter: blur(6px);
+  padding: 0.5rem 0.9rem;
+  border: 2px solid;
+  background: var(--p-ink);
+  font-size: 0.78rem;
+  font-weight: 500;
+  white-space: nowrap;
   box-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.9);
   animation: chip-in 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-.chipTopLeft {
+/* Two tracks either side of the text column. `max()` keeps a chip on screen
+   when the window is narrow enough to close the margin it sits in, rather than
+   letting it slide under the clipped edge of the hero. */
+.chipA {
   top: 0.5rem;
-  left: -9.5rem;
+  left: max(0.75rem, calc(50% - 40.5rem));
   rotate: -7deg;
   animation-delay: 0.25s;
 }
-.chipLowLeft {
-  top: 10.5rem;
-  left: -6.5rem;
-  rotate: 5deg;
-  animation-delay: 0.4s;
-}
-.chipTopRight {
-  top: 2.5rem;
-  right: -9.5rem;
+.chipB {
+  top: 3rem;
+  right: max(0.75rem, calc(50% - 40.5rem));
   rotate: 8deg;
   animation-delay: 0.32s;
 }
-.chipLowRight {
-  top: 12.5rem;
-  right: -7rem;
+.chipC {
+  top: 13.5rem;
+  right: max(0.75rem, calc(50% - 37.5rem));
   rotate: -5deg;
-  animation-delay: 0.48s;
+  animation-delay: 0.4s;
+}
+.chipD {
+  top: 11rem;
+  left: max(0.75rem, calc(50% - 37.5rem));
+  rotate: 5deg;
+  animation-delay: 0.46s;
+}
+.chipE {
+  top: 21.5rem;
+  left: max(0.75rem, calc(50% - 40rem));
+  rotate: 6deg;
+  animation-delay: 0.53s;
 }
 
 @keyframes chip-in {
@@ -352,7 +361,9 @@
   }
 }
 
-@media (max-width: 1180px) {
+/* Below this the margins either side of the text column are gone, so a chip
+   would sit on top of the words it is meant to frame. */
+@media (max-width: 1220px) {
   .chips {
     display: none;
   }
