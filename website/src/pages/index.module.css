@@ -365,7 +365,7 @@
 /* The sharp planes are the ones that must never share space with a word, and
    below this there is no margin left for them to stand in. The blurred ones
    stay: they are already behind the text everywhere else on the page. */
-@media (max-width: 1220px) {
+@media (max-width: 1280px) {
   .planeNear,
   .planeMid {
     display: none;
