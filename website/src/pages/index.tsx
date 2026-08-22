@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "@docusaurus/Link";
+import useBaseUrl from "@docusaurus/useBaseUrl";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import Layout from "@theme/Layout";
 import N2Figure from "../components/N2Figure";
@@ -10,6 +11,7 @@ import { HERO_DIAGRAM } from "../data/heroDiagram";
 import {
   DOWNLOADS,
   PLATFORM_LABELS,
+  type DownloadSpec,
   type PlatformId,
   type ReleaseInfo,
   detectPlatform,
@@ -19,6 +21,25 @@ import {
   formatSize,
 } from "../lib/release";
 import styles from "./index.module.css";
+
+interface SiteFields {
+  appVersion: string;
+  repoOwner: string;
+  repoName: string;
+}
+
+/**
+ * The element types, drawn as the app draws them and in the colours the
+ * diagram itself uses. They float around the headline the way a product page
+ * shows the things it works with — here that is the vocabulary you build a
+ * diagram out of, not a set of logos.
+ */
+const FLOATING_TYPES = [
+  { label: "driver", color: "#a06ee8", className: styles.chipTopLeft },
+  { label: "implicit", color: "#6f9fe0", className: styles.chipLowLeft },
+  { label: "solver", color: "#8e88e8", className: styles.chipTopRight },
+  { label: "datablock", color: "#d4705f", className: styles.chipLowRight },
+];
 
 type GlyphKind = "diagonal" | "upper" | "outside";
 
@@ -62,68 +83,54 @@ function MatrixGlyph({ kind }: { kind: GlyphKind }) {
   );
 }
 
-interface SiteFields {
-  appVersion: string;
-  repoOwner: string;
-  repoName: string;
+function Check({ children }: { children: React.ReactNode }) {
+  return (
+    <li className={styles.check}>
+      <svg viewBox="0 0 16 16" aria-hidden="true" className={styles.checkMark}>
+        <path
+          d="M3 8.5 L6.4 12 L13 4.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <span>{children}</span>
+    </li>
+  );
 }
 
-/**
- * What the app does, grouped by where it happens on the chart. Position is the
- * whole point of an N2 diagram — a link above the diagonal feeds forward and
- * one below feeds back — so the page is organized by the same rule rather than
- * by an arbitrary list of features.
- */
-const CAPABILITIES: {
-  region: string;
-  glyph: GlyphKind;
-  summary: string;
-  items: { title: string; body: string }[];
-}[] = [
+/** A screenshot of the app, in a window of its own. */
+function AppWindow({ src, title, alt, wide }: { src: string; title: string; alt: string; wide?: boolean }) {
+  return (
+    <figure className={wide ? `${styles.window} ${styles.windowWide}` : styles.window}>
+      <div className={styles.windowBar}>
+        <span className={styles.dots} aria-hidden="true">
+          <i /> <i /> <i />
+        </span>
+        <span className={styles.windowTitle}>{title}</span>
+      </div>
+      <img className={styles.windowShot} src={useBaseUrl(src)} alt={alt} loading="lazy" />
+    </figure>
+  );
+}
+
+const REGIONS: { region: string; glyph: GlyphKind; body: string }[] = [
   {
     region: "On the diagonal",
     glyph: "diagonal",
-    summary: "The disciplines themselves.",
-    items: [
-      {
-        title: "Elements that know what they are",
-        body: "Explicit and implicit disciplines, drivers, solvers, data blocks, groups, and partitions — each drawn the way its type is drawn, and each carrying the inputs and outputs you give it.",
-      },
-      {
-        title: "A type library you build once",
-        body: "SNOPT, IPOPT, SLSQP, and the other drivers ship with the app. Add your own in the type editor and they are there in every diagram you open afterwards.",
-      },
-    ],
+    body: "Disciplines, drivers, solvers, and data blocks — each drawn as its type, each carrying the variables you give it.",
   },
   {
     region: "Off the diagonal",
     glyph: "upper",
-    summary: "The couplings between them.",
-    items: [
-      {
-        title: "Connect from the cell",
-        body: "Click the off-diagonal cell where two disciplines meet and pick the variable. Only variables that actually exist on both ends are offered, so a chart cannot claim a coupling the model does not have.",
-      },
-      {
-        title: "Feedback where feedback belongs",
-        body: "Links above the diagonal feed forward, links below feed back, and the coupling point sits where the two meet. Collapse a group and its connections re-route to the box that replaced it.",
-      },
-    ],
+    body: "The couplings. Above the diagonal a variable feeds forward; below it, back — which is what makes a problem coupled.",
   },
   {
     region: "Beyond the matrix",
     glyph: "outside",
-    summary: "What you take away with you.",
-    items: [
-      {
-        title: "Process lines over the top",
-        body: "Draw the execution order across the diagram to show how the problem is actually solved, not just how it is wired.",
-      },
-      {
-        title: "Figures, at the size the page wants",
-        body: "Export SVG or PDF into a frame you set in inches, millimetres, or centimetres, with the diagram scaled and centred inside it. It is a figure, not a screenshot of one.",
-      },
-    ],
+    body: "Process lines over the top for the order it solves in, and an export at the figure size the page asks for.",
   },
 ];
 
@@ -155,13 +162,17 @@ export default function Home() {
 
   useEffect(() => setPlatform(detectPlatform()), []);
 
+  const link = (spec: DownloadSpec) => downloadUrl(spec, release, fields.repoOwner, fields.repoName);
+  const primaries = useMemo(() => DOWNLOADS.filter((d) => d.primary), []);
+  const extras = useMemo(() => DOWNLOADS.filter((d) => !d.primary), []);
   const suggested = useMemo(
-    () => DOWNLOADS.find((d) => d.platform === platform && d.primary) ?? null,
-    [platform],
+    () => primaries.find((d) => d.platform === platform) ?? null,
+    [primaries, platform],
   );
-
-  const link = (spec: (typeof DOWNLOADS)[number]) =>
-    downloadUrl(spec, release, fields.repoOwner, fields.repoName);
+  const others = useMemo(
+    () => primaries.filter((d) => d.platform !== suggested?.platform),
+    [primaries, suggested],
+  );
 
   return (
     <Layout
@@ -170,166 +181,228 @@ export default function Home() {
     >
       <main className={styles.page}>
         <section className={styles.hero}>
+          <div className={styles.heroGrid} aria-hidden="true" />
           <div className={styles.heroCopy}>
-            <p className={styles.eyebrow}>Augmented N2 diagram editor</p>
+            <div className={styles.chips} aria-hidden="true">
+              {FLOATING_TYPES.map((type) => (
+                <span
+                  key={type.label}
+                  className={`${styles.chip} ${type.className}`}
+                  style={{ borderColor: type.color, color: type.color }}
+                >
+                  {type.label}
+                </span>
+              ))}
+            </div>
             <h1 className={styles.headline}>
-              An N2 chart you can <em>edit</em>, not redraw.
+              An N2 chart you can
+              <br className={styles.headlineBreak} />
+              edit, not redraw.
             </h1>
             <p className={styles.lede}>
               Prelude builds the design structure matrix behind a multidisciplinary optimization
-              problem: disciplines on the diagonal, couplings off it, the solution procedure drawn
-              over the top. Then it exports the whole thing as a figure at the size your paper asks
-              for.
+              problem — disciplines on the diagonal, couplings off it — and exports it as a figure
+              at the size your paper asks for.
             </p>
 
             <div className={styles.actions}>
-              {suggested ? (
-                <a className={styles.primaryAction} href={link(suggested)}>
-                  <span>Download for {PLATFORM_LABELS[suggested.platform]}</span>
-                  <span className={styles.actionMeta}>
-                    {[
-                      suggested.arch,
-                      release.version,
-                      // Only the releases API knows the size; saying nothing
-                      // reads better than a dash where a number belongs.
-                      downloadSize(suggested, release) === null
-                        ? null
-                        : formatSize(downloadSize(suggested, release)),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                </a>
-              ) : (
-                <a className={styles.primaryAction} href="#downloads">
-                  <span>Download Prelude</span>
-                  <span className={styles.actionMeta}>Version {release.version}</span>
-                </a>
-              )}
-              <Link className={styles.secondaryAction} to="/docs/quick-start">
-                Read the quick start
-              </Link>
+              <a className={styles.primaryAction} href={suggested ? link(suggested) : "#downloads"}>
+                {suggested ? `Download for ${PLATFORM_LABELS[suggested.platform]}` : "Download Prelude"}
+              </a>
+              <p className={styles.actionMeta}>
+                {[
+                  `Version ${release.version}`,
+                  suggested?.arch,
+                  suggested ? formatSize(downloadSize(suggested, release)) : null,
+                ]
+                  .filter((part) => part && part !== "—")
+                  .join(" · ")}
+              </p>
             </div>
 
-            <p className={styles.heroFine}>
-              Free and open source under Apache-2.0. macOS, Windows, and Linux.
-            </p>
+            <a
+              className={styles.ghostAction}
+              href={`https://github.com/${fields.repoOwner}/${fields.repoName}`}
+            >
+              Read the source (Apache-2.0)
+              <span aria-hidden="true"> ↗</span>
+            </a>
+
+            {others.length > 0 && (
+              <p className={styles.alsoOn}>
+                Also on:{" "}
+                {others.map((spec, index) => (
+                  <span key={spec.id}>
+                    {index > 0 && <span className={styles.alsoDot}> · </span>}
+                    <a href={link(spec)}>{PLATFORM_LABELS[spec.platform]}</a>
+                  </span>
+                ))}
+              </p>
+            )}
           </div>
 
-          <div className={styles.heroFigure}>
-            <N2Figure
-              input={HERO_DIAGRAM}
-              caption="Fig. 1 — Aerostructural wing. Aerodynamics and structures are coupled both ways, so one link sits below the diagonal."
+          <div className={styles.heroShot}>
+            <AppWindow
+              wide
+              src="/img/app-connections.png"
+              title="aerostructural-wing.json — Prelude"
+              alt="Prelude with an aerostructural wing diagram open, connecting the optimizer to the structures discipline"
             />
           </div>
         </section>
 
         <section className={styles.section} id="downloads">
-          <header className={styles.sectionHead}>
-            <p className={styles.eyebrow}>Downloads</p>
-            <h2 className={styles.sectionTitle}>Version {release.version}</h2>
-            <p className={styles.sectionLede}>
-              Every build below is from the same release.{" "}
-              <a href={release.pageUrl}>Release notes and checksums</a> are on GitHub.
-            </p>
-          </header>
+          <div className={styles.inner}>
+            <header className={styles.sectionHead}>
+              <p className={styles.eyebrow}>Downloads</p>
+              <h2 className={styles.sectionTitle}>Get Prelude {release.version}</h2>
+              <p className={styles.sectionLede}>
+                Every build below comes from the same release.{" "}
+                <a href={release.pageUrl}>Release notes and checksums</a> are on GitHub.
+              </p>
+            </header>
 
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th scope="col">Platform</th>
-                <th scope="col">File</th>
-                <th scope="col">Architecture</th>
-                <th scope="col">Size</th>
-                <th scope="col">
-                  <span className={styles.srOnly}>Download</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {DOWNLOADS.map((spec) => {
+            <div className={styles.strip}>
+              {primaries.map((spec) => {
+                const size = downloadSize(spec, release);
                 const mine = spec.platform === platform;
-                // The whole platform is lit, but only the download it leads
-                // with is labelled — the tag is an answer to "which one",
-                // and repeating it stops answering.
-                const marked = mine && spec.primary === true;
                 return (
-                  <tr key={spec.id} className={mine ? styles.rowDetected : undefined}>
-                    <th scope="row" className={styles.cellPlatform}>
-                      {PLATFORM_LABELS[spec.platform]}
-                      {marked && <span className={styles.detectedTag}>this machine</span>}
-                    </th>
-                    <td>
-                      <span className={styles.fileLabel}>{spec.label}</span>
-                      <span className={styles.fileNote}>{spec.note}</span>
-                    </td>
-                    <td className={styles.cellMono}>{spec.arch}</td>
-                    <td className={styles.cellMono}>{formatSize(downloadSize(spec, release))}</td>
-                    <td className={styles.cellAction}>
-                      <a className={styles.rowAction} href={link(spec)}>
-                        Download
-                        <span className={styles.srOnly}>
-                          {" "}
-                          {spec.label} for {PLATFORM_LABELS[spec.platform]}
-                        </span>
-                      </a>
-                    </td>
-                  </tr>
+                  <a
+                    key={spec.id}
+                    className={mine ? `${styles.cell} ${styles.cellMine}` : styles.cell}
+                    href={link(spec)}
+                  >
+                    <span className={styles.cellHead}>
+                      <span className={styles.cellPlatform}>{PLATFORM_LABELS[spec.platform]}</span>
+                      {mine && <span className={styles.cellTag}>this machine</span>}
+                    </span>
+                    <span className={styles.cellFile}>{spec.fileName(release.version)}</span>
+                    <span className={styles.cellMeta}>
+                      {spec.arch}
+                      {size !== null && ` · ${formatSize(size)}`}
+                    </span>
+                    <span className={styles.cellNote}>{spec.note}</span>
+                  </a>
                 );
               })}
-            </tbody>
-          </table>
+            </div>
 
-          <p className={styles.tableFine}>
-            Prelude checks for updates on its own and installs them in place on macOS, Windows, and
-            the AppImage. <Link to="/docs/install">Installation notes</Link> cover what each system
-            asks you before it will run a new app.
-          </p>
+            <ul className={styles.checkRow}>
+              <Check>Signed and notarized on macOS.</Check>
+              <Check>Updates itself in place.</Check>
+              <Check>No account, no telemetry.</Check>
+            </ul>
+
+            <p className={styles.stripFine}>
+              Also available:{" "}
+              {extras.map((spec, index) => (
+                <span key={spec.id}>
+                  {index > 0 && ", "}
+                  <a href={link(spec)}>
+                    {PLATFORM_LABELS[spec.platform]} {spec.label.toLowerCase()}
+                  </a>
+                </span>
+              ))}
+              .
+              <br />
+              <Link to="/docs/install">Installation notes</Link> cover what each system asks you
+              before it will run a new app.
+            </p>
+          </div>
         </section>
 
         <section className={styles.section}>
-          <header className={styles.sectionHead}>
-            <p className={styles.eyebrow}>What it does</p>
-            <h2 className={styles.sectionTitle}>Read the chart by position.</h2>
-            <p className={styles.sectionLede}>
-              An N2 diagram means something by where things sit. Prelude is organized the same way.
-            </p>
-          </header>
+          <div className={`${styles.inner} ${styles.split}`}>
+            <div className={styles.splitCopy}>
+              <p className={styles.eyebrow}>The figure</p>
+              <h2 className={styles.sectionTitle}>Sized for the page, not the screen.</h2>
+              <p className={styles.sectionLede}>
+                Set the frame to the width your journal allows, scale the drawing inside it, and
+                fix the label size in points so it matches the body text around it. What sits
+                inside the frame is what comes out.
+              </p>
+              <ul className={styles.checkList}>
+                <Check>SVG and PDF, both vector.</Check>
+                <Check>Inches, millimetres, or centimetres.</Check>
+                <Check>Font size in points, linked to the scale or fixed.</Check>
+                <Check>Rendered on white whichever theme you drew in.</Check>
+              </ul>
+            </div>
+            <AppWindow
+              src="/img/app-export.png"
+              title="Export — 9 × 5.5 in"
+              alt="Prelude in export mode, with the diagram centred inside a 9 by 5.5 inch figure frame"
+            />
+          </div>
+        </section>
 
-          <div className={styles.regions}>
-            {CAPABILITIES.map((region) => (
-              <section key={region.region} className={styles.region}>
-                <MatrixGlyph kind={region.glyph} />
-                <h3 className={styles.regionTitle}>{region.region}</h3>
-                <p className={styles.regionSummary}>{region.summary}</p>
-                <dl className={styles.regionList}>
-                  {region.items.map((item) => (
-                    <div key={item.title} className={styles.regionItem}>
-                      <dt>{item.title}</dt>
-                      <dd>{item.body}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
-            ))}
+        <section className={styles.section}>
+          <div className={`${styles.inner} ${styles.split} ${styles.splitFlip}`}>
+            <div className={styles.splitCopy}>
+              <p className={styles.eyebrow}>The output</p>
+              <h2 className={styles.sectionTitle}>This is the actual output.</h2>
+              <p className={styles.sectionLede}>
+                The diagram beside this is not a picture of a Prelude export. It is drawn in your browser
+                by <a href="https://www.npmjs.com/package/mdo-n2">mdo-n2</a>, the same library the
+                app renders and exports with, from the same file the quick start builds.
+              </p>
+              <ul className={styles.checkList}>
+                <Check>Elements land on the diagonal in execution order.</Check>
+                <Check>
+                  Aerodynamics and structures are coupled both ways, so one link sits below the
+                  diagonal.
+                </Check>
+                <Check>Diagram files are plain JSON you can generate.</Check>
+              </ul>
+            </div>
+            <figure className={`${styles.window} ${styles.paperWindow}`}>
+              <div className={styles.windowBar}>
+                <span className={styles.dots} aria-hidden="true">
+                  <i /> <i /> <i />
+                </span>
+                <span className={styles.windowTitle}>aerostructural-wing.svg</span>
+              </div>
+              <N2Figure input={HERO_DIAGRAM} />
+            </figure>
+          </div>
+        </section>
+
+        <section className={styles.section}>
+          <div className={styles.inner}>
+            <header className={styles.sectionHead}>
+              <p className={styles.eyebrow}>How to read it</p>
+              <h2 className={styles.sectionTitle}>Position is the meaning.</h2>
+              <p className={styles.sectionLede}>
+                An N2 diagram says something by where things sit. Prelude is organized the same way.
+              </p>
+            </header>
+            <div className={styles.strip}>
+              {REGIONS.map((region) => (
+                <div key={region.region} className={styles.cell}>
+                  <MatrixGlyph kind={region.glyph} />
+                  <span className={styles.cellPlatform}>{region.region}</span>
+                  <span className={styles.cellNote}>{region.body}</span>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
         <section className={styles.closer}>
-          <div>
+          <div className={styles.inner}>
+            <p className={styles.eyebrow}>Open source</p>
             <h2 className={styles.closerTitle}>Start with a blank diagonal.</h2>
-            <p className={styles.closerBody}>
+            <p className={styles.closerLede}>
               The quick start builds the diagram above from an empty file in about five minutes.
             </p>
-          </div>
-          <div className={styles.closerActions}>
-            <Link className={styles.primaryAction} to="/docs/quick-start">
-              <span>Quick start</span>
-              <span className={styles.actionMeta}>Five minutes, one diagram</span>
-            </Link>
-            <Link className={styles.secondaryAction} to="/docs/intro">
-              All documentation
-            </Link>
+            <div className={styles.closerActions}>
+              <a className={styles.primaryAction} href={suggested ? link(suggested) : "#downloads"}>
+                {suggested ? `Download for ${PLATFORM_LABELS[suggested.platform]}` : "Download Prelude"}
+              </a>
+              <Link className={styles.secondaryAction} to="/docs/quick-start">
+                Read the quick start
+              </Link>
+            </div>
           </div>
         </section>
       </main>

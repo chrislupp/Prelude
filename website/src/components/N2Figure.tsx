@@ -7,8 +7,6 @@ import styles from "./N2Figure.module.css";
 
 interface N2FigureProps {
   input: N2Input;
-  /** Figure caption, set like one in a paper. */
-  caption: string;
 }
 
 /**
@@ -20,7 +18,7 @@ interface N2FigureProps {
  * context, which the static build has no way to do, and the result would be
  * thrown away by hydration anyway.
  */
-export default function N2Figure({ input, caption }: N2FigureProps) {
+export default function N2Figure({ input }: N2FigureProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [failed, setFailed] = useState(false);
 
@@ -57,7 +55,7 @@ export default function N2Figure({ input, caption }: N2FigureProps) {
         // sizing to the caller; a viewBox around the drawn bounds is what makes
         // the figure scale with the column instead of overflowing it.
         const box = svgRef.current.getBBox();
-        const pad = 24;
+        const pad = 20;
         svg.attr(
           "viewBox",
           `${box.x - pad} ${box.y - pad} ${box.width + pad * 2} ${box.height + pad * 2}`,
@@ -124,17 +122,14 @@ export default function N2Figure({ input, caption }: N2FigureProps) {
   }, [input]);
 
   return (
-    <figure className={styles.figure}>
-      <div className={styles.paper}>
-        <svg
-          ref={svgRef}
-          className={styles.canvas}
-          role="img"
-          aria-label="An augmented N2 diagram of a coupled aerostructural wing problem"
-        />
-        {failed && <p className={styles.fallback}>The sample diagram could not be drawn here.</p>}
-      </div>
-      <figcaption className={styles.caption}>{caption}</figcaption>
-    </figure>
+    <div className={styles.canvasWrap}>
+      <svg
+        ref={svgRef}
+        className={styles.canvas}
+        role="img"
+        aria-label="An augmented N2 diagram of a coupled aerostructural wing problem"
+      />
+      {failed && <p className={styles.fallback}>The sample diagram could not be drawn here.</p>}
+    </div>
   );
 }

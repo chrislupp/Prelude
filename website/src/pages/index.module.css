@@ -3,20 +3,271 @@
 
 .page {
   --gutter: clamp(1.25rem, 5vw, 3rem);
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 0 var(--gutter);
+  --measure: 1160px;
   color: var(--p-text);
 }
 
-/* A label, set the way the wordmark sets "N 2  D I A G R A M  E D I T O R",
-   with the wave from the mark as its rule. It is the only gradient on the page
-   besides the logo itself. */
-.eyebrow {
+.inner {
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+
+/* ── Hero ─────────────────────────────────────────────────────────────── */
+
+.hero {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(3.5rem, 9vw, 7rem) var(--gutter) 0;
+  text-align: center;
+}
+
+/* The page opens on the grid an N2 chart is drawn on. It fades out before it
+   reaches anything that has to be read. */
+.heroGrid {
+  position: absolute;
+  inset: -1px;
+  background-image:
+    linear-gradient(to right, rgba(226, 236, 245, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(226, 236, 245, 0.032) 1px, transparent 1px);
+  background-size: 76px 76px;
+  mask-image: radial-gradient(ellipse 78% 62% at 50% 30%, #000 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 78% 62% at 50% 30%, #000 35%, transparent 100%);
+  pointer-events: none;
+}
+
+/* The element types you build a diagram out of, in the colours the diagram
+   draws them in. They are the vocabulary, not decoration — which is why each
+   one is named. */
+.chips {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.chip {
+  position: absolute;
+  padding: 0.5rem 0.85rem;
+  border: 1.5px solid;
+  border-radius: 12px;
+  background: rgba(17, 21, 29, 0.72);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.9);
+  animation: chip-in 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.chipTopLeft {
+  top: 0.5rem;
+  left: -9.5rem;
+  rotate: -7deg;
+  animation-delay: 0.25s;
+}
+.chipLowLeft {
+  top: 10.5rem;
+  left: -6.5rem;
+  rotate: 5deg;
+  animation-delay: 0.4s;
+}
+.chipTopRight {
+  top: 2.5rem;
+  right: -9.5rem;
+  rotate: 8deg;
+  animation-delay: 0.32s;
+}
+.chipLowRight {
+  top: 12.5rem;
+  right: -7rem;
+  rotate: -5deg;
+  animation-delay: 0.48s;
+}
+
+@keyframes chip-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.heroCopy {
+  position: relative;
+  max-width: 62rem;
+  margin: 0 auto;
+}
+
+.headline {
+  margin: 0;
+  font-family: var(--p-display);
+  font-size: clamp(2.6rem, 6.6vw, 5rem);
+  font-weight: 500;
+  line-height: 1.02;
+  letter-spacing: -0.042em;
+}
+
+.lede {
+  margin: 1.5rem auto 0;
+  max-width: 40rem;
+  font-size: clamp(1rem, 1.4vw, 1.1rem);
+  line-height: 1.6;
+  color: var(--p-mute);
+}
+
+.actions {
+  margin-top: 2.5rem;
+}
+
+/* One button, and it is the brightest thing on the page. */
+.primaryAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.85rem 1.6rem;
+  border-radius: 999px;
+  background: #f2f5f8;
+  color: #0b0e14;
+  font-weight: 600;
+  font-size: 0.95rem;
+  text-decoration: none;
+  transition:
+    background-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.primaryAction:hover {
+  background: #ffffff;
+  color: #0b0e14;
+  text-decoration: none;
+  transform: translateY(-1px);
+}
+
+.actionMeta {
+  margin: 0.85rem 0 0;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--p-dim);
+}
+
+.ghostAction {
+  display: inline-block;
+  margin-top: 1.5rem;
+  color: var(--p-mute);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.ghostAction:hover {
+  color: var(--p-text);
+  text-decoration: none;
+}
+
+.alsoOn {
+  margin: 1.5rem 0 0;
+  font-size: 0.85rem;
+  color: var(--p-dim);
+}
+
+.alsoOn a {
+  color: var(--p-mute);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.alsoOn a:hover {
+  color: var(--p-accent-bright);
+}
+
+.alsoDot {
+  color: var(--p-rule);
+}
+
+.heroShot {
+  position: relative;
+  margin: clamp(3rem, 6vw, 5rem) auto 0;
+  max-width: 1180px;
+}
+
+/* ── Window ───────────────────────────────────────────────────────────── */
+
+.window {
+  margin: 0;
+  border: 1px solid var(--p-rule);
+  border-radius: 14px;
+  background: var(--p-panel);
+  overflow: hidden;
+  box-shadow: 0 60px 120px -60px rgba(0, 0, 0, 1);
+}
+
+.windowWide {
+  border-bottom: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.windowBar {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  margin: 0 0 1.5rem;
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid var(--p-rule);
+  background: var(--p-panel-high);
+}
+
+.dots {
+  display: inline-flex;
+  gap: 0.4rem;
+}
+
+.dots i {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--p-rule);
+}
+
+.windowTitle {
+  flex: 1;
+  text-align: center;
+  padding-right: 3.2rem;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.7rem;
+  color: var(--p-dim);
+}
+
+.windowShot {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.paperWindow {
+  align-self: start;
+}
+
+/* ── Sections ─────────────────────────────────────────────────────────── */
+
+.section {
+  padding: clamp(3.5rem, 7vw, 6rem) 0;
+  border-top: 1px solid var(--p-rule);
+  scroll-margin-top: 4rem;
+}
+
+.sectionHead {
+  max-width: 46rem;
+  margin-bottom: clamp(2rem, 4vw, 3rem);
+}
+
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin: 0 0 1.1rem;
   font: var(--p-label);
   letter-spacing: var(--p-label-tracking);
   text-transform: uppercase;
@@ -25,88 +276,224 @@
 
 .eyebrow::before {
   content: "";
-  width: 28px;
+  width: 24px;
   height: 2px;
   border-radius: 2px;
   background: var(--p-wave);
 }
 
-.hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(2.5rem, 6vw, 4.5rem);
-  padding: clamp(3.5rem, 8vw, 6rem) 0 clamp(3rem, 6vw, 5rem);
-}
-
-.headline {
+.sectionTitle {
   margin: 0;
-  font-size: clamp(2.35rem, 5vw, 3.85rem);
-  font-weight: 600;
-  line-height: 1.04;
+  font-family: var(--p-display);
+  font-size: clamp(1.9rem, 3.4vw, 2.75rem);
+  font-weight: 500;
   letter-spacing: -0.032em;
+  line-height: 1.1;
 }
 
-.headline em {
-  font-style: normal;
+.sectionLede {
+  margin: 1rem 0 0;
+  max-width: 42rem;
+  color: var(--p-mute);
+  line-height: 1.65;
+}
+
+/* ── Cell strip ───────────────────────────────────────────────────────── */
+
+.strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--p-rule);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 1.5rem;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+
+.cell + .cell {
+  border-left: 1px solid var(--p-rule);
+}
+
+a.cell:hover {
+  background: rgba(226, 236, 245, 0.03);
+  text-decoration: none;
+  color: inherit;
+}
+
+.cellMine {
+  background: rgba(0, 178, 169, 0.07);
+  box-shadow: inset 0 2px 0 var(--p-accent);
+}
+
+a.cellMine:hover {
+  background: rgba(0, 178, 169, 0.11);
+}
+
+.cellHead {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.cellPlatform {
+  font-weight: 600;
+  font-size: 1rem;
+  color: var(--p-text);
+}
+
+.cellTag {
+  font: var(--p-label);
+  letter-spacing: var(--p-label-tracking);
+  text-transform: uppercase;
   color: var(--p-accent-bright);
 }
 
-.lede {
-  margin: 1.5rem 0 0;
-  max-width: 48ch;
-  font-size: 1.0625rem;
-  line-height: 1.68;
+.cellFile {
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.76rem;
+  color: var(--p-accent-bright);
+  overflow-wrap: anywhere;
+}
+
+.cellMeta {
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.7rem;
+  color: var(--p-dim);
+}
+
+.cellNote {
+  margin-top: 0.35rem;
+  font-size: 0.875rem;
+  line-height: 1.55;
   color: var(--p-mute);
 }
 
-.actions {
+.regionGlyph {
+  display: block;
+  width: 30px;
+  height: 30px;
+  margin-bottom: 0.9rem;
+}
+
+/* ── Checks ───────────────────────────────────────────────────────────── */
+
+.checkRow,
+.checkList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.checkRow {
   display: flex;
   flex-wrap: wrap;
-  align-items: stretch;
+  gap: 0.75rem 2rem;
+  margin-top: 1.75rem;
+  padding-top: 1.75rem;
+  border-top: 1px dashed var(--p-rule);
+}
+
+.checkList {
+  margin-top: 1.75rem;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--p-mute);
+}
+
+.checkMark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 0.15rem;
+  color: var(--p-accent);
+}
+
+.stripFine {
+  margin: 1.75rem 0 0;
+  max-width: 46rem;
+  font-size: 0.875rem;
+  line-height: 1.65;
+  color: var(--p-dim);
+}
+
+/* ── Split blocks ─────────────────────────────────────────────────────── */
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: clamp(2rem, 5vw, 4rem);
+}
+
+.splitFlip .splitCopy {
+  order: 2;
+}
+
+.splitCopy {
+  min-width: 0;
+}
+
+/* ── Closer ───────────────────────────────────────────────────────────── */
+
+.closer {
+  padding: clamp(4rem, 8vw, 7rem) 0 clamp(4.5rem, 9vw, 8rem);
+  border-top: 1px solid var(--p-rule);
+  text-align: center;
+}
+
+.closer .eyebrow {
+  justify-content: center;
+}
+
+.closerTitle {
+  margin: 0;
+  font-family: var(--p-display);
+  font-size: clamp(2.1rem, 4.6vw, 3.4rem);
+  font-weight: 500;
+  letter-spacing: -0.038em;
+  line-height: 1.06;
+}
+
+.closerLede {
+  margin: 1.1rem auto 0;
+  max-width: 34rem;
+  color: var(--p-mute);
+  line-height: 1.65;
+}
+
+.closerActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 0.75rem;
   margin-top: 2.25rem;
 }
 
-.primaryAction {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.3rem;
-  padding: 0.8rem 1.4rem;
-  border-radius: 10px;
-  background: var(--p-accent);
-  color: #03211f;
-  font-weight: 600;
-  text-decoration: none;
-  transition:
-    background-color 0.15s ease,
-    transform 0.15s ease;
-}
-
-.primaryAction:hover {
-  background: var(--p-accent-bright);
-  color: #03211f;
-  text-decoration: none;
-  transform: translateY(-1px);
-}
-
-.actionMeta {
-  font-family: var(--ifm-font-family-monospace);
-  font-size: 0.6875rem;
-  font-weight: 400;
-  letter-spacing: 0.06em;
-  opacity: 0.72;
-}
-
 .secondaryAction {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  padding: 0.8rem 1.25rem;
+  padding: 0.85rem 1.5rem;
   border: 1px solid var(--p-rule);
-  border-radius: 10px;
+  border-radius: 999px;
   color: var(--p-text);
   font-weight: 500;
+  font-size: 0.95rem;
   text-decoration: none;
   transition:
     border-color 0.15s ease,
@@ -119,350 +506,47 @@
   text-decoration: none;
 }
 
-.heroFine {
-  margin: 1.5rem 0 0;
-  font-family: var(--ifm-font-family-monospace);
-  font-size: 0.75rem;
-  line-height: 1.6;
-  color: var(--p-dim);
+/* ── Responsive ───────────────────────────────────────────────────────── */
+
+/* The hard break sets the headline in two even lines on a wide screen; on a
+   narrow one it strands a single word, so the line wraps on its own instead. */
+@media (max-width: 720px) {
+  .headlineBreak {
+    display: none;
+  }
 }
 
-.heroFigure {
-  min-width: 0;
+@media (max-width: 1180px) {
+  .chips {
+    display: none;
+  }
 }
 
-.section {
-  padding: clamp(3rem, 6vw, 4.5rem) 0;
-  border-top: 1px solid var(--p-rule);
-}
-
-.sectionHead {
-  max-width: 58ch;
-  margin-bottom: clamp(2rem, 4vw, 3rem);
-}
-
-.sectionTitle {
-  margin: 0;
-  font-size: clamp(1.7rem, 3vw, 2.3rem);
-  font-weight: 600;
-  letter-spacing: -0.024em;
-  line-height: 1.15;
-}
-
-.sectionLede {
-  margin: 0.9rem 0 0;
-  color: var(--p-mute);
-  line-height: 1.65;
-}
-
-/* Downloads read as a parts list: hairline rules, monospaced quantities, and
-   one row lit because the browser already knows which machine is asking. */
-.table {
-  /* Infima styles every table as a scrolling block with ruled cells. A parts
-     list wants neither: it should fill the column and be divided by rows
-     alone. */
-  display: table;
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.table thead th {
-  padding: 0 1rem 0.85rem 0;
-  border: 0;
-  border-bottom: 1px solid var(--p-rule);
-  font: var(--p-label);
-  letter-spacing: var(--p-label-tracking);
-  text-transform: uppercase;
-  color: var(--p-dim);
-  text-align: left;
-  vertical-align: bottom;
-}
-
-.table tbody th,
-.table tbody td {
-  padding: 1.15rem 1rem 1.15rem 0;
-  border: 0;
-  border-bottom: 1px solid var(--p-rule);
-  background: transparent;
-  vertical-align: top;
-  text-align: left;
-  font-weight: 400;
-}
-
-/* Infima stripes every other row of any table; here the only row that gets a
-   background is the one the browser matched to this machine. */
-.table tbody tr {
-  background: transparent;
-}
-
-/* Outweighs the reset above, which is more specific than a bare class. */
-.table tbody tr.rowDetected {
-  background: linear-gradient(90deg, rgba(0, 178, 169, 0.09), rgba(0, 178, 169, 0));
-  box-shadow: inset 2px 0 0 var(--p-accent);
-}
-
-.rowDetected th:first-child,
-.rowDetected td:first-child {
-  padding-left: 1rem;
-}
-
-.cellPlatform {
-  white-space: nowrap;
-  font-weight: 600 !important;
-  color: var(--p-text);
-}
-
-.detectedTag {
-  display: block;
-  margin-top: 0.4rem;
-  font: var(--p-label);
-  letter-spacing: var(--p-label-tracking);
-  text-transform: uppercase;
-  color: var(--p-accent-bright);
-}
-
-.fileLabel {
-  display: block;
-  font-weight: 500;
-  color: var(--p-text);
-}
-
-.fileNote {
-  display: block;
-  max-width: 44ch;
-  margin-top: 0.35rem;
-  font-size: 0.875rem;
-  line-height: 1.55;
-  color: var(--p-mute);
-}
-
-.cellMono {
-  font-family: var(--ifm-font-family-monospace);
-  font-size: 0.8125rem;
-  white-space: nowrap;
-  color: var(--p-mute);
-}
-
-.cellAction {
-  text-align: right !important;
-  padding-right: 0 !important;
-}
-
-.rowAction {
-  display: inline-block;
-  padding: 0.55rem 0.95rem;
-  border: 1px solid var(--p-rule);
-  border-radius: 8px;
-  font: var(--p-label);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--p-text);
-  text-decoration: none;
-  white-space: nowrap;
-  transition:
-    border-color 0.15s ease,
-    background-color 0.15s ease,
-    color 0.15s ease;
-}
-
-.rowAction:hover {
-  border-color: var(--p-accent-deep);
-  background: rgba(0, 178, 169, 0.1);
-  color: var(--p-accent-bright);
-  text-decoration: none;
-}
-
-.tableFine {
-  margin: 1.75rem 0 0;
-  max-width: 62ch;
-  font-size: 0.9rem;
-  line-height: 1.65;
-  color: var(--p-mute);
-}
-
-.regions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(1.75rem, 4vw, 3rem);
-}
-
-.region {
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--p-rule);
-}
-
-.regionGlyph {
-  display: block;
-  width: 30px;
-  height: 30px;
-  margin-bottom: 1.1rem;
-}
-
-.regionTitle {
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
-.regionSummary {
-  margin: 0.45rem 0 0;
-  font-size: 0.875rem;
-  color: var(--p-dim);
-}
-
-.regionList {
-  margin: 1.5rem 0 0;
-}
-
-.regionItem + .regionItem {
-  margin-top: 1.5rem;
-}
-
-.regionItem dt {
-  font-size: 0.95rem;
-  font-weight: 600;
-  color: var(--p-text);
-}
-
-.regionItem dd {
-  margin: 0.45rem 0 0;
-  font-size: 0.9rem;
-  line-height: 1.65;
-  color: var(--p-mute);
-}
-
-.closer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 2rem;
-  padding: clamp(3rem, 6vw, 4.5rem) 0 clamp(4rem, 8vw, 6rem);
-  border-top: 1px solid var(--p-rule);
-}
-
-.closerTitle {
-  margin: 0;
-  font-size: clamp(1.6rem, 2.6vw, 2.1rem);
-  font-weight: 600;
-  letter-spacing: -0.024em;
-}
-
-.closerBody {
-  margin: 0.75rem 0 0;
-  max-width: 44ch;
-  color: var(--p-mute);
-  line-height: 1.65;
-}
-
-.closerActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-@media (max-width: 996px) {
-  .hero {
+@media (max-width: 940px) {
+  .strip {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .regions {
+  .cell + .cell {
+    border-left: 0;
+    border-top: 1px solid var(--p-rule);
+  }
+
+  .cellMine {
+    box-shadow: inset 2px 0 0 var(--p-accent);
+  }
+
+  .split {
     grid-template-columns: minmax(0, 1fr);
   }
-}
 
-/* Below this the parts list stops being a table anyone can read across, so
-   each row becomes its own block with the platform as its heading. */
-@media (max-width: 760px) {
-  .table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-  }
-
-  .table tbody tr {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.5rem 1rem;
-    padding: 1.35rem 0;
-    border-bottom: 1px solid var(--p-rule);
-  }
-
-  .table tbody th,
-  .table tbody td {
-    padding: 0;
-    border-bottom: 0;
-  }
-
-  .cellPlatform {
-    grid-column: 1 / -1;
-  }
-
-  .table tbody td:nth-child(2) {
-    grid-column: 1 / -1;
-  }
-
-  .cellAction {
-    text-align: left !important;
-    align-self: center;
-  }
-
-  .rowDetected th:first-child,
-  .rowDetected td:first-child {
-    padding-left: 0;
-  }
-
-  .rowDetected {
-    box-shadow: none;
-    border-left: 2px solid var(--p-accent);
-    padding-left: 1rem;
+  .splitFlip .splitCopy {
+    order: 0;
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .heroCopy > * {
-    animation: rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-
-  .heroCopy > *:nth-child(1) {
-    animation-delay: 0.02s;
-  }
-  .heroCopy > *:nth-child(2) {
-    animation-delay: 0.08s;
-  }
-  .heroCopy > *:nth-child(3) {
-    animation-delay: 0.16s;
-  }
-  .heroCopy > *:nth-child(4) {
-    animation-delay: 0.24s;
-  }
-  .heroCopy > *:nth-child(5) {
-    animation-delay: 0.32s;
-  }
-}
-
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+@media (prefers-reduced-motion: reduce) {
+  .chip {
+    animation: none;
   }
 }
