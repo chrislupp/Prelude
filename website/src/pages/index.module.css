@@ -41,20 +41,6 @@
   }
 }
 
-/* The page opens on the grid an N2 chart is drawn on. It fades out before it
-   reaches anything that has to be read. */
-.heroGrid {
-  position: absolute;
-  inset: -1px;
-  background-image:
-    linear-gradient(to right, rgba(226, 236, 245, 0.032) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(226, 236, 245, 0.032) 1px, transparent 1px);
-  background-size: 76px 76px;
-  mask-image: radial-gradient(ellipse 78% 62% at 50% 30%, #000 35%, transparent 100%);
-  -webkit-mask-image: radial-gradient(ellipse 78% 62% at 50% 30%, #000 35%, transparent 100%);
-  pointer-events: none;
-}
-
 /* The whole hero is the scatter's field now, the copy included: a tile may
    pass behind the words as long as it is on the deep plane, which is dim and
    far enough out of focus to leave them the sharpest thing on the page. It
@@ -257,10 +243,23 @@
 }
 
 .dots i {
-  width: 10px;
-  height: 10px;
+  width: 11px;
+  height: 11px;
   border-radius: 999px;
-  background: var(--p-rule);
+}
+
+/* Close, minimise and zoom, in their own colours. The window holds a picture
+   of a real application, so it carries the controls that application has. */
+.dots i:nth-child(1) {
+  background: #ff5f57;
+}
+
+.dots i:nth-child(2) {
+  background: #febc2e;
+}
+
+.dots i:nth-child(3) {
+  background: #28c840;
 }
 
 .windowTitle {
@@ -404,9 +403,10 @@
   }
 }
 
-/* Narrower than this the copy takes the full width, the headline wraps to a
-   third line, and there is nowhere left for a tile to stand clear of it. */
-@media (max-width: 900px) {
+/* Narrower than this there is no room either side of the copy for a tile to
+   stand without being cut off by the window edge, and the positions are laid
+   out to fit exactly this width. */
+@media (max-width: 1200px) {
   .scatter {
     display: none;
   }
