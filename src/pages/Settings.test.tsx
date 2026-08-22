@@ -255,6 +255,91 @@ describe("Settings", () => {
       expect(storedStyle().style.connection.lineWidth).toBe(16);
     });
 
+    describe("element boxes", () => {
+      it("offers the sizes that decide how crowded a diagram is", async () => {
+        await openDiagramStyle();
+        // Prelude Classic's own geometry, not mdo-n2's: a box is the label plus
+        // padding, floored and capped.
+        expect((screen.getByTestId("style-min-width") as HTMLInputElement).value).toBe("96");
+        expect((screen.getByTestId("style-max-width") as HTMLInputElement).value).toBe("260");
+        expect((screen.getByTestId("style-padding-horizontal") as HTMLInputElement).value).toBe("16");
+        expect((screen.getByTestId("style-padding-vertical") as HTMLInputElement).value).toBe("34");
+      });
+
+      it("persists each of them", async () => {
+        await openDiagramStyle();
+        fireEvent.change(screen.getByTestId("style-min-width"), { target: { value: "140" } });
+        fireEvent.change(screen.getByTestId("style-padding-horizontal"), { target: { value: "20" } });
+        fireEvent.change(screen.getByTestId("style-padding-vertical"), { target: { value: "44" } });
+        const stored = storedStyle().style.dimensions;
+        expect(stored).toMatchObject({ minWidth: 140, paddingHorizontal: 20, paddingVertical: 44 });
+      });
+
+      it("actually re-lays out the diagram rather than only being stored", async () => {
+        await openDiagramStyle();
+        const boxes = () => {
+          const svg = decodeURIComponent(
+            screen.getByTestId("style-live-preview").querySelector("img")!.getAttribute("src")!,
+          );
+          const el = svg.match(/id="aero" x="[\d.]+" y="[\d.]+" width="([\d.]+)" height="([\d.]+)"/)!;
+          return { w: Number(el[1]), h: Number(el[2]) };
+        };
+        const before = boxes();
+
+        fireEvent.change(screen.getByTestId("style-padding-horizontal"), { target: { value: "40" } });
+        expect(boxes().w).toBeGreaterThan(before.w);
+
+        fireEvent.change(screen.getByTestId("style-padding-vertical"), { target: { value: "60" } });
+        expect(boxes().h).toBeGreaterThan(before.h);
+      });
+
+      it("raising the minimum width widens a box whose label does not fill it", async () => {
+        await openDiagramStyle();
+        const solverWidth = () => {
+          const svg = decodeURIComponent(
+            screen.getByTestId("style-live-preview").querySelector("img")!.getAttribute("src")!,
+          );
+          return Number(svg.match(/id="mda"[^>]*width="([\d.]+)"/)![1]);
+        };
+        expect(solverWidth()).toBe(96);
+        fireEvent.change(screen.getByTestId("style-min-width"), { target: { value: "160" } });
+        expect(solverWidth()).toBe(160);
+      });
+
+      it("reaches the drawing with the corner radius, leaving the pills alone", async () => {
+        await openDiagramStyle();
+        const radii = () => {
+          const svg = decodeURIComponent(
+            screen.getByTestId("style-live-preview").querySelector("img")!.getAttribute("src")!,
+          );
+          const rx = (id: string) => Number(svg.match(new RegExp(`id="${id}"[^>]*rx="([\\d.]+)"`))![1]);
+          return { box: rx("aero"), driver: rx("opt"), solver: rx("mda") };
+        };
+        expect(radii().box).toBe(10);
+        fireEvent.change(screen.getByTestId("style-corner-radius"), { target: { value: "30" } });
+        const after = radii();
+        expect(after.box).toBe(30);
+        // A driver and a solver are pills: the layout sets their radius from
+        // their own height, and that is what identifies them.
+        expect(after.driver).toBe(24);
+        expect(after.solver).toBe(24);
+      });
+
+      // Each from a fresh mount: the two bounds move each other, so testing
+      // both directions in one run measures the first edit, not the rule.
+      it("will not take a maximum width under the minimum in force", async () => {
+        await openDiagramStyle();
+        fireEvent.change(screen.getByTestId("style-max-width"), { target: { value: "10" } });
+        expect(storedStyle().style.dimensions.maxWidth).toBe(96);
+      });
+
+      it("will not take a minimum width over the maximum in force", async () => {
+        await openDiagramStyle();
+        fireEvent.change(screen.getByTestId("style-min-width"), { target: { value: "999" } });
+        expect(storedStyle().style.dimensions.minWidth).toBe(260);
+      });
+    });
+
     it("Revert edits restores the base template", async () => {
       await openDiagramStyle();
       fireEvent.change(screen.getByTestId("style-color-driver-hex"), { target: { value: "#ff0000" } });

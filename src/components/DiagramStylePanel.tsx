@@ -420,68 +420,48 @@ export default function DiagramStylePanel() {
         </div>
       </section>
 
+      {/* Six against four-plus-two: the two columns come out level, and each
+          group still holds only things that belong together. */}
       <div className={`grid grid-cols-1 gap-x-12 gap-y-10 xl:grid-cols-2 ${MEASURE}`}>
         <section>
-          <SectionLabel>Lines &amp; points</SectionLabel>
+          <SectionLabel>Element boxes</SectionLabel>
           <div className="flex flex-col gap-3">
+            {/* The two widths bound each other rather than being free: a
+                maximum under the minimum is not a narrower box, it is a
+                contradiction the layout has to resolve on its own. */}
             <NumberField
-              label="Connection width"
-              value={resolved.connection.lineWidth}
-              onChange={(n) => updateStyle({ connection: { lineWidth: n } })}
-              min={1}
-              max={30}
-              testId="style-connection-width"
+              label="Minimum width"
+              value={resolved.dimensions.minWidth}
+              onChange={(n) => updateStyle({ dimensions: { minWidth: n } })}
+              min={20}
+              max={resolved.dimensions.maxWidth}
+              step={5}
+              testId="style-min-width"
             />
             <NumberField
-              label="Point radius"
-              value={resolved.couplingPoint.radius}
-              onChange={(n) => updateStyle({ couplingPoint: { radius: n } })}
-              min={2}
-              max={20}
-              step={0.5}
-              testId="style-coupling-radius"
+              label="Maximum width"
+              value={resolved.dimensions.maxWidth}
+              onChange={(n) => updateStyle({ dimensions: { maxWidth: n } })}
+              min={resolved.dimensions.minWidth}
+              max={600}
+              step={5}
+              testId="style-max-width"
             />
             <NumberField
-              label="Process width"
-              value={resolved.process.lineWidth}
-              onChange={(n) => updateStyle({ process: { lineWidth: n } })}
-              min={0.5}
-              max={10}
-              step={0.5}
-              testId="style-process-width"
-            />
-            <NumberField
-              label="Arrowhead size"
-              value={resolved.process.arrowScale}
-              onChange={(n) => updateStyle({ process: { arrowScale: n } })}
+              label="Horizontal padding"
+              value={resolved.dimensions.paddingHorizontal}
+              onChange={(n) => updateStyle({ dimensions: { paddingHorizontal: n } })}
               min={0}
-              max={1}
-              step={0.1}
-              testId="style-process-arrow"
+              max={60}
+              testId="style-padding-horizontal"
             />
-          </div>
-        </section>
-
-        <section>
-          <SectionLabel>Text &amp; shape</SectionLabel>
-          <div className="flex flex-col gap-3">
-            <label className="flex items-center justify-between gap-2">
-              <span className="text-xs text-chrome-300">Font family</span>
-              <input
-                type="text"
-                value={resolved.text.fontFamily}
-                onChange={(e) => updateStyle({ text: { fontFamily: e.target.value } })}
-                data-testid="style-font-family"
-                className="w-28 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 text-xs text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-              />
-            </label>
             <NumberField
-              label="Font size"
-              value={resolved.text.fontSize}
-              onChange={(n) => updateStyle({ text: { fontSize: n } })}
-              min={6}
-              max={36}
-              testId="style-font-size"
+              label="Vertical padding"
+              value={resolved.dimensions.paddingVertical}
+              onChange={(n) => updateStyle({ dimensions: { paddingVertical: n } })}
+              min={0}
+              max={80}
+              testId="style-padding-vertical"
             />
             <NumberField
               label="Corner radius"
@@ -501,7 +481,79 @@ export default function DiagramStylePanel() {
               testId="style-stroke-width"
             />
           </div>
+          <p className="mt-3 text-[11px] leading-snug text-chrome-400">
+            A box is its label plus this padding, held between the two widths — the padding is the
+            total, so half of it lands on each side. Raising any of them spreads the whole diagram,
+            since every box sits on the diagonal.
+          </p>
         </section>
+
+        <div className="flex flex-col gap-10">
+          <section>
+            <SectionLabel>Lines &amp; points</SectionLabel>
+            <div className="flex flex-col gap-3">
+              <NumberField
+                label="Connection width"
+                value={resolved.connection.lineWidth}
+                onChange={(n) => updateStyle({ connection: { lineWidth: n } })}
+                min={1}
+                max={30}
+                testId="style-connection-width"
+              />
+              <NumberField
+                label="Point radius"
+                value={resolved.couplingPoint.radius}
+                onChange={(n) => updateStyle({ couplingPoint: { radius: n } })}
+                min={2}
+                max={20}
+                step={0.5}
+                testId="style-coupling-radius"
+              />
+              <NumberField
+                label="Process width"
+                value={resolved.process.lineWidth}
+                onChange={(n) => updateStyle({ process: { lineWidth: n } })}
+                min={0.5}
+                max={10}
+                step={0.5}
+                testId="style-process-width"
+              />
+              <NumberField
+                label="Arrowhead size"
+                value={resolved.process.arrowScale}
+                onChange={(n) => updateStyle({ process: { arrowScale: n } })}
+                min={0}
+                max={1}
+                step={0.1}
+                testId="style-process-arrow"
+              />
+            </div>
+          </section>
+
+          <section>
+            <SectionLabel>Text</SectionLabel>
+            <div className="flex flex-col gap-3">
+              <label className="flex items-center justify-between gap-2">
+                <span className="text-xs text-chrome-300">Font family</span>
+                <input
+                  type="text"
+                  value={resolved.text.fontFamily}
+                  onChange={(e) => updateStyle({ text: { fontFamily: e.target.value } })}
+                  data-testid="style-font-family"
+                  className="w-28 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 text-xs text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+                />
+              </label>
+              <NumberField
+                label="Font size"
+                value={resolved.text.fontSize}
+                onChange={(n) => updateStyle({ text: { fontSize: n } })}
+                min={6}
+                max={36}
+                testId="style-font-size"
+              />
+            </div>
+          </section>
+        </div>
       </div>
 
       <p className={`text-xs text-chrome-400 ${MEASURE}`}>
