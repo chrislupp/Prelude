@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-08-22
+
 ### Features
 
 - Recent diagrams are now shown as tiles carrying a picture of the diagram itself, rather than as a list of filenames. Each tile draws the diagram as it would appear once opened — the same element colors, group boundaries, and name tabs, following the app's theme and diagram style — so the shelf can be read at a glance instead of from filenames you have to remember the meaning of. Every diagram small enough is drawn at one shared scale and only larger ones are zoomed out to fit, so the tiles read as a set of drawings rather than a set of unrelated crops. The filename sits under the picture with the tail of its folder beneath it, both always on show, since a path that only appears on hover is a path a touchscreen never shows at all; the full path remains on the tooltip. The tiles are large enough to be tapped with a finger and respond to a press, and the launch screen now scrolls when the shelf outgrows a short window.
@@ -191,5 +193,7 @@ change before the first stable major release.
 
 [0.4.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.4.0
 
-[Unreleased]: https://github.com/chrislupp/Catinaccio/compare/0.5.0...HEAD
 [0.5.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.5.0
+
+[Unreleased]: https://github.com/chrislupp/Catinaccio/compare/0.6.0...HEAD
+[0.6.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.6.0
