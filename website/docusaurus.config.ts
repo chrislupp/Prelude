@@ -69,8 +69,7 @@ const config: Config = {
       title: "prelude",
       logo: { alt: "Prelude", src: "img/logo.svg" },
       items: [
-        { type: "docSidebar", sidebarId: "docs", position: "left", label: "Docs" },
-        { to: "/docs/install", position: "left", label: "Download" },
+        { type: "docSidebar", sidebarId: "docs", position: "right", label: "Docs" },
         {
           href: `https://github.com/${organizationName}/${projectName}`,
           position: "right",
