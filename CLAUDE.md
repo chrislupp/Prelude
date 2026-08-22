@@ -48,6 +48,18 @@ There are two build targets over one `src/`: `electron.vite.config.ts` for the
 desktop app and `vite.config.ts` for the web/Capacitor bundle. Building or
 testing one never touches the other's output.
 
+The public website is a third, separate project in `website/` with its own
+`package.json` and lockfile. Nothing at the repository root installs, builds, or
+tests it, and it depends on nothing in `src/`.
+
+```bash
+cd website
+bun install
+bun run start                         # Docusaurus dev server
+bun run build                         # Static site into website/build
+bun run typecheck
+```
+
 Building and running the iPadOS app requires a full **Xcode** install, not just
 the Command Line Tools. Capacitor 8 resolves native dependencies with Swift
 Package Manager, so CocoaPods is not needed.
@@ -72,6 +84,7 @@ src/
 └── types/           # Renderer-side Electron API declarations
 
 ios/                 # Capacitor iPadOS shell (generated; Info.plist is hand-edited)
+website/             # Docusaurus landing page and documentation (separate project)
 scripts/             # Development helpers
 build/               # Application icons and packaging resources
 ```
@@ -201,6 +214,29 @@ validation/conversion, layout, SVG rendering, and export helpers.
   `Main.storyboard`. Native subclasses must be named there; editing the
   storyboard alone compiles and ships but never runs.
 
+### Website
+
+- `website/` is a Docusaurus site: a hand-written landing page at `/` and the
+  docs plugin at `/docs`. `.github/workflows/pages.yml` builds it on pull
+  requests and publishes it to GitHub Pages on pushes to `main`.
+- `baseUrl` is `/Prelude/` because the site is served as a project page. It has
+  to match the repository name; renaming the repository means changing it.
+- The landing page reads the app version from the root `package.json` at build
+  time and refreshes it from the GitHub releases API on mount. Both paths must
+  keep working: the API is rate-limited and blocked on some networks, so the
+  build-time version is what makes the download links function without it. This
+  is also why a release commit landing on `main` republishes the site.
+- Download rows are matched to release assets by pattern, not by exact name.
+  Changing an `artifactName` in the `build` block of `package.json` means
+  changing the matching `DOWNLOADS` entry in `website/src/lib/release.ts`, or
+  the page silently falls back to a constructed URL that 404s.
+- The hero diagram is rendered by `mdo-n2`, the same library the app draws
+  with, from a real diagram file. Keep it that way — a hand-drawn SVG could
+  show a diagram the app cannot produce. It renders in an effect, never during
+  the static build, because layout measures text through a canvas context.
+- The site is dark-only on purpose (`colorMode.disableSwitch`). The wordmark
+  artwork is drawn for a dark background.
+
 ## Testing
 
 Vitest runs in jsdom with React Testing Library; setup is in
@@ -253,10 +289,18 @@ the corresponding release and comparison links at the end of the file.
   `patch`). Prereleases additionally require exactly one qualifier (`alpha`,
   `beta`, or `rc`). It updates `package.json` and `CHANGELOG.md`, creates a
   signed commit and tag, builds and validates a universal signed/notarized
-  macOS DMG and zip, a Linux AppImage and `.deb`, and an x64 Windows NSIS
+  arm64 macOS DMG and zip, a Linux AppImage, and an x64 Windows NSIS
   installer, creates the GitHub Release with those installers and their update
   feeds, and merges `main` back into `develop` (or opens a
   conflict-resolution PR).
+- One artifact per platform is the rule: an arm64 DMG, an x86_64 AppImage, and
+  an x64 NSIS installer. The macOS zip is the exception and is not a download —
+  electron-updater installs macOS updates from a zip and never from a DMG, so a
+  feed listing only the DMG fails with `ERR_UPDATER_ZIP_FILE_NOT_FOUND`.
+  Removing it turns off macOS auto-update. Nothing links it.
+- macOS is Apple silicon only. The release job asserts `lipo -archs` reports
+  exactly `arm64`, because a universal build would satisfy a check that merely
+  looks for arm64 while shipping the Intel slice this deliberately drops.
 - `forceCodeSigning` is set on the `mac` block, not at the top level, and the
   `win` block sets it to `false`. The Windows installer ships unsigned on
   purpose, so hoisting the flag back to the top level would fail the Windows

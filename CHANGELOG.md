@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation & Infrastructure
+
+- Each platform ships one build. The Linux `.deb` is gone: the AppImage is the only Linux build that can update itself in place, and maintaining a second package meant paying for a second artifact on every release. The macOS zip stays, but it is not a download and nothing links it — electron-updater installs macOS updates from a zip and never from a disk image, so removing it would turn off auto-update on macOS.
+- macOS builds are now Apple silicon only, rather than universal binaries carrying an Intel slice as well. The disk image and update archive are named `-arm64` in place of `-universal`, and the release job fails if the packaged app reports any architecture other than `arm64`.
+
+  **An Intel Mac cannot run this build**, and Rosetta does not help — it translates Intel code for Apple silicon, not the reverse. An Intel install of 0.6.0 or earlier will be offered this release by the updater and should not take it; stay on 0.6.0.
+
+- The repository moved from `chrislupp/Catinaccio` to `chrislupp/Prelude`, matching the application's name. The update feed, the release-notes link, and the changelog's release links all name the new repository. GitHub redirects the old URLs, so an already-installed copy keeps updating.
+- Added a public website under `website/`: a landing page that offers the right installer for the visitor's platform, and a documentation section covering installation, a quick start, elements, connections, processes, the element-type library, diagram styles, exporting, the diagram file format, and the keyboard shortcuts. Download links are built from the app's version at deploy time and refreshed from the GitHub releases API on load, so they keep working when the API is unreachable.
+- The landing page now leads with screenshots of the running app — the connection panel wiring a driver to a discipline, and the export frame sized to a 9 × 5.5 inch figure — each in a window of its own. Headings are set in DM Sans to follow the wordmark.
+- The landing page is the hero and the export section. The sections that followed them restated the product without adding anything to it and are gone, along with the `mdo-n2` and `d3` dependencies the site had only for them.
+- The page offers one build: the one for the machine asking for it, with "Other platforms" going to the release page, which carries every file and every older version. It no longer lists installers a visitor cannot use.
+- Added `.github/workflows/pages.yml`, which builds the website on pull requests and publishes it to GitHub Pages on pushes to `main`. A release commit landing on `main` republishes the site, which is what moves the download links to the new version.
+
 ## [0.6.0] - 2026-08-22
 
 ### Features
@@ -185,15 +199,15 @@ Initial Prelude release: an augmented N2 diagram editor for creating, editing, v
 Prelude is pre-1.0 software. Its user interface, file format, and APIs may
 change before the first stable major release.
 
-[0.1.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.1.0
+[0.1.0]: https://github.com/chrislupp/Prelude/releases/tag/0.1.0
 
-[0.2.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.2.0
+[0.2.0]: https://github.com/chrislupp/Prelude/releases/tag/0.2.0
 
-[0.3.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.3.0
+[0.3.0]: https://github.com/chrislupp/Prelude/releases/tag/0.3.0
 
-[0.4.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.4.0
+[0.4.0]: https://github.com/chrislupp/Prelude/releases/tag/0.4.0
 
-[0.5.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.5.0
+[0.5.0]: https://github.com/chrislupp/Prelude/releases/tag/0.5.0
 
-[Unreleased]: https://github.com/chrislupp/Catinaccio/compare/0.6.0...HEAD
-[0.6.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.6.0
+[Unreleased]: https://github.com/chrislupp/Prelude/compare/0.6.0...HEAD
+[0.6.0]: https://github.com/chrislupp/Prelude/releases/tag/0.6.0

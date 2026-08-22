@@ -1,0 +1,187 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Copyright 2026 Christopher Lupp
+
+   The site wears the app's own chrome: IBM Plex, a graphite shell, and the
+   teal→violet wave from the wordmark. Diagram colors are never redefined here
+   — the hero renders through mdo-n2, the same library the app draws with, so
+   what the page shows is what the app produces. */
+
+@import "@fontsource/dm-sans/400.css";
+@import "@fontsource/dm-sans/500.css";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-sans/700.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+
+:root {
+  /* Graphite shell, from src/index.css in the app */
+  --p-ink: #0b0e14;
+  --p-panel: #11151d;
+  --p-panel-high: #1a2029;
+  --p-rule: #212a36;
+  --p-mute: #8b97a7;
+  --p-dim: #738090;
+  --p-text: #e8ecf0;
+  --p-paper: #ffffff;
+
+  /* Interactive accent — the partition teal the diagram itself uses */
+  --p-accent: #00b2a9;
+  --p-accent-bright: #2cc8c0;
+  --p-accent-deep: #008f88;
+
+  /* The wordmark wave: teal → indigo → violet. Used on the mark, one rule,
+     and nothing else. */
+  --p-wave-1: #2dd4cf;
+  --p-wave-2: #4f46c8;
+  --p-wave-3: #a06ee8;
+  --p-wave: linear-gradient(90deg, var(--p-wave-1), var(--p-wave-2), var(--p-wave-3));
+
+  /* Display face. The wordmark is set in a geometric sans, and headlines
+     follow it rather than the interface face the app uses for its own chrome;
+     IBM Plex Sans still carries every paragraph. */
+  --p-display: "DM Sans", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+
+  /* Utility type: the wordmark sets "N 2  D I A G R A M  E D I T O R" this
+     way, so every label on the site follows it. */
+  --p-label: 500 0.6875rem/1 "IBM Plex Mono", ui-monospace, monospace;
+  --p-label-tracking: 0.18em;
+
+  --ifm-font-family-base: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --ifm-font-family-monospace: "IBM Plex Mono", ui-monospace, monospace;
+  --ifm-color-primary: #00b2a9;
+  --ifm-color-primary-dark: #00a099;
+  --ifm-color-primary-darker: #009790;
+  --ifm-color-primary-darkest: #007c76;
+  --ifm-color-primary-light: #00c4ba;
+  --ifm-color-primary-lighter: #00cdc2;
+  --ifm-color-primary-lightest: #14e6da;
+  --ifm-code-font-size: 92%;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 178, 169, 0.14);
+}
+
+[data-theme="dark"] {
+  --ifm-background-color: var(--p-ink);
+  --ifm-background-surface-color: var(--p-panel);
+  --ifm-navbar-background-color: rgba(11, 14, 20, 0.82);
+  --ifm-footer-background-color: var(--p-panel);
+  --ifm-color-content: var(--p-text);
+  --ifm-color-content-secondary: var(--p-mute);
+  --ifm-toc-border-color: var(--p-rule);
+  --ifm-hr-border-color: var(--p-rule);
+  --ifm-menu-color: var(--p-mute);
+  --ifm-menu-color-background-active: rgba(0, 178, 169, 0.1);
+  --ifm-heading-font-weight: 600;
+}
+
+html,
+body {
+  background-color: var(--p-ink);
+}
+
+/* A quiet imprint, centred: the year and the licence on the page's own colour
+   under a hairline. Everything a footer usually carries is already in the menu
+   bar, so there is nothing else to put here. */
+.footer--dark {
+  --ifm-footer-background-color: transparent;
+  border-top: 1px solid var(--p-rule);
+  padding: 2rem 0 2.25rem;
+  font-size: 0.875rem;
+}
+
+.footer__bottom {
+  margin: 0;
+  text-align: center;
+}
+
+.footer__copyright {
+  color: var(--p-dim);
+}
+
+/* Docusaurus renders the navbar title in the base weight; the wordmark is set
+   lowercase, so the site's own name has to be too. */
+.navbar__title {
+  font-family: var(--p-display);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+/* Docs headings follow the display face too, so a page reached from the
+   landing page does not change voice on arrival. */
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.navbar__brand,
+h1,
+h2 {
+  font-family: var(--p-display);
+  letter-spacing: -0.025em;
+}
+
+.navbar {
+  border-bottom: 1px solid var(--p-rule);
+  backdrop-filter: blur(12px);
+}
+
+.navbar__logo {
+  height: 1.35rem;
+}
+
+.navbar-github::before {
+  content: "";
+  display: block;
+  width: 20px;
+  height: 20px;
+  background: currentColor;
+  mask: url("data:image/svg+xml;charset=utf-8,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2 0 1.9 1.2 1.9 1.2 1 1.8 2.8 1.3 3.4 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3'/%3E%3C/svg%3E")
+    no-repeat center / contain;
+}
+
+/* Docs prose: label-cased eyebrows and hairline tables that match the site. */
+.markdown table {
+  display: table;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.markdown table thead tr {
+  border-bottom: 1px solid var(--p-rule);
+}
+
+.markdown table th {
+  font: var(--p-label);
+  letter-spacing: var(--p-label-tracking);
+  text-transform: uppercase;
+  color: var(--p-dim);
+  text-align: left;
+}
+
+/* Rules divide the rows; nothing fills them. Infima's zebra striping fights
+   the hairline grid the rest of the site is drawn with. */
+.markdown table tr {
+  background: transparent;
+  border: 0;
+}
+
+.markdown table td,
+.markdown table th {
+  border: 0;
+  border-bottom: 1px solid var(--p-rule);
+  padding: 0.65rem 1rem 0.65rem 0;
+  background: transparent;
+}
+
+.markdown kbd {
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.8em;
+  border-color: var(--p-rule);
+  background: var(--p-panel-high);
+  color: var(--p-text);
+  box-shadow: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--p-accent-bright);
+  outline-offset: 2px;
+}

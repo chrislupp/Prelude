@@ -15,6 +15,10 @@ dev-app-update.yml
 # Vite
 *.local
 
+# Docusaurus site
+website/build
+website/.docusaurus
+
 # OS files
 .DS_Store
 Thumbs.db

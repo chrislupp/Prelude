@@ -88,7 +88,7 @@
       {
         "provider": "github",
         "owner": "chrislupp",
-        "repo": "Catinaccio"
+        "repo": "Prelude"
       }
     ],
     "directories": {
@@ -109,13 +109,13 @@
         {
           "target": "dmg",
           "arch": [
-            "universal"
+            "arm64"
           ]
         },
         {
           "target": "zip",
           "arch": [
-            "universal"
+            "arm64"
           ]
         }
       ],
@@ -146,8 +146,7 @@
     },
     "linux": {
       "target": [
-        "AppImage",
-        "deb"
+        "AppImage"
       ],
       "icon": "build/icon.png",
       "category": "Science"
