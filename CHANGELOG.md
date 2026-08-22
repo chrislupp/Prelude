@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation & Infrastructure
+
+- The repository moved from `chrislupp/Catinaccio` to `chrislupp/Prelude`, matching the application's name. The update feed, the release-notes link, and the changelog's release links all name the new repository. GitHub redirects the old URLs, so an already-installed copy keeps updating.
+
 ## [0.6.0] - 2026-08-22
 
 ### Features
@@ -185,15 +189,15 @@ Initial Prelude release: an augmented N2 diagram editor for creating, editing, v
 Prelude is pre-1.0 software. Its user interface, file format, and APIs may
 change before the first stable major release.
 
-[0.1.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.1.0
+[0.1.0]: https://github.com/chrislupp/Prelude/releases/tag/0.1.0
 
-[0.2.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.2.0
+[0.2.0]: https://github.com/chrislupp/Prelude/releases/tag/0.2.0
 
-[0.3.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.3.0
+[0.3.0]: https://github.com/chrislupp/Prelude/releases/tag/0.3.0
 
-[0.4.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.4.0
+[0.4.0]: https://github.com/chrislupp/Prelude/releases/tag/0.4.0
 
-[0.5.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.5.0
+[0.5.0]: https://github.com/chrislupp/Prelude/releases/tag/0.5.0
 
-[Unreleased]: https://github.com/chrislupp/Catinaccio/compare/0.6.0...HEAD
-[0.6.0]: https://github.com/chrislupp/Catinaccio/releases/tag/0.6.0
+[Unreleased]: https://github.com/chrislupp/Prelude/compare/0.6.0...HEAD
+[0.6.0]: https://github.com/chrislupp/Prelude/releases/tag/0.6.0

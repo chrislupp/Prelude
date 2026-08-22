@@ -32,7 +32,7 @@ jobs:
       - name: Check out Prelude
         uses: actions/checkout@v6
         with:
-          path: Catinaccio
+          path: Prelude
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
@@ -40,15 +40,15 @@ jobs:
           bun-version: 1.3.14
 
       - name: Install dependencies
-        working-directory: Catinaccio
+        working-directory: Prelude
         run: bun install --frozen-lockfile
 
       - name: Build
-        working-directory: Catinaccio
+        working-directory: Prelude
         run: bun run build
 
       - name: Test
-        working-directory: Catinaccio
+        working-directory: Prelude
         run: bun run test
 
   windows:
@@ -62,7 +62,7 @@ jobs:
       - name: Check out Prelude
         uses: actions/checkout@v6
         with:
-          path: Catinaccio
+          path: Prelude
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
@@ -70,15 +70,15 @@ jobs:
           bun-version: 1.3.14
 
       - name: Install dependencies
-        working-directory: Catinaccio
+        working-directory: Prelude
         run: bun install --frozen-lockfile
 
       - name: Build
-        working-directory: Catinaccio
+        working-directory: Prelude
         run: bun run build
 
       - name: Test
-        working-directory: Catinaccio
+        working-directory: Prelude
         run: bun run test
 
       # Packaging is where a Windows-only break tends to hide, and the release
@@ -86,7 +86,7 @@ jobs:
       # the recovery path that needs the tag deleted. `--dir` stops before the
       # installer, which is enough to catch a broken packaging config here.
       - name: Smoke-test Windows packaging
-        working-directory: Catinaccio
+        working-directory: Prelude
         run: |
           set -euo pipefail
           bun run package -- --win --x64 --dir --publish never

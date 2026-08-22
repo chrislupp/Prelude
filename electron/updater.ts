@@ -11,7 +11,7 @@ import type { UpdateSettings, UpdateState, UpdateTrigger } from "./updateTypes";
 import { setCheckForUpdatesEnabled } from "./menu";
 
 /** The renderer never supplies a URL; it can only ask to open this one. */
-const releasesBaseUrl = "https://github.com/chrislupp/Catinaccio/releases";
+const releasesBaseUrl = "https://github.com/chrislupp/Prelude/releases";
 
 const startupCheckDelayMs = 5000;
 
@@ -48,7 +48,7 @@ export function getReleasesUrl(): string {
 
 export async function openReleasesPage(): Promise<void> {
   const url = new URL(getReleasesUrl());
-  if (url.protocol !== "https:" || url.host !== "github.com" || !url.pathname.startsWith("/chrislupp/Catinaccio/releases")) {
+  if (url.protocol !== "https:" || url.host !== "github.com" || !url.pathname.startsWith("/chrislupp/Prelude/releases")) {
     return;
   }
   await shell.openExternal(url.toString());

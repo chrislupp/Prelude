@@ -277,7 +277,7 @@ describe("openReleasesPage", () => {
     const updater = await loadUpdater();
     updater.initUpdater();
     await updater.openReleasesPage();
-    expect(mocks.shell.openExternal).toHaveBeenCalledWith("https://github.com/chrislupp/Catinaccio/releases");
+    expect(mocks.shell.openExternal).toHaveBeenCalledWith("https://github.com/chrislupp/Prelude/releases");
   });
 
   it("targets the tag of the update it found", async () => {
@@ -285,6 +285,6 @@ describe("openReleasesPage", () => {
     updater.initUpdater();
     mocks.autoUpdater.emit("update-available", { version: "0.3.0" });
     await updater.openReleasesPage();
-    expect(mocks.shell.openExternal).toHaveBeenCalledWith("https://github.com/chrislupp/Catinaccio/releases/tag/0.3.0");
+    expect(mocks.shell.openExternal).toHaveBeenCalledWith("https://github.com/chrislupp/Prelude/releases/tag/0.3.0");
   });
 });

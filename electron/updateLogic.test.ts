@@ -47,7 +47,7 @@ describe("classifyUpdateError", () => {
   });
 
   it("never leaks a stack frame or URL into user-facing copy", () => {
-    const error = new Error("failed at https://github.com/chrislupp/Catinaccio/releases");
+    const error = new Error("failed at https://github.com/chrislupp/Prelude/releases");
     error.stack = "Error: failed\n    at Object.<anonymous> (/Users/someone/secret/path.js:1:1)";
     for (const candidate of [error, { code: "ENOTFOUND" }, { statusCode: 404 }]) {
       const { message } = classifyUpdateError(candidate);
