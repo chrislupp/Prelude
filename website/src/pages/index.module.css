@@ -21,15 +21,20 @@
    the words if they moved. */
 .hero {
   position: relative;
-  min-height: calc(100svh - var(--ifm-navbar-height));
+  /* A screen, and then some: the screenshot is far enough down that reaching
+     it is a scroll rather than a nudge. */
+  min-height: max(calc(100svh - var(--ifm-navbar-height) + 36rem), 80rem);
   overflow: hidden;
-  padding: clamp(3.5rem, 9vw, 7rem) var(--gutter) 0;
+  /* Flat, not fluid. Every tile is placed in rem from this edge, so a padding
+     that changed with the window would slide the whole scatter off the words
+     it is placed around. */
+  padding: 7rem var(--gutter) 0;
   text-align: center;
 }
 
 @supports not (height: 100svh) {
   .hero {
-    min-height: calc(100vh - var(--ifm-navbar-height));
+    min-height: max(calc(100vh - var(--ifm-navbar-height) + 36rem), 80rem);
   }
 }
 
@@ -122,28 +127,46 @@
   margin: 0 auto;
 }
 
-/* The copy is the nearest plane on the page, and it is a pane of glass. Tiles
-   are free to drift behind it — the pane defocuses and darkens whatever passes
-   under it, so the words stay the only sharp thing there and a tile crossing
-   them reads as depth rather than as a collision.
+/* The copy is the nearest plane on the page, and each line of it is a pane of
+   glass. Tiles are free to drift behind — the pane defocuses and darkens
+   whatever passes under it, so the words stay the only sharp thing there and a
+   tile crossing them reads as depth rather than as a collision.
 
-   Masked to fade at its own edges, or the frosted area would announce itself
-   as a rectangle every time a tile slid under its border. */
-.heroCopy::before {
+   One pane per line, each shrunk to the width of its own text and grown by a
+   little padding. A single pane over the whole column would be frosting a
+   great deal of empty page either side of a centred paragraph. */
+.headline,
+.lede,
+.actions,
+.actionMeta,
+.ghostAction {
+  position: relative;
+  width: fit-content;
+  margin-inline: auto;
+}
+
+.headline::before,
+.lede::before,
+.actions::before,
+.actionMeta::before,
+.ghostAction::before {
   content: "";
   position: absolute;
-  inset: -2.5rem -4rem;
+  inset: -0.55rem -1.2rem;
   z-index: -1;
-  background: rgba(11, 14, 20, 0.62);
-  backdrop-filter: blur(9px);
-  -webkit-backdrop-filter: blur(9px);
-  mask-image: radial-gradient(ellipse 66% 62% at 50% 46%, #000 42%, transparent 100%);
-  -webkit-mask-image: radial-gradient(ellipse 66% 62% at 50% 46%, #000 42%, transparent 100%);
+  border-radius: 1.25rem;
+  background: rgba(11, 14, 20, 0.55);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  /* Feathered, so the frosted area never announces itself as a rectangle when
+     a tile slides under its border. */
+  mask-image: radial-gradient(ellipse 96% 94% at 50% 50%, #000 58%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 96% 94% at 50% 50%, #000 58%, transparent 100%);
   pointer-events: none;
 }
 
 .headline {
-  margin: 0;
+  margin-block: 0;
   font-family: var(--p-display);
   font-size: clamp(2.6rem, 6.6vw, 5rem);
   font-weight: 500;
@@ -152,7 +175,7 @@
 }
 
 .lede {
-  margin: 1.5rem auto 0;
+  margin-block: 1.5rem 0;
   max-width: 40rem;
   font-size: clamp(1rem, 1.4vw, 1.1rem);
   line-height: 1.6;
@@ -160,7 +183,7 @@
 }
 
 .actions {
-  margin-top: 2.5rem;
+  margin-block: 2.5rem 0;
 }
 
 /* One button, and it is the brightest thing on the page. */
@@ -188,7 +211,7 @@
 }
 
 .actionMeta {
-  margin: 0.85rem 0 0;
+  margin-block: 0.85rem 0;
   font-family: var(--ifm-font-family-monospace);
   font-size: 0.72rem;
   letter-spacing: 0.04em;
@@ -197,7 +220,7 @@
 
 .ghostAction {
   display: inline-block;
-  margin-top: 1.5rem;
+  margin-block: 1.5rem 0;
   color: var(--p-mute);
   font-size: 0.9rem;
   text-decoration: none;
@@ -393,9 +416,9 @@
   }
 }
 
-/* On a phone the hero is barely wider than the words themselves, and a
-   backdrop of tiles behind them is noise rather than depth. */
-@media (max-width: 700px) {
+/* Narrower than this the copy takes the full width, the headline wraps to a
+   third line, and there is nowhere left for a tile to stand clear of it. */
+@media (max-width: 900px) {
   .scatter {
     display: none;
   }
