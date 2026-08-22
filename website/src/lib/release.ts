@@ -30,9 +30,9 @@ export const PLATFORM_LABELS: Record<PlatformId, string> = {
 };
 
 /**
- * One download per platform: the build almost everyone on it wants. The zip,
- * the Debian package, and any older version are a click away on the release
- * page, which is where someone who needs one of those is already headed.
+ * One download per platform, because there is only one build per platform.
+ * Older versions are a click away on the release page, which is where someone
+ * who wants one is already headed.
  */
 export const DOWNLOADS: Record<PlatformId, DownloadSpec> = {
   macos: {

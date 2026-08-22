@@ -365,7 +365,7 @@ jobs:
           retention-days: 30
 
   build-linux:
-    name: Build Linux AppImage and deb
+    name: Build the Linux AppImage
     needs: prepare-release
     runs-on: ubuntu-latest
     steps:
@@ -384,19 +384,19 @@ jobs:
         working-directory: Prelude
         run: bun install --frozen-lockfile
 
-      - name: Package AppImage and deb
+      - name: Package the AppImage
         working-directory: Prelude
-        run: bun run package -- --linux AppImage deb --x64 --publish never
+        run: bun run package -- --linux AppImage --x64 --publish never
 
       - name: Verify the auto-update feed
         working-directory: Prelude
         run: |
           set -euo pipefail
           test -n "$(find release -type f -name '*.AppImage' -print -quit)"
-          test -n "$(find release -type f -name '*.deb' -print -quit)"
           test -f release/latest-linux.yml
-          # Only the AppImage can update itself in place; a deb install is
-          # apt-managed and the app refuses to self-update there.
+          # The AppImage is the only Linux build, and the only one that can
+          # update itself in place — a deb install is apt-managed and the app
+          # refuses to self-update there.
           if ! grep -q '\.AppImage' release/latest-linux.yml; then
             echo "::error::latest-linux.yml does not reference an AppImage"
             exit 1
@@ -409,7 +409,6 @@ jobs:
           name: Prelude-${{ needs.prepare-release.outputs.tag }}-linux
           path: |
             Prelude/release/*.AppImage
-            Prelude/release/*.deb
             Prelude/release/*.blockmap
             Prelude/release/latest-linux.yml
           if-no-files-found: error

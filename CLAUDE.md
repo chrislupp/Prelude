@@ -289,10 +289,18 @@ the corresponding release and comparison links at the end of the file.
   `patch`). Prereleases additionally require exactly one qualifier (`alpha`,
   `beta`, or `rc`). It updates `package.json` and `CHANGELOG.md`, creates a
   signed commit and tag, builds and validates a universal signed/notarized
-  macOS DMG and zip, a Linux AppImage and `.deb`, and an x64 Windows NSIS
+  arm64 macOS DMG and zip, a Linux AppImage, and an x64 Windows NSIS
   installer, creates the GitHub Release with those installers and their update
   feeds, and merges `main` back into `develop` (or opens a
   conflict-resolution PR).
+- One artifact per platform is the rule: an arm64 DMG, an x86_64 AppImage, and
+  an x64 NSIS installer. The macOS zip is the exception and is not a download —
+  electron-updater installs macOS updates from a zip and never from a DMG, so a
+  feed listing only the DMG fails with `ERR_UPDATER_ZIP_FILE_NOT_FOUND`.
+  Removing it turns off macOS auto-update. Nothing links it.
+- macOS is Apple silicon only. The release job asserts `lipo -archs` reports
+  exactly `arm64`, because a universal build would satisfy a check that merely
+  looks for arm64 while shipping the Intel slice this deliberately drops.
 - `forceCodeSigning` is set on the `mac` block, not at the top level, and the
   `win` block sets it to `false`. The Windows installer ships unsigned on
   purpose, so hoisting the flag back to the top level would fail the Windows

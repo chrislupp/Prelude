@@ -6,8 +6,8 @@ sidebar_position: 2
 
 # Install
 
-The home page offers the build for the machine you are reading on. Every other
-file — the macOS zip, the Debian package, and every older version — is on the
+The home page offers the build for the machine you are reading on. Older
+versions are on the
 [releases page](https://github.com/chrislupp/Prelude/releases).
 
 ## System requirements
@@ -16,7 +16,7 @@ file — the macOS zip, the Debian package, and every older version — is on th
 | --- | --- |
 | macOS | macOS 12 (Monterey) or newer, on Apple silicon. Intel Macs are not supported. |
 | Windows | Windows 10 or newer, 64-bit. |
-| Linux | A current 64-bit distribution — Ubuntu 22.04 and newer are what the builds are tested against. |
+| Linux | A current 64-bit distribution that can run an AppImage — Ubuntu 22.04 and newer are what the builds are tested against. |
 
 ## macOS
 
@@ -46,24 +46,12 @@ in every release.
 
 ## Linux
 
-### AppImage
+Prelude ships as an AppImage. It needs no installation:
 
 ```bash
 chmod +x Prelude-<version>.AppImage
 ./Prelude-<version>.AppImage
 ```
-
-The AppImage needs no installation and is the only Linux build that can update
-itself in place.
-
-### Debian package
-
-```bash
-sudo apt install ./prelude_<version>_amd64.deb
-```
-
-A `.deb` install does not self-update; install the next release over it when one
-appears.
 
 ## Updates
 
@@ -73,8 +61,7 @@ also ask at any time:
 - **macOS** — *Prelude → Check for Updates…*
 - **Windows and Linux** — *Help → Check for Updates…*
 
-Updates install in place on macOS, on Windows, and from the Linux AppImage. A
-`.deb` install is updated by installing the newer package.
+Updates install in place on all three.
 
 *Help → Release Notes* opens the release page for the version you are running.
 
@@ -84,8 +71,7 @@ Updates install in place on macOS, on Windows, and from the Linux AppImage. A
 | --- | --- |
 | macOS | Move **Prelude** from Applications to the Trash. |
 | Windows | *Settings → Apps → Installed apps → Prelude → Uninstall*. |
-| Linux (AppImage) | Delete the `.AppImage` file. |
-| Linux (deb) | `sudo apt remove prelude` |
+| Linux | Delete the `.AppImage` file. |
 
 Your diagrams are ordinary `.json` files wherever you saved them, and
 uninstalling never touches them. The element-type library, the diagram styles
