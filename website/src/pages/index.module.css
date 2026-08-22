@@ -216,16 +216,12 @@
 .window {
   margin: 0;
   border: 1px solid var(--p-rule);
+  /* All four corners: a macOS window is rounded at the bottom as well as the
+     top, and this frame is imitating one. */
   border-radius: 14px;
   background: var(--p-panel);
   overflow: hidden;
   box-shadow: 0 60px 120px -60px rgba(0, 0, 0, 1);
-}
-
-.windowWide {
-  border-bottom: 0;
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
 }
 
 .windowBar {

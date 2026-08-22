@@ -219,9 +219,9 @@ function Check({ children }: { children: React.ReactNode }) {
 }
 
 /** A screenshot of the app, in a window of its own. */
-function AppWindow({ src, title, alt, wide }: { src: string; title: string; alt: string; wide?: boolean }) {
+function AppWindow({ src, title, alt }: { src: string; title: string; alt: string }) {
   return (
-    <figure className={wide ? `${styles.window} ${styles.windowWide}` : styles.window}>
+    <figure className={styles.window}>
       <div className={styles.windowBar}>
         <span className={styles.dots} aria-hidden="true">
           <i /> <i /> <i />
@@ -354,7 +354,6 @@ export default function Home() {
             half-showing under the button. */}
         <section className={styles.shot}>
           <AppWindow
-            wide
             src="/img/app-connections.png"
             title="aerostructural-wing.json — Prelude"
             alt="Prelude with an aerostructural wing diagram open, connecting the optimizer to the structures discipline"
