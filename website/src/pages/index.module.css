@@ -21,9 +21,12 @@
    the words if they moved. */
 .hero {
   position: relative;
-  /* A screen, and then some: the screenshot is far enough down that reaching
-     it is a scroll rather than a nudge. */
-  min-height: max(calc(100svh - var(--ifm-navbar-height) + 36rem), 80rem);
+  /* A screen and a short scroll: enough that the screenshot is out of sight
+     until you go looking, not so much that finding it is work. The floor keeps
+     the tiles anchored to the bottom edge clear of the copy on a short window,
+     where a screen plus sixteen rem would not be tall enough to separate
+     them. */
+  min-height: max(calc(100svh - var(--ifm-navbar-height) + 16rem), 62rem);
   overflow: hidden;
   /* Flat, not fluid. Every tile is placed in rem from this edge, so a padding
      that changed with the window would slide the whole scatter off the words
@@ -34,7 +37,7 @@
 
 @supports not (height: 100svh) {
   .hero {
-    min-height: max(calc(100vh - var(--ifm-navbar-height) + 36rem), 80rem);
+    min-height: max(calc(100vh - var(--ifm-navbar-height) + 16rem), 62rem);
   }
 }
 
@@ -138,8 +141,7 @@
 .headline,
 .lede,
 .actions,
-.actionMeta,
-.ghostAction {
+.actionMeta {
   position: relative;
   width: fit-content;
   margin-inline: auto;
@@ -148,8 +150,7 @@
 .headline::before,
 .lede::before,
 .actions::before,
-.actionMeta::before,
-.ghostAction::before {
+.actionMeta::before {
   content: "";
   position: absolute;
   inset: -0.55rem -1.2rem;
@@ -216,19 +217,6 @@
   font-size: 0.72rem;
   letter-spacing: 0.04em;
   color: var(--p-dim);
-}
-
-.ghostAction {
-  display: inline-block;
-  margin-block: 1.5rem 0;
-  color: var(--p-mute);
-  font-size: 0.9rem;
-  text-decoration: none;
-}
-
-.ghostAction:hover {
-  color: var(--p-text);
-  text-decoration: none;
 }
 
 .shot {

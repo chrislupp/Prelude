@@ -147,27 +147,21 @@ const SCATTER: ScatteredElement[] = [
   { name: "NLBGS", type: "solver", plane: "far", x: 29, y: 38.2, tilt: -15 },
 
   // The rest of the hero, which the copy never reaches: tiles cross the middle
-  // freely here, and this is where the parallax has room to be seen.
-  { name: "Newton", type: "solver", plane: "near", x: -36, y: 34, fromBottom: true, tilt: 18 },
-  { name: "Emissions", type: "explicit", plane: "mid", x: -14, y: 32, fromBottom: true, tilt: -26 },
-  { name: "SNOPT", type: "driver", plane: "far", x: 12, y: 30.5, fromBottom: true, tilt: 9 },
-  { name: "Structures", type: "implicit", plane: "mid", x: 30, y: 28.5, fromBottom: true, tilt: -13 },
-  { name: "Krylov", type: "solver", plane: "distant", x: -26, y: 27, fromBottom: true, tilt: 30 },
-  { name: "Materials", type: "datablock", plane: "mid", x: 3, y: 25, fromBottom: true, tilt: -21 },
-  { name: "Balance", type: "implicit", plane: "far", x: 22, y: 23.5, fromBottom: true, tilt: 16 },
-  { name: "Aerodynamics", type: "explicit", plane: "near", x: -40, y: 22, fromBottom: true, tilt: -9 },
-  { name: "DOE", type: "driver", plane: "mid", x: -8, y: 20, fromBottom: true, tilt: 27 },
-  { name: "Trim", type: "implicit", plane: "distant", x: 16, y: 18.5, fromBottom: true, tilt: -18 },
-  { name: "Geometry", type: "datablock", plane: "far", x: -30, y: 17, fromBottom: true, tilt: 12 },
-  { name: "Performance", type: "explicit", plane: "mid", x: 26, y: 15, fromBottom: true, tilt: -24 },
-  { name: "IPOPT", type: "driver", plane: "near", x: -18, y: 13.5, fromBottom: true, tilt: 21 },
-  { name: "Direct", type: "solver", plane: "far", x: 6, y: 11.5, fromBottom: true, tilt: -11 },
-  { name: "Loads", type: "explicit", plane: "distant", x: -38, y: 10, fromBottom: true, tilt: 25 },
-  { name: "Thermal", type: "implicit", plane: "mid", x: 14, y: 8.5, fromBottom: true, tilt: -16 },
-  { name: "UNO", type: "driver", plane: "far", x: -10, y: 7, fromBottom: true, tilt: 14 },
-  { name: "Propulsion", type: "explicit", plane: "near", x: 28, y: 5.5, fromBottom: true, tilt: -28 },
-  { name: "NLBGS", type: "solver", plane: "distant", x: -30, y: 4, fromBottom: true, tilt: 19 },
-  { name: "Efficiency", type: "explicit", plane: "mid", x: 2, y: 2.5, fromBottom: true, tilt: -22 },
+  // freely here, and this is where the parallax has room to be seen. Measured
+  // from the bottom edge, so they stay gathered at the end of the hero however
+  // tall the window makes it.
+  { name: "Newton", type: "solver", plane: "near", x: -34, y: 17.5, fromBottom: true, tilt: 18 },
+  { name: "Structures", type: "implicit", plane: "mid", x: 28, y: 17, fromBottom: true, tilt: -13 },
+  { name: "Emissions", type: "explicit", plane: "mid", x: -12, y: 16, fromBottom: true, tilt: -26 },
+  { name: "Krylov", type: "solver", plane: "distant", x: -24, y: 13.5, fromBottom: true, tilt: 30 },
+  { name: "Materials", type: "datablock", plane: "mid", x: 4, y: 12.5, fromBottom: true, tilt: -21 },
+  { name: "Trim", type: "implicit", plane: "distant", x: 18, y: 11, fromBottom: true, tilt: -18 },
+  { name: "Aerodynamics", type: "explicit", plane: "near", x: -38, y: 10, fromBottom: true, tilt: -9 },
+  { name: "Performance", type: "explicit", plane: "mid", x: 24, y: 7.5, fromBottom: true, tilt: -24 },
+  { name: "IPOPT", type: "driver", plane: "near", x: -16, y: 7, fromBottom: true, tilt: 21 },
+  { name: "Direct", type: "solver", plane: "far", x: 6, y: 5, fromBottom: true, tilt: -11 },
+  { name: "Loads", type: "explicit", plane: "distant", x: -32, y: 3, fromBottom: true, tilt: 25 },
+  { name: "Propulsion", type: "explicit", plane: "near", x: 26, y: 2.5, fromBottom: true, tilt: -28 },
 ];
 
 function ScatteredElements() {
@@ -352,14 +346,6 @@ export default function Home() {
                 .filter(Boolean)
                 .join(" · ")}
             </p>
-
-            <a
-              className={styles.ghostAction}
-              href={`https://github.com/${fields.repoOwner}/${fields.repoName}`}
-            >
-              Read the source (Apache-2.0)
-              <span aria-hidden="true"> ↗</span>
-            </a>
           </div>
 
         </section>
