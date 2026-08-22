@@ -73,18 +73,18 @@
    to agree with the plane's parallax rate or the scatter reads as assorted
    sizes rather than as depth. */
 .planeNear {
-  padding: 0.6rem 1.1rem;
+  padding: 0.62rem 1.15rem;
   border-width: 2.5px;
   font-size: 0.95rem;
   opacity: 1;
-  box-shadow: 0 26px 50px -26px rgba(0, 0, 0, 1);
+  box-shadow: 0 30px 60px -28px rgba(0, 0, 0, 1);
 }
 
 .planeMid {
   padding: 0.5rem 0.9rem;
   border-width: 2px;
   font-size: 0.78rem;
-  opacity: 0.8;
+  opacity: 0.75;
   box-shadow: 0 16px 34px -24px rgba(0, 0, 0, 0.9);
 }
 
@@ -92,16 +92,16 @@
   padding: 0.4rem 0.75rem;
   border-width: 1.5px;
   font-size: 0.7rem;
-  opacity: 0.55;
-  filter: blur(1.4px);
+  opacity: 0.5;
+  filter: blur(1.2px);
 }
 
-.planeDeep {
+.planeDistant {
   padding: 0.4rem 0.7rem;
   border-width: 1.5px;
   font-size: 0.68rem;
   opacity: 0.34;
-  filter: blur(2.2px);
+  filter: blur(2.4px);
 }
 
 .heroCopy {
@@ -110,6 +110,16 @@
   max-width: 62rem;
   margin: 0 auto;
 }
+
+/* The words are never printed over. Placement keeps the tiles clear of them to
+   begin with, but parallax moves things, so every line of copy carries the page
+   colour with it — a solid backing and a soft halo of the same colour, both
+   invisible against what they sit on. Anything that drifts underneath fades out
+   before it reaches a letter instead of sliding across one.
+
+   Each element is shrunk to the width of its own text first: a halo the width
+   of the whole column would dim tiles that are nowhere near a word. That is
+   what the max-widths and the `fit-content` below are for. */
 
 .headline {
   margin: 0;
@@ -123,13 +133,18 @@
 .lede {
   margin: 1.5rem auto 0;
   max-width: 40rem;
+  background: var(--p-ink);
+  box-shadow: 0 0 2.5rem 1.25rem var(--p-ink);
   font-size: clamp(1rem, 1.4vw, 1.1rem);
   line-height: 1.6;
   color: var(--p-mute);
 }
 
 .actions {
-  margin-top: 2.5rem;
+  width: fit-content;
+  margin: 2.5rem auto 0;
+  background: var(--p-ink);
+  box-shadow: 0 0 2.5rem 1.25rem var(--p-ink);
 }
 
 /* One button, and it is the brightest thing on the page. */
@@ -157,7 +172,10 @@
 }
 
 .actionMeta {
-  margin: 0.85rem 0 0;
+  width: fit-content;
+  margin: 0.85rem auto 0;
+  background: var(--p-ink);
+  box-shadow: 0 0 2rem 1rem var(--p-ink);
   font-family: var(--ifm-font-family-monospace);
   font-size: 0.72rem;
   letter-spacing: 0.04em;
@@ -167,6 +185,8 @@
 .ghostAction {
   display: inline-block;
   margin-top: 1.5rem;
+  background: var(--p-ink);
+  box-shadow: 0 0 2rem 1rem var(--p-ink);
   color: var(--p-mute);
   font-size: 0.9rem;
   text-decoration: none;
