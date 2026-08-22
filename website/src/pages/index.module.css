@@ -111,15 +111,25 @@
   margin: 0 auto;
 }
 
-/* The words are never printed over. Placement keeps the tiles clear of them to
-   begin with, but parallax moves things, so every line of copy carries the page
-   colour with it — a solid backing and a soft halo of the same colour, both
-   invisible against what they sit on. Anything that drifts underneath fades out
-   before it reaches a letter instead of sliding across one.
+/* The copy is the nearest plane on the page, and it is a pane of glass. Tiles
+   are free to drift behind it — the pane defocuses and darkens whatever passes
+   under it, so the words stay the only sharp thing there and a tile crossing
+   them reads as depth rather than as a collision.
 
-   Each element is shrunk to the width of its own text first: a halo the width
-   of the whole column would dim tiles that are nowhere near a word. That is
-   what the max-widths and the `fit-content` below are for. */
+   Masked to fade at its own edges, or the frosted area would announce itself
+   as a rectangle every time a tile slid under its border. */
+.heroCopy::before {
+  content: "";
+  position: absolute;
+  inset: -2.5rem -4rem;
+  z-index: -1;
+  background: rgba(11, 14, 20, 0.62);
+  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: blur(9px);
+  mask-image: radial-gradient(ellipse 66% 62% at 50% 46%, #000 42%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 66% 62% at 50% 46%, #000 42%, transparent 100%);
+  pointer-events: none;
+}
 
 .headline {
   margin: 0;
@@ -133,18 +143,13 @@
 .lede {
   margin: 1.5rem auto 0;
   max-width: 40rem;
-  background: var(--p-ink);
-  box-shadow: 0 0 2.5rem 1.25rem var(--p-ink);
   font-size: clamp(1rem, 1.4vw, 1.1rem);
   line-height: 1.6;
   color: var(--p-mute);
 }
 
 .actions {
-  width: fit-content;
-  margin: 2.5rem auto 0;
-  background: var(--p-ink);
-  box-shadow: 0 0 2.5rem 1.25rem var(--p-ink);
+  margin-top: 2.5rem;
 }
 
 /* One button, and it is the brightest thing on the page. */
@@ -172,10 +177,7 @@
 }
 
 .actionMeta {
-  width: fit-content;
-  margin: 0.85rem auto 0;
-  background: var(--p-ink);
-  box-shadow: 0 0 2rem 1rem var(--p-ink);
+  margin: 0.85rem 0 0;
   font-family: var(--ifm-font-family-monospace);
   font-size: 0.72rem;
   letter-spacing: 0.04em;
@@ -185,8 +187,6 @@
 .ghostAction {
   display: inline-block;
   margin-top: 1.5rem;
-  background: var(--p-ink);
-  box-shadow: 0 0 2rem 1rem var(--p-ink);
   color: var(--p-mute);
   font-size: 0.9rem;
   text-decoration: none;

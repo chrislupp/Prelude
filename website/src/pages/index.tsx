@@ -79,66 +79,65 @@ interface ScatteredElement {
 }
 
 /**
- * What turns up on a diagonal, come to rest around the headline: the
- * optimizers the element library ships, the solvers that converge a coupled
- * group, and the disciplines they drive. Naming them is the point — "driver"
- * describes a shape, SNOPT tells you what the shape is for.
+ * What turns up on a diagonal, tumbling around the headline: the optimizers the
+ * element library ships, the solvers that converge a coupled group, and the
+ * disciplines they drive. Naming them is the point — "driver" describes a
+ * shape, SNOPT tells you what the shape is for.
  *
- * Nothing is printed over. Every tile is placed clear of the silhouette the
- * copy actually occupies at that height — nothing at all above the headline or
- * below the source link, twenty-six rem either side of the headline itself,
- * twenty-one beside the paragraph, thirteen beside the buttons, nine beside
- * the version line. A tile grows rightwards from its x, so it is the far end
- * that has to clear, not the near one.
+ * Tiles are free to drift behind the copy, because the copy is a pane of glass
+ * that defocuses whatever passes under it. What they are not free to do is
+ * land there at rest: a tile placed under a word would read as a mistake even
+ * blurred, so every one of these starts clear of the copy and only crosses it
+ * on the way past.
  *
- * Placement alone would not be enough, because parallax moves things: the
- * scrim behind the copy occludes anything that drifts in, and the rates are
- * small enough that little does.
+ * The tilts are the point of the composition. Something that has tumbled to a
+ * stop lies at whatever angle it stopped at, so these run from three degrees
+ * to thirty-five, both ways, with no two neighbours agreeing.
  *
  * Plane is decided by where a tile lands and by nothing else — sort by type
  * and the scatter separates into a stream per type, which is the one thing it
  * must not look like.
  */
 const SCATTER: ScatteredElement[] = [
-  // Above the headline: clear all the way across.
-  { name: "COBYLA", type: "driver", plane: "mid", x: -30, y: 3.4, tilt: -4 },
-  { name: "Trim", type: "implicit", plane: "far", x: -13, y: 5.2, tilt: 4 },
-  { name: "Materials", type: "datablock", plane: "near", x: 6, y: 3.2, tilt: 5 },
-  { name: "Range", type: "explicit", plane: "distant", x: 24, y: 5.4, tilt: -3 },
-  { name: "Balance", type: "implicit", plane: "mid", x: 34, y: 2.8, tilt: 4 },
+  // Above the headline.
+  { name: "COBYLA", type: "driver", plane: "mid", x: -30, y: 3.2, tilt: -24 },
+  { name: "Trim", type: "implicit", plane: "far", x: -13, y: 5.4, tilt: 17 },
+  { name: "Materials", type: "datablock", plane: "near", x: 5, y: 2.8, tilt: -8 },
+  { name: "Range", type: "explicit", plane: "distant", x: 24, y: 5.6, tilt: 31 },
+  { name: "Balance", type: "implicit", plane: "mid", x: 34, y: 2.6, tilt: -14 },
 
   // Beside the headline.
-  { name: "SNOPT", type: "driver", plane: "near", x: -41, y: 9, tilt: -5 },
-  { name: "Geometry", type: "datablock", plane: "far", x: -36, y: 14.5, tilt: 4 },
-  { name: "Acoustics", type: "explicit", plane: "distant", x: -44, y: 16.5, tilt: 5 },
-  { name: "IPOPT", type: "driver", plane: "mid", x: 35, y: 8.5, tilt: 4 },
-  { name: "Efficiency", type: "explicit", plane: "far", x: 28, y: 13, tilt: -5 },
-  { name: "Emissions", type: "explicit", plane: "distant", x: 37, y: 16.8, tilt: 4 },
+  { name: "SNOPT", type: "driver", plane: "near", x: -41, y: 9, tilt: 22 },
+  { name: "Geometry", type: "datablock", plane: "far", x: -35, y: 15, tilt: -33 },
+  { name: "Acoustics", type: "explicit", plane: "distant", x: -45, y: 17, tilt: 6 },
+  { name: "IPOPT", type: "driver", plane: "mid", x: 35, y: 8.5, tilt: 19 },
+  { name: "Efficiency", type: "explicit", plane: "far", x: 28, y: 13.5, tilt: -27 },
+  { name: "Emissions", type: "explicit", plane: "distant", x: 38, y: 17.2, tilt: 11 },
 
-  // Beside the paragraph, which is narrower.
-  { name: "Aerodynamics", type: "explicit", plane: "mid", x: -39, y: 19.5, tilt: 5 },
-  { name: "Direct", type: "solver", plane: "far", x: -29, y: 22.5, tilt: -4 },
-  { name: "Structures", type: "implicit", plane: "mid", x: 23, y: 19, tilt: 4 },
-  { name: "Atmosphere", type: "datablock", plane: "distant", x: 34, y: 22.8, tilt: -3 },
+  // Beside the paragraph.
+  { name: "Aerodynamics", type: "explicit", plane: "mid", x: -39, y: 19.5, tilt: -5 },
+  { name: "Direct", type: "solver", plane: "far", x: -28, y: 22.8, tilt: 15 },
+  { name: "Structures", type: "implicit", plane: "mid", x: 23, y: 19, tilt: -31 },
+  { name: "Atmosphere", type: "datablock", plane: "distant", x: 34, y: 23, tilt: 9 },
 
-  // The gap above the buttons is open, but only tall enough for a small tile.
-  { name: "Krylov", type: "solver", plane: "far", x: -12, y: 24.4, tilt: -4 },
-  { name: "NLBGJ", type: "solver", plane: "distant", x: 4, y: 24.5, tilt: 5 },
+  // The gap above the buttons, and either side of them.
+  { name: "Krylov", type: "solver", plane: "far", x: -12, y: 24.4, tilt: 24 },
+  { name: "NLBGJ", type: "solver", plane: "distant", x: 4, y: 24.6, tilt: -19 },
+  { name: "Loads", type: "explicit", plane: "near", x: -38, y: 28.4, tilt: -12 },
+  { name: "Broyden", type: "solver", plane: "mid", x: -24, y: 26.8, tilt: 35 },
+  { name: "Stability", type: "explicit", plane: "mid", x: 15, y: 27.4, tilt: -21 },
+  { name: "SLSQP", type: "driver", plane: "near", x: 33, y: 28.6, tilt: 3 },
 
-  // Either side of the buttons.
-  { name: "Loads", type: "explicit", plane: "near", x: -38, y: 28.6, tilt: 4 },
-  { name: "Newton", type: "solver", plane: "mid", x: -24, y: 27.2, tilt: -5 },
-  { name: "Stability", type: "explicit", plane: "mid", x: 15, y: 27.5, tilt: 4 },
-  { name: "SLSQP", type: "driver", plane: "near", x: 33, y: 28.8, tilt: 5 },
+  // Either side of the version line and the source link.
+  { name: "UNO", type: "driver", plane: "near", x: -20, y: 31, tilt: -17 },
+  { name: "Performance", type: "explicit", plane: "mid", x: 26, y: 31.6, tilt: 13 },
+  { name: "Newton", type: "solver", plane: "distant", x: -32, y: 33, tilt: -29 },
 
-  // Either side of the version line and the source link, narrower still.
-  { name: "UNO", type: "driver", plane: "near", x: -20, y: 31, tilt: -4 },
-  { name: "Performance", type: "explicit", plane: "mid", x: 26, y: 31.4, tilt: 4 },
-
-  // Below the source link: clear across again.
-  { name: "Weights", type: "explicit", plane: "far", x: -30, y: 36, tilt: 4 },
-  { name: "Thermal", type: "implicit", plane: "near", x: -8, y: 35, tilt: -4 },
-  { name: "Propulsion", type: "explicit", plane: "mid", x: 14, y: 35.4, tilt: 5 },
+  // Below the source link.
+  { name: "Weights", type: "explicit", plane: "far", x: -31, y: 36.2, tilt: 20 },
+  { name: "Thermal", type: "implicit", plane: "near", x: -9, y: 35, tilt: -7 },
+  { name: "Propulsion", type: "explicit", plane: "mid", x: 13, y: 35.6, tilt: 32 },
+  { name: "NLBGS", type: "solver", plane: "far", x: 29, y: 36.4, tilt: -15 },
 ];
 
 function ScatteredElements() {
