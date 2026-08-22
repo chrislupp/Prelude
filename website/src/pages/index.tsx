@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "@docusaurus/Link";
 import useBaseUrl from "@docusaurus/useBaseUrl";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
@@ -11,7 +11,6 @@ import { HERO_DIAGRAM } from "../data/heroDiagram";
 import {
   DOWNLOADS,
   PLATFORM_LABELS,
-  type DownloadSpec,
   type PlatformId,
   type ReleaseInfo,
   detectPlatform,
@@ -162,17 +161,11 @@ export default function Home() {
 
   useEffect(() => setPlatform(detectPlatform()), []);
 
-  const link = (spec: DownloadSpec) => downloadUrl(spec, release, fields.repoOwner, fields.repoName);
-  const primaries = useMemo(() => DOWNLOADS.filter((d) => d.primary), []);
-  const extras = useMemo(() => DOWNLOADS.filter((d) => !d.primary), []);
-  const suggested = useMemo(
-    () => primaries.find((d) => d.platform === platform) ?? null,
-    [primaries, platform],
-  );
-  const others = useMemo(
-    () => primaries.filter((d) => d.platform !== suggested?.platform),
-    [primaries, suggested],
-  );
+  // Only the build for the machine that is asking. Anyone who needs a
+  // different one is served better by the release page, which has every file
+  // and every older version, than by a wall of installers they will not use.
+  const suggested = platform ? DOWNLOADS[platform] : null;
+  const size = suggested ? downloadSize(suggested, release) : null;
 
   return (
     <Layout
@@ -206,19 +199,35 @@ export default function Home() {
             </p>
 
             <div className={styles.actions}>
-              <a className={styles.primaryAction} href={suggested ? link(suggested) : "#downloads"}>
-                {suggested ? `Download for ${PLATFORM_LABELS[suggested.platform]}` : "Download Prelude"}
-              </a>
-              <p className={styles.actionMeta}>
-                {[
-                  `Version ${release.version}`,
-                  suggested?.arch,
-                  suggested ? formatSize(downloadSize(suggested, release)) : null,
-                ]
-                  .filter((part) => part && part !== "—")
-                  .join(" · ")}
-              </p>
+              {suggested ? (
+                <>
+                  <a
+                    className={styles.primaryAction}
+                    href={downloadUrl(suggested, release, fields.repoOwner, fields.repoName)}
+                  >
+                    Download for {PLATFORM_LABELS[suggested.platform]}
+                  </a>
+                  <a className={styles.secondaryAction} href={release.pageUrl}>
+                    Other platforms
+                    <span aria-hidden="true">↗</span>
+                  </a>
+                </>
+              ) : (
+                <a className={styles.primaryAction} href={release.pageUrl}>
+                  Download Prelude
+                </a>
+              )}
             </div>
+
+            <p className={styles.actionMeta}>
+              {[
+                `Version ${release.version}`,
+                suggested?.arch,
+                size === null ? null : formatSize(size),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
 
             <a
               className={styles.ghostAction}
@@ -227,18 +236,6 @@ export default function Home() {
               Read the source (Apache-2.0)
               <span aria-hidden="true"> ↗</span>
             </a>
-
-            {others.length > 0 && (
-              <p className={styles.alsoOn}>
-                Also on:{" "}
-                {others.map((spec, index) => (
-                  <span key={spec.id}>
-                    {index > 0 && <span className={styles.alsoDot}> · </span>}
-                    <a href={link(spec)}>{PLATFORM_LABELS[spec.platform]}</a>
-                  </span>
-                ))}
-              </p>
-            )}
           </div>
 
           <div className={styles.heroShot}>
@@ -248,66 +245,6 @@ export default function Home() {
               title="aerostructural-wing.json — Prelude"
               alt="Prelude with an aerostructural wing diagram open, connecting the optimizer to the structures discipline"
             />
-          </div>
-        </section>
-
-        <section className={styles.section} id="downloads">
-          <div className={styles.inner}>
-            <header className={styles.sectionHead}>
-              <p className={styles.eyebrow}>Downloads</p>
-              <h2 className={styles.sectionTitle}>Get Prelude {release.version}</h2>
-              <p className={styles.sectionLede}>
-                Every build below comes from the same release.{" "}
-                <a href={release.pageUrl}>Release notes and checksums</a> are on GitHub.
-              </p>
-            </header>
-
-            <div className={styles.strip}>
-              {primaries.map((spec) => {
-                const size = downloadSize(spec, release);
-                const mine = spec.platform === platform;
-                return (
-                  <a
-                    key={spec.id}
-                    className={mine ? `${styles.cell} ${styles.cellMine}` : styles.cell}
-                    href={link(spec)}
-                  >
-                    <span className={styles.cellHead}>
-                      <span className={styles.cellPlatform}>{PLATFORM_LABELS[spec.platform]}</span>
-                      {mine && <span className={styles.cellTag}>this machine</span>}
-                    </span>
-                    <span className={styles.cellFile}>{spec.fileName(release.version)}</span>
-                    <span className={styles.cellMeta}>
-                      {spec.arch}
-                      {size !== null && ` · ${formatSize(size)}`}
-                    </span>
-                    <span className={styles.cellNote}>{spec.note}</span>
-                  </a>
-                );
-              })}
-            </div>
-
-            <ul className={styles.checkRow}>
-              <Check>Signed and notarized on macOS.</Check>
-              <Check>Updates itself in place.</Check>
-              <Check>No account, no telemetry.</Check>
-            </ul>
-
-            <p className={styles.stripFine}>
-              Also available:{" "}
-              {extras.map((spec, index) => (
-                <span key={spec.id}>
-                  {index > 0 && ", "}
-                  <a href={link(spec)}>
-                    {PLATFORM_LABELS[spec.platform]} {spec.label.toLowerCase()}
-                  </a>
-                </span>
-              ))}
-              .
-              <br />
-              <Link to="/docs/install">Installation notes</Link> cover what each system asks you
-              before it will run a new app.
-            </p>
           </div>
         </section>
 
@@ -396,7 +333,14 @@ export default function Home() {
               The quick start builds the diagram above from an empty file in about five minutes.
             </p>
             <div className={styles.closerActions}>
-              <a className={styles.primaryAction} href={suggested ? link(suggested) : "#downloads"}>
+              <a
+                className={styles.primaryAction}
+                href={
+                  suggested
+                    ? downloadUrl(suggested, release, fields.repoOwner, fields.repoName)
+                    : release.pageUrl
+                }
+              >
                 {suggested ? `Download for ${PLATFORM_LABELS[suggested.platform]}` : "Download Prelude"}
               </a>
               <Link className={styles.secondaryAction} to="/docs/quick-start">

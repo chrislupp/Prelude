@@ -6,10 +6,9 @@ sidebar_position: 2
 
 # Install
 
-Every build comes from the same GitHub release. Pick one from the download list
-on the [home page](/), or browse
-[all releases](https://github.com/chrislupp/Prelude/releases) if you need an
-older version.
+The home page offers the build for the machine you are reading on. Every other
+file — the macOS zip, the Debian package, and every older version — is on the
+[releases page](https://github.com/chrislupp/Prelude/releases).
 
 ## System requirements
 

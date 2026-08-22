@@ -14,21 +14,13 @@
 export type PlatformId = "macos" | "windows" | "linux";
 
 export interface DownloadSpec {
-  /** Stable key — also the anchor a row is linked by. */
-  id: string;
   platform: PlatformId;
-  /** What the file is, in the user's terms. */
-  label: string;
   /** The architectures this one file covers. */
   arch: string;
-  /** Everything the user should know before clicking. */
-  note: string;
   /** Matches the asset in a release, whatever version it carries. */
   match: RegExp;
   /** The asset name for a given version, for the pre-API link. */
   fileName: (version: string) => string;
-  /** Only one download per platform is the one the big button offers. */
-  primary?: boolean;
 }
 
 export const PLATFORM_LABELS: Record<PlatformId, string> = {
@@ -37,56 +29,31 @@ export const PLATFORM_LABELS: Record<PlatformId, string> = {
   linux: "Linux",
 };
 
-export const DOWNLOADS: DownloadSpec[] = [
-  {
-    id: "macos-dmg",
+/**
+ * One download per platform: the build almost everyone on it wants. The zip,
+ * the Debian package, and any older version are a click away on the release
+ * page, which is where someone who needs one of those is already headed.
+ */
+export const DOWNLOADS: Record<PlatformId, DownloadSpec> = {
+  macos: {
     platform: "macos",
-    label: "Disk image",
     arch: "Apple silicon + Intel",
-    note: "Universal build, signed and notarized by Apple.",
     match: /^Prelude-.*universal\.dmg$/,
     fileName: (v) => `Prelude-${v}-universal.dmg`,
-    primary: true,
   },
-  {
-    id: "macos-zip",
-    platform: "macos",
-    label: "Zip archive",
-    arch: "Apple silicon + Intel",
-    note: "The same app without the disk image. Also the update feed.",
-    match: /^Prelude-.*universal-mac\.zip$/,
-    fileName: (v) => `Prelude-${v}-universal-mac.zip`,
-  },
-  {
-    id: "windows-nsis",
+  windows: {
     platform: "windows",
-    label: "Installer",
     arch: "x64",
-    note: "Installs for you or for everyone, in a folder you pick. Unsigned, so Windows will ask before running it.",
     match: /^Prelude-Setup-.*\.exe$/,
     fileName: (v) => `Prelude-Setup-${v}.exe`,
-    primary: true,
   },
-  {
-    id: "linux-appimage",
+  linux: {
     platform: "linux",
-    label: "AppImage",
-    arch: "x86_64",
-    note: "Runs anywhere once you mark it executable. Updates itself in place.",
+    arch: "x86_64 AppImage",
     match: /\.AppImage$/,
     fileName: (v) => `Prelude-${v}.AppImage`,
-    primary: true,
   },
-  {
-    id: "linux-deb",
-    platform: "linux",
-    label: "Debian package",
-    arch: "amd64",
-    note: "For Debian and Ubuntu. Update by installing the next release.",
-    match: /^prelude_.*_amd64\.deb$/,
-    fileName: (v) => `prelude_${v}_amd64.deb`,
-  },
-];
+};
 
 export interface ReleaseAsset {
   name: string;

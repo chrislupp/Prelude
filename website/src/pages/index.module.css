@@ -167,26 +167,6 @@
   text-decoration: none;
 }
 
-.alsoOn {
-  margin: 1.5rem 0 0;
-  font-size: 0.85rem;
-  color: var(--p-dim);
-}
-
-.alsoOn a {
-  color: var(--p-mute);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.alsoOn a:hover {
-  color: var(--p-accent-bright);
-}
-
-.alsoDot {
-  color: var(--p-rule);
-}
-
 .heroShot {
   position: relative;
   margin: clamp(3rem, 6vw, 5rem) auto 0;
@@ -322,51 +302,10 @@
   border-left: 1px solid var(--p-rule);
 }
 
-a.cell:hover {
-  background: rgba(226, 236, 245, 0.03);
-  text-decoration: none;
-  color: inherit;
-}
-
-.cellMine {
-  background: rgba(0, 178, 169, 0.07);
-  box-shadow: inset 0 2px 0 var(--p-accent);
-}
-
-a.cellMine:hover {
-  background: rgba(0, 178, 169, 0.11);
-}
-
-.cellHead {
-  display: flex;
-  align-items: baseline;
-  gap: 0.6rem;
-}
-
 .cellPlatform {
   font-weight: 600;
   font-size: 1rem;
   color: var(--p-text);
-}
-
-.cellTag {
-  font: var(--p-label);
-  letter-spacing: var(--p-label-tracking);
-  text-transform: uppercase;
-  color: var(--p-accent-bright);
-}
-
-.cellFile {
-  font-family: var(--ifm-font-family-monospace);
-  font-size: 0.76rem;
-  color: var(--p-accent-bright);
-  overflow-wrap: anywhere;
-}
-
-.cellMeta {
-  font-family: var(--ifm-font-family-monospace);
-  font-size: 0.7rem;
-  color: var(--p-dim);
 }
 
 .cellNote {
@@ -385,20 +324,10 @@ a.cellMine:hover {
 
 /* ── Checks ───────────────────────────────────────────────────────────── */
 
-.checkRow,
 .checkList {
   list-style: none;
   margin: 0;
   padding: 0;
-}
-
-.checkRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 2rem;
-  margin-top: 1.75rem;
-  padding-top: 1.75rem;
-  border-top: 1px dashed var(--p-rule);
 }
 
 .checkList {
@@ -422,14 +351,6 @@ a.cellMine:hover {
   height: 16px;
   margin-top: 0.15rem;
   color: var(--p-accent);
-}
-
-.stripFine {
-  margin: 1.75rem 0 0;
-  max-width: 46rem;
-  font-size: 0.875rem;
-  line-height: 1.65;
-  color: var(--p-dim);
 }
 
 /* ── Split blocks ─────────────────────────────────────────────────────── */
@@ -486,8 +407,11 @@ a.cellMine:hover {
 }
 
 .secondaryAction {
+  /* Flex drops the whitespace between the label and the arrow, so the gap has
+     to be declared rather than typed. */
   display: inline-flex;
   align-items: center;
+  gap: 0.4rem;
   padding: 0.85rem 1.5rem;
   border: 1px solid var(--p-rule);
   border-radius: 999px;
@@ -530,10 +454,6 @@ a.cellMine:hover {
   .cell + .cell {
     border-left: 0;
     border-top: 1px solid var(--p-rule);
-  }
-
-  .cellMine {
-    box-shadow: inset 2px 0 0 var(--p-accent);
   }
 
   .split {
