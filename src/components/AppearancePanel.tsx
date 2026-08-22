@@ -50,13 +50,13 @@ function ModePreview({ palette, mode }: { palette: Palette; mode: AppearanceMode
 
 function SectionLabel({ children }: { children: string }) {
   return (
-    <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">{children}</p>
+    <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">{children}</p>
   );
 }
 
 /** The card chrome shared by the mode buttons and the palette cards. */
 function choiceClasses(selected: boolean): string {
-  return `flex flex-col gap-2 rounded-lg border p-3 text-left transition ${
+  return `flex flex-col gap-2.5 rounded-lg border p-3 text-left transition ${
     selected
       ? "border-accent-500 bg-accent-500/10"
       : "border-chrome-700 hover:border-chrome-600 hover:bg-chrome-800"
@@ -67,17 +67,17 @@ export default function AppearancePanel() {
   const { theme, appearanceMode, setAppearanceMode, palette, setPaletteId, palettes } = useTheme();
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-12">
       <div>
-        <SectionLabel>Appearance</SectionLabel>
-        <div className="flex gap-3">
+        <SectionLabel>Mode</SectionLabel>
+        <div className="grid grid-cols-3 gap-5">
           {MODES.map((mode) => (
             <button
               key={mode.value}
               onClick={() => setAppearanceMode(mode.value)}
               data-testid={`theme-${mode.value}-btn`}
               aria-pressed={appearanceMode === mode.value}
-              className={`flex-1 ${choiceClasses(appearanceMode === mode.value)}`}
+              className={choiceClasses(appearanceMode === mode.value)}
             >
               <ModePreview palette={palette} mode={mode.value} />
               <span className="text-sm font-medium text-chrome-100">{mode.label}</span>
@@ -88,7 +88,7 @@ export default function AppearancePanel() {
 
       <div>
         <SectionLabel>Theme</SectionLabel>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-5 lg:grid-cols-3">
           {palettes.map((option) => (
             <button
               key={option.id}
@@ -105,7 +105,7 @@ export default function AppearancePanel() {
         </div>
       </div>
 
-      <p className="text-xs text-chrome-400">
+      <p className="max-w-2xl text-xs text-chrome-400">
         Your choice is saved as the default for future launches. Themes cover the app and the
         editor&rsquo;s on-canvas controls; the colors of the elements themselves live under Diagram
         Style.

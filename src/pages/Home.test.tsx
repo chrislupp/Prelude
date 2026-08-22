@@ -48,6 +48,7 @@ function renderHome(onData?: (data: unknown) => void) {
                 onData ? <DiagramPageSpy onData={onData} /> : <div data-testid="diagram-page" />
               } />
               <Route path="/library" element={<div data-testid="library-page" />} />
+              <Route path="/settings" element={<div data-testid="settings-page" />} />
             </Routes>
           </DiagramProvider>
         </DiagramStyleProvider>
@@ -84,18 +85,16 @@ describe("Home", () => {
     expect(capturedData).toHaveProperty("disciplines");
   });
 
-  it("Cmd+, toggles the settings modal", () => {
+  it("Cmd+, goes to the settings page", () => {
     renderHome();
     fireEvent.keyDown(document, { key: ",", metaKey: true });
-    expect(screen.getByTestId("settings-modal")).toBeInTheDocument();
-    fireEvent.keyDown(document, { key: ",", ctrlKey: true });
-    expect(screen.queryByTestId("settings-modal")).not.toBeInTheDocument();
+    expect(screen.getByTestId("settings-page")).toBeInTheDocument();
   });
 
   it("opens settings from the rail", async () => {
     renderHome();
     await userEvent.click(screen.getByRole("button", { name: "Settings" }));
-    expect(screen.getByTestId("settings-modal")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-page")).toBeInTheDocument();
   });
 
   it("names the settings chord on the tooltip, as the rows above do", () => {
@@ -329,12 +328,14 @@ describe("Home shortcuts", () => {
     expect(screen.queryByTestId("diagram-page")).toBeNull();
   });
 
-  it("does not fire behind the settings modal", async () => {
+  // Settings is its own route now, so Home unmounts along with its shortcuts
+  // rather than listening from behind a dialog.
+  it("does not fire once settings has taken the screen", async () => {
     renderHome();
     await userEvent.click(screen.getByRole("button", { name: "Settings" }));
     fireEvent.keyDown(document, { key: "n", metaKey: true });
     expect(screen.queryByTestId("diagram-page")).toBeNull();
-    expect(screen.getByTestId("settings-modal")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-page")).toBeInTheDocument();
   });
 
   // The rail says what each row does; the chord is on the tooltip, where it is

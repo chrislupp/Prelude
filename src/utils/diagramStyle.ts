@@ -198,6 +198,33 @@ export function recolorForDarkCanvas(n2: N2Selection, data: N2Data) {
   lightenElementColors(n2, buildDarkTints(resolved));
 }
 
+// ── Corner radius ──────────────────────────────────────────────────────────
+
+/**
+ * Apply the style's corner radius to every box the layout did not shape itself.
+ *
+ * mdo-n2 fixes `element.radius` in the N2Element constructor, from the
+ * library's own default style rather than from the diagram's. Width and height
+ * are recomputed during layout against the real style; the radius never is. So
+ * `dimensions.cornerRadius` reaches nothing on its own, and every rect is drawn
+ * at the stock 10 whatever the style says.
+ *
+ * Drivers and solvers are left alone: layout overwrites their radius with half
+ * their height to make the pill that identifies them, and that is deliberate.
+ */
+export function applyCornerRadius(n2: N2Selection, data: N2Data) {
+  const { cornerRadius } = data.getResolvedStyle().dimensions;
+  const pills = new Set(
+    walkElements(data.disciplines)
+      .filter(({ el }) => el.type === "driver" || el.type === "solver")
+      .map(({ el }) => el.id),
+  );
+  n2.selectAll<SVGRectElement, unknown>("g.element-group > rect[id]").each(function () {
+    if (pills.has(this.id)) return;
+    d3.select(this).attr("rx", cornerRadius).attr("ry", cornerRadius);
+  });
+}
+
 // ── Container boundaries ───────────────────────────────────────────────────
 
 /** Make group boundaries visually distinct from the elements they contain. */
@@ -422,6 +449,7 @@ export function drawContainerTabs(n2: N2Selection, data: N2Data, morph?: GroupTa
  * mdo-n2's stock output.
  */
 export function applyDiagramStyle(n2: N2Selection, data: N2Data, dark: boolean) {
+  applyCornerRadius(n2, data);
   styleContainerBoundaries(n2, data);
   if (dark) recolorForDarkCanvas(n2, data);
   drawContainerTabs(n2, data);

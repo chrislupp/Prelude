@@ -74,4 +74,60 @@ describe("styleTemplates", () => {
   it("returns no user templates outside Electron", async () => {
     await expect(loadUserStyleTemplates()).resolves.toEqual([]);
   });
+})
+
+describe("built-in geometry", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("states box sizing on every built-in rather than inheriting the layout's", () => {
+    for (const template of BUILTIN_STYLE_TEMPLATES) {
+      const d = template.style.dimensions;
+      expect(d, template.id).toBeDefined();
+      // Roomier than mdo-n2's 8px, which is what reads as crowded.
+      expect(d!.paddingHorizontal!, template.id).toBeGreaterThan(8);
+      expect(d!.minWidth!, template.id).toBeGreaterThanOrEqual(96);
+      expect(d!.maxWidth!, template.id).toBeGreaterThan(d!.minWidth!);
+    }
+  });
+
+  it("gives each built-in its own shape, not only its own colors", () => {
+    const radii = BUILTIN_STYLE_TEMPLATES.map((t) => t.style.dimensions!.cornerRadius);
+    expect(new Set(radii).size).toBe(BUILTIN_STYLE_TEMPLATES.length);
+  });
+});
+
+describe("loadActiveDiagramStyle and built-in definitions", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("re-reads an unedited built-in from the template, not from the stored snapshot", () => {
+    // What a release that predates the geometry left behind.
+    localStorage.setItem(
+      "prelude-diagram-style",
+      JSON.stringify({ baseId: "ink", custom: false, style: {}, boundary: { groupStroke: "#9aa5b1", groupDash: "10 10" } }),
+    );
+    const active = loadActiveDiagramStyle();
+    const ink = BUILTIN_STYLE_TEMPLATES.find((t) => t.id === "ink")!;
+    expect(active.style).toEqual(ink.style);
+    expect(active.custom).toBe(false);
+  });
+
+  it("leaves an edited style exactly as stored", () => {
+    const style = { elements: { driver: { strokeColor: "#ff0000" } } };
+    localStorage.setItem(
+      "prelude-diagram-style",
+      JSON.stringify({ baseId: "ink", custom: true, style, boundary: { groupStroke: "#9aa5b1", groupDash: "10 10" } }),
+    );
+    const active = loadActiveDiagramStyle();
+    expect(active.style).toEqual(style);
+    expect(active.custom).toBe(true);
+  });
+
+  it("leaves a user template alone, whose definition is not loaded yet", () => {
+    const style = { elements: { driver: { strokeColor: "#00ff00" } } };
+    localStorage.setItem(
+      "prelude-diagram-style",
+      JSON.stringify({ baseId: "mine", custom: false, style, boundary: { groupStroke: "#a9c7e8", groupDash: "10 10" } }),
+    );
+    expect(loadActiveDiagramStyle().style).toEqual(style);
+  });
 });

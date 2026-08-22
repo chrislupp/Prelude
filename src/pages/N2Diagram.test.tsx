@@ -5,7 +5,7 @@ import { describe, it, expect, vi } from "vitest";
 import { useLayoutEffect } from "react";
 import { render, screen, act, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Routes, Route } from "react-router";
+import { MemoryRouter, Routes, Route, useLocation } from "react-router";
 import { N2Data, N2Element } from "mdo-n2";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
@@ -122,12 +122,31 @@ describe("N2Diagram", () => {
     expect(svg.__zoom.y).toBe(initialTransform.y - deltaY);
   });
 
-  it("Cmd+, toggles the settings modal", () => {
-    renderDiagram();
+  it("Cmd+, goes to the settings page, saying to come back here", () => {
+    let landedOn: { from?: string } | null = null;
+    function SettingsSpy() {
+      landedOn = useLocation().state as { from?: string } | null;
+      return <div data-testid="settings-page" />;
+    }
+    render(
+      <MemoryRouter initialEntries={["/diagram"]}>
+        <ThemeProvider>
+          <DiagramStyleProvider>
+            <DiagramProvider>
+              <Routes>
+                <Route path="/diagram" element={<N2Diagram />} />
+                <Route path="/settings" element={<SettingsSpy />} />
+              </Routes>
+            </DiagramProvider>
+          </DiagramStyleProvider>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
     fireEvent.keyDown(document, { key: ",", metaKey: true });
-    expect(screen.getByTestId("settings-modal")).toBeInTheDocument();
-    fireEvent.keyDown(document, { key: ",", ctrlKey: true });
-    expect(screen.queryByTestId("settings-modal")).not.toBeInTheDocument();
+    expect(screen.getByTestId("settings-page")).toBeInTheDocument();
+    // The origin rides on the navigation so settings can offer the way back to
+    // the diagram rather than dumping an unsaved one at the home screen.
+    expect(landedOn).toEqual({ from: "/diagram" });
   });
 
   it("applies the stored diagram style template to element strokes", () => {
