@@ -332,14 +332,18 @@ export default function Home() {
             </a>
           </div>
 
-          <div className={styles.heroShot}>
-            <AppWindow
-              wide
-              src="/img/app-connections.png"
-              title="aerostructural-wing.json — Prelude"
-              alt="Prelude with an aerostructural wing diagram open, connecting the optimizer to the structures discipline"
-            />
-          </div>
+        </section>
+
+        {/* Its own block, below the fold: the hero is a full screen, so the
+            screenshot is something you scroll to rather than something already
+            half-showing under the button. */}
+        <section className={styles.shot}>
+          <AppWindow
+            wide
+            src="/img/app-connections.png"
+            title="aerostructural-wing.json — Prelude"
+            alt="Prelude with an aerostructural wing diagram open, connecting the optimizer to the structures discipline"
+          />
         </section>
 
         <section className={styles.section}>
