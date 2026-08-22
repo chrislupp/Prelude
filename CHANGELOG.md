@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Documentation & Infrastructure
 
 - The repository moved from `chrislupp/Catinaccio` to `chrislupp/Prelude`, matching the application's name. The update feed, the release-notes link, and the changelog's release links all name the new repository. GitHub redirects the old URLs, so an already-installed copy keeps updating.
+- Added a public website under `website/`: a landing page that offers the right installer for the visitor's platform, and a documentation section covering installation, a quick start, elements, connections, processes, the element-type library, diagram styles, exporting, the diagram file format, and the keyboard shortcuts. The landing page draws its sample diagram with `mdo-n2`, the same library the app renders with, rather than showing a picture of one. Download links are built from the app's version at deploy time and refreshed from the GitHub releases API on load, so they keep working when the API is unreachable.
+- Added `.github/workflows/pages.yml`, which builds the website on pull requests and publishes it to GitHub Pages on pushes to `main`. A release commit landing on `main` republishes the site, which is what moves the download links to the new version.
 
 ## [0.6.0] - 2026-08-22
 

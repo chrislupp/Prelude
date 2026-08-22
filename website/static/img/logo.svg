@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 12 320 96" role="img" aria-label="Prelude">
+  <defs>
+    <linearGradient id="plg-a" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2dd4cf"/>
+      <stop offset="0.5" stop-color="#4f46c8"/>
+      <stop offset="1" stop-color="#a06ee8"/>
+    </linearGradient>
+    <linearGradient id="plg-b" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#9d6bf0"/>
+      <stop offset="0.5" stop-color="#4338b8"/>
+      <stop offset="1" stop-color="#36d6cd"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke-width="12" stroke-linecap="round">
+    <path stroke="url(#plg-a)" d="M 30 38
+      C 55 22, 80 38, 105 60
+      C 130 82, 155 98, 180 98
+      S 230 82, 255 60
+      C 280 38, 305 22, 330 38"/>
+    <path stroke="url(#plg-b)" d="M 30 82
+      C 55 98, 80 82, 105 60
+      C 130 38, 155 22, 180 22
+      S 230 38, 255 60
+      C 280 82, 305 98, 330 82"/>
+  </g>
+</svg>

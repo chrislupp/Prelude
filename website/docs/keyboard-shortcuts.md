@@ -1,0 +1,75 @@
+---
+id: keyboard-shortcuts
+title: Keyboard shortcuts
+sidebar_position: 11
+---
+
+# Keyboard shortcuts
+
+<kbd>⌘</kbd> on a Mac, <kbd>Ctrl</kbd> everywhere else. Prelude prints the
+shortcut for the keyboard you are actually using, so the app's own labels always
+match your hardware.
+
+## Launch screen
+
+| Shortcut | Action |
+| --- | --- |
+| <kbd>Ctrl/⌘</kbd>+<kbd>N</kbd> | New diagram |
+| <kbd>Ctrl/⌘</kbd>+<kbd>O</kbd> | Open a diagram |
+| <kbd>Ctrl/⌘</kbd>+<kbd>L</kbd> | Element library |
+| <kbd>Ctrl/⌘</kbd>+<kbd>,</kbd> | Settings |
+
+## Tool modes
+
+| Key | Mode |
+| --- | --- |
+| <kbd>V</kbd> | Pan — move around, collapse containers, inspect couplings |
+| <kbd>A</kbd> | Edit — add, edit, select, group |
+| <kbd>C</kbd> | Edit connections |
+| <kbd>X</kbd> | Edit processes |
+| <kbd>E</kbd> | Export |
+| <kbd>T</kbd> | Element types for this diagram |
+
+## The diagram
+
+| Shortcut | Action |
+| --- | --- |
+| <kbd>Ctrl/⌘</kbd>+<kbd>S</kbd> | Save |
+| <kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Save as |
+| <kbd>Ctrl/⌘</kbd>+<kbd>Z</kbd> | Undo |
+| <kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> | Redo |
+| <kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | Back to the launch screen |
+| <kbd>Ctrl/⌘</kbd>+<kbd>,</kbd> | Settings |
+
+## Selection and grouping (Edit mode)
+
+| Shortcut | Action |
+| --- | --- |
+| <kbd>Ctrl/⌘</kbd>+click | Add an element to the selection |
+| Long press | The same, on a touchscreen |
+| <kbd>Ctrl/⌘</kbd>+<kbd>G</kbd> | Wrap the selection in a group |
+| <kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> | Wrap the selection in a partition |
+| <kbd>Esc</kbd> | Clear the selection |
+
+## Processes (Edit processes mode)
+
+| Shortcut | Action |
+| --- | --- |
+| <kbd>Enter</kbd> | Add the drafted process |
+| <kbd>Backspace</kbd> or <kbd>Ctrl/⌘</kbd>+<kbd>Z</kbd> | Take back the last step |
+| <kbd>Esc</kbd> | Discard the draft |
+
+## View
+
+| Shortcut | Action |
+| --- | --- |
+| <kbd>Shift</kbd> or <kbd>Ctrl/⌘</kbd> + <kbd>+</kbd> | Zoom in |
+| <kbd>Shift</kbd> or <kbd>Ctrl/⌘</kbd> + <kbd>−</kbd> | Zoom out |
+| <kbd>Ctrl/⌘</kbd>+<kbd>0</kbd> | Reset zoom |
+| <kbd>1</kbd>–<kbd>9</kbd> | Jump to a saved view (Pan mode) |
+
+:::note
+<kbd>Ctrl/⌘</kbd>+<kbd>H</kbd> is not used: on macOS the system claims it to
+hide the app before the app is ever told about the key, so a shortcut bound
+there would work on two platforms out of three.
+:::
