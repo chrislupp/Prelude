@@ -37,9 +37,11 @@ export const PLATFORM_LABELS: Record<PlatformId, string> = {
 export const DOWNLOADS: Record<PlatformId, DownloadSpec> = {
   macos: {
     platform: "macos",
-    arch: "Apple silicon + Intel",
-    match: /^Prelude-.*universal\.dmg$/,
-    fileName: (v) => `Prelude-${v}-universal.dmg`,
+    arch: "Apple silicon",
+    // Any dmg in the release: the asset name carries the architecture, and
+    // matching it here would mean editing the site every time that changes.
+    match: /\.dmg$/,
+    fileName: (v) => `Prelude-${v}-arm64.dmg`,
   },
   windows: {
     platform: "windows",

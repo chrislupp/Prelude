@@ -275,7 +275,7 @@ jobs:
             fi
           done
 
-      - name: Package universal, signed, and notarized DMG
+      - name: Package the signed, notarized DMG
         working-directory: Prelude
         env:
           CSC_FOR_PULL_REQUEST: ${{ github.event_name == 'pull_request' && 'true' || 'false' }}
@@ -287,9 +287,9 @@ jobs:
         # Bare --mac so the configured targets (dmg + zip) both build. Naming a
         # target here would override the config and drop the zip the macOS
         # updater needs.
-        run: bun run package -- --mac --universal --publish never
+        run: bun run package -- --mac --arm64 --publish never
 
-      - name: Verify universal DMG, signing, and notarization
+      - name: Verify the DMG, its architecture, signing, and notarization
         working-directory: Prelude
         run: |
           set -euo pipefail
@@ -300,13 +300,14 @@ jobs:
 
           APP_EXECUTABLE="$APP_PATH/Contents/MacOS/Prelude"
           test -x "$APP_EXECUTABLE"
+          # Exactly arm64, not merely including it: a universal build would
+          # pass an "is arm64 present" check while shipping the Intel slice
+          # this build deliberately drops, and quietly double the download.
           ARCHITECTURES="$(lipo -archs "$APP_EXECUTABLE")"
-          for required_architecture in x86_64 arm64; do
-            if [[ " $ARCHITECTURES " != *" $required_architecture "* ]]; then
-              echo "::error::$APP_EXECUTABLE is missing the $required_architecture architecture"
-              exit 1
-            fi
-          done
+          if [[ "$ARCHITECTURES" != "arm64" ]]; then
+            echo "::error::$APP_EXECUTABLE reports architectures '$ARCHITECTURES'; expected arm64 only"
+            exit 1
+          fi
 
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
           xcrun stapler validate "$APP_PATH"

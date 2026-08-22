@@ -14,22 +14,25 @@ file — the macOS zip, the Debian package, and every older version — is on th
 
 | Platform | Needs |
 | --- | --- |
-| macOS | macOS 12 (Monterey) or newer. One universal build runs on Apple silicon and Intel. |
+| macOS | macOS 12 (Monterey) or newer, on Apple silicon. Intel Macs are not supported. |
 | Windows | Windows 10 or newer, 64-bit. |
 | Linux | A current 64-bit distribution — Ubuntu 22.04 and newer are what the builds are tested against. |
 
 ## macOS
 
-1. Download **`Prelude-<version>-universal.dmg`**.
+1. Download **`Prelude-<version>-arm64.dmg`**.
 2. Open it and drag **Prelude** into your **Applications** folder.
 3. Eject the disk image and launch Prelude from Applications.
 
 The macOS build is signed with a Developer ID certificate and notarized by
 Apple, so it opens without a Gatekeeper warning.
 
-The **`-universal-mac.zip`** archive is the same application without the disk
-image. It is also the file Prelude's own updater installs from, which is why it
-appears in every release.
+It is built for Apple silicon only. An Intel Mac cannot run it — Rosetta
+translates Intel code for Apple silicon, not the reverse.
+
+The **`-arm64-mac.zip`** archive is the same application without the disk image.
+It is also the file Prelude's own updater installs from, which is why it appears
+in every release.
 
 ## Windows
 

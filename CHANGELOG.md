@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- macOS builds are now Apple silicon only, rather than universal binaries carrying an Intel slice as well. The disk image and update archive are named `-arm64` in place of `-universal`, and the release job fails if the packaged app reports any architecture other than `arm64`.
+
+  **An Intel Mac cannot run this build**, and Rosetta does not help — it translates Intel code for Apple silicon, not the reverse. An Intel install of 0.6.0 or earlier will be offered this release by the updater and should not take it; stay on 0.6.0.
+
 - The repository moved from `chrislupp/Catinaccio` to `chrislupp/Prelude`, matching the application's name. The update feed, the release-notes link, and the changelog's release links all name the new repository. GitHub redirects the old URLs, so an already-installed copy keeps updating.
 - Added a public website under `website/`: a landing page that offers the right installer for the visitor's platform, and a documentation section covering installation, a quick start, elements, connections, processes, the element-type library, diagram styles, exporting, the diagram file format, and the keyboard shortcuts. Download links are built from the app's version at deploy time and refreshed from the GitHub releases API on load, so they keep working when the API is unreachable.
 - The landing page now leads with screenshots of the running app — the connection panel wiring a driver to a discipline, and the export frame sized to a 9 × 5.5 inch figure — each in a window of its own. Headings are set in DM Sans to follow the wordmark.
