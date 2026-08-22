@@ -36,25 +36,16 @@
   pointer-events: none;
 }
 
-/* The margin either side of the text column, which is where the elements come
-   to rest. Nothing is ever placed over a word: the column is exactly the space
-   the text does not occupy, and it clips, so a tile placed past its edge reads
-   as the scatter carrying on beyond the window. */
-.margin {
+/* The whole hero is the scatter's field now, the copy included: a tile may
+   pass behind the words as long as it is on the deep plane, which is dim and
+   far enough out of focus to leave them the sharpest thing on the page. It
+   clips at the hero, so a tile placed past an edge reads as the scatter
+   carrying on beyond the window. */
+.scatter {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  width: max(0px, calc(50% - 31rem));
+  inset: 0;
   overflow: hidden;
   pointer-events: none;
-}
-
-.marginLeft {
-  left: 0;
-}
-
-.marginRight {
-  right: 0;
 }
 
 /* The plane a tile sits in. The scroll position arrives as `--scroll` and each
@@ -64,7 +55,6 @@
 .track {
   position: absolute;
   translate: 0 calc(var(--scroll, 0px) * var(--depth));
-  will-change: translate;
 }
 
 /* An element as the diagram draws it: the type's stroke colour, the label in
@@ -79,9 +69,9 @@
   white-space: nowrap;
 }
 
-/* Six cues per plane, all pointing the same way. Size, stroke, opacity, focus,
-   and shadow have to agree with the parallax rate or the scatter reads as
-   assorted sizes rather than as depth. */
+/* Every cue points the same way. Size, stroke, opacity, focus, and shadow have
+   to agree with the plane's parallax rate or the scatter reads as assorted
+   sizes rather than as depth. */
 .planeNear {
   padding: 0.6rem 1.1rem;
   border-width: 2.5px;
@@ -104,6 +94,14 @@
   font-size: 0.7rem;
   opacity: 0.55;
   filter: blur(1.4px);
+}
+
+.planeDeep {
+  padding: 0.35rem 0.65rem;
+  border-width: 1.25px;
+  font-size: 0.64rem;
+  opacity: 0.28;
+  filter: blur(3px);
 }
 
 .heroCopy {
@@ -364,10 +362,20 @@
   }
 }
 
-/* Below this the margins either side of the text column are too narrow to
-   hold an element, so there is nowhere for the scatter to sit. */
+/* The sharp planes are the ones that must never share space with a word, and
+   below this there is no margin left for them to stand in. The blurred ones
+   stay: they are already behind the text everywhere else on the page. */
 @media (max-width: 1220px) {
-  .margin {
+  .planeNear,
+  .planeMid {
+    display: none;
+  }
+}
+
+/* On a phone the hero is barely wider than the words themselves, and a
+   backdrop of tiles behind them is noise rather than depth. */
+@media (max-width: 700px) {
+  .scatter {
     display: none;
   }
 }

@@ -41,30 +41,31 @@ const TYPE_STYLE = {
 } as const;
 
 /**
- * Three planes, each a consistent set of depth cues: a nearer tile is larger,
- * drawn with a heavier stroke, fully opaque, in focus, and casts further — and
- * it overtakes the page as you scroll, while a far one lags behind it. Getting
- * all six cues to agree is what makes the scatter read as depth rather than as
- * tiles of assorted sizes.
+ * Four planes, each a consistent set of depth cues: a nearer tile is larger,
+ * drawn with a heavier stroke, opaque, in focus, and casts further — and it
+ * overtakes the page as you scroll, while a far one lags behind it. Getting
+ * every cue to agree with the parallax rate is what makes the scatter read as
+ * depth rather than as tiles of assorted sizes.
+ *
+ * `deep` is the plane for anything that passes behind the words. It is dim
+ * enough and far enough out of focus that the copy on top of it stays the
+ * sharpest thing on the page, which is the only reason a tile is allowed
+ * there at all.
  */
 const PLANES = {
   near: { className: "planeNear", depth: -0.16 },
   mid: { className: "planeMid", depth: 0.04 },
   far: { className: "planeFar", depth: 0.2 },
+  deep: { className: "planeDeep", depth: 0.32 },
 } as const;
 
 interface ScatteredElement {
   name: string;
   type: keyof typeof TYPE_STYLE;
   plane: keyof typeof PLANES;
+  /** Which edge `x` is measured from. */
   side: "left" | "right";
-  /**
-   * Distance from the inner edge of the column — the side the text is on — as
-   * a percentage of the column's width. Anchoring inwards keeps the scatter
-   * gathered around the headline at every width, and means a narrowing window
-   * slides a tile off the outer edge rather than chopping the one nearest the
-   * words.
-   */
+  /** Distance from that edge, as a percentage of the hero's width. */
   x: number;
   /** Down from the top of the hero, in rem. */
   y: number;
@@ -72,35 +73,49 @@ interface ScatteredElement {
 }
 
 /**
- * Things that actually turn up on a diagonal, come to rest around the
- * headline: the optimizers that ship in the element library, the solvers that
- * converge a coupled group, and the disciplines they drive. Naming them is the
- * point — "driver" describes a shape, SNOPT tells you what the shape is for.
+ * What turns up on a diagonal, come to rest around the headline: the
+ * optimizers the element library ships, the solvers that converge a coupled
+ * group, and the disciplines they drive. Naming them is the point — "driver"
+ * describes a shape, SNOPT tells you what the shape is for.
  *
- * They sit in the margins either side of the text and never cross it. Two are
- * placed past the edge of their column so the scatter reads as carrying on
- * beyond the window rather than stopping neatly at it.
+ * The rule that keeps the copy readable: anything whose x puts it under the
+ * text is on the `deep` plane. `near` and `mid` stay in the margins either
+ * side, where nothing is printed over them.
  */
 const SCATTER: ScatteredElement[] = [
-  { name: "SNOPT", type: "driver", plane: "near", side: "left", x: 6, y: 1.5, tilt: -8 },
-  { name: "Aerodynamics", type: "explicit", plane: "mid", side: "left", x: 22, y: 7.5, tilt: 6 },
-  { name: "Newton", type: "solver", plane: "far", side: "left", x: 4, y: 13.5, tilt: -3 },
-  { name: "Structures", type: "implicit", plane: "mid", side: "left", x: 30, y: 18, tilt: 7 },
-  { name: "UNO", type: "driver", plane: "near", side: "left", x: 12, y: 24.5, tilt: 4 },
-  { name: "IPOPT", type: "driver", plane: "near", side: "right", x: 10, y: 3, tilt: 7 },
-  { name: "Propulsion", type: "explicit", plane: "far", side: "right", x: 34, y: 9.5, tilt: -5 },
-  { name: "NLBGS", type: "solver", plane: "mid", side: "right", x: 4, y: 15.5, tilt: 6 },
-  { name: "Atmosphere", type: "datablock", plane: "far", side: "right", x: 20, y: 21.5, tilt: -7 },
-  { name: "SLSQP", type: "driver", plane: "mid", side: "right", x: 26, y: 26.5, tilt: 5 },
+  // The margins — sharp, and clear of every word.
+  { name: "SNOPT", type: "driver", plane: "near", side: "left", x: 4, y: 1.5, tilt: -8 },
+  { name: "Aerodynamics", type: "explicit", plane: "mid", side: "left", x: 7, y: 8, tilt: 6 },
+  { name: "Structures", type: "implicit", plane: "mid", side: "left", x: 3, y: 17.5, tilt: 7 },
+  { name: "UNO", type: "driver", plane: "near", side: "left", x: 8, y: 25, tilt: 4 },
+  { name: "Weights", type: "explicit", plane: "mid", side: "left", x: 5, y: 32, tilt: -5 },
+  { name: "IPOPT", type: "driver", plane: "near", side: "right", x: 5, y: 3, tilt: 7 },
+  { name: "Propulsion", type: "explicit", plane: "mid", side: "right", x: 8, y: 10.5, tilt: -5 },
+  { name: "NLBGS", type: "solver", plane: "mid", side: "right", x: 3, y: 19, tilt: 6 },
+  { name: "SLSQP", type: "driver", plane: "near", side: "right", x: 7, y: 26, tilt: 5 },
+  { name: "Performance", type: "explicit", plane: "mid", side: "right", x: 4, y: 33, tilt: 4 },
+
+  // Closing in on the text, still beside it.
+  { name: "Newton", type: "solver", plane: "far", side: "left", x: 17, y: 12.5, tilt: -3 },
+  { name: "Cost", type: "explicit", plane: "far", side: "left", x: 14, y: 22, tilt: 5 },
+  { name: "Geometry", type: "datablock", plane: "far", side: "left", x: 19, y: 29.5, tilt: -6 },
+  { name: "Broyden", type: "solver", plane: "far", side: "right", x: 16, y: 6.5, tilt: 6 },
+  { name: "Efficiency", type: "explicit", plane: "far", side: "right", x: 14, y: 15.5, tilt: -4 },
+  { name: "Trim", type: "implicit", plane: "far", side: "right", x: 18, y: 28, tilt: 7 },
+
+  // Behind the words, where only the deep plane may go.
+  { name: "Thermal", type: "implicit", plane: "deep", side: "left", x: 29, y: 5, tilt: 5 },
+  { name: "Acoustics", type: "explicit", plane: "deep", side: "left", x: 38, y: 14.5, tilt: -6 },
+  { name: "Atmosphere", type: "datablock", plane: "deep", side: "right", x: 31, y: 21.5, tilt: 6 },
+  { name: "DOE", type: "driver", plane: "deep", side: "right", x: 41, y: 10, tilt: -4 },
+  { name: "Mission", type: "explicit", plane: "deep", side: "left", x: 44, y: 30, tilt: 4 },
+  { name: "Krylov", type: "solver", plane: "deep", side: "right", x: 26, y: 33, tilt: -7 },
 ];
 
-function ScatteredElements({ side }: { side: "left" | "right" }) {
+function ScatteredElements() {
   return (
-    <div
-      className={`${styles.margin} ${side === "left" ? styles.marginLeft : styles.marginRight}`}
-      aria-hidden="true"
-    >
-      {SCATTER.filter((element) => element.side === side).map((element) => {
+    <div className={styles.scatter} aria-hidden="true">
+      {SCATTER.map((element) => {
         const { color, pill } = TYPE_STYLE[element.type];
         const plane = PLANES[element.plane];
         return (
@@ -109,7 +124,7 @@ function ScatteredElements({ side }: { side: "left" | "right" }) {
             className={styles.track}
             style={
               {
-                [side === "left" ? "right" : "left"]: `${element.x}%`,
+                [element.side]: `${element.x}%`,
                 top: `${element.y}rem`,
                 "--depth": plane.depth,
               } as React.CSSProperties
@@ -235,8 +250,7 @@ export default function Home() {
       <main className={styles.page}>
         <section className={styles.hero} ref={heroRef}>
           <div className={styles.heroGrid} aria-hidden="true" />
-          <ScatteredElements side="left" />
-          <ScatteredElements side="right" />
+          <ScatteredElements />
 
           <div className={styles.heroCopy}>
             <h1 className={styles.headline}>
