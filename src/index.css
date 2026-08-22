@@ -197,6 +197,31 @@ body,
    Deliberately not applied across the app: inside a dense list an expanded hit
    area overlaps its neighbours, and the wrong row wins. Only free-standing
    controls, which have room to grow, opt in. */
+/* The hue slider's handle. Neutral and hollow, so the spectrum reads through
+   it rather than being fought by a colored thumb, and matching the marker on
+   the saturation square above it. Both engines need naming separately; a
+   grouped selector is dropped whole by whichever one does not recognise it. */
+.hue-slider::-webkit-slider-thumb {
+  appearance: none;
+  height: 1rem;
+  width: 1rem;
+  border-radius: 9999px;
+  border: 2px solid #fff;
+  background: transparent;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55);
+  cursor: pointer;
+}
+
+.hue-slider::-moz-range-thumb {
+  height: 1rem;
+  width: 1rem;
+  border-radius: 9999px;
+  border: 2px solid #fff;
+  background: transparent;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55);
+  cursor: pointer;
+}
+
 @media (pointer: coarse) {
   .touch-roomy {
     gap: 0.5rem;

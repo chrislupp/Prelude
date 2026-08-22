@@ -178,7 +178,7 @@ describe("Settings", () => {
 
     it("editing a color marks the style as custom and persists the override", async () => {
       await openDiagramStyle();
-      fireEvent.change(screen.getByTestId("style-color-driver"), { target: { value: "#ff0000" } });
+      fireEvent.change(screen.getByTestId("style-color-driver-hex"), { target: { value: "#ff0000" } });
       const stored = storedStyle();
       expect(stored.custom).toBe(true);
       expect(stored.style.elements.driver.strokeColor).toBe("#ff0000");
@@ -191,6 +191,44 @@ describe("Settings", () => {
       expect(storedStyle().style.elements.driver.strokeColor).toBe("#ff6347");
     });
 
+    it("offers one notation in the table and the rest in the picker", async () => {
+      await openDiagramStyle();
+      expect(screen.getByTestId("style-color-driver-hex")).toBeInTheDocument();
+      // RGB and HSL used to sit beside the hex in every row; they moved into
+      // the picker, where there is room to state a color properly.
+      expect(screen.queryByTestId("style-color-driver-rgb")).toBeNull();
+      expect(screen.queryByTestId("style-color-driver-hsl")).toBeNull();
+    });
+
+    it("opens the picker from a row's swatch, on the color that row holds", async () => {
+      await openDiagramStyle();
+      await userEvent.click(screen.getByTestId("style-color-driver"));
+      expect(screen.getByRole("dialog", { name: "Driver color" })).toBeInTheDocument();
+      expect((screen.getByTestId("color-picker-hex") as HTMLInputElement).value).toBe("702082");
+    });
+
+    it("a color chosen in the picker persists, and Cancel puts the old one back", async () => {
+      await openDiagramStyle();
+      await userEvent.click(screen.getByTestId("style-color-driver"));
+      fireEvent.change(screen.getByTestId("color-picker-r"), { target: { value: "255" } });
+      await userEvent.click(screen.getByTestId("color-picker-done"));
+      expect(storedStyle().style.elements.driver.strokeColor).toBe("#ff2082");
+      expect((screen.getByTestId("style-color-driver-hex") as HTMLInputElement).value).toBe("#ff2082");
+
+      await userEvent.click(screen.getByTestId("style-color-driver"));
+      fireEvent.change(screen.getByTestId("color-picker-hex"), { target: { value: "#000000" } });
+      await userEvent.click(screen.getByTestId("color-picker-cancel"));
+      expect(storedStyle().style.elements.driver.strokeColor).toBe("#ff2082");
+    });
+
+    it("the picker's Escape closes it without leaving the settings screen", async () => {
+      await openDiagramStyle();
+      await userEvent.click(screen.getByTestId("style-color-boundary"));
+      await userEvent.keyboard("{Escape}");
+      expect(screen.queryByTestId("color-picker")).toBeNull();
+      expect(screen.getByTestId("style-live-preview")).toBeInTheDocument();
+    });
+
     it("accepts shorthand, bare hex, and named CSS colors", async () => {
       await openDiagramStyle();
       fireEvent.change(screen.getByTestId("style-color-explicit-hex"), { target: { value: "#0af" } });
@@ -199,27 +237,6 @@ describe("Settings", () => {
       expect(storedStyle().style.elements.solver.strokeColor).toBe("#1a2b3c");
       fireEvent.change(screen.getByTestId("style-color-datablock-hex"), { target: { value: "tomato" } });
       expect(storedStyle().style.elements.datablock.strokeColor).toBe("#ff6347");
-    });
-
-    it("hex, RGB, and HSL fields stay in sync when any one is edited", async () => {
-      await openDiagramStyle();
-      const hexField = screen.getByTestId("style-color-driver-hex") as HTMLInputElement;
-      const rgbField = screen.getByTestId("style-color-driver-rgb") as HTMLInputElement;
-      const hslField = screen.getByTestId("style-color-driver-hsl") as HTMLInputElement;
-
-      fireEvent.change(rgbField, { target: { value: "255, 0, 0" } });
-      expect(storedStyle().style.elements.driver.strokeColor).toBe("#ff0000");
-      expect(hexField.value).toBe("#ff0000");
-      expect(hslField.value).toBe("0, 100%, 50%");
-
-      fireEvent.change(hslField, { target: { value: "120, 100%, 25%" } });
-      expect(storedStyle().style.elements.driver.strokeColor).toBe("#008000");
-      expect(hexField.value).toBe("#008000");
-      expect(rgbField.value).toBe("0, 128, 0");
-
-      fireEvent.change(hexField, { target: { value: "#0000ff" } });
-      expect(rgbField.value).toBe("0, 0, 255");
-      expect(hslField.value).toBe("240, 100%, 50%");
     });
 
     it("ignores unparseable text and snaps the field back on blur", async () => {
@@ -240,7 +257,7 @@ describe("Settings", () => {
 
     it("Revert edits restores the base template", async () => {
       await openDiagramStyle();
-      fireEvent.change(screen.getByTestId("style-color-driver"), { target: { value: "#ff0000" } });
+      fireEvent.change(screen.getByTestId("style-color-driver-hex"), { target: { value: "#ff0000" } });
       await userEvent.click(screen.getByTestId("style-reset-btn"));
       const stored = storedStyle();
       expect(stored.custom).toBe(false);
@@ -259,7 +276,7 @@ describe("Settings", () => {
         }),
       );
       await openDiagramStyle();
-      expect((screen.getByTestId("style-color-solver") as HTMLInputElement).value).toBe("#112233");
+      expect((screen.getByTestId("style-color-solver-hex") as HTMLInputElement).value).toBe("#112233");
     });
 
     describe("previews", () => {
@@ -285,7 +302,7 @@ describe("Settings", () => {
         // drawing unchanged. Under the dark appearance the preview runs the
         // same recolouring the canvas does, so a darker value would legitimately
         // arrive as a lifted tint.
-        fireEvent.change(screen.getByTestId("style-color-boundary"), { target: { value: "#ffb3b3" } });
+        fireEvent.change(screen.getByTestId("style-color-boundary-hex"), { target: { value: "#ffb3b3" } });
         const after = previewSvg("style-live-preview");
         expect(after).not.toBe(before);
         expect(after).toContain("#ffb3b3");

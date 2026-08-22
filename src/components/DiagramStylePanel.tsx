@@ -2,8 +2,9 @@
 // Copyright 2026 Christopher Lupp
 
 import { useEffect, useState } from "react";
-import { color as parseCssColor, hsl as d3Hsl } from "d3";
 import { useDiagramStyle } from "../context/DiagramStyleContext";
+import { parseColorInput, toHexColor } from "../utils/color";
+import ColorPickerModal from "./ColorPickerModal";
 import StylePreview from "./StylePreview";
 
 const ELEMENT_TYPES = [
@@ -15,49 +16,6 @@ const ELEMENT_TYPES = [
   { key: "solver", label: "Solver" },
   { key: "datablock", label: "Datablock" },
 ] as const;
-
-/** <input type="color"> needs #rrggbb; expand shorthand and drop anything else. */
-function toHexColor(value: string): string {
-  const v = value.trim().toLowerCase();
-  if (/^#[0-9a-f]{6}$/.test(v)) return v;
-  if (/^#[0-9a-f]{3}$/.test(v)) return `#${v[1]}${v[1]}${v[2]}${v[2]}${v[3]}${v[3]}`;
-  return "#000000";
-}
-
-/**
- * Parses anything a user might paste as a color — "#1a2b3c", "#f00", bare hex
- * like "1a2b3c", named colors like "tomato", or "rgb(…)" — to #rrggbb.
- */
-function parseColorInput(value: string): string | null {
-  const v = value.trim();
-  if (!v) return null;
-  const parsed = parseCssColor(v) ?? (/^[0-9a-f]{3}$|^[0-9a-f]{6}$/i.test(v) ? parseCssColor(`#${v}`) : null);
-  return parsed ? parsed.formatHex() : null;
-}
-
-/** Accepts "29, 78, 216" triplets as well as anything parseColorInput takes. */
-function parseRgbInput(value: string): string | null {
-  const m = value.trim().match(/^(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})$/);
-  return parseColorInput(m ? `rgb(${m[1]}, ${m[2]}, ${m[3]})` : value);
-}
-
-/** Accepts "224, 76%, 48%" (with or without %) as well as full CSS colors. */
-function parseHslInput(value: string): string | null {
-  const m = value.trim().match(/^(\d{1,3}(?:\.\d+)?)\s*,\s*(\d{1,3}(?:\.\d+)?)%?\s*,\s*(\d{1,3}(?:\.\d+)?)%?$/);
-  return parseColorInput(m ? `hsl(${m[1]}, ${m[2]}%, ${m[3]}%)` : value);
-}
-
-function formatRgb(hex: string): string {
-  const c = parseCssColor(hex)?.rgb();
-  return c ? `${c.r}, ${c.g}, ${c.b}` : hex;
-}
-
-function formatHsl(hex: string): string {
-  const c = d3Hsl(hex);
-  const h = Number.isNaN(c.h) ? 0 : Math.round(c.h);
-  const s = Number.isNaN(c.s) ? 0 : Math.round(c.s * 100);
-  return `${h}, ${s}%, ${Math.round(c.l * 100)}%`;
-}
 
 function SectionLabel({ children }: { children: string }) {
   return <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">{children}</p>;
@@ -71,24 +29,19 @@ function SectionLabel({ children }: { children: string }) {
  */
 function ColorTextField({
   hex,
-  display,
-  parse,
   onChange,
   widthClass,
   testId,
 }: {
   hex: string;
-  display: (hex: string) => string;
-  parse: (text: string) => string | null;
   onChange: (hex: string) => void;
   widthClass: string;
   testId: string;
 }) {
-  const canonical = display(hex);
-  const [draft, setDraft] = useState(canonical);
+  const [draft, setDraft] = useState(hex);
   useEffect(() => {
-    setDraft((d) => (parse(d) === hex ? d : canonical));
-  }, [hex, canonical, parse]);
+    setDraft((d) => (parseColorInput(d) === hex ? d : hex));
+  }, [hex]);
 
   return (
     <input
@@ -96,10 +49,10 @@ function ColorTextField({
       value={draft}
       onChange={(e) => {
         setDraft(e.target.value);
-        const parsed = parse(e.target.value);
+        const parsed = parseColorInput(e.target.value);
         if (parsed && parsed !== hex) onChange(parsed);
       }}
-      onBlur={() => setDraft(canonical)}
+      onBlur={() => setDraft(hex)}
       onKeyDown={(e) => {
         if (e.key === "Enter") e.currentTarget.blur();
       }}
@@ -111,47 +64,48 @@ function ColorTextField({
 }
 
 /**
- * Widths for one color row, each cut to the longest value it has to hold:
- * "Container boundary", "#00b2a9", "169, 199, 232", "209, 100%, 50%". They add
- * up — with the gaps and the swatch — to less than half the content column, so
- * the two-column layout stays inside its grid track rather than sliding out
- * from under the sticky preview. The fields are also `shrink-0`: as flex items
- * they would otherwise be squeezed under their stated width and clip the value
- * silently rather than overflow visibly.
+ * The hex column, cut to "#00b2a9" and pinned: as a flex item it would
+ * otherwise be squeezed under its stated width and clip the value silently
+ * rather than overflow visibly. The label beside it takes the rest, so a color
+ * row justifies exactly like a number row and the two align without either
+ * being told a width.
  */
-const COLOR_COLS = { label: "w-[7rem] shrink-0", hex: "w-[4rem]", rgb: "w-[6.25rem]", hsl: "w-[6.75rem]" };
-
-/**
- * What one color row adds up to. The number rows are held to it so both end on
- * the same edge — a value box that stopped short of the swatch above it would
- * read as a column that had slipped rather than one that was set.
- */
-const ROW_WIDTH = "max-w-[27.5rem]";
+const HEX_COL = "w-[5.5rem] shrink-0";
 
 function ColorRow({
   label,
   value,
   onChange,
+  onPick,
   testId,
 }: {
   label: string;
   value: string;
   onChange: (color: string) => void;
+  onPick: () => void;
   testId: string;
 }) {
   const hex = toHexColor(value);
   return (
-    <div className="flex items-center gap-1.5">
-      <span className={`${COLOR_COLS.label} text-xs text-chrome-300`}>{label}</span>
-      <ColorTextField hex={hex} display={(h) => h} parse={parseColorInput} onChange={onChange} widthClass={COLOR_COLS.hex} testId={`${testId}-hex`} />
-      <ColorTextField hex={hex} display={formatRgb} parse={parseRgbInput} onChange={onChange} widthClass={COLOR_COLS.rgb} testId={`${testId}-rgb`} />
-      <ColorTextField hex={hex} display={formatHsl} parse={parseHslInput} onChange={onChange} widthClass={COLOR_COLS.hsl} testId={`${testId}-hsl`} />
-      <input
-        type="color"
-        value={hex}
-        onChange={(e) => onChange(e.target.value)}
+    <div className="flex items-center gap-3">
+      <span className="min-w-0 flex-1 truncate text-xs text-chrome-300">{label}</span>
+      <ColorTextField
+        hex={hex}
+        onChange={onChange}
+        widthClass={HEX_COL}
+        testId={`${testId}-hex`}
+      />
+      {/* The swatch is the way into the picker rather than a preview beside a
+          field: a color is chosen by looking at it, and the hex here is for
+          reading one off and pasting one in. */}
+      <button
+        type="button"
+        onClick={onPick}
+        aria-label={`Choose ${label.toLowerCase()} color`}
+        title={`Choose ${label.toLowerCase()} color`}
         data-testid={testId}
-        className="h-7 w-8 shrink-0 cursor-pointer rounded border border-chrome-700 bg-transparent p-0"
+        className="h-7 w-10 shrink-0 rounded border border-chrome-700 transition hover:border-chrome-600 focus:outline-none focus:ring-2 focus:ring-accent-500"
+        style={{ background: hex }}
       />
     </div>
   );
@@ -205,17 +159,19 @@ function NumberField({
  */
 const MEASURE = "mx-auto w-full max-w-[59rem]";
 
-/** A named run of color rows, with the notation columns labelled once above it. */
+/** One row of the color table: what it is called, what it is, and how to set it. */
+interface ColorRowSpec {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (hex: string) => void;
+}
+
+/** A named run of color rows. */
 function ColorGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
       <p className="mb-2.5 text-xs font-medium text-chrome-200">{title}</p>
-      <div className="mb-1.5 flex items-center gap-1.5" aria-hidden>
-        <span className={COLOR_COLS.label} />
-        <span className={`${COLOR_COLS.hex} font-mono text-[9px] uppercase tracking-wider text-chrome-400`}>Hex</span>
-        <span className={`${COLOR_COLS.rgb} font-mono text-[9px] uppercase tracking-wider text-chrome-400`}>RGB</span>
-        <span className={`${COLOR_COLS.hsl} font-mono text-[9px] uppercase tracking-wider text-chrome-400`}>HSL</span>
-      </div>
       <div className="flex flex-col gap-2.5">{children}</div>
     </div>
   );
@@ -248,6 +204,8 @@ export default function DiagramStylePanel() {
 
   const [saving, setSaving] = useState(false);
   const [saveName, setSaveName] = useState("");
+  /** Which row's picker is open, by id — never the row's value. */
+  const [pickingId, setPickingId] = useState<string | null>(null);
 
   const trimmedName = saveName.trim();
   const isDuplicateName = templates.some((t) => t.name.toLowerCase() === trimmedName.toLowerCase());
@@ -259,8 +217,67 @@ export default function DiagramStylePanel() {
     setSaveName("");
   };
 
+  // Rebuilt every render off the live style, so a row — and the picker reading
+  // through one — always states the color currently in force rather than the one
+  // it was opened with.
+  const elementRows: ColorRowSpec[] = ELEMENT_TYPES.map(({ key, label }) => ({
+    id: key,
+    label,
+    value: resolved.elements[key].strokeColor,
+    onChange: (c) => updateStyle({ elements: { [key]: { strokeColor: c } } }),
+  }));
+
+  const markRows: ColorRowSpec[] = [
+    {
+      id: "boundary",
+      label: "Container boundary",
+      value: boundary.groupStroke,
+      onChange: (c) => updateBoundary({ groupStroke: c }),
+    },
+    {
+      id: "connection",
+      label: "Connection line",
+      value: resolved.connection.lineColor,
+      onChange: (c) => updateStyle({ connection: { lineColor: c } }),
+    },
+    {
+      id: "coupling",
+      label: "Coupling point",
+      value: resolved.couplingPoint.stroke,
+      onChange: (c) => updateStyle({ couplingPoint: { stroke: c } }),
+    },
+    {
+      id: "process",
+      label: "Process line",
+      value: resolved.process.lineColor,
+      onChange: (c) => updateStyle({ process: { lineColor: c } }),
+    },
+  ];
+
+  const picking = [...elementRows, ...markRows].find((r) => r.id === pickingId) ?? null;
+
+  const renderRows = (rows: ColorRowSpec[]) =>
+    rows.map((row) => (
+      <ColorRow
+        key={row.id}
+        label={row.label}
+        value={row.value}
+        onChange={row.onChange}
+        onPick={() => setPickingId(row.id)}
+        testId={`style-color-${row.id}`}
+      />
+    ));
+
   return (
     <div className="flex flex-col gap-12">
+      {picking && (
+        <ColorPickerModal
+          label={picking.label}
+          value={picking.value}
+          onChange={picking.onChange}
+          onClose={() => setPickingId(null)}
+        />
+      )}
       {/* The preview leads and then stays: every control below it changes what
           it shows, and a picture you have to scroll back up to is no help in
           deciding whether an edit was an improvement. It carries no heading —
@@ -398,51 +415,15 @@ export default function DiagramStylePanel() {
             eleven: the boxes on the diagonal are one decision, the marks
             between them another. Two columns only where the row fits twice. */}
         <div className="grid grid-cols-1 gap-x-12 gap-y-10 xl:grid-cols-2">
-          <ColorGroup title="Elements">
-            {ELEMENT_TYPES.map(({ key, label }) => (
-              <ColorRow
-                key={key}
-                label={label}
-                value={resolved.elements[key].strokeColor}
-                onChange={(c) => updateStyle({ elements: { [key]: { strokeColor: c } } })}
-                testId={`style-color-${key}`}
-              />
-            ))}
-          </ColorGroup>
-
-          <ColorGroup title="Connections &amp; boundaries">
-            <ColorRow
-              label="Container boundary"
-              value={boundary.groupStroke}
-              onChange={(c) => updateBoundary({ groupStroke: c })}
-              testId="style-color-boundary"
-            />
-            <ColorRow
-              label="Connection line"
-              value={resolved.connection.lineColor}
-              onChange={(c) => updateStyle({ connection: { lineColor: c } })}
-              testId="style-color-connection"
-            />
-            <ColorRow
-              label="Coupling point"
-              value={resolved.couplingPoint.stroke}
-              onChange={(c) => updateStyle({ couplingPoint: { stroke: c } })}
-              testId="style-color-coupling"
-            />
-            <ColorRow
-              label="Process line"
-              value={resolved.process.lineColor}
-              onChange={(c) => updateStyle({ process: { lineColor: c } })}
-              testId="style-color-process"
-            />
-          </ColorGroup>
+          <ColorGroup title="Elements">{renderRows(elementRows)}</ColorGroup>
+          <ColorGroup title="Connections &amp; boundaries">{renderRows(markRows)}</ColorGroup>
         </div>
       </section>
 
       <div className={`grid grid-cols-1 gap-x-12 gap-y-10 xl:grid-cols-2 ${MEASURE}`}>
         <section>
           <SectionLabel>Lines &amp; points</SectionLabel>
-          <div className={`flex flex-col gap-3 ${ROW_WIDTH}`}>
+          <div className="flex flex-col gap-3">
             <NumberField
               label="Connection width"
               value={resolved.connection.lineWidth}
@@ -483,7 +464,7 @@ export default function DiagramStylePanel() {
 
         <section>
           <SectionLabel>Text &amp; shape</SectionLabel>
-          <div className={`flex flex-col gap-3 ${ROW_WIDTH}`}>
+          <div className="flex flex-col gap-3">
             <label className="flex items-center justify-between gap-2">
               <span className="text-xs text-chrome-300">Font family</span>
               <input

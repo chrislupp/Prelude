@@ -1,0 +1,370 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  cmykToHex,
+  hexToCmyk,
+  hexToHsv,
+  hexToRgb,
+  hsvToHex,
+  isLightColor,
+  parseColorInput,
+  rgbToHex,
+  toHexColor,
+} from "../utils/color";
+import type { Cmyk, Rgb } from "../utils/color";
+
+interface ColorPickerModalProps {
+  /** What is being colored — "Driver", "Connection line". Names the dialog. */
+  label: string;
+  /** The color in force when the picker opened; what Cancel goes back to. */
+  value: string;
+  /** Called as the color changes, so the diagram and preview keep up. */
+  onChange: (hex: string) => void;
+  /** Dismiss. Reverting is the dialog's own job, since it holds the snapshot. */
+  onClose: () => void;
+}
+
+const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
+
+/** The six hue stops, so the slider track reads as a full spectrum. */
+const HUE_TRACK =
+  "linear-gradient(to right, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000)";
+
+const fieldClasses =
+  "w-full rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1.5 text-center font-mono text-xs text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500";
+
+/**
+ * One numeric channel. Holds what was typed and commits as soon as it reads as
+ * a number, snapping to the canonical value only on blur or when the color
+ * changes from elsewhere — so a field cannot rewrite itself mid-keystroke.
+ *
+ * That matters more here than anywhere else in the app: whole-percent inks
+ * cannot address every color, so recomputing CMYK from the committed hex on
+ * every keystroke would leave a neighbouring channel twitching by one as you
+ * type into this one.
+ */
+function ChannelField({
+  label,
+  value,
+  max,
+  onCommit,
+  testId,
+}: {
+  label: string;
+  value: number;
+  max: number;
+  onCommit: (n: number) => void;
+  testId: string;
+}) {
+  const canonical = String(value);
+  const [draft, setDraft] = useState(canonical);
+  useEffect(() => {
+    setDraft((d) => (Number(d) === value ? d : canonical));
+  }, [value, canonical]);
+
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="text-center font-mono text-[9px] uppercase tracking-wider text-chrome-400">
+        {label}
+      </span>
+      <input
+        type="text"
+        inputMode="numeric"
+        value={draft}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          const n = Number(e.target.value);
+          if (e.target.value.trim() !== "" && !Number.isNaN(n)) {
+            onCommit(Math.min(max, Math.max(0, Math.round(n))));
+          }
+        }}
+        onBlur={() => setDraft(canonical)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+        }}
+        spellCheck={false}
+        data-testid={testId}
+        className={fieldClasses}
+      />
+    </label>
+  );
+}
+
+/**
+ * The app's color picker: a saturation/value square under a hue slider, with
+ * the same color stated three ways beside it.
+ *
+ * The hex is the color of record and the numbers are derived from it. Typing
+ * into a channel converts that reading back to a hex, which is what the rest of
+ * the app stores — so no rounding is ever accumulated across edits, only
+ * applied once at the point someone states a color in inks or channels.
+ *
+ * The dialog previews live: the diagram behind it, and the style preview above
+ * it, follow every drag. Cancel is what makes that safe, so every way out that
+ * is not Done — the button, Escape, the backdrop — puts the original back.
+ */
+export default function ColorPickerModal({ label, value, onChange, onClose }: ColorPickerModalProps) {
+  const hex = toHexColor(value);
+  // Captured once: `value` follows the live preview, so only a snapshot taken on
+  // open can say what Cancel goes back to.
+  const [original] = useState(() => toHexColor(value));
+  const rgb = hexToRgb(hex);
+  const cmyk = hexToCmyk(hex);
+
+  // Hue and saturation survive a trip through grey or black, which have neither.
+  // Reading them back off the hex each render would swing the square's marker
+  // to red the moment the value reached zero.
+  const [hsv, setHsv] = useState(() => hexToHsv(hex));
+  useEffect(() => {
+    const next = hexToHsv(hex);
+    setHsv((prev) =>
+      hsvToHex(prev) === hex ? prev : { h: next.s === 0 ? prev.h : next.h, s: next.s, v: next.v },
+    );
+  }, [hex]);
+
+  const squareRef = useRef<HTMLDivElement>(null);
+
+  const cancel = () => {
+    if (hex !== original) onChange(original);
+    onClose();
+  };
+  const cancelRef = useRef(cancel);
+  cancelRef.current = cancel;
+
+  useEffect(() => {
+    // Capture, and swallowed: the settings page listens for Escape to leave the
+    // screen and for the settings chord to toggle it. Neither should fire
+    // through an open dialog.
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        e.preventDefault();
+        cancelRef.current();
+      } else if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+        e.stopPropagation();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown, true);
+    return () => document.removeEventListener("keydown", handleKeyDown, true);
+  }, []);
+
+  const setHsvAndEmit = useCallback(
+    (next: { h: number; s: number; v: number }) => {
+      setHsv(next);
+      onChange(hsvToHex(next));
+    },
+    [onChange],
+  );
+
+  const pickFromSquare = useCallback(
+    (clientX: number, clientY: number) => {
+      const box = squareRef.current?.getBoundingClientRect();
+      if (!box || box.width === 0 || box.height === 0) return;
+      setHsvAndEmit({
+        h: hsv.h,
+        s: clamp01((clientX - box.left) / box.width),
+        v: 1 - clamp01((clientY - box.top) / box.height),
+      });
+    },
+    [hsv.h, setHsvAndEmit],
+  );
+
+  const commitRgb = (patch: Partial<Rgb>) => onChange(rgbToHex({ ...rgb, ...patch }));
+  const commitCmyk = (patch: Partial<Cmyk>) => onChange(cmykToHex({ ...cmyk, ...patch }));
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      onPointerDown={cancel}
+      data-testid="color-picker-backdrop"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${label} color`}
+        onPointerDown={(e) => e.stopPropagation()}
+        data-testid="color-picker"
+        className="flex w-[38rem] max-w-full flex-col rounded-xl border border-chrome-700 bg-chrome-900 shadow-2xl shadow-black/40"
+      >
+        <div className="border-b border-chrome-800 px-5 py-3.5">
+          <h2 className="text-sm font-semibold text-chrome-100">{label}</h2>
+        </div>
+
+        <div className="flex gap-5 p-5">
+          <div className="flex w-56 shrink-0 flex-col gap-3">
+            {/* Saturation across, value down — the plane a hue is picked on.
+                Two gradients stacked: white to the hue, then transparent to
+                black over it. */}
+            <div
+              ref={squareRef}
+              role="application"
+              aria-label="Saturation and brightness"
+              tabIndex={0}
+              data-testid="color-picker-square"
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                pickFromSquare(e.clientX, e.clientY);
+              }}
+              onPointerMove={(e) => {
+                if (e.currentTarget.hasPointerCapture(e.pointerId)) pickFromSquare(e.clientX, e.clientY);
+              }}
+              onKeyDown={(e) => {
+                const step = e.shiftKey ? 0.1 : 0.01;
+                const move: Record<string, [number, number]> = {
+                  ArrowLeft: [-step, 0],
+                  ArrowRight: [step, 0],
+                  ArrowUp: [0, step],
+                  ArrowDown: [0, -step],
+                };
+                const d = move[e.key];
+                if (!d) return;
+                e.preventDefault();
+                setHsvAndEmit({ h: hsv.h, s: clamp01(hsv.s + d[0]), v: clamp01(hsv.v + d[1]) });
+              }}
+              className="relative aspect-square w-full cursor-crosshair touch-none rounded-lg border border-chrome-700 focus:outline-none focus:ring-2 focus:ring-accent-500"
+              style={{
+                background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, ${hsvToHex(
+                  { h: hsv.h, s: 1, v: 1 },
+                )})`,
+              }}
+            >
+              <span
+                aria-hidden
+                className="pointer-events-none absolute h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,0.5)]"
+                style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%`, background: hex }}
+              />
+            </div>
+
+            <input
+              type="range"
+              min={0}
+              max={359}
+              value={Math.round(hsv.h)}
+              onChange={(e) => setHsvAndEmit({ ...hsv, h: Number(e.target.value) })}
+              aria-label="Hue"
+              data-testid="color-picker-hue"
+              className="hue-slider h-3.5 w-full cursor-pointer appearance-none rounded-full border border-chrome-700 focus:outline-none focus:ring-2 focus:ring-accent-500"
+              style={{ background: HUE_TRACK }}
+            />
+          </div>
+
+          <div className="flex min-w-0 flex-1 flex-col gap-4">
+            {/* The color whole, twice: as itself and as its code. They belong on
+                one line because they say the same thing — the channel groups
+                below are the color taken apart, which is a different question.
+                A `#` gutter labels the field, so it needs no heading of its own
+                and none of the width one would have given it. */}
+            <div className="flex items-stretch gap-3">
+              <div className="flex h-11 flex-1 overflow-hidden rounded-md border border-chrome-700">
+                <span
+                  className="flex flex-1 items-end justify-center pb-1"
+                  style={{ background: original }}
+                  data-testid="color-picker-original"
+                >
+                  <span
+                    className={`font-mono text-[9px] uppercase tracking-wider ${
+                      isLightColor(original) ? "text-black/55" : "text-white/60"
+                    }`}
+                  >
+                    Was
+                  </span>
+                </span>
+                <span
+                  className="flex flex-1 items-end justify-center pb-1"
+                  style={{ background: hex }}
+                  data-testid="color-picker-new"
+                >
+                  <span
+                    className={`font-mono text-[9px] uppercase tracking-wider ${
+                      isLightColor(hex) ? "text-black/55" : "text-white/60"
+                    }`}
+                  >
+                    Now
+                  </span>
+                </span>
+              </div>
+              <HexField hex={hex} onCommit={onChange} />
+            </div>
+
+            <div>
+              <p className="mb-1.5 font-mono text-[9px] uppercase tracking-wider text-chrome-400">RGB</p>
+              <div className="grid grid-cols-3 gap-2">
+                <ChannelField label="R" value={rgb.r} max={255} onCommit={(r) => commitRgb({ r })} testId="color-picker-r" />
+                <ChannelField label="G" value={rgb.g} max={255} onCommit={(g) => commitRgb({ g })} testId="color-picker-g" />
+                <ChannelField label="B" value={rgb.b} max={255} onCommit={(b) => commitRgb({ b })} testId="color-picker-b" />
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-1.5 font-mono text-[9px] uppercase tracking-wider text-chrome-400">CMYK %</p>
+              <div className="grid grid-cols-4 gap-2">
+                <ChannelField label="C" value={cmyk.c} max={100} onCommit={(c) => commitCmyk({ c })} testId="color-picker-c" />
+                <ChannelField label="M" value={cmyk.m} max={100} onCommit={(m) => commitCmyk({ m })} testId="color-picker-m" />
+                <ChannelField label="Y" value={cmyk.y} max={100} onCommit={(y) => commitCmyk({ y })} testId="color-picker-y" />
+                <ChannelField label="K" value={cmyk.k} max={100} onCommit={(k) => commitCmyk({ k })} testId="color-picker-k" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 border-t border-chrome-800 px-5 py-3.5">
+          <button
+            onClick={cancel}
+            data-testid="color-picker-cancel"
+            className="rounded-md px-3 py-1.5 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={onClose}
+            data-testid="color-picker-done"
+            className="rounded-md bg-accent-500 px-4 py-1.5 text-sm font-medium text-white hover:bg-accent-400"
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The hex, with its `#` held outside the text so the field holds only the six
+ * digits — the part anyone actually types or pastes. It still takes everything
+ * `parseColorInput` takes, so "0af", "tomato", and "rgb(…)" all land, and the
+ * field snaps back to the digits on blur.
+ */
+function HexField({ hex, onCommit }: { hex: string; onCommit: (hex: string) => void }) {
+  const digits = hex.slice(1);
+  const [draft, setDraft] = useState(digits);
+  useEffect(() => {
+    setDraft((d) => (parseColorInput(d) === hex ? d : digits));
+  }, [hex, digits]);
+
+  return (
+    <div className="flex h-11 w-[6.75rem] shrink-0 items-center overflow-hidden rounded-md border border-chrome-700 bg-chrome-950 focus-within:border-accent-500 focus-within:ring-1 focus-within:ring-accent-500">
+      <span aria-hidden className="pl-2 font-mono text-xs text-chrome-400">
+        #
+      </span>
+      <input
+        type="text"
+        value={draft}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          const parsed = parseColorInput(e.target.value);
+          if (parsed && parsed !== hex) onCommit(parsed);
+        }}
+        onBlur={() => setDraft(digits)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+        }}
+        spellCheck={false}
+        aria-label="Hex"
+        data-testid="color-picker-hex"
+        className="w-full min-w-0 bg-transparent px-1.5 font-mono text-xs text-chrome-100 focus:outline-none"
+      />
+    </div>
+  );
+}
