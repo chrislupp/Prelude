@@ -5,7 +5,7 @@ import { create } from "d3";
 import type { Selection } from "d3";
 import { convert, validateInput, N2Data } from "mdo-n2";
 import type { N2Input, N2StyleInput } from "mdo-n2";
-import { applyDiagramStyle } from "./diagramStyle";
+import { applyDiagramStyle, getDiagramStyle, setDiagramStyle } from "./diagramStyle";
 import { applyExtraFields } from "./diagramFile";
 import { walkVisibleElements } from "./elementTree";
 
@@ -34,9 +34,24 @@ const MIN_EXTENT_HEIGHT = 270;
 export interface PreviewOptions {
   /** The active diagram style, so a thumbnail matches what opening it shows. */
   style?: N2StyleInput;
+  /**
+   * Container boundary styling, which lives in the `diagramStyle` module
+   * singleton rather than in the mdo-n2 style. Passing it swaps the singleton
+   * for the length of this one render, so a preview can show a style the app is
+   * not currently wearing — a template card has to draw the template it offers,
+   * not the one already applied.
+   */
+  container?: { groupStroke: string; groupDash: string };
   /** Canvas colour the diagram is drawn against — the live canvas uses chrome-950. */
   background: string;
   dark: boolean;
+  /**
+   * Smallest canvas the diagram is framed against, in diagram units. Defaults
+   * to the thumbnail floor, which holds a shelf of tiles to one shared scale.
+   * Pass zeroes to crop tight instead, which is what a lone preview wants:
+   * there is nothing beside it to keep a scale with.
+   */
+  minExtent?: { width: number; height: number };
 }
 
 /**
@@ -63,6 +78,11 @@ export function renderDiagramPreview(content: string, options: PreviewOptions): 
   }
 
   if (data.disciplines.length === 0) return null;
+
+  const restoreStyle = getDiagramStyle();
+  if (options.container) {
+    setDiagramStyle({ ...restoreStyle, container: { ...options.container } });
+  }
 
   try {
     // Deliberately not export mode: that swaps in the fills meant for paper,
@@ -96,8 +116,10 @@ export function renderDiagramPreview(content: string, options: PreviewOptions): 
 
     // Grow the frame around the diagram rather than moving it, so a small
     // diagram sits in the middle of its tile instead of the top-left corner.
-    const width = Math.max(contentWidth, MIN_EXTENT_WIDTH);
-    const height = Math.max(contentHeight, MIN_EXTENT_HEIGHT);
+    const minWidth = options.minExtent?.width ?? MIN_EXTENT_WIDTH;
+    const minHeight = options.minExtent?.height ?? MIN_EXTENT_HEIGHT;
+    const width = Math.max(contentWidth, minWidth);
+    const height = Math.max(contentHeight, minHeight);
     const x = (contentWidth - width) / 2;
     const y = (contentHeight - height) / 2;
 
@@ -119,6 +141,8 @@ export function renderDiagramPreview(content: string, options: PreviewOptions): 
     return new XMLSerializer().serializeToString(node);
   } catch {
     return null;
+  } finally {
+    setDiagramStyle(restoreStyle);
   }
 }
 

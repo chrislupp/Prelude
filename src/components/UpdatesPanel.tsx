@@ -30,14 +30,14 @@ export default function UpdatesPanel() {
   const busy = state.status === "checking" || state.status === "downloading";
 
   return (
-    <div>
-      <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">Updates</p>
+    <div className="max-w-2xl">
+      <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">Updates</p>
 
       <p className="text-sm text-chrome-200" data-testid="update-current-version">
         Prelude {version || "—"}
       </p>
 
-      <div className="mt-4 flex flex-col gap-2">
+      <div className="mt-5 flex flex-col gap-2.5">
         <label className="flex cursor-pointer items-center gap-2 text-sm text-chrome-200">
           <input
             type="checkbox"
@@ -66,7 +66,7 @@ export default function UpdatesPanel() {
 
       {supported ? (
         <>
-          <div className="mt-4 flex gap-2">
+          <div className="mt-5 flex gap-2">
             <button
               onClick={() => void check()}
               disabled={busy}

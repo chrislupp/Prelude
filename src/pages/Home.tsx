@@ -16,7 +16,6 @@ import {
 } from "../utils/diagramFile";
 import { hasFileStorage } from "../utils/desktop";
 import { ariaKeyShortcut, formatActionShortcut, isActionChord } from "../utils/shortcuts";
-import SettingsModal from "../components/SettingsModal";
 import ErrorDialog from "../components/ErrorDialog";
 import RecentFiles from "../components/RecentFiles";
 
@@ -87,10 +86,7 @@ export default function Home() {
   const { setN2Data, setFilePath } = useDiagram();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [recentFiles, setRecentFiles] = useState<string[]>([]);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [fileError, setFileError] = useState<FileError | null>(null);
-  const settingsOpenRef = useRef(settingsOpen);
-  settingsOpenRef.current = settingsOpen;
   const fileErrorRef = useRef(fileError);
   fileErrorRef.current = fileError;
 
@@ -192,12 +188,9 @@ export default function Home() {
       if (fileErrorRef.current) return;
       if ((e.metaKey || e.ctrlKey) && e.key === ",") {
         e.preventDefault();
-        setSettingsOpen((o) => !o);
+        navigate("/settings");
         return;
       }
-      // The settings modal owns the page while it is up; the rail behind it is
-      // not what the keyboard is pointed at.
-      if (settingsOpenRef.current) return;
       // These carry the action modifier, so no text field has a claim on them
       // and none of them can be typed into one by accident. In a plain browser
       // the chords the browser reserves for itself (⌘N above all) never reach
@@ -255,7 +248,6 @@ export default function Home() {
     // shelf holds what you have already done. Below `md` the rail stacks on top,
     // where its actions spread across the width instead of down it.
     <div className="flex h-full w-full flex-col overflow-hidden bg-chrome-950 md:flex-row">
-      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
       {fileError && (
         <ErrorDialog
           title={fileError.title}
@@ -326,7 +318,7 @@ export default function Home() {
               two axes as the column above. Below `md` the rail is only as tall
               as its contents, so it simply follows the actions. */}
           <button
-            onClick={() => setSettingsOpen(true)}
+            onClick={() => navigate("/settings")}
             aria-label="Settings"
             title={`Settings (${formatActionShortcut(",")})`}
             aria-keyshortcuts={ariaKeyShortcut(",")}

@@ -23,7 +23,6 @@ import ViewControls from "../components/ViewControls";
 import type { SavedView, N2ElementWithTab } from "../utils/diagramFile";
 import { captureGeometry, morphDiagram, appleEase } from "../utils/diagramMorph";
 import type { DiagramGeometry } from "../utils/diagramMorph";
-import SettingsModal from "../components/SettingsModal";
 import { useTheme } from "../context/ThemeContext";
 import { useDiagramStyle } from "../context/DiagramStyleContext";
 import type { ToolMode } from "../components/Toolbar";
@@ -148,7 +147,6 @@ export default function N2Diagram() {
     () => elementTypeChoices(n2Data?.templates ?? [], library),
     [n2Data, library],
   );
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const undoRef = useRef(undo);
   undoRef.current = undo;
   const redoRef = useRef(redo);
@@ -193,6 +191,12 @@ export default function N2Diagram() {
   };
   const handleHomeRef = useRef(handleHome);
   handleHomeRef.current = handleHome;
+
+  // No unsaved-changes prompt: settings is a detour, not an exit. The diagram
+  // stays in context and the page says where to come back to.
+  const openSettings = () => navigate("/settings", { state: { from: "/diagram" } });
+  const openSettingsRef = useRef(openSettings);
+  openSettingsRef.current = openSettings;
 
   // A view whose collapse state differs triggers a full redraw; the camera
   // transition is deferred through this ref and played after the redraw.
@@ -270,7 +274,7 @@ export default function N2Diagram() {
       ) return;
       if ((e.metaKey || e.ctrlKey) && e.key === ",") {
         e.preventDefault();
-        setSettingsOpen((o) => !o);
+        openSettingsRef.current();
         return;
       }
       // Shift as well as the action key: plain ⌘H is the system's Hide on
@@ -2060,7 +2064,7 @@ export default function N2Diagram() {
         onRedo={redo}
         canUndo={canUndo}
         canRedo={canRedo}
-        onSettings={() => setSettingsOpen(true)}
+        onSettings={openSettings}
       />
       {toolMode !== "export" && (
         <ViewControls
@@ -2080,7 +2084,6 @@ export default function N2Diagram() {
           onFitToScreen={handleFitToScreen}
         />
       )}
-      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
       <AddElementMenu
         open={menuAnchor !== null}
         onClose={handleMenuClose}
