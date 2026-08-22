@@ -43,12 +43,31 @@ export const DEFAULT_BOUNDARY: BoundaryStyle = {
   groupDash: DEFAULT_DIAGRAM_STYLE.container.groupDash,
 };
 
+/**
+ * Box geometry every built-in states for itself, rather than inheriting
+ * mdo-n2's.
+ *
+ * The library's defaults leave 8px between a label and the edge of the box
+ * around it, which reads as crowded at any real diagram size — and because
+ * every box sits on the diagonal, box size is also what sets how far apart the
+ * whole diagram is spread. Each template names its own, so shape is part of a
+ * style here and not only color.
+ */
+const CLASSIC_DIMENSIONS: N2StyleInput["dimensions"] = {
+  minWidth: 96,
+  maxWidth: 260,
+  paddingHorizontal: 16,
+  paddingVertical: 34,
+  cornerRadius: 10,
+  strokeWidth: 2,
+};
+
 export const BUILTIN_STYLE_TEMPLATES: DiagramStyleTemplate[] = [
   {
     id: "classic",
     name: "Prelude Classic",
     builtin: true,
-    style: {},
+    style: { dimensions: { ...CLASSIC_DIMENSIONS } },
     boundary: { ...DEFAULT_BOUNDARY },
   },
   {
@@ -68,6 +87,16 @@ export const BUILTIN_STYLE_TEMPLATES: DiagramStyleTemplate[] = [
       connection: { lineColor: "#cbd2d9" },
       couplingPoint: { stroke: "#52606d" },
       process: { lineColor: "#1f2933" },
+      // Drawn rather than rendered: a hairline box with squared-off corners and
+      // the widest margin of the three around its label.
+      dimensions: {
+        minWidth: 104,
+        maxWidth: 280,
+        paddingHorizontal: 20,
+        paddingVertical: 36,
+        cornerRadius: 3,
+        strokeWidth: 1.5,
+      },
     },
     boundary: { groupStroke: "#9aa5b1", groupDash: "10 10" },
   },
@@ -88,6 +117,15 @@ export const BUILTIN_STYLE_TEMPLATES: DiagramStyleTemplate[] = [
       connection: { lineColor: "#cbd5e1" },
       couplingPoint: { stroke: "#475569" },
       process: { lineColor: "#0f172a" },
+      // Heavier stroke and a much rounder corner, to match the colors.
+      dimensions: {
+        minWidth: 104,
+        maxWidth: 260,
+        paddingHorizontal: 18,
+        paddingVertical: 36,
+        cornerRadius: 16,
+        strokeWidth: 2.5,
+      },
     },
     boundary: { groupStroke: "#93c5fd", groupDash: "10 10" },
   },
@@ -98,7 +136,7 @@ const STORAGE_KEY = "prelude-diagram-style";
 const CLASSIC_ACTIVE: ActiveDiagramStyle = {
   baseId: "classic",
   custom: false,
-  style: {},
+  style: { dimensions: { ...CLASSIC_DIMENSIONS } },
   boundary: { ...DEFAULT_BOUNDARY },
 };
 
@@ -137,9 +175,26 @@ export function loadActiveDiagramStyle(): ActiveDiagramStyle {
     if (typeof parsed?.baseId !== "string" || typeof parsed?.style !== "object" || parsed.style === null) {
       return structuredClone(CLASSIC_ACTIVE);
     }
+    const custom = parsed.custom === true;
+    // An unedited built-in is re-read from the template rather than from the
+    // snapshot taken when it was applied. "Not custom" means "whatever this
+    // template says", so a template that gains a setting has to reach the
+    // people already on it — otherwise they keep last release's definition
+    // until they happen to click the card again. An edited style is theirs and
+    // is left exactly as stored, as is a user template, whose definition is not
+    // even loaded yet at this point.
+    const builtin = custom ? undefined : BUILTIN_STYLE_TEMPLATES.find((t) => t.id === parsed.baseId);
+    if (builtin) {
+      return {
+        baseId: builtin.id,
+        custom: false,
+        style: structuredClone(builtin.style),
+        boundary: { ...builtin.boundary },
+      };
+    }
     return {
       baseId: parsed.baseId,
-      custom: parsed.custom === true,
+      custom,
       style: parsed.style,
       boundary: isValidBoundary(parsed.boundary) ? parsed.boundary : { ...DEFAULT_BOUNDARY },
     };

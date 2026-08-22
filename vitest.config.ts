@@ -14,6 +14,18 @@ export default defineConfig({
     // Electron API they touch, so the jsdom environment is incidental to them.
     include: ["src/**/*.test.{ts,tsx}", "electron/**/*.test.ts"],
     setupFiles: ["src/setup-tests.ts"],
+    // The first test in a file that renders a diagram containing an element
+    // pays a one-time cost the others never see: mdo-n2 measures label widths
+    // through a canvas 2D context it creates lazily and memoizes in module
+    // scope, and jsdom answers that with the native canvas addon, so the call
+    // loads the addon and initializes its font stack. Vitest resets modules per
+    // file, so every such file pays it once. It is tens of milliseconds on a
+    // developer machine and has been measured between 0.7s and 18.5s on the
+    // Windows CI runner, which blew the 5s default and failed two tests that
+    // are otherwise among the fastest in the suite. Wait longer rather than
+    // trade away the real text measurement these tests render with.
+    testTimeout: 30000,
+    hookTimeout: 30000,
     poolOptions: {
       forks: {
         // Node 25+ defines a process-wide localStorage that collides with the

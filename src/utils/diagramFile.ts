@@ -209,11 +209,26 @@ export async function openDiagramDialog(): Promise<{ path: string; content: stri
   return { path, content };
 }
 
+/**
+ * Reads a diagram the user picked from the recent list. Resolves to null when
+ * the file is no longer there — the entry is stale and the caller should drop
+ * it (see `removeRecentFile`).
+ */
 export async function readDiagramFile(path: string): Promise<{ path: string; content: string } | null> {
   const result = await openRecent(path);
   if (!result) return null;
   await addRecentFile(result.path);
   return result;
+}
+
+/**
+ * Reads a recent entry without claiming the user opened it. Used to draw the
+ * thumbnails on the home screen: `readDiagramFile` promotes the entry to the
+ * front of the list, so previewing all six would rewrite the recent order into
+ * its own reverse every time the home screen appeared.
+ */
+export async function peekDiagramFile(path: string): Promise<{ path: string; content: string } | null> {
+  return openRecent(path);
 }
 
 /** What to show for a stored identifier: bookmarks carry their own name. */
@@ -248,6 +263,25 @@ export async function addRecentFile(path: string): Promise<void> {
     if (!(await exists(dir))) await mkdir(dir, true);
     const current = await loadRecentFiles();
     const updated = [path, ...current.filter((p) => p !== path)].slice(0, MAX_RECENT);
+    await writeTextFile(await join(dir, "recent.json"), JSON.stringify(updated, null, 2));
+  } catch (e) {
+    console.warn("Failed to update recent files:", e);
+  }
+}
+
+/**
+ * Drops an identifier from the recent list. Used when opening the entry fails:
+ * a file that is gone, or one the host can no longer reach, is not worth
+ * offering again.
+ */
+export async function removeRecentFile(path: string): Promise<void> {
+  if (!hasFileStorage()) return;
+  try {
+    const current = await loadRecentFiles();
+    const updated = current.filter((p) => p !== path);
+    if (updated.length === current.length) return;
+    const dir = await appDataPath();
+    if (!(await exists(dir))) await mkdir(dir, true);
     await writeTextFile(await join(dir, "recent.json"), JSON.stringify(updated, null, 2));
   } catch (e) {
     console.warn("Failed to update recent files:", e);

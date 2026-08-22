@@ -15,16 +15,15 @@ type Rect = { x: number; y: number; width: number; height: number };
 /**
  * The single source of truth for how the N2 *diagram* looks — everything the
  * app layers on top of mdo-n2's element rendering. Swap this template (via
- * {@link setDiagramStyle}) and redraw to restyle every diagram surface: the
- * editor canvas, the export preview, and the exported artifact. It governs the
- * diagram only; UI chrome (toolbar, panels) is styled separately with Tailwind.
+ * {@link setDiagramStyle}) and redraw to restyle the diagram everywhere it is
+ * drawn: the editor canvas, the export preview, and the exported artifact.
+ *
+ * It governs the marks only, not the surface they sit on. The backdrop behind
+ * the diagram is app chrome and comes from the active theme, like the toolbar
+ * and the panels — see `ThemeContext`. Exports carry their own white
+ * background, so the theme never reaches the artifact.
  */
 export interface DiagramStyle {
-  /** Canvas fill behind the diagram, per theme, plus the dimmed export surround. */
-  canvas: {
-    bg: { dark: string; light: string };
-    exportSurround: { dark: string; light: string };
-  };
   /** Group/partition boundary rects. */
   container: {
     groupStroke: string;
@@ -38,9 +37,6 @@ export interface DiagramStyle {
     gap: number; // space between label and boundary line
     hitPad: number; // invisible padding around the label for dragging
   };
-  /** Accent used for in-diagram interaction previews (connections/processes). */
-  editingAccent: string;
-  editingAccentRgb: string; // "r,g,b" for building translucent fills
   /**
    * Recolor rules for the dark canvas: mdo-n2's element colors are tuned for a
    * white sheet, so on the dark canvas each is lifted to a legible tint.
@@ -55,10 +51,6 @@ export interface DiagramStyle {
 }
 
 export const DEFAULT_DIAGRAM_STYLE: DiagramStyle = {
-  canvas: {
-    bg: { dark: "#0f131a", light: "#ffffff" },
-    exportSurround: { dark: "#1a2029", light: "#e5e7eb" },
-  },
   container: {
     groupStroke: "#a9c7e8",
     groupDash: "10 10",
@@ -70,8 +62,6 @@ export const DEFAULT_DIAGRAM_STYLE: DiagramStyle = {
     gap: 4,
     hitPad: 6,
   },
-  editingAccent: "#3b82f6",
-  editingAccentRgb: "59,130,246",
   dark: {
     typeTints: {
       "#00274c": "#a9c7e8", // explicit / group (navy)
@@ -98,11 +88,6 @@ export function getDiagramStyle(): DiagramStyle {
 /** Swap the active diagram style template; redraw the diagram to apply it. */
 export function setDiagramStyle(style: DiagramStyle): void {
   active = style;
-}
-
-/** Translucent form of the editing accent (for hover-preview fills). */
-export function editingAccentAlpha(alpha: number): string {
-  return `rgba(${active.editingAccentRgb},${alpha})`;
 }
 
 function normalizeColor(c: string | null | undefined): string | null {
@@ -211,6 +196,33 @@ export function recolorForDarkCanvas(n2: N2Selection, data: N2Data) {
   themeProcessLinesForDark(n2, resolved);
   themeConnectionLinesForDark(n2, resolved);
   lightenElementColors(n2, buildDarkTints(resolved));
+}
+
+// ── Corner radius ──────────────────────────────────────────────────────────
+
+/**
+ * Apply the style's corner radius to every box the layout did not shape itself.
+ *
+ * mdo-n2 fixes `element.radius` in the N2Element constructor, from the
+ * library's own default style rather than from the diagram's. Width and height
+ * are recomputed during layout against the real style; the radius never is. So
+ * `dimensions.cornerRadius` reaches nothing on its own, and every rect is drawn
+ * at the stock 10 whatever the style says.
+ *
+ * Drivers and solvers are left alone: layout overwrites their radius with half
+ * their height to make the pill that identifies them, and that is deliberate.
+ */
+export function applyCornerRadius(n2: N2Selection, data: N2Data) {
+  const { cornerRadius } = data.getResolvedStyle().dimensions;
+  const pills = new Set(
+    walkElements(data.disciplines)
+      .filter(({ el }) => el.type === "driver" || el.type === "solver")
+      .map(({ el }) => el.id),
+  );
+  n2.selectAll<SVGRectElement, unknown>("g.element-group > rect[id]").each(function () {
+    if (pills.has(this.id)) return;
+    d3.select(this).attr("rx", cornerRadius).attr("ry", cornerRadius);
+  });
 }
 
 // ── Container boundaries ───────────────────────────────────────────────────
@@ -437,6 +449,7 @@ export function drawContainerTabs(n2: N2Selection, data: N2Data, morph?: GroupTa
  * mdo-n2's stock output.
  */
 export function applyDiagramStyle(n2: N2Selection, data: N2Data, dark: boolean) {
+  applyCornerRadius(n2, data);
   styleContainerBoundaries(n2, data);
   if (dark) recolorForDarkCanvas(n2, data);
   drawContainerTabs(n2, data);

@@ -5,11 +5,12 @@ import { describe, it, expect, vi } from "vitest";
 import { useLayoutEffect } from "react";
 import { render, screen, act, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Routes, Route, useLocation } from "react-router";
 import { N2Data, N2Element } from "mdo-n2";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
 import { ThemeProvider } from "../context/ThemeContext";
+import { findPalette } from "../theme/palette";
 import N2Diagram from "./N2Diagram";
 import { BUILTIN_ELEMENT_TEMPLATES } from "../utils/builtinTemplates";
 
@@ -58,6 +59,17 @@ describe("N2Diagram", () => {
     const { container } = renderDiagram();
     const rect = container.querySelector("svg > rect");
     expect(rect).toBeInTheDocument();
+  });
+
+  // The backdrop is app chrome, not part of the diagram, so it follows the
+  // theme rather than the diagram style. Exports carry their own white
+  // background, so no artifact changes with it.
+  it("paints the backdrop with the active theme's page color", () => {
+    localStorage.setItem("prelude-palette", "ocean");
+    const { container } = renderDiagram();
+    const page = findPalette("ocean").modes.dark.chrome[950];
+    expect(container.querySelector("svg > rect")).toHaveAttribute("fill", page);
+    expect((container.querySelector("svg") as SVGSVGElement).style.background).toBe(page);
   });
 
   it("SVG contains a <g id='n2'> transform group", () => {
@@ -110,12 +122,31 @@ describe("N2Diagram", () => {
     expect(svg.__zoom.y).toBe(initialTransform.y - deltaY);
   });
 
-  it("Cmd+, toggles the settings modal", () => {
-    renderDiagram();
+  it("Cmd+, goes to the settings page, saying to come back here", () => {
+    let landedOn: { from?: string } | null = null;
+    function SettingsSpy() {
+      landedOn = useLocation().state as { from?: string } | null;
+      return <div data-testid="settings-page" />;
+    }
+    render(
+      <MemoryRouter initialEntries={["/diagram"]}>
+        <ThemeProvider>
+          <DiagramStyleProvider>
+            <DiagramProvider>
+              <Routes>
+                <Route path="/diagram" element={<N2Diagram />} />
+                <Route path="/settings" element={<SettingsSpy />} />
+              </Routes>
+            </DiagramProvider>
+          </DiagramStyleProvider>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
     fireEvent.keyDown(document, { key: ",", metaKey: true });
-    expect(screen.getByTestId("settings-modal")).toBeInTheDocument();
-    fireEvent.keyDown(document, { key: ",", ctrlKey: true });
-    expect(screen.queryByTestId("settings-modal")).not.toBeInTheDocument();
+    expect(screen.getByTestId("settings-page")).toBeInTheDocument();
+    // The origin rides on the navigation so settings can offer the way back to
+    // the diagram rather than dumping an unsaved one at the home screen.
+    expect(landedOn).toEqual({ from: "/diagram" });
   });
 
   it("applies the stored diagram style template to element strokes", () => {
@@ -151,6 +182,22 @@ describe("N2Diagram", () => {
     });
     const addBtn = container.querySelector(".add-element-btn");
     expect(addBtn).toBeInTheDocument();
+  });
+
+  // The on-canvas controls are drawn in D3, out of reach of a utility class,
+  // so they read the palette directly. A control left on a literal would keep
+  // Prelude's teal on every theme.
+  it("draws the '+' button in the active theme's accent", async () => {
+    localStorage.setItem("prelude-palette", "ember");
+    const { container } = renderDiagram();
+    await act(async () => {
+      await userEvent.keyboard("a");
+    });
+    const ember = findPalette("ember").modes.dark;
+    const circle = container.querySelector(".add-element-btn circle") as SVGCircleElement;
+    expect(circle).toHaveAttribute("fill", ember.accent[500]);
+    expect(circle).toHaveAttribute("stroke", ember.accentForeground);
+    expect(container.querySelector(".add-target-outline")).toHaveAttribute("stroke", ember.accent[500]);
   });
 
   it("'+' button does not appear in pan mode", () => {
@@ -1125,5 +1172,109 @@ describe("morph end state", () => {
     // Diagonal layout: b sits below-right of a, not stacked on the same box
     expect(Number(b.getAttribute("x"))).toBe(Number(a.getAttribute("x")) + Number(a.getAttribute("width")));
     expect(Number(b.getAttribute("y"))).toBe(Number(a.getAttribute("y")) + Number(a.getAttribute("height")));
+  });
+});
+
+describe("N2Diagram leaving for Home", () => {
+  function renderRouted() {
+    return render(
+      <MemoryRouter initialEntries={["/diagram"]}>
+        <ThemeProvider>
+          <DiagramStyleProvider>
+            <DiagramProvider>
+              <Routes>
+                <Route path="/diagram" element={<N2Diagram />} />
+                <Route path="/" element={<div data-testid="home-page" />} />
+              </Routes>
+            </DiagramProvider>
+          </DiagramStyleProvider>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+  }
+
+  it("goes back on the action chord with Shift", () => {
+    renderRouted();
+    fireEvent.keyDown(document, { key: "h", metaKey: true, shiftKey: true });
+    expect(screen.getByTestId("home-page")).toBeInTheDocument();
+  });
+
+  it("takes Ctrl for the same chord", () => {
+    renderRouted();
+    fireEvent.keyDown(document, { key: "h", ctrlKey: true, shiftKey: true });
+    expect(screen.getByTestId("home-page")).toBeInTheDocument();
+  });
+
+  // Plain Cmd+H is Hide on macOS, which the app menu takes before the page is
+  // told about it. Binding it here would work on one platform and look broken
+  // on another, so the bare chord is deliberately left alone.
+  it("leaves the bare chord to the system", () => {
+    renderRouted();
+    fireEvent.keyDown(document, { key: "h", metaKey: true });
+    expect(screen.queryByTestId("home-page")).toBeNull();
+  });
+
+  it("asks before abandoning unsaved changes, like the Home button does", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const { container } = renderRouted();
+
+    // Placing an element is the shortest route to a diagram with edits to lose.
+    await act(async () => {
+      await userEvent.keyboard("a");
+    });
+    const addBtn = container.querySelector(".add-element-btn") as SVGGElement;
+    await act(async () => {
+      addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 100, clientY: 100 }));
+    });
+    await act(async () => {
+      await userEvent.click(screen.getAllByTestId("add-from-template")[0]!);
+    });
+
+    fireEvent.keyDown(document, { key: "h", metaKey: true, shiftKey: true });
+    expect(confirmSpy).toHaveBeenCalled();
+    expect(screen.queryByTestId("home-page")).toBeNull();
+    confirmSpy.mockRestore();
+  });
+});
+
+// The gesture takes either modifier, so it is the same gesture on every
+// keyboard: ⌘ on a Mac, Ctrl on a PC.
+describe("modifier click as multi-select", () => {
+  async function renderTwoElements() {
+    const data = new N2Data();
+    data.disciplines.push(new N2Element("A", "a", "explicit"), new N2Element("B", "b", "explicit"));
+    const { container } = renderDiagramWithData(data);
+    await act(async () => {
+      await userEvent.keyboard("a");
+    });
+    return container;
+  }
+
+  async function clickHandle(container: HTMLElement, init: MouseEventInit) {
+    const handle = container.querySelector(".edit-click-handle") as SVGRectElement;
+    await act(async () => {
+      handle.dispatchEvent(new MouseEvent("click", { bubbles: true, ...init }));
+    });
+  }
+
+  const selected = (container: HTMLElement) => container.querySelectorAll(".select-highlight").length;
+
+  it("selects on Cmd+click", async () => {
+    const container = await renderTwoElements();
+    await clickHandle(container, { metaKey: true });
+    expect(selected(container)).toBe(1);
+  });
+
+  it("selects on Ctrl+click, which is the modifier a PC has", async () => {
+    const container = await renderTwoElements();
+    await clickHandle(container, { ctrlKey: true });
+    expect(selected(container)).toBe(1);
+  });
+
+  it("opens the editor on a plain click instead", async () => {
+    const container = await renderTwoElements();
+    await clickHandle(container, {});
+    expect(selected(container)).toBe(0);
+    expect(screen.getByTestId("add-element-backdrop")).toBeInTheDocument();
   });
 });

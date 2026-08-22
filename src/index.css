@@ -28,7 +28,7 @@
   --color-chrome-800: #1a2029;
   --color-chrome-700: #252d39;
   --color-chrome-600: #333d4d;
-  --color-chrome-400: #5b6878;
+  --color-chrome-400: #738090;
   --color-chrome-300: #8b97a7;
   --color-chrome-200: #c2cad4;
   --color-chrome-100: #e8ecf0;
@@ -38,9 +38,6 @@
   --color-accent-500: #00b2a9;
   --color-accent-400: #2cc8c0;
   --color-accent-300: #7fdedb;
-
-  /* Star highlight for the launch screen */
-  --color-star: #ffd87a;
 }
 
 /* Light theme: the chrome ramp inverts (950 stays "page background",
@@ -61,10 +58,16 @@ html.light {
   --color-accent-300: #0a7d77;
 }
 
+/* The inherited color matters as much as the background. Without it the
+   document default is black, so any element that ends up with no text color of
+   its own — a `text-*` utility naming a step the ramp doesn't define compiles
+   to nothing at all — renders black on the dark shell and is invisible rather
+   than merely wrong. Inheriting primary text makes that failure legible. */
 html,
 body {
   font-family: var(--font-sans);
   background-color: var(--color-chrome-950);
+  color: var(--color-chrome-100);
 }
 
 /* Launch-screen entrance: staggered rise via animation-delay */
@@ -101,13 +104,10 @@ body {
   animation: flyout-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-@keyframes twinkle {
-  0%,
-  100% {
-    opacity: 0.9;
-  }
-  50% {
-    opacity: 0.25;
+@media (prefers-reduced-motion: reduce) {
+  .rise-in,
+  .flyout-in {
+    animation: none;
   }
 }
 
@@ -144,6 +144,27 @@ body {
   margin-left: var(--safe-left);
 }
 
+/* Padding counterparts, for a pane that owns a screen edge rather than floating
+   near one. A margin would pull the pane away from the edge and leave a strip of
+   bare shell beside it; padding keeps the pane's background running all the way
+   out and insets only what is inside. Apply to a wrapper, not to the element
+   carrying `px-*`/`py-*` — these set the whole property, so they do not add. */
+.safe-pt {
+  padding-top: var(--safe-top);
+}
+
+.safe-pr {
+  padding-right: var(--safe-right);
+}
+
+.safe-pb {
+  padding-bottom: var(--safe-bottom);
+}
+
+.safe-pl {
+  padding-left: var(--safe-left);
+}
+
 /* The document itself never scrolls: every screen is a viewport-sized shell
    that scrolls its own inner panes. Pinning the height and clipping the
    overflow keeps a stray oversized child from turning the whole app into a
@@ -176,6 +197,31 @@ body,
    Deliberately not applied across the app: inside a dense list an expanded hit
    area overlaps its neighbours, and the wrong row wins. Only free-standing
    controls, which have room to grow, opt in. */
+/* The hue slider's handle. Neutral and hollow, so the spectrum reads through
+   it rather than being fought by a colored thumb, and matching the marker on
+   the saturation square above it. Both engines need naming separately; a
+   grouped selector is dropped whole by whichever one does not recognise it. */
+.hue-slider::-webkit-slider-thumb {
+  appearance: none;
+  height: 1rem;
+  width: 1rem;
+  border-radius: 9999px;
+  border: 2px solid #fff;
+  background: transparent;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55);
+  cursor: pointer;
+}
+
+.hue-slider::-moz-range-thumb {
+  height: 1rem;
+  width: 1rem;
+  border-radius: 9999px;
+  border: 2px solid #fff;
+  background: transparent;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55);
+  cursor: pointer;
+}
+
 @media (pointer: coarse) {
   .touch-roomy {
     gap: 0.5rem;

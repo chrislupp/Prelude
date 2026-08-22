@@ -87,6 +87,14 @@ validation/conversion, layout, SVG rendering, and export helpers.
 - `N2Diagram` owns D3 zoom/pan through refs; shared diagram state lives in
   `DiagramContext`.
 - Diagram JSON is validated with `mdo-n2` before conversion to `N2Data`.
+- Keyboard shortcuts come from `src/utils/shortcuts.ts`: `isActionChord` to
+  match one, `formatActionShortcut`/`formatKey`/`actionKeyLabel` to name one.
+  Never write ⌘ or Ctrl into a label — the same build ships to both keyboards,
+  so a hard-coded symbol is wrong on one of them. `isActionChord` requires the
+  modifiers not asked for to be absent, which is what keeps ⌘H and ⇧⌘H apart.
+- Before binding a chord, check `electron/menu.ts` and the macOS system
+  shortcuts. A menu accelerator is consumed before the renderer sees the key,
+  so ⌘H (Hide) reaches the page on Windows and Linux and never on macOS.
 
 ### Electron
 
@@ -168,6 +176,10 @@ validation/conversion, layout, SVG rendering, and export helpers.
 - A long press on an element is the touch equivalent of Cmd+click, toggling it
   in the multi-selection. Mouse input returns early: starting a press timer for
   it would turn a slow ordinary click into a selection.
+- The `safe-p*` utilities set the padding of the edge they name, so each must be
+  the only padding on that edge. A `px-`/`py-` on the same element is silently
+  dropped — they lose on source order, not specificity — leaving the pane flush
+  against the window. Put the real padding on a wrapper inside.
 - Hit targets grow only where controls are free-standing (`.touch-roomy`, gated
   on `(pointer: coarse)`), and the gap grows with them. Do not apply this across
   dense lists — an expanded hit area overlaps its neighbours there, so the wrong
@@ -251,6 +263,16 @@ the corresponding release and comparison links at the end of the file.
   release job rather than sign anything. Do not give the Windows job
   `CSC_LINK`: electron-builder reads that variable on every platform and would
   try to sign with an Apple certificate.
+- The Windows `nsis` block sets `oneClick: false`, so the installer is the
+  assisted one with an install-mode page and a directory page. The one-click
+  default installs silently into `%LOCALAPPDATA%` with no way to choose
+  anything, which reads as the app having installed itself somewhere. Keep
+  `perMachine: false`: it is what makes the install-mode page appear at all,
+  with a per-user install preselected and elevation requested only if the user
+  asks for all users. Setting it to `true` removes the choice and forces a UAC
+  prompt on every install — one that names an unknown publisher, since this
+  build is unsigned. `allowToChangeInstallationDirectory` is ignored unless
+  `oneClick` is false, so the two travel together.
 - The release commit and tag are pushed before any installer is built, so a
   build failure leaves a tag behind with no GitHub Release. Recovery depends on
   why the build failed:

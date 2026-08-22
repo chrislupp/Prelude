@@ -6,49 +6,92 @@ import { useNavigate } from "react-router";
 import { validateInput, convert, N2Data } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { useDiagram } from "../context/DiagramContext";
-import { useTheme } from "../context/ThemeContext";
-import { openDiagramDialog, readDiagramFile, loadRecentFiles, diagramFileLabel, applyExtraFields } from "../utils/diagramFile";
-import { getAppVersion, hasFileStorage } from "../utils/desktop";
-import SettingsModal from "../components/SettingsModal";
-import logo from "../assets/prelude_logo.svg";
+import {
+  openDiagramDialog,
+  readDiagramFile,
+  loadRecentFiles,
+  removeRecentFile,
+  diagramFileLabel,
+  applyExtraFields,
+} from "../utils/diagramFile";
+import { hasFileStorage } from "../utils/desktop";
+import { ariaKeyShortcut, formatActionShortcut, isActionChord } from "../utils/shortcuts";
+import ErrorDialog from "../components/ErrorDialog";
+import RecentFiles from "../components/RecentFiles";
 
 const MAX_DIAGRAM_FILE_BYTES = 10 * 1024 * 1024;
 
-// Deterministic pseudo-random starfield so the backdrop is stable per launch
-const STARS = Array.from({ length: 90 }, (_, i) => {
-  const h = Math.sin(i * 127.1) * 43758.5453;
-  const r = (n: number) => {
-    const v = Math.sin(i * 311.7 + n * 74.7) * 43758.5453;
-    return v - Math.floor(v);
-  };
-  return {
-    x: (h - Math.floor(h)) * 100,
-    y: r(1) * 100,
-    size: 1 + r(2) * 1.6,
-    delay: r(3) * 6,
-    duration: 3 + r(4) * 5,
-    bright: r(5) > 0.8,
-  };
-});
+/** What the error dialog is currently saying, or null when nothing is wrong. */
+interface FileError {
+  title?: string;
+  message: string;
+  detail?: string;
+}
+
+interface RailActionProps {
+  label: string;
+  hint: string;
+  /** The letter of the action chord, e.g. "n" for ⌘N. */
+  shortcutKey: string;
+  /** The one action the page is really offering; every other row stays quiet. */
+  primary?: boolean;
+  onClick: () => void;
+  delay: number;
+  icon: React.ReactNode;
+}
+
+/**
+ * One row of the rail. The label is also the accessible name: the hint
+ * describes the action rather than names it, and folding both into the name
+ * would read the row out as a sentence.
+ *
+ * The shortcut is on the tooltip rather than on a keycap in the row. A keycap
+ * is a permanent reminder of something you only need to be told once, and it
+ * has to be read every time the row is. `aria-keyshortcuts` keeps it reachable
+ * where there is no pointer to hover with.
+ */
+function RailAction({ label, hint, shortcutKey, primary, onClick, delay, icon }: RailActionProps) {
+  return (
+    <button
+      onClick={onClick}
+      aria-label={label}
+      title={`${label} (${formatActionShortcut(shortcutKey)})`}
+      aria-keyshortcuts={ariaKeyShortcut(shortcutKey)}
+      style={{ animationDelay: `${delay}ms` }}
+      className={`rise-in group flex items-center gap-3 rounded-lg border px-3 py-3 text-left transition ${
+        primary
+          ? "border-accent-500/40 bg-accent-500/10 hover:border-accent-500/70 hover:bg-accent-500/20"
+          : "border-chrome-800 hover:border-chrome-600 hover:bg-chrome-800"
+      }`}
+    >
+      <span
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition ${
+          primary
+            ? "bg-accent-500/25 text-accent-300 group-hover:bg-accent-500/35"
+            : "bg-chrome-800 text-chrome-300 group-hover:bg-chrome-700 group-hover:text-accent-400"
+        }`}
+      >
+        {icon}
+      </span>
+      <span className="flex min-w-0 flex-col">
+        <span className="text-sm font-semibold text-chrome-100">{label}</span>
+        <span className="text-xs leading-snug text-chrome-400">{hint}</span>
+      </span>
+    </button>
+  );
+}
 
 export default function Home() {
   const navigate = useNavigate();
   const { setN2Data, setFilePath } = useDiagram();
-  const { theme } = useTheme();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [recentFiles, setRecentFiles] = useState<string[]>([]);
-  const [version, setVersion] = useState("");
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const settingsOpenRef = useRef(settingsOpen);
-  settingsOpenRef.current = settingsOpen;
+  const [fileError, setFileError] = useState<FileError | null>(null);
+  const fileErrorRef = useRef(fileError);
+  fileErrorRef.current = fileError;
 
   useEffect(() => {
     loadRecentFiles().then(setRecentFiles).catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    // Resolves to "" on hosts that cannot report a version; the footer omits it.
-    getAppVersion().then(setVersion).catch(() => {});
   }, []);
 
   const handleNew = () => {
@@ -57,13 +100,18 @@ export default function Home() {
     navigate("/diagram");
   };
 
-  const loadContent = (content: string, path: string | null) => {
+  const loadContent = (content: string, path: string | null, name?: string) => {
+    const subject = name ? `“${name}”` : "That file";
     try {
       const json = JSON.parse(content);
 
       const validation = validateInput(json);
       if (!validation.valid) {
-        alert(`Invalid file:\n${validation.errors.join("\n")}`);
+        setFileError({
+          title: "Not a diagram",
+          message: `${subject} is not a valid N2 diagram.`,
+          detail: validation.errors.join("\n"),
+        });
         return;
       }
 
@@ -77,7 +125,11 @@ export default function Home() {
       setFilePath(path);
       navigate("/diagram");
     } catch (err) {
-      alert(`Failed to load file: ${(err as Error).message}`);
+      setFileError({
+        title: "Could not read file",
+        message: `${subject} is not valid JSON.`,
+        detail: (err as Error).message,
+      });
     }
   };
 
@@ -85,36 +137,78 @@ export default function Home() {
     if (hasFileStorage()) {
       try {
         const result = await openDiagramDialog();
-        if (result) loadContent(result.content, result.path);
+        if (result) loadContent(result.content, result.path, diagramFileLabel(result.path).name);
       } catch (err) {
-        alert(`Failed to open file: ${(err as Error).message}`);
+        setFileError({
+          title: "Could not open file",
+          message: "That file could not be opened.",
+          detail: (err as Error).message,
+        });
       }
     } else {
       fileInputRef.current?.click();
     }
   };
 
+  /**
+   * A recent entry that no longer opens is dropped from the list rather than
+   * left behind to fail again — a file that has been moved, renamed, or deleted
+   * cannot be recovered by clicking it a second time.
+   */
+  const forgetRecent = (path: string) => {
+    setRecentFiles((current) => current.filter((p) => p !== path));
+    removeRecentFile(path).catch(() => {});
+  };
+
   const handleOpenRecent = async (path: string) => {
+    const { name } = diagramFileLabel(path);
     try {
       const result = await readDiagramFile(path);
-      if (result) loadContent(result.content, result.path);
+      if (!result) {
+        forgetRecent(path);
+        setFileError({
+          message: `“${name}” could not be found. It may have been moved or deleted.`,
+        });
+        return;
+      }
+      loadContent(result.content, result.path, name);
     } catch (err) {
-      alert(`Failed to open file: ${(err as Error).message}`);
+      forgetRecent(path);
+      setFileError({
+        title: "Could not open file",
+        message: `“${name}” could not be opened.`,
+        detail: (err as Error).message,
+      });
     }
   };
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // The error dialog is modal: it handles its own keys and swallows the rest.
+      if (fileErrorRef.current) return;
       if ((e.metaKey || e.ctrlKey) && e.key === ",") {
         e.preventDefault();
-        setSettingsOpen((o) => !o);
+        navigate("/settings");
         return;
       }
-      if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (settingsOpenRef.current) return;
-      if (e.key === "n") handleNew();
-      if (e.key === "o") handleOpen();
-      if (e.key === "l") navigate("/library");
+      // These carry the action modifier, so no text field has a claim on them
+      // and none of them can be typed into one by accident. In a plain browser
+      // the chords the browser reserves for itself (⌘N above all) never reach
+      // the page at all; the buttons are the way in there.
+      if (isActionChord(e, "n")) {
+        e.preventDefault();
+        handleNew();
+        return;
+      }
+      if (isActionChord(e, "o")) {
+        e.preventDefault();
+        handleOpen();
+        return;
+      }
+      if (isActionChord(e, "l")) {
+        e.preventDefault();
+        navigate("/library");
+      }
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
@@ -125,17 +219,23 @@ export default function Home() {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > MAX_DIAGRAM_FILE_BYTES) {
-      alert("File exceeds the 10 MB import limit");
+      setFileError({
+        title: "File too large",
+        message: `“${file.name}” is over the 10 MB limit.`,
+      });
       e.target.value = "";
       return;
     }
 
     const reader = new FileReader();
     reader.onload = () => {
-      loadContent(reader.result as string, null);
+      loadContent(reader.result as string, null, file.name);
     };
     reader.onerror = () => {
-      alert("Failed to read file");
+      setFileError({
+        title: "Could not read file",
+        message: `“${file.name}” could not be read.`,
+      });
     };
     reader.readAsText(file);
 
@@ -144,188 +244,162 @@ export default function Home() {
   };
 
   return (
-    <div className="relative flex h-screen w-screen items-center justify-center overflow-hidden bg-chrome-950">
-      {/* Sky gradient: night for dark, hazy morning for light */}
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            theme === "dark"
-              ? "radial-gradient(120% 90% at 50% 110%, #0d2240 0%, #0b1526 45%, #0b0e14 100%)"
-              : "radial-gradient(120% 90% at 50% 110%, #dce7f3 0%, #e8eef5 45%, #eef1f5 100%)",
-        }}
-      />
-      {/* Starfield only comes out at night */}
-      {theme === "dark" && (
-        <div className="pointer-events-none absolute inset-0" aria-hidden>
-          {STARS.map((s, i) => (
-            <span
-              key={i}
-              className="absolute rounded-full"
-              style={{
-                left: `${s.x}%`,
-                top: `${s.y}%`,
-                width: s.size,
-                height: s.size,
-                background: s.bright ? "var(--color-star)" : "#c2cad4",
-                animation: `twinkle ${s.duration}s ease-in-out ${s.delay}s infinite`,
-              }}
-            />
-          ))}
-        </div>
-      )}
-      {/* Faint N2 diagonal motif */}
-      <svg
-        className="pointer-events-none absolute -right-24 -top-24 h-[28rem] w-[28rem] text-chrome-100 opacity-[0.05]"
-        viewBox="0 0 200 200"
-        aria-hidden
-      >
-        {[0, 1, 2, 3].map((i) => (
-          <rect key={i} x={i * 45 + 5} y={i * 45 + 5} width="40" height="22" rx="6" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        ))}
-        <path d="M70 16 H115 V61" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        <circle cx="115" cy="16" r="4" fill="currentColor" />
-        <path d="M50 106 H25 V72" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        <circle cx="25" cy="106" r="4" fill="currentColor" />
-      </svg>
-
-      {/* App settings */}
-      <button
-        onClick={() => setSettingsOpen(true)}
-        aria-label="Settings"
-        title="Settings"
-        className="safe-t safe-r absolute right-4 top-4 rounded-lg p-2 text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100"
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-          <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-        </svg>
-      </button>
-      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
-
-      <div className="relative flex flex-col items-center">
-        <img
-          src={logo}
-          alt=""
-          className="rise-in h-20 w-auto"
-          style={{ animationDelay: "0ms", filter: "drop-shadow(0 0 24px rgba(99,82,210,0.4))" }}
+    // Two panes, each scrolling itself: the rail holds what you can do, the
+    // shelf holds what you have already done. Below `md` the rail stacks on top,
+    // where its actions spread across the width instead of down it.
+    <div className="flex h-full w-full flex-col overflow-hidden bg-chrome-950 md:flex-row">
+      {fileError && (
+        <ErrorDialog
+          title={fileError.title}
+          message={fileError.message}
+          detail={fileError.detail}
+          onDismiss={() => setFileError(null)}
         />
-        <h1
-          className="rise-in mt-5 text-5xl font-bold tracking-tight text-chrome-100"
-          style={{ animationDelay: "80ms" }}
-        >
-          Prelude
-        </h1>
-        <p
-          className="rise-in mt-2 font-mono text-sm tracking-[0.25em] text-accent-400 uppercase"
-          style={{ animationDelay: "140ms" }}
-        >
-          N2 Diagram Editor
-        </p>
+      )}
 
-        <div className="rise-in mt-12 flex gap-4" style={{ animationDelay: "220ms" }}>
+      <aside className="safe-pt safe-pb safe-pl shrink-0 overflow-y-auto border-b border-chrome-800 bg-chrome-900 md:w-72 md:border-b-0 md:border-r">
+        {/* No wordmark at the head of the rail: the window title bar already
+            carries the app's name, and repeating it here would spend the top of
+            the screen saying what the screen is rather than what it offers. The
+            padding matches the shelf's, so the first action lines up with the
+            heading beside it. */}
+        <div className="flex h-full flex-col px-5 py-7 md:py-8">
+          <nav className="grid grid-cols-1 gap-2 sm:grid-cols-3 md:grid-cols-1">
+            <RailAction
+              label="New"
+              hint="Start a blank diagram"
+              shortcutKey="n"
+              primary
+              onClick={handleNew}
+              delay={0}
+              icon={
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-4.5 w-4.5">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+              }
+            />
+            <RailAction
+              label="Open"
+              hint="Open a saved diagram"
+              shortcutKey="o"
+              onClick={handleOpen}
+              delay={50}
+              icon={
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
+                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                </svg>
+              }
+            />
+            <RailAction
+              label="Library"
+              hint="Edit element types"
+              shortcutKey="l"
+              onClick={() => navigate("/library")}
+              delay={100}
+              icon={
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
+                  <rect x="3" y="3" width="7" height="7" />
+                  <rect x="14" y="3" width="7" height="7" />
+                  <rect x="3" y="14" width="7" height="7" />
+                  <rect x="14" y="14" width="7" height="7" />
+                </svg>
+              }
+            />
+          </nav>
+
+          {/* Last in the column and close to its bottom edge, with nothing
+              drawn around it. The empty rail between here and the actions is
+              the separation; a rule across it made a footer band out of a
+              single quiet row. The negative margin spends part of the column's
+              own bottom padding to sit lower than the rhythm would otherwise
+              put it, and the transparent border pays for the one the action
+              rows draw, which is what keeps this icon and label on the same
+              two axes as the column above. Below `md` the rail is only as tall
+              as its contents, so it simply follows the actions. */}
           <button
-            onClick={handleNew}
-            aria-label="New"
-            className="group flex w-56 flex-col items-start gap-3 rounded-xl border border-chrome-700 bg-chrome-900/80 p-5 text-left backdrop-blur transition hover:border-accent-500/60 hover:bg-chrome-800"
+            onClick={() => navigate("/settings")}
+            aria-label="Settings"
+            title={`Settings (${formatActionShortcut(",")})`}
+            aria-keyshortcuts={ariaKeyShortcut(",")}
+            className="rise-in -mb-4 mt-8 flex w-full items-center gap-3 rounded-lg border border-transparent px-3 py-1.5 text-left text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100 md:mt-auto"
+            style={{ animationDelay: "150ms" }}
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-500/15 text-accent-400 transition group-hover:bg-accent-500/25">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-5 w-5">
-                <line x1="12" y1="5" x2="12" y2="19" />
-                <line x1="5" y1="12" x2="19" y2="12" />
+            {/* Only as tall as the gear, but the full 32px wide the action rows
+                give their icon plates, which is what holds the column's icon
+                axis while keeping this row shorter than they are. */}
+            <span className="flex h-5 w-8 shrink-0 items-center justify-center">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
               </svg>
             </span>
-            <span className="text-base font-semibold text-chrome-100">New</span>
-            <span className="flex w-full items-center justify-between text-xs text-chrome-400">
-              Start a blank diagram
-              <kbd className="rounded border border-chrome-700 bg-chrome-950 px-1.5 py-0.5 font-mono text-[10px] text-chrome-300">N</kbd>
-            </span>
-          </button>
-
-          <button
-            onClick={handleOpen}
-            aria-label="Open"
-            className="group flex w-56 flex-col items-start gap-3 rounded-xl border border-chrome-700 bg-chrome-900/80 p-5 text-left backdrop-blur transition hover:border-accent-500/60 hover:bg-chrome-800"
-          >
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-500/15 text-accent-400 transition group-hover:bg-accent-500/25">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-              </svg>
-            </span>
-            <span className="text-base font-semibold text-chrome-100">Open</span>
-            <span className="flex w-full items-center justify-between text-xs text-chrome-400">
-              Load a diagram JSON
-              <kbd className="rounded border border-chrome-700 bg-chrome-950 px-1.5 py-0.5 font-mono text-[10px] text-chrome-300">O</kbd>
-            </span>
-          </button>
-
-          <button
-            onClick={() => navigate("/library")}
-            aria-label="Library"
-            className="group flex w-56 flex-col items-start gap-3 rounded-xl border border-chrome-700 bg-chrome-900/80 p-5 text-left backdrop-blur transition hover:border-accent-500/60 hover:bg-chrome-800"
-          >
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-500/15 text-accent-400 transition group-hover:bg-accent-500/25">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-                <rect x="3" y="3" width="7" height="7" />
-                <rect x="14" y="3" width="7" height="7" />
-                <rect x="3" y="14" width="7" height="7" />
-                <rect x="14" y="14" width="7" height="7" />
-              </svg>
-            </span>
-            <span className="text-base font-semibold text-chrome-100">Library</span>
-            <span className="flex w-full items-center justify-between text-xs text-chrome-400">
-              Edit element types
-              <kbd className="rounded border border-chrome-700 bg-chrome-950 px-1.5 py-0.5 font-mono text-[10px] text-chrome-300">L</kbd>
-            </span>
+            <span className="text-sm">Settings</span>
           </button>
         </div>
+      </aside>
 
-        {recentFiles.length > 0 && (
-          <div className="rise-in mt-8 w-[44rem]" style={{ animationDelay: "280ms" }} data-testid="recent-files">
-            <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">
+      <main className="min-h-0 flex-1">
+        <div className="safe-pt safe-pb safe-pr h-full overflow-y-auto">
+          <div className="px-6 py-7 md:px-8 md:py-8">
+            <p
+              className="rise-in mb-4 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400"
+              style={{ animationDelay: "120ms" }}
+            >
               Recent
             </p>
-            <ul className="flex flex-col gap-1">
-              {recentFiles.map((path) => (
-                <li key={path}>
-                  <button
-                    onClick={() => handleOpenRecent(path)}
-                    className="group flex w-full items-center gap-2 rounded-lg border border-transparent px-2.5 py-1.5 text-left transition hover:border-chrome-700 hover:bg-chrome-900/80"
-                    title={diagramFileLabel(path).name}
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5 shrink-0 text-chrome-400 group-hover:text-accent-400">
-                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                      <polyline points="14 2 14 8 20 8" />
-                    </svg>
-                    <span className="truncate text-xs text-chrome-300 group-hover:text-chrome-100">
-                      {diagramFileLabel(path).name}
-                    </span>
-                    <span className="ml-auto truncate pl-3 font-mono text-[10px] text-chrome-400/70">
-                      {diagramFileLabel(path).location}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+
+            {recentFiles.length > 0 ? (
+              <RecentFiles paths={recentFiles} onOpen={handleOpenRecent} />
+            ) : (
+              // An empty shelf is drawn as the thing that would fill it: a
+              // matrix with its diagonal laid out and nothing connected yet.
+              // It occupies the space a first tile would, so the pane reads as
+              // waiting rather than as broken.
+              <div
+                className="rise-in flex max-w-lg items-center gap-6 rounded-xl border border-dashed border-chrome-700 px-6 py-8"
+                style={{ animationDelay: "180ms" }}
+                data-testid="recent-empty"
+              >
+                <svg viewBox="0 0 96 96" aria-hidden="true" className="h-24 w-24 shrink-0">
+                  {[0, 1, 2, 3].map((row) =>
+                    [0, 1, 2, 3].map((col) => (
+                      <rect
+                        key={`${row}-${col}`}
+                        x={col * 24 + 0.5}
+                        y={row * 24 + 0.5}
+                        width={23}
+                        height={23}
+                        strokeWidth={1}
+                        className={
+                          row === col
+                            ? "fill-accent-500/20 stroke-accent-500/50"
+                            : "fill-none stroke-chrome-700"
+                        }
+                      />
+                    )),
+                  )}
+                </svg>
+                <div>
+                  <p className="text-sm font-medium text-chrome-200">Nothing here yet</p>
+                  <p className="mt-1.5 text-xs leading-relaxed text-chrome-400">
+                    New starts a blank diagram. Open loads one you already have.
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
-        )}
+        </div>
+      </main>
 
-        <p
-          className="rise-in mt-14 font-mono text-[11px] text-chrome-400/70"
-          style={{ animationDelay: "320ms" }}
-        >
-          {version ? `v${version} · ` : ""}Apache-2.0
-        </p>
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".json"
-          className="hidden"
-          onChange={handleFileChange}
-          data-testid="file-input"
-        />
-      </div>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json"
+        className="hidden"
+        onChange={handleFileChange}
+        data-testid="file-input"
+      />
     </div>
   );
 }

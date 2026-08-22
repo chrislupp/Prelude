@@ -2,8 +2,10 @@
 // Copyright 2026 Christopher Lupp
 
 import { useEffect, useState } from "react";
-import { color as parseCssColor, hsl as d3Hsl } from "d3";
 import { useDiagramStyle } from "../context/DiagramStyleContext";
+import { parseColorInput, toHexColor } from "../utils/color";
+import ColorPickerModal from "./ColorPickerModal";
+import StylePreview from "./StylePreview";
 
 const ELEMENT_TYPES = [
   { key: "explicit", label: "Explicit discipline" },
@@ -15,51 +17,8 @@ const ELEMENT_TYPES = [
   { key: "datablock", label: "Datablock" },
 ] as const;
 
-/** <input type="color"> needs #rrggbb; expand shorthand and drop anything else. */
-function toHexColor(value: string): string {
-  const v = value.trim().toLowerCase();
-  if (/^#[0-9a-f]{6}$/.test(v)) return v;
-  if (/^#[0-9a-f]{3}$/.test(v)) return `#${v[1]}${v[1]}${v[2]}${v[2]}${v[3]}${v[3]}`;
-  return "#000000";
-}
-
-/**
- * Parses anything a user might paste as a color — "#1a2b3c", "#f00", bare hex
- * like "1a2b3c", named colors like "tomato", or "rgb(…)" — to #rrggbb.
- */
-function parseColorInput(value: string): string | null {
-  const v = value.trim();
-  if (!v) return null;
-  const parsed = parseCssColor(v) ?? (/^[0-9a-f]{3}$|^[0-9a-f]{6}$/i.test(v) ? parseCssColor(`#${v}`) : null);
-  return parsed ? parsed.formatHex() : null;
-}
-
-/** Accepts "29, 78, 216" triplets as well as anything parseColorInput takes. */
-function parseRgbInput(value: string): string | null {
-  const m = value.trim().match(/^(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})$/);
-  return parseColorInput(m ? `rgb(${m[1]}, ${m[2]}, ${m[3]})` : value);
-}
-
-/** Accepts "224, 76%, 48%" (with or without %) as well as full CSS colors. */
-function parseHslInput(value: string): string | null {
-  const m = value.trim().match(/^(\d{1,3}(?:\.\d+)?)\s*,\s*(\d{1,3}(?:\.\d+)?)%?\s*,\s*(\d{1,3}(?:\.\d+)?)%?$/);
-  return parseColorInput(m ? `hsl(${m[1]}, ${m[2]}%, ${m[3]}%)` : value);
-}
-
-function formatRgb(hex: string): string {
-  const c = parseCssColor(hex)?.rgb();
-  return c ? `${c.r}, ${c.g}, ${c.b}` : hex;
-}
-
-function formatHsl(hex: string): string {
-  const c = d3Hsl(hex);
-  const h = Number.isNaN(c.h) ? 0 : Math.round(c.h);
-  const s = Number.isNaN(c.s) ? 0 : Math.round(c.s * 100);
-  return `${h}, ${s}%, ${Math.round(c.l * 100)}%`;
-}
-
 function SectionLabel({ children }: { children: string }) {
-  return <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">{children}</p>;
+  return <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">{children}</p>;
 }
 
 /**
@@ -70,24 +29,19 @@ function SectionLabel({ children }: { children: string }) {
  */
 function ColorTextField({
   hex,
-  display,
-  parse,
   onChange,
   widthClass,
   testId,
 }: {
   hex: string;
-  display: (hex: string) => string;
-  parse: (text: string) => string | null;
   onChange: (hex: string) => void;
   widthClass: string;
   testId: string;
 }) {
-  const canonical = display(hex);
-  const [draft, setDraft] = useState(canonical);
+  const [draft, setDraft] = useState(hex);
   useEffect(() => {
-    setDraft((d) => (parse(d) === hex ? d : canonical));
-  }, [hex, canonical, parse]);
+    setDraft((d) => (parseColorInput(d) === hex ? d : hex));
+  }, [hex]);
 
   return (
     <input
@@ -95,46 +49,63 @@ function ColorTextField({
       value={draft}
       onChange={(e) => {
         setDraft(e.target.value);
-        const parsed = parse(e.target.value);
+        const parsed = parseColorInput(e.target.value);
         if (parsed && parsed !== hex) onChange(parsed);
       }}
-      onBlur={() => setDraft(canonical)}
+      onBlur={() => setDraft(hex)}
       onKeyDown={(e) => {
         if (e.key === "Enter") e.currentTarget.blur();
       }}
       spellCheck={false}
       data-testid={testId}
-      className={`${widthClass} rounded-md border border-chrome-700 bg-chrome-950 px-1.5 py-0.5 font-mono text-[10px] text-chrome-200 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500`}
+      className={`${widthClass} shrink-0 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 font-mono text-[10px] text-chrome-200 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500`}
     />
   );
 }
 
-const COLOR_COLS = { label: "w-[7.5rem] shrink-0", hex: "w-[4.2rem]", rgb: "w-[5.4rem]", hsl: "w-[6rem]" };
+/**
+ * The hex column, cut to "#00b2a9" and pinned: as a flex item it would
+ * otherwise be squeezed under its stated width and clip the value silently
+ * rather than overflow visibly. The label beside it takes the rest, so a color
+ * row justifies exactly like a number row and the two align without either
+ * being told a width.
+ */
+const HEX_COL = "w-[5.5rem] shrink-0";
 
 function ColorRow({
   label,
   value,
   onChange,
+  onPick,
   testId,
 }: {
   label: string;
   value: string;
   onChange: (color: string) => void;
+  onPick: () => void;
   testId: string;
 }) {
   const hex = toHexColor(value);
   return (
-    <div className="flex items-center gap-1.5">
-      <span className={`${COLOR_COLS.label} text-xs text-chrome-300`}>{label}</span>
-      <ColorTextField hex={hex} display={(h) => h} parse={parseColorInput} onChange={onChange} widthClass={COLOR_COLS.hex} testId={`${testId}-hex`} />
-      <ColorTextField hex={hex} display={formatRgb} parse={parseRgbInput} onChange={onChange} widthClass={COLOR_COLS.rgb} testId={`${testId}-rgb`} />
-      <ColorTextField hex={hex} display={formatHsl} parse={parseHslInput} onChange={onChange} widthClass={COLOR_COLS.hsl} testId={`${testId}-hsl`} />
-      <input
-        type="color"
-        value={hex}
-        onChange={(e) => onChange(e.target.value)}
+    <div className="flex items-center gap-3">
+      <span className="min-w-0 flex-1 truncate text-xs text-chrome-300">{label}</span>
+      <ColorTextField
+        hex={hex}
+        onChange={onChange}
+        widthClass={HEX_COL}
+        testId={`${testId}-hex`}
+      />
+      {/* The swatch is the way into the picker rather than a preview beside a
+          field: a color is chosen by looking at it, and the hex here is for
+          reading one off and pasting one in. */}
+      <button
+        type="button"
+        onClick={onPick}
+        aria-label={`Choose ${label.toLowerCase()} color`}
+        title={`Choose ${label.toLowerCase()} color`}
         data-testid={testId}
-        className="h-6 w-8 shrink-0 cursor-pointer rounded border border-chrome-700 bg-transparent p-0"
+        className="h-7 w-10 shrink-0 rounded border border-chrome-700 transition hover:border-chrome-600 focus:outline-none focus:ring-2 focus:ring-accent-500"
+        style={{ background: hex }}
       />
     </div>
   );
@@ -177,8 +148,47 @@ function NumberField({
   );
 }
 
+/**
+ * The width every run of controls is set to, centred under the preview.
+ *
+ * It is two color rows and the gap between them — the widest thing here that
+ * cannot be reflowed — so the rows fill their tracks instead of leaving a
+ * gutter down one side of each. The preview above stays the full column, which
+ * is the one place the extra width buys anything: it is the picture, and the
+ * controls are the measure underneath it.
+ */
+const MEASURE = "mx-auto w-full max-w-[59rem]";
+
+/** One row of the color table: what it is called, what it is, and how to set it. */
+interface ColorRowSpec {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (hex: string) => void;
+}
+
+/** A named run of color rows. */
+function ColorGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <p className="mb-2.5 text-xs font-medium text-chrome-200">{title}</p>
+      <div className="flex flex-col gap-2.5">{children}</div>
+    </div>
+  );
+}
+
+/** The card chrome shared by every style template tile. */
+function templateCardClasses(selected: boolean): string {
+  return `flex w-full flex-col gap-2.5 rounded-lg border p-2.5 text-left transition ${
+    selected
+      ? "border-accent-500 bg-accent-500/10"
+      : "border-chrome-700 hover:border-chrome-600 hover:bg-chrome-800"
+  }`;
+}
+
 export default function DiagramStylePanel() {
   const {
+    styleInput,
     resolved,
     boundary,
     templates,
@@ -194,13 +204,11 @@ export default function DiagramStylePanel() {
 
   const [saving, setSaving] = useState(false);
   const [saveName, setSaveName] = useState("");
+  /** Which row's picker is open, by id — never the row's value. */
+  const [pickingId, setPickingId] = useState<string | null>(null);
 
-  const activeTemplate = templates.find((t) => t.id === baseTemplateId);
-  const canDelete = !isCustom && activeTemplate !== undefined && !activeTemplate.builtin;
   const trimmedName = saveName.trim();
   const isDuplicateName = templates.some((t) => t.name.toLowerCase() === trimmedName.toLowerCase());
-  const builtins = templates.filter((t) => t.builtin);
-  const userTemplates = templates.filter((t) => !t.builtin);
 
   const handleSave = async () => {
     if (!trimmedName || isDuplicateName) return;
@@ -209,232 +217,346 @@ export default function DiagramStylePanel() {
     setSaveName("");
   };
 
+  // Rebuilt every render off the live style, so a row — and the picker reading
+  // through one — always states the color currently in force rather than the one
+  // it was opened with.
+  const elementRows: ColorRowSpec[] = ELEMENT_TYPES.map(({ key, label }) => ({
+    id: key,
+    label,
+    value: resolved.elements[key].strokeColor,
+    onChange: (c) => updateStyle({ elements: { [key]: { strokeColor: c } } }),
+  }));
+
+  const markRows: ColorRowSpec[] = [
+    {
+      id: "boundary",
+      label: "Container boundary",
+      value: boundary.groupStroke,
+      onChange: (c) => updateBoundary({ groupStroke: c }),
+    },
+    {
+      id: "connection",
+      label: "Connection line",
+      value: resolved.connection.lineColor,
+      onChange: (c) => updateStyle({ connection: { lineColor: c } }),
+    },
+    {
+      id: "coupling",
+      label: "Coupling point",
+      value: resolved.couplingPoint.stroke,
+      onChange: (c) => updateStyle({ couplingPoint: { stroke: c } }),
+    },
+    {
+      id: "process",
+      label: "Process line",
+      value: resolved.process.lineColor,
+      onChange: (c) => updateStyle({ process: { lineColor: c } }),
+    },
+  ];
+
+  const picking = [...elementRows, ...markRows].find((r) => r.id === pickingId) ?? null;
+
+  const renderRows = (rows: ColorRowSpec[]) =>
+    rows.map((row) => (
+      <ColorRow
+        key={row.id}
+        label={row.label}
+        value={row.value}
+        onChange={row.onChange}
+        onPick={() => setPickingId(row.id)}
+        testId={`style-color-${row.id}`}
+      />
+    ));
+
   return (
-    <div>
-      <SectionLabel>Template</SectionLabel>
-      <div className="mb-2 flex items-center gap-2">
-        <select
-          value={isCustom ? "__custom" : baseTemplateId}
-          onChange={(e) => applyTemplate(e.target.value)}
-          data-testid="style-template-select"
-          className="flex-1 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1.5 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-        >
-          {isCustom && (
-            <option value="__custom" disabled>
-              Custom{activeTemplate ? ` (based on ${activeTemplate.name})` : ""}
-            </option>
-          )}
-          <optgroup label="Built-in">
-            {builtins.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </optgroup>
-          {userTemplates.length > 0 && (
-            <optgroup label="My templates">
-              {userTemplates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </select>
-        {canDelete && (
-          <button
-            onClick={() => deleteTemplate(baseTemplateId)}
-            data-testid="style-template-delete-btn"
-            className="rounded-md px-2 py-1.5 text-xs text-chrome-400 hover:bg-chrome-800 hover:text-red-400"
-            title="Delete this template"
-          >
-            Delete
-          </button>
-        )}
+    <div className="flex flex-col gap-12">
+      {picking && (
+        <ColorPickerModal
+          label={picking.label}
+          value={picking.value}
+          onChange={picking.onChange}
+          onClose={() => setPickingId(null)}
+        />
+      )}
+      {/* The preview leads and then stays: every control below it changes what
+          it shows, and a picture you have to scroll back up to is no help in
+          deciding whether an edit was an improvement. It carries no heading —
+          a drawing of the diagram is not something a label has to introduce —
+          and it bleeds over the column's top padding so nothing slides out
+          from under it. Height, not width, is what sizes the drawing, so it
+          takes as much of the window as it can without crowding out the
+          controls it belongs to — and grows with the column, so widening one
+          does not leave the drawing marooned in more empty sheet. */}
+      <div className="sticky top-0 z-10 -mt-10 bg-chrome-900 pb-4 pt-10">
+        <StylePreview
+          style={styleInput}
+          boundary={boundary}
+          className="h-[min(46vh,30rem)] w-full rounded-xl border border-chrome-700"
+          testId="style-live-preview"
+        />
+        <div
+          className="pointer-events-none absolute inset-x-0 top-full h-6 bg-gradient-to-b from-chrome-900 to-transparent"
+          aria-hidden
+        />
       </div>
 
-      <div className="mb-4 flex items-center gap-2">
-        {saving ? (
-          <>
-            <input
-              type="text"
-              value={saveName}
-              onChange={(e) => setSaveName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") handleSave();
-                if (e.key === "Escape") {
-                  e.stopPropagation();
-                  setSaving(false);
-                }
-              }}
-              placeholder="Template name…"
-              autoFocus
-              data-testid="style-template-name-input"
-              className={`flex-1 rounded-md border bg-chrome-950 px-2 py-1 text-xs text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${
-                isDuplicateName
-                  ? "border-red-500/70 focus:border-red-500 focus:ring-red-500"
-                  : "border-chrome-700 focus:border-accent-500 focus:ring-accent-500"
-              }`}
-            />
-            <button
-              onClick={handleSave}
-              disabled={!trimmedName || isDuplicateName}
-              data-testid="style-template-save-confirm-btn"
-              className="rounded-md bg-accent-500 px-3 py-1 text-xs font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Save
-            </button>
-            <button
-              onClick={() => setSaving(false)}
-              className="rounded-md px-2 py-1 text-xs text-chrome-400 hover:bg-chrome-800 hover:text-chrome-100"
-            >
-              Cancel
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              onClick={() => setSaving(true)}
-              data-testid="style-template-save-btn"
-              className="rounded-md bg-chrome-800 px-3 py-1 text-xs text-chrome-200 hover:bg-chrome-700 hover:text-chrome-100"
-            >
-              Save as template…
-            </button>
-            {isCustom && (
+      <section className={MEASURE}>
+        <SectionLabel>Style</SectionLabel>
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {templates.map((template) => {
+            const selected = template.id === baseTemplateId;
+            return (
+              <div key={template.id} className="relative">
+                <button
+                  onClick={() => applyTemplate(template.id)}
+                  data-testid={`style-template-${template.id}-btn`}
+                  aria-pressed={selected}
+                  className={templateCardClasses(selected)}
+                >
+                  <StylePreview
+                    style={template.style}
+                    boundary={template.boundary}
+                    className="aspect-video w-full rounded-md border border-chrome-800"
+                  />
+                  <span className="flex min-w-0 items-center gap-2 px-0.5 pb-0.5">
+                    <span className="truncate text-sm font-medium text-chrome-100">{template.name}</span>
+                    {selected && isCustom && (
+                      <span
+                        data-testid="style-edited-badge"
+                        className="shrink-0 rounded-sm bg-chrome-700 px-1.5 py-px font-mono text-[9px] uppercase tracking-wider text-chrome-300"
+                      >
+                        Edited
+                      </span>
+                    )}
+                  </span>
+                </button>
+                {!template.builtin && (
+                  // Only offered on a template you made: deleting is the one
+                  // action here that cannot be undone by clicking another card.
+                  <button
+                    onClick={() => deleteTemplate(template.id)}
+                    data-testid={`style-template-${template.id}-delete-btn`}
+                    aria-label={`Delete ${template.name}`}
+                    title={`Delete ${template.name}`}
+                    className="absolute right-2 top-2 rounded-md bg-chrome-900/80 px-2 py-1 text-xs leading-none text-chrome-400 backdrop-blur transition hover:bg-chrome-800 hover:text-red-400"
+                  >
+                    &times;
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="mt-5 flex items-center gap-2">
+          {saving ? (
+            <>
+              <input
+                type="text"
+                value={saveName}
+                onChange={(e) => setSaveName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleSave();
+                  if (e.key === "Escape") {
+                    e.stopPropagation();
+                    setSaving(false);
+                  }
+                }}
+                placeholder="Template name…"
+                autoFocus
+                data-testid="style-template-name-input"
+                className={`w-64 rounded-md border bg-chrome-950 px-2.5 py-1.5 text-xs text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${
+                  isDuplicateName
+                    ? "border-red-500/70 focus:border-red-500 focus:ring-red-500"
+                    : "border-chrome-700 focus:border-accent-500 focus:ring-accent-500"
+                }`}
+              />
               <button
-                onClick={resetToBase}
-                data-testid="style-reset-btn"
-                className="rounded-md px-2 py-1 text-xs text-chrome-400 hover:bg-chrome-800 hover:text-chrome-100"
+                onClick={handleSave}
+                disabled={!trimmedName || isDuplicateName}
+                data-testid="style-template-save-confirm-btn"
+                className="rounded-md bg-accent-500 px-3 py-1.5 text-xs font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Revert edits
+                Save
               </button>
-            )}
-          </>
-        )}
+              <button
+                onClick={() => setSaving(false)}
+                className="rounded-md px-2.5 py-1.5 text-xs text-chrome-400 hover:bg-chrome-800 hover:text-chrome-100"
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                onClick={() => setSaving(true)}
+                data-testid="style-template-save-btn"
+                className="rounded-md bg-chrome-800 px-3 py-1.5 text-xs text-chrome-200 hover:bg-chrome-700 hover:text-chrome-100"
+              >
+                Save as template…
+              </button>
+              {isCustom && (
+                <button
+                  onClick={resetToBase}
+                  data-testid="style-reset-btn"
+                  className="rounded-md px-2.5 py-1.5 text-xs text-chrome-400 hover:bg-chrome-800 hover:text-chrome-100"
+                >
+                  Revert edits
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </section>
+
+      <section className={MEASURE}>
+        <SectionLabel>Colors</SectionLabel>
+        {/* Split by what the color belongs to rather than run as one list of
+            eleven: the boxes on the diagonal are one decision, the marks
+            between them another. Two columns only where the row fits twice. */}
+        <div className="grid grid-cols-1 gap-x-12 gap-y-10 xl:grid-cols-2">
+          <ColorGroup title="Elements">{renderRows(elementRows)}</ColorGroup>
+          <ColorGroup title="Connections &amp; boundaries">{renderRows(markRows)}</ColorGroup>
+        </div>
+      </section>
+
+      {/* Six against four-plus-two: the two columns come out level, and each
+          group still holds only things that belong together. */}
+      <div className={`grid grid-cols-1 gap-x-12 gap-y-10 xl:grid-cols-2 ${MEASURE}`}>
+        <section>
+          <SectionLabel>Element boxes</SectionLabel>
+          <div className="flex flex-col gap-3">
+            {/* The two widths bound each other rather than being free: a
+                maximum under the minimum is not a narrower box, it is a
+                contradiction the layout has to resolve on its own. */}
+            <NumberField
+              label="Minimum width"
+              value={resolved.dimensions.minWidth}
+              onChange={(n) => updateStyle({ dimensions: { minWidth: n } })}
+              min={20}
+              max={resolved.dimensions.maxWidth}
+              step={5}
+              testId="style-min-width"
+            />
+            <NumberField
+              label="Maximum width"
+              value={resolved.dimensions.maxWidth}
+              onChange={(n) => updateStyle({ dimensions: { maxWidth: n } })}
+              min={resolved.dimensions.minWidth}
+              max={600}
+              step={5}
+              testId="style-max-width"
+            />
+            <NumberField
+              label="Horizontal padding"
+              value={resolved.dimensions.paddingHorizontal}
+              onChange={(n) => updateStyle({ dimensions: { paddingHorizontal: n } })}
+              min={0}
+              max={60}
+              testId="style-padding-horizontal"
+            />
+            <NumberField
+              label="Vertical padding"
+              value={resolved.dimensions.paddingVertical}
+              onChange={(n) => updateStyle({ dimensions: { paddingVertical: n } })}
+              min={0}
+              max={80}
+              testId="style-padding-vertical"
+            />
+            <NumberField
+              label="Corner radius"
+              value={resolved.dimensions.cornerRadius}
+              onChange={(n) => updateStyle({ dimensions: { cornerRadius: n } })}
+              min={0}
+              max={40}
+              testId="style-corner-radius"
+            />
+            <NumberField
+              label="Stroke width"
+              value={resolved.dimensions.strokeWidth}
+              onChange={(n) => updateStyle({ dimensions: { strokeWidth: n } })}
+              min={0.5}
+              max={8}
+              step={0.5}
+              testId="style-stroke-width"
+            />
+          </div>
+          <p className="mt-3 text-[11px] leading-snug text-chrome-400">
+            A box is its label plus this padding, held between the two widths — the padding is the
+            total, so half of it lands on each side. Raising any of them spreads the whole diagram,
+            since every box sits on the diagonal.
+          </p>
+        </section>
+
+        <div className="flex flex-col gap-10">
+          <section>
+            <SectionLabel>Lines &amp; points</SectionLabel>
+            <div className="flex flex-col gap-3">
+              <NumberField
+                label="Connection width"
+                value={resolved.connection.lineWidth}
+                onChange={(n) => updateStyle({ connection: { lineWidth: n } })}
+                min={1}
+                max={30}
+                testId="style-connection-width"
+              />
+              <NumberField
+                label="Point radius"
+                value={resolved.couplingPoint.radius}
+                onChange={(n) => updateStyle({ couplingPoint: { radius: n } })}
+                min={2}
+                max={20}
+                step={0.5}
+                testId="style-coupling-radius"
+              />
+              <NumberField
+                label="Process width"
+                value={resolved.process.lineWidth}
+                onChange={(n) => updateStyle({ process: { lineWidth: n } })}
+                min={0.5}
+                max={10}
+                step={0.5}
+                testId="style-process-width"
+              />
+              <NumberField
+                label="Arrowhead size"
+                value={resolved.process.arrowScale}
+                onChange={(n) => updateStyle({ process: { arrowScale: n } })}
+                min={0}
+                max={1}
+                step={0.1}
+                testId="style-process-arrow"
+              />
+            </div>
+          </section>
+
+          <section>
+            <SectionLabel>Text</SectionLabel>
+            <div className="flex flex-col gap-3">
+              <label className="flex items-center justify-between gap-2">
+                <span className="text-xs text-chrome-300">Font family</span>
+                <input
+                  type="text"
+                  value={resolved.text.fontFamily}
+                  onChange={(e) => updateStyle({ text: { fontFamily: e.target.value } })}
+                  data-testid="style-font-family"
+                  className="w-28 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 text-xs text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+                />
+              </label>
+              <NumberField
+                label="Font size"
+                value={resolved.text.fontSize}
+                onChange={(n) => updateStyle({ text: { fontSize: n } })}
+                min={6}
+                max={36}
+                testId="style-font-size"
+              />
+            </div>
+          </section>
+        </div>
       </div>
 
-      <SectionLabel>Colors</SectionLabel>
-      <div className="mb-1 flex items-center gap-1.5" aria-hidden>
-        <span className={COLOR_COLS.label} />
-        <span className={`${COLOR_COLS.hex} font-mono text-[9px] uppercase tracking-wider text-chrome-400`}>Hex</span>
-        <span className={`${COLOR_COLS.rgb} font-mono text-[9px] uppercase tracking-wider text-chrome-400`}>RGB</span>
-        <span className={`${COLOR_COLS.hsl} font-mono text-[9px] uppercase tracking-wider text-chrome-400`}>HSL</span>
-      </div>
-      <div className="mb-4 flex flex-col gap-1.5">
-        {ELEMENT_TYPES.map(({ key, label }) => (
-          <ColorRow
-            key={key}
-            label={label}
-            value={resolved.elements[key].strokeColor}
-            onChange={(c) => updateStyle({ elements: { [key]: { strokeColor: c } } })}
-            testId={`style-color-${key}`}
-          />
-        ))}
-        <ColorRow
-          label="Container boundary"
-          value={boundary.groupStroke}
-          onChange={(c) => updateBoundary({ groupStroke: c })}
-          testId="style-color-boundary"
-        />
-        <ColorRow
-          label="Connection line"
-          value={resolved.connection.lineColor}
-          onChange={(c) => updateStyle({ connection: { lineColor: c } })}
-          testId="style-color-connection"
-        />
-        <ColorRow
-          label="Coupling point"
-          value={resolved.couplingPoint.stroke}
-          onChange={(c) => updateStyle({ couplingPoint: { stroke: c } })}
-          testId="style-color-coupling"
-        />
-        <ColorRow
-          label="Process line"
-          value={resolved.process.lineColor}
-          onChange={(c) => updateStyle({ process: { lineColor: c } })}
-          testId="style-color-process"
-        />
-      </div>
-
-      <SectionLabel>Lines &amp; points</SectionLabel>
-      <div className="mb-4 grid grid-cols-2 gap-x-6 gap-y-1.5">
-        <NumberField
-          label="Connection width"
-          value={resolved.connection.lineWidth}
-          onChange={(n) => updateStyle({ connection: { lineWidth: n } })}
-          min={1}
-          max={30}
-          testId="style-connection-width"
-        />
-        <NumberField
-          label="Point radius"
-          value={resolved.couplingPoint.radius}
-          onChange={(n) => updateStyle({ couplingPoint: { radius: n } })}
-          min={2}
-          max={20}
-          step={0.5}
-          testId="style-coupling-radius"
-        />
-        <NumberField
-          label="Process width"
-          value={resolved.process.lineWidth}
-          onChange={(n) => updateStyle({ process: { lineWidth: n } })}
-          min={0.5}
-          max={10}
-          step={0.5}
-          testId="style-process-width"
-        />
-        <NumberField
-          label="Arrowhead size"
-          value={resolved.process.arrowScale}
-          onChange={(n) => updateStyle({ process: { arrowScale: n } })}
-          min={0}
-          max={1}
-          step={0.1}
-          testId="style-process-arrow"
-        />
-      </div>
-
-      <SectionLabel>Text &amp; shape</SectionLabel>
-      <div className="grid grid-cols-2 gap-x-6 gap-y-1.5">
-        <label className="flex items-center justify-between gap-2">
-          <span className="text-xs text-chrome-300">Font family</span>
-          <input
-            type="text"
-            value={resolved.text.fontFamily}
-            onChange={(e) => updateStyle({ text: { fontFamily: e.target.value } })}
-            data-testid="style-font-family"
-            className="w-28 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 text-xs text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-          />
-        </label>
-        <NumberField
-          label="Font size"
-          value={resolved.text.fontSize}
-          onChange={(n) => updateStyle({ text: { fontSize: n } })}
-          min={6}
-          max={36}
-          testId="style-font-size"
-        />
-        <NumberField
-          label="Corner radius"
-          value={resolved.dimensions.cornerRadius}
-          onChange={(n) => updateStyle({ dimensions: { cornerRadius: n } })}
-          min={0}
-          max={40}
-          testId="style-corner-radius"
-        />
-        <NumberField
-          label="Stroke width"
-          value={resolved.dimensions.strokeWidth}
-          onChange={(n) => updateStyle({ dimensions: { strokeWidth: n } })}
-          min={0.5}
-          max={8}
-          step={0.5}
-          testId="style-stroke-width"
-        />
-      </div>
-
-      <p className="mt-4 text-xs text-chrome-400">
+      <p className={`text-xs text-chrome-400 ${MEASURE}`}>
         Changes apply to the open diagram immediately and are used for exports and new diagrams.
       </p>
     </div>
