@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- Updated the dependencies carrying published advisories: `@xmldom/xmldom` to 0.8.15, and the `fast-uri` and `js-yaml` override pins to 3.1.6 and 4.3.2. Together they clear fifteen advisories reached through `electron-builder`, `electron-updater`, and the Capacitor CLI.
+- Upgraded Vitest to 4, which clears the remaining advisory. Vitest 4 moved the pool options to the top level, so `poolOptions.forks.execArgv` — which passes `--no-experimental-webstorage` on Node 25 and above — became a key Vitest accepts and ignores. Without that flag Node's own `localStorage` global shadows the one Vitest copies in from jsdom, leaving it undefined and failing every test that reads it; the option is now spelled the way Vitest 4 reads it.
 - Each platform ships one build. The Linux `.deb` is gone: the AppImage is the only Linux build that can update itself in place, and maintaining a second package meant paying for a second artifact on every release. The macOS zip stays, but it is not a download and nothing links it — electron-updater installs macOS updates from a zip and never from a disk image, so removing it would turn off auto-update on macOS.
 - macOS builds are now Apple silicon only, rather than universal binaries carrying an Intel slice as well. The disk image and update archive are named `-arm64` in place of `-universal`, and the release job fails if the packaged app reports any architecture other than `arm64`.
 
