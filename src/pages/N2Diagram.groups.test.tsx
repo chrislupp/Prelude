@@ -326,13 +326,17 @@ describe("placing a saved group", () => {
     expect(probe.endsWith("|Aero")).toBe(true);
   });
 
-  it("selects what it placed, so the group can be acted on at once", async () => {
+  // The selection highlight is a solid rectangle on the element's own bounds,
+  // which on a container is the shape of its boundary — a group arriving
+  // selected reads as a group drawn with the wrong border.
+  it("leaves the selection alone, so the group draws as a group", async () => {
     const container = await renderDiagram(new N2Data());
 
     await act(async () => {
       await userEvent.click((await openAddMenu(container)).getByTestId("add-from-group"));
     });
 
-    expect(container.querySelectorAll(".select-highlight")).toHaveLength(1);
+    expect(container.querySelectorAll(".select-highlight")).toHaveLength(0);
+    expect(screen.queryByTestId("selection-chips")).toBeNull();
   });
 });

@@ -2152,13 +2152,20 @@ export default function N2Diagram() {
     }
   };
 
-  /** Places a saved group where the "+" was clicked, and reveals it as selected. */
+  /**
+   * Places a saved group where the "+" was clicked.
+   *
+   * Deliberately leaves the selection alone. Selecting what was just placed
+   * would draw the selection highlight over it — and that highlight is a solid
+   * rectangle on the element's own bounds, which on a container is exactly the
+   * shape of its boundary. A group would arrive looking like a group with the
+   * wrong border rather than like a selected one.
+   */
   const handleMenuSelectGroup = (group: SavedGroup) => {
-    const placedId = insertGroup(group.json, insertIndex ?? undefined, insertParentId ?? undefined);
+    insertGroup(group.json, insertIndex ?? undefined, insertParentId ?? undefined);
     setMenuAnchor(null);
     setInsertIndex(null);
     setInsertParentId(null);
-    if (placedId) setSelectedIds([placedId]);
   };
 
   // Live member management for the container being edited (applies immediately)
