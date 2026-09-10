@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import GroupPreview from "./GroupPreview";
+import { groupFileName, withGroupMeta } from "../utils/groupSnapshot";
+import type { GroupSnapshot } from "../utils/groupSnapshot";
+import { isDuplicateGroupName, uniqueGroupName } from "../utils/savedGroups";
+import type { SavedGroup } from "../utils/savedGroups";
+
+interface SaveGroupModalProps {
+  /** The captured group, or null when the modal is closed. */
+  snapshot: GroupSnapshot | null;
+  /** The library as it stands, for suggesting a free name and rejecting a taken one. */
+  existing: readonly SavedGroup[];
+  onCancel: () => void;
+  onSave: (name: string, description: string) => Promise<void> | void;
+  /** Shown under the form when the write failed. */
+  error?: string | null;
+}
+
+/**
+ * Confirms saving a group to the library.
+ *
+ * It draws the group it is about to save rather than only naming it, because
+ * what a group is is its shape — and it says up front what will not come along,
+ * since a connection to something outside the boundary has nothing to point at
+ * in the next diagram.
+ */
+export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, error }: SaveGroupModalProps) {
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [saving, setSaving] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+
+  // Prefilled with a name no entry is using, so the common case — save, keep
+  // the name, done — never lands on the duplicate error.
+  useEffect(() => {
+    if (!snapshot) return;
+    setName(uniqueGroupName(groupFileName(snapshot.json), existing));
+    setDescription("");
+    setSaving(false);
+    // Selected rather than merely focused: the suggested name is a starting
+    // point, so typing over it should not mean clearing it first. Done in the
+    // effect rather than a frame later, which would land mid-keystroke for
+    // anyone already typing.
+    nameRef.current?.focus();
+    nameRef.current?.select();
+    // Reopening on the same group should re-suggest, but editing the library
+    // underneath an open dialog should not overwrite what is being typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapshot]);
+
+  const duplicate = isDuplicateGroupName(name, existing);
+  const canSave = name.trim() !== "" && !duplicate && !saving;
+
+  // The preview draws the group under the name being typed, so a rename is
+  // visible on the tab before it is committed.
+  const previewContent = useMemo(
+    () => (snapshot ? JSON.stringify(withGroupMeta(snapshot.json, name, description)) : ""),
+    [snapshot, name, description],
+  );
+
+  if (!snapshot) return null;
+
+  const submit = async () => {
+    if (!canSave) return;
+    setSaving(true);
+    try {
+      await onSave(name.trim(), description.trim());
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      onCancel();
+    } else if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      void submit();
+    }
+  };
+
+  const { elementCount, connectionCount, droppedConnections } = snapshot;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+      onClick={onCancel}
+      onKeyDown={handleKeyDown}
+      data-testid="save-group-backdrop"
+    >
+      <div
+        className="w-96 rounded-xl border border-chrome-700 bg-chrome-900 p-6 shadow-2xl shadow-black/50"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h2 className="mb-1 text-lg font-semibold text-chrome-100">Save Group</h2>
+        <p className="mb-4 text-xs text-chrome-400">
+          Saved to your library, ready to place in any diagram.
+        </p>
+
+        <div
+          className="mb-4 flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg border border-chrome-700 bg-chrome-950"
+          data-testid="save-group-preview"
+        >
+          <GroupPreview content={previewContent} crop className="h-full w-full" />
+        </div>
+
+        <label htmlFor="save-group-name" className="mb-1 block text-sm font-medium text-chrome-300">
+          Name
+        </label>
+        <input
+          id="save-group-name"
+          ref={nameRef}
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className={`w-full rounded-md border bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${
+            duplicate
+              ? "mb-1 border-red-500/70 focus:border-red-500 focus:ring-red-500"
+              : "mb-3 border-chrome-700 focus:border-accent-500 focus:ring-accent-500"
+          }`}
+          data-testid="save-group-name-input"
+        />
+        {duplicate && (
+          <p className="mb-3 text-xs text-red-400" data-testid="duplicate-group-name-error">
+            Your library already has a group called "{name.trim()}"
+          </p>
+        )}
+
+        <label htmlFor="save-group-description" className="mb-1 block text-sm font-medium text-chrome-300">
+          Description <span className="font-normal text-chrome-400">(optional)</span>
+        </label>
+        <input
+          id="save-group-description"
+          type="text"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="e.g. Aero and structures, coupled"
+          className="mb-4 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+          data-testid="save-group-description-input"
+        />
+
+        <p className="mb-1 font-mono text-[11px] text-chrome-400" data-testid="save-group-summary">
+          {elementCount} {elementCount === 1 ? "element" : "elements"} · {connectionCount}{" "}
+          {connectionCount === 1 ? "connection" : "connections"}
+        </p>
+        {droppedConnections > 0 && (
+          <p className="mb-1 text-xs text-amber-300/90" data-testid="dropped-connections-warning">
+            {droppedConnections} {droppedConnections === 1 ? "connection" : "connections"} to elements
+            outside this group {droppedConnections === 1 ? "is" : "are"} not saved — the variables stay,
+            so you can rewire after placing it.
+          </p>
+        )}
+        {error && (
+          <p className="mb-1 text-xs text-red-400" data-testid="save-group-error">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-4 flex justify-end gap-2">
+          <button
+            onClick={onCancel}
+            className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
+            data-testid="cancel-save-group-btn"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={() => void submit()}
+            disabled={!canSave}
+            className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
+            data-testid="confirm-save-group-btn"
+          >
+            Save to Library
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

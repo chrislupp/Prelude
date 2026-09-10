@@ -3,6 +3,7 @@
 
 import { BUILTIN_ELEMENT_TYPES } from "../utils/builtinTemplates";
 import { elementTypeLabel } from "../utils/elementTypeLabels";
+import FilterSearch from "./FilterSearch";
 
 /** "all", then one chip per entry in the element type vocabulary. */
 export const TYPE_TABS = ["all", ...BUILTIN_ELEMENT_TYPES] as const;
@@ -89,36 +90,12 @@ export default function TypeFilterHeader({
         ))}
       </div>
 
-      <div className="relative h-7 shrink-0">
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2}
-          strokeLinecap="round"
-          aria-hidden="true"
-          className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-chrome-400"
-        >
-          <circle cx="11" cy="11" r="7" />
-          <line x1="21" y1="21" x2="16.65" y2="16.65" />
-        </svg>
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => onSearchChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.stopPropagation();
-              onSearchChange("");
-            }
-          }}
-          placeholder="Filter"
-          aria-label="Filter types by name"
-          data-testid="type-search"
-          className="h-7 w-36 rounded-md border border-chrome-700 bg-chrome-950 pl-7 pr-2 text-xs text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-        />
-      </div>
+      <FilterSearch
+        value={search}
+        onChange={onSearchChange}
+        label="Filter types by name"
+        testId="type-search"
+      />
     </>
   );
 }

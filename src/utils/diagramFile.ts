@@ -50,7 +50,12 @@ export interface DiagramJSON extends N2Input {
   views?: SavedView[];
 }
 
-function serializeElement(el: N2Element, connections: N2ConnectionInput[]): N2DisciplineInput {
+/**
+ * Serializes one element and its subtree, appending every connection it sources
+ * to `connections`. Exported for the group library, which saves a subtree as a
+ * diagram file of its own rather than growing a second serializer.
+ */
+export function serializeElement(el: N2Element, connections: N2ConnectionInput[]): N2DisciplineInput {
   const disc: N2DisciplineInput = {
     id: el.id,
     name: el.name,

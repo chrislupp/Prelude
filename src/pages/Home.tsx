@@ -293,7 +293,7 @@ export default function Home() {
             />
             <RailAction
               label="Library"
-              hint="Edit element types"
+              hint="Element types and saved groups"
               shortcutKey="l"
               onClick={() => navigate("/library")}
               delay={100}

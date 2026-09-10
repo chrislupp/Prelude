@@ -6,6 +6,7 @@ import { renderHook, act } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { N2Data, N2Template } from "mdo-n2";
 import { DiagramProvider, useDiagram } from "./DiagramContext";
+import type { GroupFileJSON } from "../utils/groupSnapshot";
 
 const wrapper = ({ children }: { children: ReactNode }) => <DiagramProvider>{children}</DiagramProvider>;
 
@@ -487,5 +488,142 @@ describe("element types", () => {
     expect(result.current.n2Data!.templates).toEqual([]);
     expect(result.current.n2Data!.disciplines).toHaveLength(1);
     expect(result.current.n2Data!.disciplines[0]!.templateId).toBeUndefined();
+  });
+});
+
+describe("insertGroup", () => {
+  /** What the library hands back: a group of two coupled disciplines. */
+  const groupFile = (): GroupFileJSON => ({
+    prelude: { kind: "group", version: 1 },
+    templates: [{ id: "aero_t", name: "Aero", type: "explicit", inputs: ["disp"], outputs: ["loads"] }],
+    disciplines: [
+      {
+        id: "loop",
+        name: "Loop",
+        type: "group",
+        disciplines: [
+          { id: "aero", name: "Aero", type: "explicit", templateId: "aero_t", inputs: ["disp"], outputs: ["loads"] },
+          { id: "struct", name: "Struct", type: "explicit", inputs: ["loads"], outputs: ["disp"] },
+        ],
+      },
+    ],
+    connections: [
+      { source: "aero.loads", sink: "struct.loads" },
+      { source: "struct.disp", sink: "aero.disp" },
+    ],
+  });
+
+  it("places the whole subtree and reports where it landed", () => {
+    const { result } = setup();
+    let placed: string | null = null;
+
+    act(() => {
+      placed = result.current.insertGroup(groupFile());
+    });
+
+    expect(placed).toBe("loop");
+    const root = result.current.n2Data!.disciplines[0];
+    expect(root.type).toBe("group");
+    expect(root.children.map((c) => c.id)).toEqual(["aero", "struct"]);
+    expect(root.children[0].conn).toHaveLength(1);
+  });
+
+  it("places it at the clicked gap", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("A", "a", "explicit"));
+    act(() => result.current.addElement("B", "b", "explicit"));
+
+    act(() => {
+      result.current.insertGroup(groupFile(), 1);
+    });
+
+    expect(result.current.n2Data?.disciplines.map((d) => d.id)).toEqual(["a", "loop", "b"]);
+  });
+
+  it("places it inside a container when the gap was inside one", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("Outer", "outer", "group"));
+
+    act(() => {
+      result.current.insertGroup(groupFile(), 0, "outer");
+    });
+
+    const outer = result.current.n2Data!.disciplines[0];
+    expect(outer.children.map((c) => c.id)).toEqual(["loop"]);
+  });
+
+  it("renumbers around ids the diagram already uses, connections included", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("Aero", "aero", "explicit"));
+    act(() => {
+      result.current.insertGroup(groupFile());
+    });
+
+    const root = result.current.n2Data!.disciplines[1];
+    expect(root.children.map((c) => c.id)).toEqual(["aero_1", "struct"]);
+    // The rebuilt coupling points at the group's own member, not the diagram's
+    // existing element of the same name.
+    expect(root.children[0].conn[0].targetElementId).toBe("struct");
+    expect(root.children[1].conn[0].targetElementId).toBe("aero_1");
+  });
+
+  it("brings in the types its members use, without duplicating one the diagram has", () => {
+    const { result } = setup();
+    act(() => {
+      result.current.insertGroup(groupFile());
+    });
+    expect(result.current.n2Data?.templates.map((t) => t.name)).toEqual(["Aero"]);
+
+    act(() => {
+      result.current.insertGroup(groupFile());
+    });
+
+    expect(result.current.n2Data?.templates.map((t) => t.name)).toEqual(["Aero"]);
+    const [first, second] = result.current.n2Data!.disciplines;
+    expect(second.children[0].templateId).toBe(first.children[0].templateId);
+  });
+
+  it("comes back out in one undo", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("A", "a", "explicit"));
+    act(() => {
+      result.current.insertGroup(groupFile());
+    });
+
+    act(() => result.current.undo());
+
+    expect(result.current.n2Data?.disciplines.map((d) => d.id)).toEqual(["a"]);
+    expect(result.current.n2Data?.templates).toEqual([]);
+  });
+
+  it("marks the diagram dirty", () => {
+    const { result } = setup();
+    expect(result.current.dirty).toBe(false);
+
+    act(() => {
+      result.current.insertGroup(groupFile());
+    });
+
+    expect(result.current.dirty).toBe(true);
+  });
+
+  it("refuses a file that is not a group, changing nothing", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("A", "a", "explicit"));
+    let placed: string | null = "unset";
+
+    act(() => {
+      placed = result.current.insertGroup({
+        prelude: { kind: "group", version: 1 },
+        disciplines: [{ id: "x", name: "X", type: "explicit" }],
+      } as GroupFileJSON);
+    });
+
+    expect(placed).toBeNull();
+    expect(result.current.n2Data?.disciplines.map((d) => d.id)).toEqual(["a"]);
+    // Nothing was committed, so the one undo available is still the element's.
+    act(() => result.current.undo());
+    expect(result.current.n2Data?.disciplines).toEqual([]);
+    expect(result.current.canUndo).toBe(false);
   });
 });

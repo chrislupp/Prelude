@@ -10,7 +10,7 @@ import Toolbar from "../components/Toolbar";
 import { downloadFrameSVG, downloadFramePDF } from "../utils/exportDiagram";
 import ExportControls from "../components/ExportControls";
 import type { ExportFormat } from "../components/ExportControls";
-import AddElementModal, { numberedElementId } from "../components/AddElementModal";
+import AddElementModal from "../components/AddElementModal";
 import type { ElementValues } from "../components/AddElementModal";
 import AddElementMenu from "../components/AddElementMenu";
 import type { N2Template } from "mdo-n2";
@@ -19,6 +19,7 @@ import ProcessModal from "../components/ProcessModal";
 import type { ProcessValues } from "../components/ProcessModal";
 import ProcessDraftBar from "../components/ProcessDraftBar";
 import SelectionBar from "../components/SelectionBar";
+import SaveGroupModal from "../components/SaveGroupModal";
 import ViewControls from "../components/ViewControls";
 import type { SavedView, N2ElementWithTab } from "../utils/diagramFile";
 import { captureGeometry, morphDiagram, appleEase } from "../utils/diagramMorph";
@@ -28,8 +29,15 @@ import { useDiagramStyle } from "../context/DiagramStyleContext";
 import type { ToolMode } from "../components/Toolbar";
 import { useDiagram } from "../context/DiagramContext";
 import { useTemplateLibrary, elementTypeChoices } from "../hooks/useTemplateLibrary";
+import { useGroupLibrary } from "../hooks/useGroupLibrary";
+import { snapshotGroup } from "../utils/groupSnapshot";
+import type { GroupSnapshot } from "../utils/groupSnapshot";
+import { createSavedGroup } from "../utils/savedGroups";
+import type { SavedGroup } from "../utils/savedGroups";
+import { hasFileStorage } from "../utils/desktop";
 import { saveDiagramFile } from "../utils/diagramFile";
 import { CONTAINER_TYPES, walkElements, walkVisibleElements } from "../utils/elementTree";
+import { numberedElementId } from "../utils/elementNaming";
 import { createWheelNavigationClassifier } from "../utils/wheelNavigation";
 import { isActionChord } from "../utils/shortcuts";
 import {
@@ -116,6 +124,8 @@ export default function N2Diagram() {
   const [editingElement, setEditingElement] = useState<{ id: string; values: ElementValues } | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string; count: number; x: number; y: number } | null>(null);
+  const [savingGroup, setSavingGroup] = useState<GroupSnapshot | null>(null);
+  const [saveGroupError, setSaveGroupError] = useState<string | null>(null);
   const selectedIdsRef = useRef(selectedIds);
   selectedIdsRef.current = selectedIds;
   const [connCell, setConnCell] = useState<{ sourceId: string; targetId: string; x: number; y: number } | null>(null);
@@ -137,10 +147,13 @@ export default function N2Diagram() {
   // included). When unlinked, text is counter-scaled to hold its point size.
   const [linkFontToScale, setLinkFontToScale] = useState(true);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
-  const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
+  const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
   const { theme, tokens } = useTheme();
   const { styleInput: diagramStyleInput, boundary: styleBoundary } = useDiagramStyle();
   const { library } = useTemplateLibrary();
+  const { groups, refresh: refreshGroups } = useGroupLibrary();
+  // The library is only reachable where there is somewhere to write it.
+  const canUseGroupLibrary = hasFileStorage();
   // Keyed on n2Data rather than its templates array, which every commit mutates
   // in place — the identity that actually changes is the diagram's.
   const typeChoices = useMemo(
@@ -264,6 +277,32 @@ export default function N2Diagram() {
   const wrapSelectionRef = useRef(wrapSelection);
   wrapSelectionRef.current = wrapSelection;
 
+  /**
+   * Captures a group for the library. Reads the rendered data rather than the
+   * `n2Data` a callback closed over, so a button drawn into the canvas by an
+   * earlier render still saves what is on screen now.
+   */
+  const requestSaveGroup = (elementId: string) => {
+    const snapshot = snapshotGroup(dataRef.current, elementId);
+    if (!snapshot) return;
+    setSaveGroupError(null);
+    setSavingGroup(snapshot);
+  };
+  const requestSaveGroupRef = useRef(requestSaveGroup);
+  requestSaveGroupRef.current = requestSaveGroup;
+  const canUseGroupLibraryRef = useRef(canUseGroupLibrary);
+  canUseGroupLibraryRef.current = canUseGroupLibrary;
+
+  /** The one container in the selection, or null — the keyboard's way in. */
+  const selectedContainerId = (): string | null => {
+    const ids = selectedIdsRef.current;
+    if (ids.length !== 1) return null;
+    const entry = walkElements(dataRef.current.disciplines).find(({ el }) => el.id === ids[0]);
+    return entry && CONTAINER_TYPES.has(entry.el.type) ? entry.el.id : null;
+  };
+  const selectedContainerIdRef = useRef(selectedContainerId);
+  selectedContainerIdRef.current = selectedContainerId;
+
   // Keyboard shortcuts for tool modes and zoom
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -302,7 +341,17 @@ export default function N2Diagram() {
         else undoRef.current();
         return;
       }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "g") {
+      // Saving a selected group is the third thing done to a group, after
+      // making one (⌘G) and making a partition (⇧⌘G). Matched before them,
+      // and through isActionChord, so the plain chords do not swallow it.
+      if (isActionChord(e, "g", { alt: true })) {
+        e.preventDefault();
+        if (toolModeRef.current !== "select" || !canUseGroupLibraryRef.current) return;
+        const id = selectedContainerIdRef.current();
+        if (id) requestSaveGroupRef.current(id);
+        return;
+      }
+      if (isActionChord(e, "g") || isActionChord(e, "g", { shift: true })) {
         e.preventDefault();
         if (toolModeRef.current === "select") wrapSelectionRef.current(e.shiftKey ? "partition" : "group");
         return;
@@ -605,6 +654,7 @@ export default function N2Diagram() {
     n2.selectAll(".add-element-btn").remove();
     n2.selectAll(".add-target-outline").remove();
     n2.selectAll(".delete-element-btn").remove();
+    n2.selectAll(".save-group-btn").remove();
     n2.selectAll(".edit-click-handle").remove();
     n2.selectAll(".select-highlight").remove();
     if (svgRef.current) {
@@ -953,15 +1003,72 @@ export default function N2Diagram() {
         });
 
       const delReveal = makeHoverReveal(delGroup, delInner, delSize);
+      const reveals = [delReveal];
+      // The buttons of one element appear and leave together; each is its own
+      // affordance, but they share the element they belong to.
+      const hitCircles: { cx: number; cy: number }[] = [{ cx: elem.x + elem.width, cy: elem.y }];
+
+      // A container is the only thing with a boundary to save, so only a
+      // container gets the button — one step left of its delete button.
+      if (CONTAINER_TYPES.has(elem.type) && canUseGroupLibrary) {
+        const saveCx = elem.x + elem.width - (delSize + 4);
+        const saveGroup = n2
+          .append("g")
+          .attr("class", "save-group-btn")
+          .attr("transform", `translate(${saveCx - delSize / 2}, ${elem.y - delSize / 2})`)
+          .style("cursor", "pointer")
+          .style("opacity", 0)
+          .style("pointer-events", "none");
+
+        const saveInner = saveGroup.append("g").attr("transform", `translate(${delSize / 2}, ${delSize / 2})`);
+
+        saveInner
+          .append("circle")
+          .attr("r", delSize / 2)
+          .attr("fill", tokens.accent[500])
+          .attr("stroke", tokens.accentForeground)
+          .attr("stroke-width", 1);
+
+        // A bookmark: what the button does is put this group somewhere it can
+        // be found again, which is not what an arrow or a disk would say.
+        saveInner
+          .append("path")
+          .attr("d", "M -2.6 -3.4 L 2.6 -3.4 L 2.6 3.6 L 0 1.4 L -2.6 3.6 Z")
+          .attr("fill", "none")
+          .attr("stroke", tokens.accentForeground)
+          .attr("stroke-width", 1.4)
+          .attr("stroke-linejoin", "round");
+
+        saveGroup.append("title").text(`Save "${elem.name}" to your library`);
+
+        saveGroup
+          .on("mouseenter", function () {
+            d3.select(this).select("circle").attr("fill", tokens.accent[400]);
+          })
+          .on("mouseleave", function () {
+            d3.select(this).select("circle").attr("fill", tokens.accent[500]);
+          });
+
+        // Keep a press on the button from starting a canvas pan or a selection.
+        saveGroup.on("mousedown", (event: MouseEvent) => event.stopPropagation());
+        saveGroup.on("click", (event: MouseEvent) => {
+          event.stopPropagation();
+          requestSaveGroupRef.current(elem.id);
+        });
+
+        reveals.push(makeHoverReveal(saveGroup, saveInner, delSize));
+        hitCircles.push({ cx: saveCx, cy: elem.y });
+      }
+
       delControls.push({
         id: elem.id,
         x: elem.x,
         y: elem.y,
         w: elem.width,
         h: elem.height,
-        onButton: (px, py) => Math.hypot(px - (elem.x + elem.width), py - elem.y) <= delSize,
-        show: delReveal.show,
-        hide: delReveal.hide,
+        onButton: (px, py) => hitCircles.some((c) => Math.hypot(px - c.cx, py - c.cy) <= delSize),
+        show: () => reveals.forEach((r) => r.show()),
+        hide: () => reveals.forEach((r) => r.hide()),
       });
 
       delGroup.on("click", (event: MouseEvent) => {
@@ -974,7 +1081,7 @@ export default function N2Diagram() {
         removeElementById(elem.id);
       });
     }
-  }, [toolMode, n2Data, removeElementById, selectedIds, tokens]);
+  }, [toolMode, n2Data, removeElementById, selectedIds, tokens, canUseGroupLibrary]);
 
   // Connections mode: every off-diagonal cell is a click target. Clicking one
   // opens the popover on the cell to wire source (row) → target (column), even
@@ -2024,6 +2131,36 @@ export default function N2Diagram() {
     .filter(({ el }) => selectedIds.includes(el.id))
     .map(({ el }) => ({ id: el.id, name: el.name }));
 
+  // One selected container is a group the bar can offer to save; anything else
+  // is not one thing to save.
+  const savableGroupId = (() => {
+    if (!canUseGroupLibrary || selectedIds.length !== 1) return null;
+    const entry = allElementEntries.find(({ el }) => el.id === selectedIds[0]);
+    return entry && CONTAINER_TYPES.has(entry.el.type) ? entry.el.id : null;
+  })();
+
+  const handleSaveGroup = async (name: string, description: string) => {
+    if (!savingGroup) return;
+    try {
+      await createSavedGroup(savingGroup.json, name, description, groups);
+      await refreshGroups();
+      setSavingGroup(null);
+      setSaveGroupError(null);
+    } catch (e) {
+      console.error("Failed to save the group:", e);
+      setSaveGroupError("Could not write the group to your library.");
+    }
+  };
+
+  /** Places a saved group where the "+" was clicked, and reveals it as selected. */
+  const handleMenuSelectGroup = (group: SavedGroup) => {
+    const placedId = insertGroup(group.json, insertIndex ?? undefined, insertParentId ?? undefined);
+    setMenuAnchor(null);
+    setInsertIndex(null);
+    setInsertParentId(null);
+    if (placedId) setSelectedIds([placedId]);
+  };
+
   // Live member management for the container being edited (applies immediately)
   const memberEditing = (() => {
     if (!editingElement) return undefined;
@@ -2089,7 +2226,9 @@ export default function N2Diagram() {
         onClose={handleMenuClose}
         onSelectCustom={handleMenuSelectCustom}
         onSelectTemplate={handleMenuSelectTemplate}
+        onSelectGroup={handleMenuSelectGroup}
         choices={typeChoices}
+        groups={groups}
         anchorX={menuAnchor?.x ?? 0}
         anchorY={menuAnchor?.y ?? 0}
       />
@@ -2182,8 +2321,19 @@ export default function N2Diagram() {
           onWrap={(t) => wrapSelectionRef.current(t)}
           onRemoveSelection={(id) => setSelectedIds((s) => s.filter((i) => i !== id))}
           onClear={() => setSelectedIds([])}
+          onSaveGroup={savableGroupId ? () => requestSaveGroup(savableGroupId) : undefined}
         />
       )}
+      <SaveGroupModal
+        snapshot={savingGroup}
+        existing={groups}
+        onCancel={() => {
+          setSavingGroup(null);
+          setSaveGroupError(null);
+        }}
+        onSave={handleSaveGroup}
+        error={saveGroupError}
+      />
       {pendingDelete && (
         <div
           className="fixed inset-0 z-50"

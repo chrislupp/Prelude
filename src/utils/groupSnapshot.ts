@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { convert, parseDottedPath, validateInput, N2Template } from "mdo-n2";
+import type { N2Data, N2Element, N2ConnectionInput, N2DisciplineInput, N2TemplateInput } from "mdo-n2";
+import { serializeElement, applyExtraFields } from "./diagramFile";
+import type { DiagramJSON } from "./diagramFile";
+import { linkTemplate } from "./diagramTemplates";
+import { CONTAINER_TYPES, walkElements } from "./elementTree";
+import { numberedElementId } from "./elementNaming";
+
+/**
+ * A group saved for reuse.
+ *
+ * The stored form is a diagram file holding exactly one top-level element, plus
+ * a `prelude` block naming what it is. That is deliberate: `validateInput`
+ * already validates it, `convert` already loads it, and `renderDiagramPreview`
+ * already draws it in the app's own style. A bespoke format would need all
+ * three written again, and a thumbnail that disagreed with the canvas would be
+ * worse than none.
+ */
+
+export const GROUP_FILE_VERSION = 1;
+
+export interface GroupFileMeta {
+  kind: "group";
+  version: number;
+  description?: string;
+}
+
+export interface GroupFileJSON extends DiagramJSON {
+  prelude: GroupFileMeta;
+}
+
+export interface GroupSnapshot {
+  json: GroupFileJSON;
+  /** Elements inside the group, the group itself included. */
+  elementCount: number;
+  /** Connections wholly inside the group, which the file keeps. */
+  connectionCount: number;
+  /** Connections crossing the boundary, which it cannot. */
+  droppedConnections: number;
+}
+
+/** Ids of an element and everything beneath it. */
+function subtreeIds(el: N2Element): Set<string> {
+  return new Set([el.id, ...walkElements(el.children).map((e) => e.el.id)]);
+}
+
+/** A connection input's sinks as written; the field may hold one or several. */
+function sinkPaths(conn: N2ConnectionInput): string[] {
+  return Array.isArray(conn.sink) ? conn.sink : [conn.sink];
+}
+
+/**
+ * Captures a container and its subtree as a reusable group.
+ *
+ * Only connections with both ends inside the group come along. A connection to
+ * an element outside it names something the next diagram will not have, so
+ * there is nothing to reconnect it to — the ports stay on the elements, and
+ * rewiring is a click per connection once the group is placed. The count is
+ * reported rather than swallowed so the save dialog can say so up front.
+ *
+ * Returns null when the id is not a container: only groups and partitions have
+ * a boundary to save.
+ */
+export function snapshotGroup(data: N2Data, elementId: string): GroupSnapshot | null {
+  const entry = walkElements(data.disciplines).find((e) => e.el.id === elementId);
+  if (!entry || !CONTAINER_TYPES.has(entry.el.type)) return null;
+
+  const el = entry.el;
+  const inside = subtreeIds(el);
+
+  const collected: N2ConnectionInput[] = [];
+  const discipline = serializeElement(el, collected);
+
+  const kept: N2ConnectionInput[] = [];
+  let dropped = 0;
+  for (const conn of collected) {
+    const sinks = sinkPaths(conn);
+    const insideSinks = sinks.filter((path) => inside.has(parseDottedPath(path).elementId));
+    dropped += sinks.length - insideSinks.length;
+    if (!inside.has(parseDottedPath(conn.source).elementId) || insideSinks.length === 0) continue;
+    kept.push({ source: conn.source, sink: insideSinks.length === 1 ? insideSinks[0] : insideSinks });
+  }
+
+  // Connections into the group are sourced by elements outside it, so
+  // serializing the subtree never sees them. They are just as lost, and a
+  // warning that counted only half of them would understate the damage.
+  for (const { el: other } of walkElements(data.disciplines)) {
+    if (inside.has(other.id)) continue;
+    for (const c of other.conn) {
+      if (inside.has(c.targetElementId)) dropped++;
+    }
+  }
+
+  const usedTemplateIds = new Set(
+    [el, ...walkElements(el.children).map((e) => e.el)]
+      .map((e) => e.templateId)
+      .filter((id): id is string => typeof id === "string"),
+  );
+  const templates: N2TemplateInput[] = data.templates
+    .filter((t) => usedTemplateIds.has(t.id))
+    .map((t) => ({
+      id: t.id,
+      name: t.name,
+      type: t.type,
+      ...(t.inputs.length > 0 ? { inputs: [...t.inputs] } : {}),
+      ...(t.outputs.length > 0 ? { outputs: [...t.outputs] } : {}),
+    }));
+
+  const json: GroupFileJSON = {
+    prelude: { kind: "group", version: GROUP_FILE_VERSION },
+    disciplines: [discipline],
+  };
+  if (kept.length > 0) json.connections = kept;
+  if (templates.length > 0) json.templates = templates;
+
+  return {
+    json,
+    elementCount: inside.size,
+    connectionCount: kept.length,
+    droppedConnections: dropped,
+  };
+}
+
+/** True when a parsed JSON value is a group file this app can place. */
+export function isGroupFile(json: unknown): json is GroupFileJSON {
+  const obj = json as GroupFileJSON | null;
+  if (obj?.prelude?.kind !== "group") return false;
+  if (!Array.isArray(obj.disciplines) || obj.disciplines.length !== 1) return false;
+  const root = obj.disciplines[0];
+  if (!root || !CONTAINER_TYPES.has(root.type as string)) return false;
+  return validateInput(obj).valid;
+}
+
+/** Parses group-file text, returning null for anything else. */
+export function parseGroupFile(content: string): GroupFileJSON | null {
+  try {
+    const json = JSON.parse(content);
+    return isGroupFile(json) ? json : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The name a group file goes by: its one top-level element's. */
+export function groupFileName(json: GroupFileJSON): string {
+  return json.disciplines[0]?.name ?? "Group";
+}
+
+/**
+ * Returns the file with its display name and description set.
+ *
+ * The name is the group element's own, not a field beside it: it is what the
+ * tab reads once the group is placed, so a library entry named one thing and
+ * placing another would be two names for one object.
+ */
+export function withGroupMeta(json: GroupFileJSON, name: string, description: string): GroupFileJSON {
+  const [root, ...rest] = json.disciplines;
+  const trimmed = description.trim();
+  return {
+    ...json,
+    prelude: {
+      kind: "group",
+      version: GROUP_FILE_VERSION,
+      ...(trimmed ? { description: trimmed } : {}),
+    },
+    disciplines: [{ ...root, name: name.trim() || root.name }, ...rest],
+  };
+}
+
+/** How many elements a group file holds, the group itself included. */
+export function groupFileElementCount(json: GroupFileJSON): number {
+  const count = (discs: N2DisciplineInput[]): number =>
+    discs.reduce((n, d) => n + 1 + count(d.disciplines ?? []), 0);
+  return count(json.disciplines);
+}
+
+/** Rewrites one dotted endpoint through an id map, leaving the variable alone. */
+function remapEndpoint(path: string, ids: Map<string, string>): string {
+  const { elementId, variableName } = parseDottedPath(path);
+  return `${ids.get(elementId) ?? elementId}.${variableName}`;
+}
+
+/**
+ * Renames the elements of a group file so none of them collides with an id the
+ * target diagram already uses, rewriting its connections to match.
+ *
+ * Ids that are free are kept: a group placed in an empty diagram should read
+ * the way it read when it was saved, not arrive pre-numbered. Only a genuine
+ * collision is renamed, and each rename joins the taken set so two members
+ * cannot be renamed onto each other.
+ *
+ * Template ids are deliberately untouched. They are local to the file and never
+ * enter the diagram — `instantiateGroup` relinks members by type name instead.
+ */
+export function remapGroupIds(json: GroupFileJSON, takenIds: Iterable<string>): GroupFileJSON {
+  const taken = new Set(takenIds);
+  const ids = new Map<string, string>();
+
+  const assign = (discs: N2DisciplineInput[]) => {
+    for (const disc of discs) {
+      const next = taken.has(disc.id) ? numberedElementId(disc.name, [...taken]) : disc.id;
+      ids.set(disc.id, next);
+      taken.add(next);
+      assign(disc.disciplines ?? []);
+    }
+  };
+  assign(json.disciplines);
+
+  const rename = (discs: N2DisciplineInput[]): N2DisciplineInput[] =>
+    discs.map((disc) => ({
+      ...disc,
+      id: ids.get(disc.id) ?? disc.id,
+      ...(disc.disciplines ? { disciplines: rename(disc.disciplines) } : {}),
+    }));
+
+  const connections = json.connections?.map((conn) => ({
+    source: remapEndpoint(conn.source, ids),
+    sink: Array.isArray(conn.sink)
+      ? conn.sink.map((s) => remapEndpoint(s, ids))
+      : remapEndpoint(conn.sink, ids),
+  }));
+
+  return {
+    ...json,
+    disciplines: rename(json.disciplines),
+    ...(connections ? { connections } : {}),
+  };
+}
+
+/**
+ * Builds the element tree a group file describes, ready to splice into `data`.
+ *
+ * Mutates `data.templates` only: the types the group's members are linked to
+ * are brought in by name, so a group using SNOPT lands in a diagram that
+ * already knows SNOPT without a second copy of it. The element itself is
+ * returned rather than inserted, leaving placement — and the commit — to the
+ * caller.
+ */
+export function instantiateGroup(json: GroupFileJSON, data: N2Data): N2Element | null {
+  if (!isGroupFile(json)) return null;
+
+  const taken = walkElements(data.disciplines).map((e) => e.el.id);
+  const remapped = remapGroupIds(json, taken);
+
+  const { data: loaded } = convert(remapped);
+  applyExtraFields(loaded, remapped);
+  const root = loaded.disciplines[0];
+  if (!root) return null;
+
+  // The file's template ids mean nothing in the target diagram, so every member
+  // is relinked through the diagram's own catalog before the tree is handed on.
+  const fileTemplates = new Map(loaded.templates.map((t) => [t.id, t]));
+  for (const { el } of [{ el: root }, ...walkElements(root.children)]) {
+    if (!el.templateId) continue;
+    const source = fileTemplates.get(el.templateId);
+    if (!source) {
+      el.templateId = undefined;
+      continue;
+    }
+    const copy = new N2Template(source.id, source.name, source.type);
+    copy.inputs = [...source.inputs];
+    copy.outputs = [...source.outputs];
+    el.templateId = linkTemplate(data, copy);
+  }
+
+  return root;
+}

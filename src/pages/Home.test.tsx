@@ -277,7 +277,7 @@ describe("Home library entry point", () => {
   it("offers a Library action alongside New and Open", () => {
     renderHome();
     expect(screen.getByRole("button", { name: "Library" })).toBeInTheDocument();
-    expect(screen.getByText("Edit element types")).toBeInTheDocument();
+    expect(screen.getByText("Element types and saved groups")).toBeInTheDocument();
   });
 
   it("opens the element library when clicked", async () => {

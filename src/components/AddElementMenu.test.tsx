@@ -7,6 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { N2Template } from "mdo-n2";
 import AddElementMenu from "./AddElementMenu";
 import type { ElementTypeChoice } from "../hooks/useTemplateLibrary";
+import type { SavedGroup } from "../utils/savedGroups";
 
 const choice = (
   id: string,
@@ -21,9 +22,24 @@ const CHOICES = [
   choice("builtin_snopt", "SNOPT", "builtin", "driver"),
 ];
 
-function renderMenu(choices = CHOICES) {
+const savedGroup = (id: string, name: string, description = ""): SavedGroup => ({
+  id,
+  name,
+  description,
+  elementCount: 3,
+  json: {
+    prelude: { kind: "group", version: 1 },
+    disciplines: [{ id, name, type: "group", disciplines: [] }],
+  },
+  content: "{}",
+});
+
+const GROUPS = [savedGroup("loop", "Aerostructural Loop", "aero + struct")];
+
+function renderMenu(choices = CHOICES, groups: SavedGroup[] = []) {
   const onSelectTemplate = vi.fn();
   const onSelectCustom = vi.fn();
+  const onSelectGroup = vi.fn();
   const onClose = vi.fn();
   render(
     <AddElementMenu
@@ -31,12 +47,14 @@ function renderMenu(choices = CHOICES) {
       onClose={onClose}
       onSelectCustom={onSelectCustom}
       onSelectTemplate={onSelectTemplate}
+      onSelectGroup={onSelectGroup}
       choices={choices}
+      groups={groups}
       anchorX={10}
       anchorY={20}
     />,
   );
-  return { onSelectTemplate, onSelectCustom, onClose };
+  return { onSelectTemplate, onSelectCustom, onSelectGroup, onClose };
 }
 
 const headings = () =>
@@ -53,7 +71,9 @@ describe("AddElementMenu", () => {
         onClose={vi.fn()}
         onSelectCustom={vi.fn()}
         onSelectTemplate={vi.fn()}
+        onSelectGroup={vi.fn()}
         choices={CHOICES}
+        groups={[]}
         anchorX={0}
         anchorY={0}
       />,
@@ -110,7 +130,7 @@ describe("AddElementMenu", () => {
   });
 
   it("drops the search box when there are no types at all", () => {
-    renderMenu([]);
+    renderMenu([], []);
     expect(screen.queryByTestId("template-search")).toBeNull();
     expect(screen.getByTestId("add-custom-element")).toBeInTheDocument();
   });
@@ -133,5 +153,69 @@ describe("AddElementMenu", () => {
     const { onClose } = renderMenu();
     await userEvent.type(screen.getByTestId("template-search"), "{Escape}");
     expect(onClose).toHaveBeenCalled();
+  });
+
+  describe("saved groups", () => {
+    const groupRows = () => screen.queryAllByTestId("add-from-group").map((b) => b.textContent);
+
+    it("offers them under their own heading, after the types", () => {
+      renderMenu(CHOICES, GROUPS);
+
+      // Above the shipped catalog, which is long enough to bury them.
+      expect(headings()).toEqual(["In this diagram", "Groups", "Library"]);
+      expect(groupRows()[0]).toContain("Aerostructural Loop");
+    });
+
+    it("says how many elements a group brings with it", () => {
+      renderMenu(CHOICES, GROUPS);
+
+      expect(groupRows()[0]).toContain("3");
+    });
+
+    it("hands back the group that was picked", async () => {
+      const { onSelectGroup } = renderMenu(CHOICES, GROUPS);
+
+      await userEvent.click(screen.getByTestId("add-from-group"));
+
+      expect(onSelectGroup).toHaveBeenCalledWith(GROUPS[0]);
+    });
+
+    it("searches groups by name and description alongside the types", async () => {
+      renderMenu(CHOICES, GROUPS);
+      const search = screen.getByTestId("template-search");
+
+      await userEvent.type(search, "aero");
+      expect(groupRows()).toHaveLength(1);
+      expect(rowNames()).toEqual([]);
+
+      await userEvent.clear(search);
+      await userEvent.type(search, "struct");
+      expect(groupRows()).toHaveLength(1);
+    });
+
+    it("reaches them with the arrow keys, in the order they are shown", async () => {
+      const { onSelectGroup } = renderMenu(CHOICES, GROUPS);
+
+      // Custom Element, the diagram's one type, then the group.
+      await userEvent.type(screen.getByTestId("template-search"), "{ArrowDown}{ArrowDown}{Enter}");
+
+      expect(onSelectGroup).toHaveBeenCalledWith(GROUPS[0]);
+    });
+
+    it("keeps the search box when the library holds only groups", () => {
+      renderMenu([], GROUPS);
+
+      expect(screen.getByTestId("template-search")).toBeInTheDocument();
+    });
+
+    it("says nothing matched only when neither a type nor a group did", async () => {
+      renderMenu(CHOICES, GROUPS);
+
+      await userEvent.type(screen.getByTestId("template-search"), "aero");
+      expect(screen.queryByText("No matches")).toBeNull();
+
+      await userEvent.type(screen.getByTestId("template-search"), "zzz");
+      expect(screen.getByText("No matches")).toBeInTheDocument();
+    });
   });
 });

@@ -5,34 +5,44 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import type { N2Template } from "mdo-n2";
 import { elementTypeLabel } from "../utils/elementTypeLabels";
 import type { ElementTypeChoice } from "../hooks/useTemplateLibrary";
+import type { SavedGroup } from "../utils/savedGroups";
 
 interface AddElementMenuProps {
   open: boolean;
   onClose: () => void;
   onSelectCustom: () => void;
   onSelectTemplate: (template: N2Template) => void;
+  /** Placing a saved group stamps its whole subtree in at once. */
+  onSelectGroup: (group: SavedGroup) => void;
   /** Diagram types and library types in one list, already deduplicated. */
   choices: ElementTypeChoice[];
+  /** The user's saved groups; empty where there is no library. */
+  groups: SavedGroup[];
   anchorX: number;
   anchorY: number;
 }
 
-// Item at index 0 is "Custom Element" (no type), rest are element types
-type Item = { type: "custom" } | { type: "choice"; choice: ElementTypeChoice };
+// Item at index 0 is "Custom Element" (no type), rest are element types and
+// then whole groups
+type Item =
+  | { type: "custom" }
+  | { type: "choice"; choice: ElementTypeChoice }
+  | { type: "group"; group: SavedGroup };
 
 /**
  * Which heading an item sits under. The diagram's own types come first because
  * they are the ones this diagram has already committed to; the rest are the
  * catalog, which a pick silently copies in.
  */
-const GROUPS = { diagram: "In this diagram", library: "Library" } as const;
+const GROUPS = { diagram: "In this diagram", groups: "Groups", library: "Library" } as const;
 
 function groupOf(item: Item): keyof typeof GROUPS | null {
   if (item.type === "custom") return null;
+  if (item.type === "group") return "groups";
   return item.choice.source === "diagram" ? "diagram" : "library";
 }
 
-export default function AddElementMenu({ open, onClose, onSelectCustom, onSelectTemplate, choices, anchorX, anchorY }: AddElementMenuProps) {
+export default function AddElementMenu({ open, onClose, onSelectCustom, onSelectTemplate, onSelectGroup, choices, groups, anchorX, anchorY }: AddElementMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -44,11 +54,22 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
     ({ template }) =>
       template.name.toLowerCase().includes(query) || template.type.toLowerCase().includes(query),
   );
+  const filteredGroups = groups.filter(
+    (g) => g.name.toLowerCase().includes(query) || g.description.toLowerCase().includes(query),
+  );
 
-  // Build the flat item list
+  // Build the flat item list. Saved groups sit between the diagram's own types
+  // and the catalog: they are the user's own material, and a catalog of a dozen
+  // shipped types would otherwise push them off the bottom of the menu.
   const items: Item[] = [];
   if (!search) items.push({ type: "custom" });
-  for (const choice of filtered) items.push({ type: "choice", choice });
+  for (const choice of filtered.filter((c) => c.source === "diagram")) {
+    items.push({ type: "choice", choice });
+  }
+  for (const group of filteredGroups) items.push({ type: "group", group });
+  for (const choice of filtered.filter((c) => c.source !== "diagram")) {
+    items.push({ type: "choice", choice });
+  }
 
   // Reset active index when search or open changes
   useEffect(() => {
@@ -72,8 +93,9 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
 
   const selectItem = useCallback((item: Item) => {
     if (item.type === "custom") onSelectCustom();
+    else if (item.type === "group") onSelectGroup(item.group);
     else onSelectTemplate(item.choice.template);
-  }, [onSelectCustom, onSelectTemplate]);
+  }, [onSelectCustom, onSelectTemplate, onSelectGroup]);
 
   useEffect(() => {
     if (!open) return;
@@ -111,14 +133,14 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
       data-testid="add-element-menu"
       onKeyDown={handleKeyDown}
     >
-      {choices.length > 0 && (
+      {(choices.length > 0 || groups.length > 0) && (
         <div className="px-2 pt-1 pb-1">
           <input
             ref={searchRef}
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search types..."
+            placeholder={groups.length > 0 ? "Search types and groups..." : "Search types..."}
             className="w-full rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1.5 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
             data-testid="template-search"
           />
@@ -145,22 +167,45 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
               </button>
             );
           }
-          const tmpl = item.choice.template;
-          // Head each run of types with its origin. The wrapper keeps one child
-          // per item, so activeIndex still indexes this list for scrolling.
+          // Head each run with its origin. The wrapper keeps one child per
+          // item, so activeIndex still indexes this list for scrolling.
           const group = groupOf(item)!;
           const prev = i > 0 ? items[i - 1] : null;
           const heading = !prev || groupOf(prev) !== group;
+          const headingEl = heading && (
+            <p
+              className={`px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.09em] text-chrome-400 ${prev ? "mt-1 border-t border-chrome-700" : ""}`}
+              data-testid="menu-group-heading"
+            >
+              {GROUPS[group]}
+            </p>
+          );
+
+          if (item.type === "group") {
+            const saved = item.group;
+            return (
+              <div key={`group:${saved.id}`}>
+                {headingEl}
+                <button
+                  onClick={() => onSelectGroup(saved)}
+                  onMouseEnter={() => setActiveIndex(i)}
+                  title={saved.description || undefined}
+                  className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm text-chrome-200 hover:bg-chrome-800 ${bg}`}
+                  data-testid="add-from-group"
+                >
+                  <span className="min-w-0 truncate">{saved.name}</span>
+                  <span className="ml-2 shrink-0 rounded bg-chrome-800 px-1.5 py-0.5 font-mono text-xs text-chrome-300">
+                    {saved.elementCount}
+                  </span>
+                </button>
+              </div>
+            );
+          }
+
+          const tmpl = item.choice.template;
           return (
             <div key={`${item.choice.source}:${tmpl.id}`}>
-              {heading && (
-                <p
-                  className={`px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.09em] text-chrome-400 ${prev ? "mt-1 border-t border-chrome-700" : ""}`}
-                  data-testid="menu-group-heading"
-                >
-                  {GROUPS[group]}
-                </p>
-              )}
+              {headingEl}
               <button
                 onClick={() => onSelectTemplate(tmpl)}
                 onMouseEnter={() => setActiveIndex(i)}
@@ -175,7 +220,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
             </div>
           );
         })}
-        {search && filtered.length === 0 && (
+        {search && filtered.length === 0 && filteredGroups.length === 0 && (
           <p className="px-3 py-2 text-sm text-chrome-400">No matches</p>
         )}
       </div>
