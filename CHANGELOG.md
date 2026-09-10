@@ -7,8 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Features
+
+- Groups can now be saved and reused across diagrams. Select a group or partition in the editor and its boundary carries a bookmark button beside the delete one; the selection bar offers the same thing, as does ⌥⌘G — Ctrl+Alt+G on Windows and Linux. The dialog draws the group it is about to save, names it, and takes an optional description. Saved groups belong to you rather than to a diagram: they live beside your element types in the app-data store, so a group saved out of one diagram is there for every other one.
+- A saved group is placed from the same "+" that places an element, under a Groups heading beneath the element types, and it arrives whole — members, the connections between them, nesting, and the element types those members are linked to. Ids are renumbered around whatever the diagram already uses, so placing the same group twice gives two independent copies rather than a collision, and a type the diagram already has is reused instead of copied in a second time. The whole placement is one undo. Connections that crossed the group's boundary are not saved, since they name elements the next diagram will not have; the dialog says how many before you commit, and the variables stay on the elements so they can be rewired once placed.
+- The Library screen now holds both halves of what you have saved: Element Types as before, and Groups. Each saved group is shown as the diagram draws it, with its contents listed beside a larger drawing, where it can be renamed, described, or deleted. New Type has moved from the screen's header to the top of the list it adds to.
+
 ### Documentation & Infrastructure
 
+- Updated the dependencies carrying published advisories: `@xmldom/xmldom` to 0.8.15, and the `fast-uri` and `js-yaml` override pins to 3.1.6 and 4.3.2. Together they clear fifteen advisories reached through `electron-builder`, `electron-updater`, and the Capacitor CLI.
+- Upgraded Vitest to 4, which clears the remaining advisory. Vitest 4 moved the pool options to the top level, so `poolOptions.forks.execArgv` — which passes `--no-experimental-webstorage` on Node 25 and above — became a key Vitest accepts and ignores. Without that flag Node's own `localStorage` global shadows the one Vitest copies in from jsdom, leaving it undefined and failing every test that reads it; the option is now spelled the way Vitest 4 reads it.
 - Each platform ships one build. The Linux `.deb` is gone: the AppImage is the only Linux build that can update itself in place, and maintaining a second package meant paying for a second artifact on every release. The macOS zip stays, but it is not a download and nothing links it — electron-updater installs macOS updates from a zip and never from a disk image, so removing it would turn off auto-update on macOS.
 - macOS builds are now Apple silicon only, rather than universal binaries carrying an Intel slice as well. The disk image and update archive are named `-arm64` in place of `-universal`, and the release job fails if the packaged app reports any architecture other than `arm64`.
 

@@ -7,6 +7,9 @@ import { N2Data, N2Element, N2Template, convert } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { serializeN2Data, applyExtraFields } from "../utils/diagramFile";
 import type { DiagramJSON, SavedView, N2DataWithViews, N2ElementWithTab, GroupTabAnchor } from "../utils/diagramFile";
+import { generateTemplateId, linkTemplate } from "../utils/diagramTemplates";
+import { instantiateGroup } from "../utils/groupSnapshot";
+import type { GroupFileJSON } from "../utils/groupSnapshot";
 
 function cloneN2Data(original: N2Data): N2Data {
   return Object.assign(new N2Data(), original);
@@ -36,6 +39,12 @@ interface DiagramContextValue {
   /** Wraps sibling elements in a new group/partition placed where the first one was. */
   wrapInContainer: (elementIds: string[], type: "group" | "partition", name: string, id: string) => void;
   unwrapContainer: (elementId: string) => void;
+  /**
+   * Places a group saved in the library, ids renumbered around whatever the
+   * diagram already uses. Returns the placed group's id, or null if the file
+   * could not be read as a group.
+   */
+  insertGroup: (json: GroupFileJSON, index?: number, parentId?: string | null) => string | null;
   /** Toggles the collapsed state of a group/partition (no-op for other types). */
   toggleCollapsed: (elementId: string) => void;
   /** Docks a group/partition's name tab to a boundary slot (no-op otherwise). */
@@ -70,36 +79,6 @@ interface DiagramContextValue {
 }
 
 const DiagramContext = createContext<DiagramContextValue | null>(null);
-
-function generateTemplateId(name: string, existing: N2Template[]): string {
-  const base = name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_|_$/g, "");
-  const ids = new Set(existing.map((t) => t.id));
-  if (!ids.has(base)) return base;
-  let n = 2;
-  while (ids.has(`${base}_${n}`)) n++;
-  return `${base}_${n}`;
-}
-
-/**
- * Returns the id of the diagram's own copy of `template`, adding one if it has
- * none. Library types carry no link into a diagram, so the name is their
- * identity here: placing SNOPT a second time reuses the one entry rather than
- * piling up `snopt_2`, `snopt_3`. The caller commits.
- */
-function linkTemplate(data: N2Data, template: N2Template): string {
-  const existing = data.templates.find((t) => t.name === template.name);
-  if (existing) return existing.id;
-  const copy = new N2Template(generateTemplateId(template.name, data.templates), template.name, template.type);
-  // Copies, because a built-in's arrays are frozen and a diagram type is editable.
-  copy.inputs = [...template.inputs];
-  copy.outputs = [...template.outputs];
-  data.templates.push(copy);
-  return copy.id;
-}
 
 function findAllElements(disciplines: N2Element[]): N2Element[] {
   const result: N2Element[] = [];
@@ -303,6 +282,27 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       // The container's children take its place, preserving order
       arr.splice(arr.findIndex((e) => e.id === elementId), 1, ...elem.children);
       commit(n2Data);
+    },
+    [n2Data, commit],
+  );
+
+  const insertGroup = useCallback(
+    (json: GroupFileJSON, index?: number, parentId?: string | null) => {
+      const current = n2Data ?? new N2Data();
+      // Types the group's members use are brought in as part of this same
+      // commit, so one undo takes the whole import back — element tree,
+      // connections, and any type it introduced.
+      const root = instantiateGroup(json, current);
+      if (!root) return null;
+      const parent = parentId ? findAllElements(current.disciplines).find((e) => e.id === parentId) : undefined;
+      const target = parent ? parent.children : current.disciplines;
+      if (index !== undefined && index >= 0 && index <= target.length) {
+        target.splice(index, 0, root);
+      } else {
+        target.push(root);
+      }
+      commit(current);
+      return root.id;
     },
     [n2Data, commit],
   );
@@ -548,7 +548,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
       {children}
     </DiagramContext.Provider>
   );

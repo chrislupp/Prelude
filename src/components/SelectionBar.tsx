@@ -13,9 +13,15 @@ interface SelectionBarProps {
   onWrap: (type: "group" | "partition") => void;
   onRemoveSelection: (id: string) => void;
   onClear: () => void;
+  /**
+   * Set only when the selection is exactly one group or partition and there is
+   * a library to save it to. A saved group is placed as a copy elsewhere, so
+   * saving two of them at once would mean nothing.
+   */
+  onSaveGroup?: () => void;
 }
 
-export default function SelectionBar({ selected, onWrap, onRemoveSelection, onClear }: SelectionBarProps) {
+export default function SelectionBar({ selected, onWrap, onRemoveSelection, onClear, onSaveGroup }: SelectionBarProps) {
   return (
     <div
       className="safe-b fixed bottom-6 left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-xl border border-chrome-700 bg-chrome-900/95 px-4 py-2.5 shadow-2xl shadow-black/50 backdrop-blur"
@@ -55,6 +61,16 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
           >
             Partition {formatActionShortcut("g", { shift: true })}
           </button>
+          {onSaveGroup && (
+            <button
+              onClick={onSaveGroup}
+              title="Save this group to your library"
+              className="shrink-0 rounded-md px-3 py-1.5 text-sm text-accent-300 hover:bg-accent-500/15"
+              data-testid="save-group-btn"
+            >
+              Save Group {formatActionShortcut("g", { alt: true })}
+            </button>
+          )}
           <button
             onClick={onClear}
             className="shrink-0 rounded-md px-2 py-1.5 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"

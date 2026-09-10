@@ -3,6 +3,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import type { N2Template } from "mdo-n2";
+import { slugify } from "../utils/elementNaming";
 
 const ELEMENT_TYPES: { value: string; label: string }[] = [
   { value: "explicit", label: "Explicit Discipline" },
@@ -16,31 +17,9 @@ const ELEMENT_TYPES: { value: string; label: string }[] = [
 
 const IO_SUPPORTED_TYPES = new Set(["explicit", "implicit", "solver", "driver", "datablock"]);
 
-function slugify(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_|_$/g, "");
-}
-
 function uniqueId(base: string, existing: string[]): string {
   if (!existing.includes(base)) return base;
   let n = 2;
-  while (existing.includes(`${base}_${n}`)) n++;
-  return `${base}_${n}`;
-}
-
-/**
- * A numbered id for `name`: `doe_1`, `doe_2`, … Used where an element is placed
- * from a type and the modal never opens to have the id reviewed. Every element
- * of a type shares that type's name, so the id is what tells them apart — and a
- * bare `doe` sitting next to `doe_2` would read as if the first were special.
- * The base falls back, because a skipped modal cannot report an empty id.
- */
-export function numberedElementId(name: string, existing: string[]): string {
-  const base = slugify(name) || "element";
-  let n = 1;
   while (existing.includes(`${base}_${n}`)) n++;
   return `${base}_${n}`;
 }

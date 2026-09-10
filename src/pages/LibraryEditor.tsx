@@ -9,6 +9,7 @@ import type { TemplateValues } from "../components/TemplateFields";
 import ConfirmDialog from "../components/ConfirmDialog";
 import TypeFilterHeader, { ColumnHeading } from "../components/TypeFilterHeader";
 import type { TypeTab } from "../components/TypeFilterHeader";
+import GroupLibraryPanel from "../components/GroupLibraryPanel";
 import { useTemplateLibrary, filterLibrary } from "../hooks/useTemplateLibrary";
 import type { LibraryEntry } from "../hooks/useTemplateLibrary";
 import {
@@ -20,6 +21,14 @@ import {
 import { elementTypeLabel } from "../utils/elementTypeLabels";
 import { hasFileStorage } from "../utils/desktop";
 import { N2Template } from "mdo-n2";
+
+/** Which half of the library is open. */
+type LibraryTab = "types" | "groups";
+
+const TABS: { id: LibraryTab; label: string }[] = [
+  { id: "types", label: "Element Types" },
+  { id: "groups", label: "Groups" },
+];
 
 /** What the right pane is showing. */
 type Selection =
@@ -49,9 +58,12 @@ function sameValues(a: TemplateValues, b: TemplateValues): boolean {
 }
 
 /**
- * Browse and edit the element type library without opening a diagram. Same two
- * columns as the Element Types screen — the catalog on the left — but the right
- * side edits the selected type instead of listing a diagram's own types.
+ * Everything the user has saved for reuse, without a diagram open: the element
+ * type catalog, and the groups saved out of diagrams.
+ *
+ * One screen with two halves rather than two screens, because "my library" is
+ * one idea — and both halves are the same two columns, the catalog on the left
+ * and the selected entry on the right.
  */
 export default function LibraryEditor() {
   const navigate = useNavigate();
@@ -61,6 +73,8 @@ export default function LibraryEditor() {
   const [selection, setSelection] = useState<Selection>(null);
   const [draft, setDraft] = useState<TemplateValues>(EMPTY);
   const [baseline, setBaseline] = useState<TemplateValues>(EMPTY);
+  const [tab, setTab] = useState<LibraryTab>("types");
+  const [groupsDirty, setGroupsDirty] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<{ id: string; name: string } | null>(null);
   const [pending, setPending] = useState<(() => void) | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -78,7 +92,8 @@ export default function LibraryEditor() {
     if (selection && selection.kind !== "new" && !selected) setSelection(null);
   }, [selection, selected]);
 
-  const dirty = selection !== null && !sameValues(draft, baseline);
+  const typesDirty = selection !== null && !sameValues(draft, baseline);
+  const dirty = tab === "types" ? typesDirty : groupsDirty;
 
   const otherNames = useMemo(
     () =>
@@ -88,7 +103,7 @@ export default function LibraryEditor() {
     [savedTemplates, selection],
   );
   const duplicateName = isDuplicateTemplateName(draft.name, otherNames);
-  const canSave = editable && draft.name.trim() !== "" && !duplicateName && dirty;
+  const canSave = editable && draft.name.trim() !== "" && !duplicateName && typesDirty;
 
   /** Selection changes are gated so a dirty draft is never silently dropped. */
   const guard = (change: () => void) => {
@@ -190,10 +205,13 @@ export default function LibraryEditor() {
       // land here as the bare "new type" key.
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "Escape") {
-        if (dirty) closePane();
-        else navigate("/");
+        // On the type half, Escape steps back out of the editor first. The
+        // group half has no such step, so it goes straight for the door —
+        // through the same guard, which is what asks about unsaved edits.
+        if (dirty && tab === "types") closePane();
+        else guard(() => navigate("/"));
       }
-      if (e.key === "n" && editable) startNew();
+      if (e.key === "n" && editable && tab === "types") startNew();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
@@ -319,26 +337,38 @@ export default function LibraryEditor() {
   return (
     <div className="flex h-full flex-col bg-chrome-950">
       <div className="flex shrink-0 items-center justify-between border-b border-chrome-700 bg-chrome-900 px-6 py-4">
-        <h1 className="text-xl font-semibold text-chrome-100">Element Library</h1>
-        <div className="flex gap-2">
-          <button
-            onClick={() => guard(() => navigate("/"))}
-            className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
-          >
-            Back to Home
-          </button>
-          <button
-            onClick={startNew}
-            disabled={!editable}
-            title={editable ? undefined : "Available in the desktop app"}
-            className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
-            data-testid="new-library-type-btn"
-          >
-            New Type
-          </button>
+        <div className="flex items-center gap-4">
+          <h1 className="text-xl font-semibold text-chrome-100">Library</h1>
+          <div role="tablist" aria-label="Library section" className="flex items-center gap-0.5 rounded-lg bg-chrome-950 p-0.5">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                role="tab"
+                aria-selected={tab === t.id}
+                onClick={() => guard(() => setTab(t.id))}
+                className={`rounded-md px-3 py-1 text-xs transition-colors ${
+                  tab === t.id
+                    ? "bg-chrome-800 font-medium text-chrome-100"
+                    : "text-chrome-400 hover:text-chrome-100"
+                }`}
+                data-testid={`library-tab-${t.id}`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
         </div>
+        <button
+          onClick={() => guard(() => navigate("/"))}
+          className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
+        >
+          Back to Home
+        </button>
       </div>
 
+      {tab === "groups" && <GroupLibraryPanel onDirtyChange={setGroupsDirty} />}
+
+      {tab === "types" && (
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex shrink-0 border-b border-chrome-700 bg-chrome-900">
           <div
@@ -354,6 +384,15 @@ export default function LibraryEditor() {
               onSearchChange={setSearch}
               controls="library-list"
             />
+            <button
+              onClick={startNew}
+              disabled={!editable}
+              title={editable ? undefined : "Available in the desktop app"}
+              className="h-7 shrink-0 rounded-md bg-accent-500 px-3 text-xs font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
+              data-testid="new-library-type-btn"
+            >
+              New Type
+            </button>
           </div>
 
           <div className="flex w-1/2 items-start gap-2 px-5 py-2.5" data-testid="editor-header">
@@ -414,6 +453,7 @@ export default function LibraryEditor() {
           </div>
         </div>
       </div>
+      )}
 
       {confirmDeleteId && (
         <ConfirmDialog
@@ -430,14 +470,16 @@ export default function LibraryEditor() {
       {pending && (
         <ConfirmDialog
           title="Discard changes?"
-          message="This type has edits that have not been saved. Leaving now loses them."
+          message={`This ${tab === "types" ? "type" : "group"} has edits that have not been saved. Leaving now loses them.`}
           confirmLabel="Discard"
           onCancel={() => setPending(null)}
           onConfirm={() => {
             const change = pending;
             setPending(null);
-            // Clear the draft first so `guard` sees a clean form and runs.
+            // Clear the draft first so `guard` sees a clean form and runs. The
+            // group panel has no draft to clear here — leaving unmounts it.
             setBaseline(draft);
+            setGroupsDirty(false);
             change();
           }}
           backdropTestId="discard-changes-backdrop"
