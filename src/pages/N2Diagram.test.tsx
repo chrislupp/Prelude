@@ -1100,6 +1100,39 @@ describe("views panel", () => {
     expect(screen.getByTestId("views-item-1")).toHaveAttribute("aria-current");
   });
 
+  it("a view captures the collapse state it was saved in, expanded or collapsed", async () => {
+    const data = makeViewData();
+    (data as N2Data & { views?: unknown }).views = [];
+    const { container } = renderDiagramWithData(data);
+    const toggle = async () => {
+      await act(async () => {
+        container.querySelector(".collapse-toggle-btn")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+    };
+    await act(async () => {
+      await userEvent.click(screen.getByTestId("views-pill"));
+    });
+
+    // View 1 expanded, View 2 with the group collapsed
+    await act(async () => {
+      await userEvent.click(screen.getByTestId("views-add-btn"));
+    });
+    await toggle();
+    await act(async () => {
+      await userEvent.click(screen.getByTestId("views-add-btn"));
+    });
+
+    await act(async () => {
+      await userEvent.click(screen.getByTestId("views-item-0"));
+    });
+    expect(container.querySelector("rect#a")).toBeInTheDocument();
+
+    await act(async () => {
+      await userEvent.click(screen.getByTestId("views-item-1"));
+    });
+    expect(container.querySelector("rect#a")).not.toBeInTheDocument();
+  });
+
   it("pressing a digit applies the saved view's collapse state", async () => {
     const { container } = renderDiagramWithData(makeViewData());
     expect(container.querySelector("rect#a")).toBeInTheDocument();
@@ -1110,6 +1143,108 @@ describe("views panel", () => {
 
     expect(container.querySelector("rect#a")).not.toBeInTheDocument();
     expect(container.querySelector("rect#grp")).toBeInTheDocument();
+  });
+});
+
+describe("home view", () => {
+  type ZoomedSvg = SVGSVGElement & { __zoom: { k: number; x: number; y: number } };
+
+  function makeGrouped() {
+    const data = new N2Data();
+    const grp = new N2Element("Group", "grp", "group");
+    grp.children.push(new N2Element("A", "a", "explicit"), new N2Element("B", "b", "explicit"));
+    data.disciplines.push(grp, new N2Element("C", "c", "explicit"));
+    return data;
+  }
+
+  // The app loads a diagram before opening the page, so the first render
+  // centers on it; renderDiagramWithData would center on an empty canvas.
+  function OnceLoaded() {
+    const { n2Data } = useDiagram();
+    return n2Data ? <N2Diagram /> : null;
+  }
+
+  function renderOpened(data: N2Data) {
+    return render(
+      <MemoryRouter>
+        <ThemeProvider>
+          <DiagramStyleProvider>
+            <DiagramProvider>
+              <LoadDiagram data={data} />
+              <OnceLoaded />
+            </DiagramProvider>
+          </DiagramStyleProvider>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+  }
+
+  // jsdom lays nothing out, so the canvas is given a size to center within
+  function withCanvasSize() {
+    const width = vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+    const height = vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+    return () => {
+      width.mockRestore();
+      height.mockRestore();
+    };
+  }
+
+  it("expands collapsed containers and returns to the camera the diagram opened with", async () => {
+    const restore = withCanvasSize();
+    try {
+      const { container } = renderOpened(makeGrouped());
+      const svg = container.querySelector("svg") as ZoomedSvg;
+      const opened = { ...svg.__zoom };
+      expect(opened.k).toBe(1);
+      expect(opened.x).not.toBe(0);
+
+      await act(async () => {
+        container.querySelector(".collapse-toggle-btn")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      fireEvent.wheel(svg, { deltaY: -100, clientX: 200, clientY: 150 });
+      expect(container.querySelector("rect#a")).not.toBeInTheDocument();
+      expect(svg.__zoom.k).not.toBe(1);
+
+      await act(async () => {
+        await userEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
+      });
+      expect(container.querySelector("rect#a")).toBeInTheDocument();
+
+      // The glide waits out the expansion, then runs its 700ms
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 1500));
+      });
+      expect(svg.__zoom.k).toBeCloseTo(opened.k);
+      expect(svg.__zoom.x).toBeCloseTo(opened.x);
+      expect(svg.__zoom.y).toBeCloseTo(opened.y);
+    } finally {
+      restore();
+    }
+  });
+
+  it("recenters at 100% when nothing is collapsed", async () => {
+    const restore = withCanvasSize();
+    try {
+      const { container } = renderOpened(makeGrouped());
+      const svg = container.querySelector("svg") as ZoomedSvg;
+      const opened = { ...svg.__zoom };
+
+      fireEvent.wheel(svg, { deltaX: 40, deltaY: 30 });
+      fireEvent.wheel(svg, { deltaY: -100, clientX: 200, clientY: 150 });
+
+      await act(async () => {
+        await userEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 1200));
+      });
+      expect(svg.__zoom.k).toBeCloseTo(opened.k);
+      expect(svg.__zoom.x).toBeCloseTo(opened.x);
+      expect(svg.__zoom.y).toBeCloseTo(opened.y);
+      expect(container.querySelector("rect#a")).toBeInTheDocument();
+    } finally {
+      restore();
+    }
   });
 });
 
