@@ -5,6 +5,7 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { ACCENT_STEPS, CHROME_STEPS } from "./palette";
+import { SEVERITY_COLORS, SEVERITY_STEPS } from "./severity";
 
 /**
  * Tailwind compiles a utility only for a token the theme actually defines, so
@@ -38,7 +39,7 @@ const UTILITY_PREFIXES = [
 ];
 
 const TOKEN_PATTERN = new RegExp(
-  `\\b(?:${UTILITY_PREFIXES.join("|")})-(chrome|accent)-(\\d+)`,
+  `\\b(?:${UTILITY_PREFIXES.join("|")})-(chrome|accent|error|warning)-(\\d+)`,
   "g",
 );
 
@@ -56,9 +57,11 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe("design tokens", () => {
-  const defined = {
+  const defined: Record<string, Set<number>> = {
     chrome: new Set<number>(CHROME_STEPS),
     accent: new Set<number>(ACCENT_STEPS),
+    error: new Set<number>(SEVERITY_STEPS),
+    warning: new Set<number>(SEVERITY_STEPS),
   };
 
   it("only references ramp steps the palette defines", () => {
@@ -66,11 +69,28 @@ describe("design tokens", () => {
     for (const file of sourceFiles(SOURCE_ROOT)) {
       const source = readFileSync(file, "utf8");
       for (const [match, ramp, step] of source.matchAll(TOKEN_PATTERN)) {
-        if (defined[ramp as "chrome" | "accent"].has(Number(step))) continue;
+        if (defined[ramp].has(Number(step))) continue;
         unknown.push(`${relative(SOURCE_ROOT, file)}: ${match}`);
       }
     }
     expect(unknown).toEqual([]);
+  });
+
+  // The severity ramps are declared twice — CSS for the utilities, TypeScript
+  // for D3 — so a value changed in one place and not the other would draw the
+  // panel and the canvas outline in two different reds.
+  it("mirrors the severity colors in index.css", () => {
+    const css = readFileSync(join(SOURCE_ROOT, "index.css"), "utf8");
+    const block = (selector: RegExp) => css.match(selector)?.[1] ?? "";
+    const blocks = { dark: block(/@theme\s*\{([^}]*)\}/), light: block(/html\.light\s*\{([^}]*)\}/) };
+    for (const [appearance, source] of Object.entries(blocks) as ["dark" | "light", string][]) {
+      for (const ramp of ["error", "warning"] as const) {
+        for (const step of SEVERITY_STEPS) {
+          const declared = source.match(new RegExp(`--color-${ramp}-${step}:\\s*(#[0-9a-f]+)`, "i"))?.[1];
+          expect(`${appearance} ${ramp}-${step}: ${declared}`).toBe(`${appearance} ${ramp}-${step}: ${SEVERITY_COLORS[appearance][ramp][step]}`);
+        }
+      }
+    }
   });
 
   // Guards the guard: a scan that silently matched nothing would pass forever.

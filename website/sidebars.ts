@@ -12,7 +12,7 @@ const sidebars: SidebarsConfig = {
       type: "category",
       label: "Building a diagram",
       collapsed: false,
-      items: ["elements", "connections", "processes", "element-types"],
+      items: ["elements", "connections", "processes", "element-types", "problems"],
     },
     {
       type: "category",

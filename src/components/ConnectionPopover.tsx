@@ -3,19 +3,13 @@
 
 import { useState, useEffect, useRef, useLayoutEffect } from "react";
 import type { N2Element } from "mdo-n2";
+import { isDriverLike } from "../utils/elementTree";
+
+export { isDriverLike };
 
 export interface PairConnection {
   outputName: string;
   inputName: string;
-}
-
-/**
- * Drivers and solvers don't map an output to an input — they drive (or receive
- * feedback of) a variable that lives on another element, so their connections
- * carry a single variable name on both sides (outputName === inputName).
- */
-export function isDriverLike(el: N2Element | null): boolean {
-  return el?.type === "driver" || el?.type === "solver";
 }
 
 /**

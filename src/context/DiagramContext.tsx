@@ -9,6 +9,7 @@ import { serializeN2Data, applyExtraFields } from "../utils/diagramFile";
 import type { DiagramJSON, SavedView, N2DataWithViews, N2ElementWithTab, GroupTabAnchor } from "../utils/diagramFile";
 import { generateTemplateId, linkTemplate } from "../utils/diagramTemplates";
 import { instantiateGroup } from "../utils/groupSnapshot";
+import { isProcessStep, memberSteps, mergeRepeats } from "../utils/processSteps";
 import type { GroupFileJSON } from "../utils/groupSnapshot";
 
 function cloneN2Data(original: N2Data): N2Data {
@@ -19,8 +20,18 @@ const MAX_HISTORY = 100;
 
 interface DiagramContextValue {
   n2Data: N2Data | null;
-  /** Replaces the diagram and resets the dirty flag (use for new/open). */
-  setN2Data: (data: N2Data | null) => void;
+  /**
+   * Replaces the diagram and resets the dirty flag (use for new/open).
+   * `openWarnings` are what mdo-n2 reported while converting the file.
+   */
+  setN2Data: (data: N2Data | null, openWarnings?: string[]) => void;
+  /**
+   * mdo-n2's conversion warnings for the diagram last opened. They describe
+   * what already happened on the way in, so edits and undo keep them; opening
+   * another diagram or dismissing them clears them.
+   */
+  openWarnings: string[];
+  dismissOpenWarnings: () => void;
   filePath: string | null;
   setFilePath: (path: string | null) => void;
   dirty: boolean;
@@ -63,6 +74,26 @@ interface DiagramContextValue {
   /** Adds the connection, creating the output/input variables if they don't exist yet */
   addConnectionAutoVars: (sourceId: string, targetId: string, outputName: string, inputName: string) => void;
   removeConnection: (sourceId: string, targetId: string, outputName: string, inputName: string) => void;
+  /** Removes several of one element's connections as a single undo step. */
+  removeConnections: (sourceId: string, connections: { targetId: string; outputName: string; inputName: string }[]) => void;
+  /**
+   * Points an element's connections back at the element's current id. A
+   * connection records its source id when it is made and the file is written
+   * from that record, so after a rename they would be lost on reopen.
+   */
+  repairConnectionSources: (elementId: string) => void;
+  /**
+   * Removes one step from a process. Neighbours the removal brings together
+   * are merged, since the same element twice in a row is never a sequence, and
+   * a process left with fewer than two steps is removed.
+   */
+  removeProcessStep: (processIndex: number, stepIndex: number) => void;
+  /**
+   * Replaces a step that names a group or partition with the elements inside
+   * it, in diagonal order. A process visits elements; a container is only the
+   * boundary around them.
+   */
+  expandProcessStep: (processIndex: number, stepIndex: number) => void;
   updateConnection: (oldSourceId: string, oldTargetId: string, oldOutput: string, oldInput: string, newSourceId: string, newTargetId: string, newOutput: string, newInput: string) => void;
   addProcess: (steps: string[], arrow?: boolean) => void;
   removeProcess: (index: number) => void;
@@ -106,6 +137,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   const [n2Data, _setN2Data] = useState<N2Data | null>(null);
   const [filePath, setFilePath] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [openWarnings, setOpenWarnings] = useState<string[]>([]);
 
   // Undo/redo history: snapshots are plain JSON (via serializeN2Data) because
   // mutators modify N2Data in place, so object references can't serve as history.
@@ -113,8 +145,11 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   const futureRef = useRef<DiagramJSON[]>([]);
   const snapshotRef = useRef<DiagramJSON | null>(null);
 
-  const setN2Data = useCallback((data: N2Data | null) => {
+  const dismissOpenWarnings = useCallback(() => setOpenWarnings([]), []);
+
+  const setN2Data = useCallback((data: N2Data | null, warnings: string[] = []) => {
     _setN2Data(data);
+    setOpenWarnings(warnings);
     setDirty(false);
     pastRef.current = [];
     futureRef.current = [];
@@ -447,6 +482,55 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     [n2Data, commit],
   );
 
+  const removeConnections = useCallback(
+    (sourceId: string, connections: { targetId: string; outputName: string; inputName: string }[]) => {
+      if (!n2Data) return;
+      const source = findAllElements(n2Data.disciplines).find((e) => e.id === sourceId);
+      if (!source) return;
+      for (const c of connections) source.removeConnection(c.targetId, c.outputName, c.inputName);
+      commit(n2Data);
+    },
+    [n2Data, commit],
+  );
+
+  const repairConnectionSources = useCallback(
+    (elementId: string) => {
+      if (!n2Data) return;
+      const el = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
+      if (!el || el.conn.every((c) => c.sourceElementId === el.id)) return;
+      for (const c of el.conn) c.sourceElementId = el.id;
+      commit(n2Data);
+    },
+    [n2Data, commit],
+  );
+
+  const removeProcessStep = useCallback(
+    (processIndex: number, stepIndex: number) => {
+      if (!n2Data) return;
+      const process = n2Data.processes[processIndex];
+      if (!process || stepIndex < 0 || stepIndex >= process.steps.length) return;
+      const steps = mergeRepeats(process.steps.filter((_, i) => i !== stepIndex));
+      if (steps.length < 2) n2Data.processes.splice(processIndex, 1);
+      else n2Data.processes[processIndex] = { ...process, steps };
+      commit(n2Data);
+    },
+    [n2Data, commit],
+  );
+
+  const expandProcessStep = useCallback(
+    (processIndex: number, stepIndex: number) => {
+      if (!n2Data) return;
+      const process = n2Data.processes[processIndex];
+      const container = process ? findAllElements(n2Data.disciplines).find((e) => e.id === process.steps[stepIndex]) : undefined;
+      if (!process || !container || isProcessStep(container)) return;
+      const steps = mergeRepeats([...process.steps.slice(0, stepIndex), ...memberSteps(container), ...process.steps.slice(stepIndex + 1)]);
+      if (steps.length < 2) n2Data.processes.splice(processIndex, 1);
+      else n2Data.processes[processIndex] = { ...process, steps };
+      commit(n2Data);
+    },
+    [n2Data, commit],
+  );
+
   const updateConnection = useCallback(
     (oldSourceId: string, oldTargetId: string, oldOutput: string, oldInput: string, newSourceId: string, newTargetId: string, newOutput: string, newInput: string) => {
       if (!n2Data) return;
@@ -556,7 +640,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, openWarnings, dismissOpenWarnings, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
       {children}
     </DiagramContext.Provider>
   );

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import * as d3 from "d3";
 import { N2Data, isCollapsedContainer, buildVisibilityMap, remapProcessSteps } from "mdo-n2";
@@ -21,6 +21,11 @@ import ProcessDraftBar from "../components/ProcessDraftBar";
 import SelectionBar from "../components/SelectionBar";
 import SaveGroupModal from "../components/SaveGroupModal";
 import ViewControls from "../components/ViewControls";
+import ProblemsPanel from "../components/ProblemsPanel";
+import type { RevealDepth } from "../components/ProblemsPanel";
+import { analyzeDiagram, problemCounts, problemsFromOpenWarnings } from "../utils/diagnostics";
+import type { Problem, ProblemTarget } from "../utils/diagnostics";
+import { SEVERITY_COLORS } from "../theme/severity";
 import type { SavedView, N2ElementWithTab } from "../utils/diagramFile";
 import { captureGeometry, morphDiagram, appleEase } from "../utils/diagramMorph";
 import type { DiagramGeometry } from "../utils/diagramMorph";
@@ -36,8 +41,11 @@ import { createSavedGroup } from "../utils/savedGroups";
 import type { SavedGroup } from "../utils/savedGroups";
 import { hasFileStorage } from "../utils/desktop";
 import { saveDiagramFile } from "../utils/diagramFile";
-import { CONTAINER_TYPES, walkElements, walkVisibleElements } from "../utils/elementTree";
+import { CONTAINER_TYPES, ancestorIds, walkElements, walkVisibleElements } from "../utils/elementTree";
 import { numberedElementId } from "../utils/elementNaming";
+import { fitTransform, unionBoxes } from "../utils/camera";
+import { isProcessStep, mergeRepeats, stepsFor } from "../utils/processSteps";
+import type { Box, CameraTransform } from "../utils/camera";
 import { createWheelNavigationClassifier } from "../utils/wheelNavigation";
 import { isActionChord } from "../utils/shortcuts";
 import {
@@ -137,6 +145,46 @@ function homeTransform(data: N2Data, width: number, height: number): d3.ZoomTran
 /** Long enough not to fire on a tap, short enough not to feel stuck. */
 const LONG_PRESS_MS = 500;
 
+/** The toolbar strip plus its gap: what a fit leaves clear on the left. */
+const TOOLBAR_INSET = 60;
+
+const toZoomTransform = (t: CameraTransform) => d3.zoomIdentity.translate(t.x, t.y).scale(t.k);
+
+/**
+ * The route a connection takes, the same geometry as mdo-n2's
+ * computeConnectionEndpoints: out of the source's side edge, an elbow at the
+ * target's column center, into the target's top or bottom edge.
+ */
+function connectionRoute(src: N2Element, tgt: N2Element): { d: string; elbow: { x: number; y: number } } {
+  const x1 = src.x < tgt.x ? src.x + src.width : src.x;
+  const y1 = src.y + src.height / 2;
+  const xMid = tgt.x + tgt.width / 2;
+  const y2 = src.x < tgt.x ? tgt.y : tgt.y + tgt.height;
+  return { d: `M ${x1},${y1} L ${xMid},${y1} L ${xMid},${y2}`, elbow: { x: xMid, y: y1 } };
+}
+
+const boxOf = (el: N2Element): Box => ({ x: el.x, y: el.y, width: el.width, height: el.height });
+
+/**
+ * Where a problem sits in the laid-out diagram. Anything hidden inside a
+ * collapsed container stands in as that container, so the same answer serves
+ * a reveal that expands nothing and one that has just expanded everything.
+ */
+function problemBox(data: N2Data, target: NonNullable<ProblemTarget>): Box | null {
+  const vis = buildVisibilityMap(data.disciplines);
+  const shown = (id: string) => {
+    const rep = vis.get(id);
+    return rep ? data.findElement(rep) : null;
+  };
+  if (target.kind === "elements") {
+    return unionBoxes(target.ids.map(shown).filter((el): el is N2Element => el !== null).map(boxOf));
+  }
+  const src = shown(target.sourceId);
+  const tgt = shown(target.targetId);
+  if (!src || !tgt) return unionBoxes([src, tgt].filter((el): el is N2Element => el !== null).map(boxOf));
+  return unionBoxes([boxOf(src), boxOf(tgt), { x: tgt.x, y: src.y, width: tgt.width, height: src.height }]);
+}
+
 export default function N2Diagram() {
   const navigate = useNavigate();
   const svgRef = useRef<SVGSVGElement>(null);
@@ -176,7 +224,7 @@ export default function N2Diagram() {
   // included). When unlinked, text is counter-scaled to hold its point size.
   const [linkFontToScale, setLinkFontToScale] = useState(true);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
-  const { n2Data, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
+  const { n2Data, openWarnings, dismissOpenWarnings, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
   const { theme, tokens } = useTheme();
   const { styleInput: diagramStyleInput, boundary: styleBoundary } = useDiagramStyle();
   const { library } = useTemplateLibrary();
@@ -189,6 +237,36 @@ export default function N2Diagram() {
     () => elementTypeChoices(n2Data?.templates ?? [], library),
     [n2Data, library],
   );
+  // Problems panel. The analysis is keyed on n2Data for the same reason as the
+  // type choices: every commit yields a new diagram object and nothing else.
+  const [problemsOpen, setProblemsOpen] = useState(false);
+  const [activeProblemKey, setActiveProblemKey] = useState<string | null>(null);
+  // The Views flyout shares the strip beside the toolbar, so only one is open
+  const [viewsOpen, setViewsOpen] = useState(false);
+  const problemsPanelRef = useRef<HTMLDivElement | null>(null);
+  // The panel hangs from the toolbar's top edge; measured, since the toolbar
+  // is centered and its height depends on the pointer (touch-roomy)
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const [toolbarTop, setToolbarTop] = useState<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!problemsOpen) return;
+    const measure = () => {
+      const top = toolbarRef.current?.getBoundingClientRect().top;
+      // jsdom lays nothing out; leave the panel to center itself there
+      setToolbarTop(top && top > 0 ? top : undefined);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [problemsOpen]);
+  // Set when the panel opened an editor — the connection popover or the
+  // process editor — so closing it hands the keyboard back to the list
+  const openedFromPanelRef = useRef(false);
+  const problems = useMemo(
+    () => [...analyzeDiagram(n2Data), ...problemsFromOpenWarnings(openWarnings, n2Data)],
+    [n2Data, openWarnings],
+  );
+  const activeProblem = useMemo(() => problems.find((p) => p.key === activeProblemKey) ?? null, [problems, activeProblemKey]);
   const undoRef = useRef(undo);
   undoRef.current = undo;
   const redoRef = useRef(redo);
@@ -242,12 +320,18 @@ export default function N2Diagram() {
 
   // A view whose collapse state differs triggers a full redraw; the camera
   // transition is deferred through this ref and played after the redraw.
-  // "home" is resolved then, because it centers on the layout being drawn.
-  const pendingCameraRef = useRef<d3.ZoomTransform | "home" | null>(null);
+  // "home" is resolved then, because it centers on the layout being drawn; so
+  // is a function, which is handed that layout and returns where to go (null
+  // stays put).
+  const pendingCameraRef = useRef<d3.ZoomTransform | "home" | ((data: N2Data) => d3.ZoomTransform | null) | null>(null);
   // Layout morph across the next redraw: snapshot of the previous geometry
   // plus the requested duration (set by collapse toggles and view loads).
   const lastGeometryRef = useRef<DiagramGeometry | null>(null);
   const morphDurationRef = useRef<number | null>(null);
+  // When the last layout morph settles (performance.now() time). Overlays
+  // drawn at final geometry wait for it rather than framing empty space while
+  // expanded elements are still fading in.
+  const morphSettlesAtRef = useRef(0);
 
   // Freeform-style highlight of the view the camera currently shows; cleared
   // by any manual pan/zoom gesture.
@@ -333,6 +417,156 @@ export default function N2Diagram() {
   const selectedContainerIdRef = useRef(selectedContainerId);
   selectedContainerIdRef.current = selectedContainerId;
 
+  const closeProblems = () => {
+    setProblemsOpen(false);
+    setActiveProblemKey(null);
+  };
+
+  // Export mode shows the artboard and nothing else; asking for the panel
+  // from there leaves it, as the toolbar's other buttons do.
+  const toggleProblems = () => {
+    if (problemsOpen && toolModeRef.current !== "export") {
+      closeProblems();
+      return;
+    }
+    if (toolModeRef.current === "export") setToolMode("pan");
+    setViewsOpen(false);
+    setProblemsOpen(true);
+  };
+  const toggleProblemsRef = useRef(toggleProblems);
+  toggleProblemsRef.current = toggleProblems;
+
+  /** Left edge of the canvas area the panel leaves uncovered, in svg pixels. */
+  const panelInset = (): number => {
+    const svg = svgRef.current;
+    const panel = problemsPanelRef.current;
+    if (!svg || !panel) return TOOLBAR_INSET;
+    const right = panel.getBoundingClientRect().right - svg.getBoundingClientRect().left;
+    return right > 0 ? right + 8 : TOOLBAR_INSET;
+  };
+
+  /** Opens the connection popover over a cell, as seen through `transform`. */
+  const openCellAt = (data: N2Data, sourceId: string, targetId: string, transform: d3.ZoomTransform) => {
+    const svg = svgRef.current;
+    const src = data.findElement(sourceId);
+    const tgt = data.findElement(targetId);
+    if (!svg || !src || !tgt) return;
+    const rect = svg.getBoundingClientRect();
+    const [cx, cy] = transform.apply([tgt.x + tgt.width / 2, src.y + src.height / 2]);
+    const panelRight = problemsPanelRef.current?.getBoundingClientRect().right ?? 0;
+    openedFromPanelRef.current = true;
+    setConnCell({ sourceId, targetId, x: Math.max(rect.left + cx, panelRight + 8), y: rect.top + cy });
+  };
+
+  /**
+   * Takes the camera to a problem. A soft reveal pans to it as the diagram
+   * stands, settling on the collapsed container that hides it; a full one
+   * first expands that container — one undo step, not a dirtying edit, the
+   * same as applying a saved view — and glides once the new layout exists.
+   * Zoom is kept if the problem fits, and never goes past 100% to get closer.
+   */
+  const revealProblem = (problem: Problem, depth: RevealDepth, openCell = false) => {
+    setActiveProblemKey(problem.key);
+    const target = problem.target;
+    const svg = svgRef.current;
+    const zoomBehavior = zoomBehaviorRef.current;
+    if (!target || !n2Data || !svg || !zoomBehavior) return;
+    setActiveViewId(null);
+
+    const inset = panelInset();
+    const k = d3.zoomTransform(svg).k;
+    const land = (data: N2Data): d3.ZoomTransform | null => {
+      const box = problemBox(data, target);
+      if (!box) return null;
+      const transform = toZoomTransform(
+        fitTransform(box, { width: svg.clientWidth, height: svg.clientHeight }, { insetLeft: inset, padding: 48, maxScale: Math.max(k, 1) }),
+      );
+      if (openCell && target.kind === "cell") openCellAt(data, target.sourceId, target.targetId, transform);
+      return transform;
+    };
+
+    if (depth === "full") {
+      const ids = target.kind === "elements" ? target.ids : [target.sourceId, target.targetId];
+      const hiding = new Set(
+        ids.flatMap((id) => ancestorIds(n2Data.disciplines, id)).filter((id) => {
+          const el = n2Data.findElement(id);
+          return el !== null && isCollapsedContainer(el);
+        }),
+      );
+      if (hiding.size > 0) {
+        const keep = walkElements(n2Data.disciplines)
+          .filter(({ el }) => isCollapsedContainer(el) && !hiding.has(el.id))
+          .map(({ el }) => el.id);
+        if (applyViewCollapse(keep)) {
+          morphDurationRef.current = 700;
+          pendingCameraRef.current = land;
+          return;
+        }
+      }
+    }
+
+    const transform = land(dataRef.current);
+    if (!transform) return;
+    const svgSelection = d3.select(svg);
+    svgSelection.interrupt();
+    svgSelection.transition().duration(700).ease(appleEase).call(zoomBehavior.transform, transform);
+  };
+
+  const fixProblem = (problem: Problem) => {
+    const fix = problem.fix;
+    if (!fix) return;
+    if (fix.kind === "remove-connections") removeConnections(fix.ownerId, fix.connections);
+    else if (fix.kind === "repair-source-ids") repairConnectionSources(fix.ownerId);
+    else if (fix.kind === "expand-process-step") expandProcessStep(fix.processIndex, fix.stepIndex);
+    else removeProcessStep(fix.processIndex, fix.stepIndex);
+    // The row just fixed is gone, and the keyboard with it; keep it in the list
+    problemsPanelRef.current?.focus({ preventScroll: true });
+  };
+
+  const returnFocusToPanel = () => {
+    if (!openedFromPanelRef.current) return;
+    openedFromPanelRef.current = false;
+    problemsPanelRef.current?.focus({ preventScroll: true });
+  };
+
+  const closeConnCell = () => {
+    setConnCell(null);
+    returnFocusToPanel();
+  };
+
+  const closeProcessEditor = () => {
+    setEditingProcess(null);
+    returnFocusToPanel();
+  };
+
+  /**
+   * Opens the editor a problem is fixed in. A process step is fixed in its
+   * process, among the steps around it, so that is what opens — with the
+   * camera on the problem behind it.
+   */
+  const openProblem = (problem: Problem) => {
+    if (problem.process === undefined) {
+      revealProblem(problem, "full", true);
+      return;
+    }
+    const proc = n2Data?.processes[problem.process];
+    if (!proc) return;
+    revealProblem(problem, "full");
+    openedFromPanelRef.current = true;
+    setEditingProcess({ index: problem.process, steps: [...proc.steps], arrow: proc.arrow !== false });
+  };
+
+  // Esc in the panel closes what the panel opened before the panel itself
+  const handleProblemsEscape = () => {
+    if (connCell) closeConnCell();
+    else closeProblems();
+  };
+
+  // The artboard has no room for the panel, and no outline may reach an export
+  useEffect(() => {
+    if (toolMode === "export") closeProblems();
+  }, [toolMode]);
+
   // Keyboard shortcuts for tool modes and zoom
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -353,6 +587,12 @@ export default function N2Diagram() {
       if (isActionChord(e, "h", { shift: true })) {
         e.preventDefault();
         handleHomeRef.current();
+        return;
+      }
+      // VS Code's Problems chord. Shift keeps it clear of ⌘M, Minimize.
+      if (isActionChord(e, "m", { shift: true })) {
+        e.preventDefault();
+        toggleProblemsRef.current();
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
@@ -476,6 +716,7 @@ export default function N2Diagram() {
     const morphMs = morphDurationRef.current;
     morphDurationRef.current = null;
     if (morphMs && lastGeometryRef.current) {
+      morphSettlesAtRef.current = performance.now() + morphMs;
       morphDiagram(n2, lastGeometryRef.current, nextGeometry, morphMs);
       drawContainerTabs(n2, data, { prev: lastGeometryRef.current, next: nextGeometry, duration: morphMs });
     } else {
@@ -540,8 +781,13 @@ export default function N2Diagram() {
     const pendingCamera = pendingCameraRef.current;
     if (pendingCamera) {
       pendingCameraRef.current = null;
-      const target = pendingCamera === "home" ? homeTransform(data, svg.clientWidth, svg.clientHeight) : pendingCamera;
-      svgSelection.transition().duration(700).ease(appleEase).call(zoomBehavior.transform, target);
+      const target =
+        pendingCamera === "home"
+          ? homeTransform(data, svg.clientWidth, svg.clientHeight)
+          : typeof pendingCamera === "function"
+            ? pendingCamera(data)
+            : pendingCamera;
+      if (target) svgSelection.transition().duration(700).ease(appleEase).call(zoomBehavior.transform, target);
     }
 
     // Remove d3.zoom's built-in wheel handler so we can fully control it
@@ -1153,22 +1399,17 @@ export default function N2Diagram() {
 
         cell
           .on("mouseenter", () => {
-            // Trace the route this cell's connection takes (same geometry as
-            // mdo-n2's computeConnectionEndpoints): exit the source's side
-            // edge, elbow at the cell's column center, enter the target's
-            // top/bottom edge. Existing couplings are highlighted in place;
-            // empty cells preview the identical path a click would create.
-            const x1 = src.x < tgt.x ? src.x + src.width : src.x;
-            const y1 = src.y + src.height / 2;
-            const xMid = tgt.x + tgt.width / 2;
-            const y2 = src.x < tgt.x ? tgt.y : tgt.y + tgt.height;
+            // Trace the route this cell's connection takes. Existing couplings
+            // are highlighted in place; empty cells preview the identical path
+            // a click would create.
+            const route = connectionRoute(src, tgt);
             const lineWidth = data.style?.connection?.lineWidth ?? 10;
             const dotRadius = data.style?.couplingPoint?.radius ?? 7;
 
             const preview = n2.append("g").attr("class", "connection-preview").attr("pointer-events", "none");
             preview
               .append("path")
-              .attr("d", `M ${x1},${y1} L ${xMid},${y1} L ${xMid},${y2}`)
+              .attr("d", route.d)
               .attr("fill", "none")
               .attr("stroke", tokens.accent[500])
               .attr("stroke-width", lineWidth)
@@ -1176,8 +1417,8 @@ export default function N2Diagram() {
               .attr("opacity", 0.85);
             preview
               .append("circle")
-              .attr("cx", xMid)
-              .attr("cy", y1)
+              .attr("cx", route.elbow.x)
+              .attr("cy", route.elbow.y)
               .attr("r", dotRadius + 1)
               .attr("fill", tokens.accent[500])
               .attr("opacity", 0.9);
@@ -1638,10 +1879,14 @@ export default function N2Diagram() {
     if (toolMode !== "processes") return;
 
     const data = dataRef.current;
-    // Parents first so nested elements stay clickable on top
+    // Parents first so nested elements stay clickable on top. A process
+    // visits elements, not containers, so clicking a group's own area adds
+    // every element in it, in order — collapsed or not.
     for (const { el } of walkVisibleElements(data.disciplines)) {
-      n2.append("rect")
+      const target = n2
+        .append("rect")
         .attr("class", "process-step-target")
+        .attr("data-element-id", el.id)
         .attr("x", el.x)
         .attr("y", el.y)
         .attr("width", el.width)
@@ -1658,8 +1903,9 @@ export default function N2Diagram() {
         .on("click", (event: MouseEvent) => {
           event.stopPropagation();
           // The same element twice in a row is never a valid sequence
-          setDraftSteps((s) => (s[s.length - 1] === el.id ? s : [...s, el.id]));
+          setDraftSteps((s) => mergeRepeats([...s, ...stepsFor(el)]));
         });
+      if (!isProcessStep(el)) target.append("title").text(`Adds every element in ${el.name}, in order`);
     }
 
     // Keep element targets above process hit areas. Process paths start at an
@@ -1773,34 +2019,10 @@ export default function N2Diagram() {
     svgSelection.call(zoomBehavior.transform, currentTransform);
     if (bbox.width === 0 || bbox.height === 0) return;
 
-    const padding = 40;
-    const toolbarWidth = 60; // toolbar strip + gap
-    const svgWidth = svg.clientWidth;
-    const svgHeight = svg.clientHeight;
-
-    // Available area excludes toolbar on the left
-    const availableWidth = svgWidth - toolbarWidth - padding * 2;
-    const availableHeight = svgHeight - padding * 2;
-
-    const scale = Math.min(
-      availableWidth / bbox.width,
-      availableHeight / bbox.height,
-    );
-    const clampedScale = Math.min(Math.max(scale, 0.3), 5);
-
-    // Center within the area to the right of the toolbar
-    const offsetX = toolbarWidth + padding + (availableWidth - bbox.width * clampedScale) / 2;
-    const offsetY = padding + (availableHeight - bbox.height * clampedScale) / 2;
-
-    const fitTransform = d3.zoomIdentity
-      .translate(
-        offsetX - bbox.x * clampedScale,
-        offsetY - bbox.y * clampedScale,
-      )
-      .scale(clampedScale);
-
+    // Centered in the area right of the toolbar strip and its gap
+    const fit = fitTransform(bbox, { width: svg.clientWidth, height: svg.clientHeight }, { insetLeft: TOOLBAR_INSET, padding: 40 });
     svgSelection.interrupt();
-    svgSelection.transition().duration(700).ease(appleEase).call(zoomBehavior.transform, fitTransform);
+    svgSelection.transition().duration(700).ease(appleEase).call(zoomBehavior.transform, toZoomTransform(fit));
   };
 
   // mdo-n2's data.redraw() re-renders with its stock styling: solid navy group
@@ -1851,6 +2073,92 @@ export default function N2Diagram() {
       }
     }
   }, [toolMode]);
+
+  // The chosen problem, outlined on the canvas while the panel is open.
+  // Declared after the export effect above on purpose: leaving export redraws
+  // the whole diagram, and an overlay drawn before that would be wiped by it.
+  const highlightedKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    const n2 = n2GroupRef.current;
+    if (!n2) return;
+    n2.selectAll(".problem-highlight").remove();
+
+    const problem = problemsOpen && toolMode !== "export" ? activeProblem : null;
+    const target = problem?.target;
+    if (!problem || !target) {
+      highlightedKeyRef.current = null;
+      return;
+    }
+    const data = dataRef.current;
+    const vis = buildVisibilityMap(data.disciplines);
+    const shown = (id: string) => {
+      const rep = vis.get(id);
+      return rep ? data.findElement(rep) : null;
+    };
+    const color = problem.severity === "note" ? tokens.accent[500] : SEVERITY_COLORS[theme][problem.severity][500];
+    const layer = n2.append("g").attr("class", "problem-highlight").attr("pointer-events", "none");
+
+    // Each outline sits in a group centered on its box, so it can grow from
+    // the middle like the canvas's other affordances
+    const outline = (b: Box, rx: number) => {
+      const g = layer.append("g").attr("class", "problem-outline").attr("transform", `translate(${b.x + b.width / 2}, ${b.y + b.height / 2})`);
+      g.append("rect")
+        .attr("x", -b.width / 2 - 3)
+        .attr("y", -b.height / 2 - 3)
+        .attr("width", b.width + 6)
+        .attr("height", b.height + 6)
+        .attr("rx", rx + 3)
+        .attr("fill", color)
+        .attr("fill-opacity", 0.06)
+        .attr("stroke", color)
+        .attr("stroke-width", 2)
+        .attr("stroke-dasharray", "4 3");
+      return g;
+    };
+
+    const src = target.kind === "cell" ? shown(target.sourceId) : null;
+    const tgt = target.kind === "cell" ? shown(target.targetId) : null;
+    if (src && tgt && src !== tgt) {
+      // A cell: its route, faint, and the cell itself outlined
+      layer
+        .append("path")
+        .attr("d", connectionRoute(src, tgt).d)
+        .attr("fill", "none")
+        .attr("stroke", color)
+        .attr("stroke-width", data.style?.connection?.lineWidth ?? 10)
+        .attr("stroke-linejoin", "round")
+        .attr("opacity", 0.35);
+      outline({ x: tgt.x, y: src.y, width: tgt.width, height: src.height }, 2);
+    } else {
+      const ids = target.kind === "elements" ? target.ids : [target.sourceId, target.targetId];
+      const seen = new Set<N2Element>();
+      for (const id of ids) {
+        const el = shown(id);
+        if (!el || seen.has(el)) continue;
+        seen.add(el);
+        outline(boxOf(el), el.radius);
+      }
+    }
+
+    // Grow in only when a different problem is chosen, not on every redraw
+    // while the same one stays chosen, and only once any layout morph has
+    // landed — the outline is drawn at final geometry.
+    if (highlightedKeyRef.current !== problem.key) {
+      const delay = Math.max(0, morphSettlesAtRef.current - performance.now());
+      layer.style("opacity", 0).transition().delay(delay).duration(140).ease(d3.easeCubicOut).style("opacity", 1);
+      layer.selectAll<SVGGElement, unknown>(".problem-outline").each(function () {
+        const g = d3.select(this);
+        const base = g.attr("transform");
+        g.attr("transform", `${base} scale(0.92)`)
+          .transition()
+          .delay(delay)
+          .duration(140)
+          .ease(d3.easeCubicOut)
+          .attr("transform", `${base} scale(1)`);
+      });
+    }
+    highlightedKeyRef.current = problem.key;
+  }, [problemsOpen, activeProblem, toolMode, n2Data, tokens, theme, diagramStyleInput, styleBoundary]);
 
   // Redraw diagram with a new font size (scale is purely geometric, no redraw needed)
   const applyFontAndRedraw = (fontPt: number) => {
@@ -2191,13 +2499,7 @@ export default function N2Diagram() {
     const entry = allElementEntries.find(({ el }) => el.id === editingElement.id);
     if (!entry || !CONTAINER_TYPES.has(entry.el.type)) return undefined;
     const subtree = new Set([entry.el.id, ...walkElements(entry.el.children).map(({ el }) => el.id)]);
-    const parentOf = new Map(allElementEntries.map(({ el, parentId }) => [el.id, parentId]));
-    const ancestors = new Set<string>();
-    let p = parentOf.get(entry.el.id) ?? null;
-    while (p) {
-      ancestors.add(p);
-      p = parentOf.get(p) ?? null;
-    }
+    const ancestors = new Set(ancestorIds(n2Data?.disciplines ?? [], entry.el.id));
     return {
       members: entry.el.children.map((c) => ({ id: c.id, name: c.name })),
       addable: allElementEntries
@@ -2226,9 +2528,32 @@ export default function N2Diagram() {
         canUndo={canUndo}
         canRedo={canRedo}
         onSettings={openSettings}
+        onProblems={toggleProblems}
+        problemsOpen={problemsOpen}
+        problemCounts={problemCounts(problems)}
+        rootRef={toolbarRef}
       />
+      {problemsOpen && toolMode !== "export" && (
+        <ProblemsPanel
+          panelRef={problemsPanelRef}
+          anchorTop={toolbarTop}
+          problems={problems}
+          activeKey={activeProblemKey}
+          onActivate={(problem, depth) => revealProblem(problem, depth)}
+          onOpen={openProblem}
+          onFix={fixProblem}
+          onDismissOpened={dismissOpenWarnings}
+          onEscape={handleProblemsEscape}
+          onClose={closeProblems}
+        />
+      )}
       {toolMode !== "export" && (
         <ViewControls
+          open={viewsOpen}
+          onOpenChange={(open) => {
+            setViewsOpen(open);
+            if (open) closeProblems();
+          }}
           views={views}
           activeViewId={activeViewId}
           onSave={captureView}
@@ -2278,7 +2603,7 @@ export default function N2Diagram() {
       />
       <ConnectionPopover
         open={connCell !== null}
-        onClose={() => setConnCell(null)}
+        onClose={closeConnCell}
         source={connCell ? n2Data?.findElement(connCell.sourceId) ?? null : null}
         target={connCell ? n2Data?.findElement(connCell.targetId) ?? null : null}
         connections={
@@ -2333,7 +2658,7 @@ export default function N2Diagram() {
       })()}
       <ProcessModal
         open={editingProcess !== null}
-        onClose={() => setEditingProcess(null)}
+        onClose={closeProcessEditor}
         onUpdate={updateProcess}
         onDelete={removeProcess}
         initialValues={editingProcess ?? undefined}

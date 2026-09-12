@@ -1,0 +1,132 @@
+---
+id: problems
+title: Problems
+sidebar_position: 8
+---
+
+# Problems
+
+A diagram can open and draw without trouble and still describe a model that
+cannot run: two disciplines feeding each other with nothing to converge them, or
+a connection pointing at an element that is no longer there. The canvas has no
+way to show either, since neither has anything to draw. The **Problems** panel
+lists them.
+
+Open it with the warning-triangle button in the toolbar, just above Settings,
+or with <kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>. It opens beside the
+toolbar and stays open while you work. A row disappears as soon as whatever it
+describes is fixed. Opening the Views list closes it, and opening it closes
+Views, because the two share the space beside the toolbar.
+
+The button carries a count of errors and warnings, red when any of them is an
+error and amber otherwise. Notes never count.
+
+## What it reports
+
+**Errors** mean the model, as written, is broken:
+
+- a connection to an element that is not in the diagram. It draws as nothing,
+  and it is dropped the next time the file is opened;
+- connections that still carry an element's old id after the element was
+  renamed. They are lost the next time the file is opened;
+- a connection naming a variable one of its ends doesn't declare;
+- an element connected to itself;
+- two elements with the same id;
+- a process step naming an element that is not in the diagram;
+- a process step that goes to a group or partition rather than the elements in
+  it. A process visits elements; see [Processes](processes.md).
+
+**Warnings** mean the model is probably not what you meant:
+
+- disciplines that feed each other in a loop with no solver to converge them;
+- a connection sent or received by a group or partition. It draws, but the
+  matrix only edits connections between elements, so there is no cell to change
+  it from;
+- two elements with the same name, which the matrix cannot tell apart.
+
+**When opened** lists what Prelude repaired while reading the file: a connection
+dropped because it named an element that doesn't exist, or a variable added to
+an element because a connection used it. These describe something that has
+already happened rather than something still wrong, so they stay until you
+dismiss them or open another diagram. Ports added to a driver or solver are
+left out, since that is how those elements get their ports.
+
+**Notes** are collapsed, because they are usually deliberate: inputs nothing
+feeds, outputs nothing reads, an element with no connections at all, and an
+empty group. A design variable not yet wired to its optimizer shows up here, as
+does an output kept only for post-processing.
+
+## When a loop counts as solved
+
+Only disciplines count. Drivers are left out, because an optimizer is fed back
+its objective by design, and so are data blocks, which a discipline often both
+writes and reads.
+
+Once Prelude finds a set of disciplines that feed each other, it takes the
+smallest group or partition holding all of them. The loop is solved if a solver
+sits directly in that container or in any container enclosing it, the top level
+included. An outer solver iterates everything inside it, so that is enough.
+A solver in a sibling group is not.
+
+## Going to a problem
+
+Choosing a row takes the camera to the problem and outlines it, in whatever
+mode you are in. It does not change the mode or the selection. The camera keeps
+your zoom if the problem already fits, and never zooms past 100% to get closer.
+
+- **Click a row** to reveal it fully. If the problem is inside a collapsed
+  group, the group is expanded first. Like applying a saved view, that is one
+  undo step and does not count as an unsaved change.
+- **↑ and ↓** move through the rows without expanding anything. A problem
+  hidden in a collapsed group outlines that group instead, so you can scan the
+  list without the diagram reshaping itself under you.
+
+Some rows can also open the editor where the problem is fixed. <kbd>Enter</kbd>
+does the same:
+
+- a row about a matrix cell offers **Open the connection**, which opens that
+  cell's connection editor;
+- a row about a process step offers **Open the process**, which opens that
+  process in the process editor with the bad step marked, so you can fix it
+  among the steps around it. A step naming an element that no longer exists is
+  shown by its old id, and the process won't save until it is replaced or
+  removed.
+
+Closing either editor hands the keyboard back to the panel.
+
+## Fixing from the panel
+
+Most problems are fixed on the diagram itself, and the row goes away when you
+do. The panel fixes only the things the matrix cannot reach:
+
+- **Remove** takes away a connection to a missing element, a self-connection, a
+  connection on a group, or a process step naming a missing element. Removing a
+  step that leaves the same element twice in a row merges the two, and a process
+  left with fewer than two steps is removed.
+- **Repair** points a renamed element's connections back at its current id.
+- **Expand** replaces a process step that names a group or partition with the
+  elements inside it, in order.
+
+Each one is a single undo step.
+
+:::note
+Undo and redo rebuild the diagram from its file form, which drops any
+connection to a missing element on the way. So undoing past a Remove does not
+bring back the connection it removed, and an undo can make such an error
+disappear without anything having been removed.
+:::
+
+## Keys
+
+With the panel open and holding the keyboard:
+
+| Key | Action |
+| --- | --- |
+| <kbd>↑</kbd> / <kbd>↓</kbd> | Previous or next problem, without expanding anything |
+| <kbd>Home</kbd> / <kbd>End</kbd> | First or last problem |
+| <kbd>Enter</kbd> | Reveal fully, or open the connection or process the problem is in |
+| <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Remove, Repair or Expand, where the row offers one |
+| <kbd>Esc</kbd> | Close the connection editor if it is open, otherwise the panel |
+
+Tool-mode letters and shortcuts with <kbd>Ctrl/⌘</kbd> still work while the
+panel has the keyboard.

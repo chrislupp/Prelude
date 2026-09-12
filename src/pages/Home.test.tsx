@@ -140,6 +140,33 @@ describe("Home", () => {
     });
   });
 
+  it("hands what mdo-n2 repaired on the way in to the editor", async () => {
+    function WarningsSpy() {
+      const { openWarnings } = useDiagram();
+      return <output data-testid="open-warnings">{JSON.stringify(openWarnings)}</output>;
+    }
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <ThemeProvider>
+          <DiagramStyleProvider>
+            <DiagramProvider>
+              <Routes>
+                <Route path="/" element={<Home />} />
+                <Route path="/diagram" element={<WarningsSpy />} />
+              </Routes>
+            </DiagramProvider>
+          </DiagramStyleProvider>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+    const json = JSON.stringify({
+      disciplines: [{ id: "a", name: "A", type: "explicit", outputs: ["y"] }],
+      connections: [{ source: "a.y", sink: "gone.y" }],
+    });
+    await userEvent.upload(screen.getByTestId("file-input"), new File([json], "broken.json", { type: "application/json" }));
+    await waitFor(() => expect(screen.getByTestId("open-warnings")).toHaveTextContent("Target element 'gone' not found"));
+  });
+
   it("explains an invalid diagram in a dialog rather than an alert", async () => {
     const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
     renderHome();

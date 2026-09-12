@@ -20,6 +20,13 @@ interface ViewControlsProps {
   /** Glides the camera back to 100% (animated, unlike onZoomChange). */
   onResetView?: () => void;
   onFitToScreen?: () => void;
+  /**
+   * The Views flyout's open state, when the editor holds it. It shares the
+   * strip beside the toolbar with the Problems panel, so opening one closes
+   * the other. Left out, the flyout keeps its own state.
+   */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 const iconBtn = "rounded-md p-1 text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100";
@@ -33,8 +40,14 @@ const pillBtn = "rounded-md p-1.5 text-chrome-300 transition-colors hover:bg-chr
  * views. Click a row to glide there, "+" captures the current view instantly,
  * the hover actions recapture/rename/delete, double-click renames.
  */
-export default function ViewControls({ views, activeViewId, onSave, onLoad, onUpdate, onRename, onDelete, zoomLevel = 1, onZoomChange, onResetView, onFitToScreen }: ViewControlsProps) {
-  const [open, setOpen] = useState(false);
+export default function ViewControls({ views, activeViewId, onSave, onLoad, onUpdate, onRename, onDelete, zoomLevel = 1, onZoomChange, onResetView, onFitToScreen, open: openProp, onOpenChange }: ViewControlsProps) {
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = (next: boolean | ((o: boolean) => boolean)) => {
+    const value = typeof next === "function" ? next(open) : next;
+    setOpenState(value);
+    onOpenChange?.(value);
+  };
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
   const [zoomInput, setZoomInput] = useState("");

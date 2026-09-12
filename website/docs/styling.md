@@ -1,7 +1,7 @@
 ---
 id: styling
 title: Diagram styles
-sidebar_position: 8
+sidebar_position: 9
 ---
 
 # Diagram styles

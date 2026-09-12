@@ -689,6 +689,33 @@ describe("N2Diagram", () => {
     expect(screen.getByTestId("draft-step-0")).toHaveTextContent("A");
     expect(screen.queryByTestId("process-modal-backdrop")).not.toBeInTheDocument();
   });
+
+  it("adds every element in a group when the group itself is clicked, never the group", async () => {
+    const data = new N2Data();
+    const opt = new N2Element("Opt", "opt", "driver");
+    const group = new N2Element("MDA", "mda", "group");
+    group.children.push(new N2Element("Aero", "aero", "explicit"), new N2Element("Struct", "struct", "explicit"));
+    data.disciplines.push(opt, group);
+
+    const { container } = renderDiagramWithData(data);
+    await act(async () => {
+      await userEvent.keyboard("x");
+    });
+    const target = (id: string) => container.querySelector(`.process-step-target[data-element-id="${id}"]`)!;
+    expect(target("mda").querySelector("title")).toHaveTextContent("Adds every element in MDA, in order");
+
+    await act(async () => {
+      target("opt").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      target("mda").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(screen.getAllByTestId(/^draft-step-\d+$/).map((s) => s.textContent)).toEqual([
+      expect.stringContaining("Opt"),
+      expect.stringContaining("Aero"),
+      expect.stringContaining("Struct"),
+    ]);
+  });
 });
 
 describe("connection cells", () => {

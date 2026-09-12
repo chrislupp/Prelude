@@ -48,3 +48,48 @@ describe("Toolbar", () => {
     expect(screen.getByTestId("home-page")).toBeInTheDocument();
   });
 });
+
+describe("Toolbar problems button", () => {
+  const renderWith = (props: Parameters<typeof Toolbar>[0]) =>
+    render(
+      <MemoryRouter>
+        <Toolbar {...props} />
+      </MemoryRouter>,
+    );
+
+  it("is only drawn where there is a panel to open", () => {
+    renderWith({});
+    expect(screen.queryByRole("button", { name: "Problems" })).toBeNull();
+  });
+
+  it("names its chord the way this keyboard writes it", () => {
+    renderWith({ onProblems: () => {} });
+    const button = screen.getByRole("button", { name: "Problems" });
+    expect(button.getAttribute("title")).toMatch(/^Problems \((⇧⌘M|Ctrl\+Shift\+M)\)$/);
+    expect(button).toHaveAttribute("aria-keyshortcuts");
+  });
+
+  it("badges errors and warnings in the color of the worst", () => {
+    const { rerender } = renderWith({ onProblems: () => {}, problemCounts: { error: 0, warning: 0 } });
+    expect(screen.queryByTestId("problems-badge")).toBeNull();
+    rerender(
+      <MemoryRouter>
+        <Toolbar onProblems={() => {}} problemCounts={{ error: 0, warning: 3 }} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId("problems-badge")).toHaveTextContent("3");
+    expect(screen.getByTestId("problems-badge").className).toContain("bg-warning-500");
+    rerender(
+      <MemoryRouter>
+        <Toolbar onProblems={() => {}} problemCounts={{ error: 1, warning: 3 }} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId("problems-badge")).toHaveTextContent("4");
+    expect(screen.getByTestId("problems-badge").className).toContain("bg-error-500");
+  });
+
+  it("shows as pressed while the panel is open", () => {
+    renderWith({ onProblems: () => {}, problemsOpen: true });
+    expect(screen.getByRole("button", { name: "Problems" })).toHaveAttribute("aria-pressed", "true");
+  });
+});
