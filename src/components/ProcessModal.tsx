@@ -4,6 +4,7 @@
 import { useState, useEffect, useRef } from "react";
 import type { N2Element } from "mdo-n2";
 import { isProcessStep, memberSteps, mergeRepeats } from "../utils/processSteps";
+import { formatKey } from "../utils/shortcuts";
 
 export interface ProcessValues {
   index: number;
@@ -139,6 +140,7 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
                   <button
                     onClick={() => handleRemoveStep(i)}
                     disabled={steps.length <= 2}
+                    title={steps.length <= 2 ? "A process needs at least two steps" : `Remove step ${i + 1} from the process`}
                     className="rounded p-1 text-chrome-400 hover:bg-chrome-800 hover:text-chrome-200 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
                     data-testid={`remove-step-${i}`}
                     aria-label={`Remove step ${i + 1}`}
@@ -151,7 +153,12 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
                 {container && (
                   <p className="ml-7 mt-1 text-xs text-error-400" data-testid={`step-container-${i}`}>
                     A process goes to the elements in a {container.type}, not to the {container.type} itself.{" "}
-                    <button onClick={() => expandStep(i)} className="font-medium text-accent-400 hover:text-accent-300" data-testid={`expand-step-${i}`}>
+                    <button
+                      onClick={() => expandStep(i)}
+                      title={members === 0 ? `Remove this ${container.type} from the process` : `Replace this ${container.type} with its elements`}
+                      className="font-medium text-accent-400 hover:text-accent-300"
+                      data-testid={`expand-step-${i}`}
+                    >
                       {members === 0 ? "Remove it" : `Expand into its ${members} ${members === 1 ? "element" : "elements"}`}
                     </button>
                   </p>
@@ -168,6 +175,7 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
 
         <button
           onClick={handleAddStep}
+          title="Add another step to the process"
           className="mb-4 text-sm text-accent-400 hover:text-accent-300"
           data-testid="add-step-btn"
         >
@@ -188,6 +196,7 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
         <div className="flex justify-between">
           <button
             onClick={handleDelete}
+            title="Delete this process from the diagram"
             className="rounded-md bg-red-500/15 px-4 py-2 text-sm font-medium text-red-400 hover:bg-red-500/25"
             data-testid="delete-process-btn"
           >
@@ -196,6 +205,7 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
           <div className="flex gap-2">
             <button
               onClick={onClose}
+              title={`Close without saving (${formatKey("escape")})`}
               className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
             >
               Cancel
@@ -203,6 +213,7 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
             <button
               onClick={handleSubmit}
               disabled={!canSubmit}
+              title={canSubmit ? `Save the changes to this process (${formatKey("enter")})` : "Pick an element for every step first"}
               className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Save

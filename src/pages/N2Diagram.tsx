@@ -2714,6 +2714,7 @@ export default function N2Diagram() {
                 unwrapContainer(pendingDelete.id);
                 setPendingDelete(null);
               }}
+              title={`Remove ${pendingDelete.name} but keep its elements`}
               className="mb-1.5 w-full rounded-md bg-chrome-800 px-3 py-2 text-left text-sm text-chrome-100 hover:bg-chrome-700"
               data-testid="delete-ungroup-btn"
             >
@@ -2725,6 +2726,7 @@ export default function N2Diagram() {
                 removeElementById(pendingDelete.id);
                 setPendingDelete(null);
               }}
+              title={`Delete ${pendingDelete.name} and everything inside it`}
               className="mb-1.5 w-full rounded-md bg-red-500/10 px-3 py-2 text-left text-sm text-red-300 hover:bg-red-500/20"
               data-testid="delete-all-btn"
             >
@@ -2733,6 +2735,7 @@ export default function N2Diagram() {
             </button>
             <button
               onClick={() => setPendingDelete(null)}
+              title="Close without deleting anything"
               className="w-full rounded-md px-3 py-1.5 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
             >
               Cancel

@@ -99,7 +99,10 @@ Closing either one hands the keyboard back to the panel.
 ## Fixing from the panel
 
 Most problems are fixed on the diagram itself, and the row goes away when you
-do. The panel fixes only the things the matrix cannot reach:
+do. Where the panel can fix one itself, the row says what the fix will do under
+the problem — "Fix: Remove the 2 connections to wing", "Fix: Add a solver to
+Aerostructures", "Fix: Give the later one the id aero_1" — and the button at the
+right of the row applies it. The fixes are:
 
 - **Remove** takes away a connection to a missing element, a self-connection, a
   connection on a group, or a process step naming a missing element. Removing a

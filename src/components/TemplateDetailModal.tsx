@@ -4,6 +4,7 @@
 import { useEffect } from "react";
 import type { N2Template } from "mdo-n2";
 import { elementTypeLabel } from "../utils/elementTypeLabels";
+import { formatKey } from "../utils/shortcuts";
 
 interface TemplateDetailModalProps {
   /** Null closes the modal. */
@@ -107,6 +108,7 @@ export default function TemplateDetailModal({
           {actions}
           <button
             onClick={onClose}
+            title={`Close the details (${formatKey("escape")})`}
             className="ml-auto rounded-md px-3 py-1.5 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
             data-testid="template-detail-close"
           >

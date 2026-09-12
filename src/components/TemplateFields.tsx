@@ -2,6 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { useState } from "react";
+import { formatKey } from "../utils/shortcuts";
 
 export const TEMPLATE_TYPES = [
   { value: "explicit", label: "Explicit Discipline" },
@@ -60,6 +61,7 @@ function PortEditor({ label, values, onChange, testIds, tone }: PortEditorProps)
                 onClick={() => onChange(values.filter((v) => v !== val))}
                 className={tone.remove}
                 aria-label={`Remove ${label} ${val}`}
+                title={`Remove the ${label} ${val}`}
               >
                 ×
               </button>
@@ -88,6 +90,7 @@ function PortEditor({ label, values, onChange, testIds, tone }: PortEditorProps)
         <button
           type="button"
           onClick={add}
+          title={`Add the ${label} you typed (${formatKey("enter")})`}
           className={`rounded-md px-2 py-1 text-sm ${tone.button}`}
           data-testid={testIds.add}
         >

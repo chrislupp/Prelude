@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { useDiagramStyle } from "../context/DiagramStyleContext";
 import { parseColorInput, toHexColor } from "../utils/color";
+import { formatKey } from "../utils/shortcuts";
 import ColorPickerModal from "./ColorPickerModal";
 import StylePreview from "./StylePreview";
 
@@ -311,6 +312,7 @@ export default function DiagramStylePanel() {
                   onClick={() => applyTemplate(template.id)}
                   data-testid={`style-template-${template.id}-btn`}
                   aria-pressed={selected}
+                  title={`Use the ${template.name} style`}
                   className={templateCardClasses(selected)}
                 >
                   <StylePreview
@@ -374,6 +376,11 @@ export default function DiagramStylePanel() {
               <button
                 onClick={handleSave}
                 disabled={!trimmedName || isDuplicateName}
+                title={
+                  isDuplicateName
+                    ? "A template with this name already exists"
+                    : `Save the current style as a template (${formatKey("enter")})`
+                }
                 data-testid="style-template-save-confirm-btn"
                 className="rounded-md bg-accent-500 px-3 py-1.5 text-xs font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -381,6 +388,7 @@ export default function DiagramStylePanel() {
               </button>
               <button
                 onClick={() => setSaving(false)}
+                title={`Close without saving a template (${formatKey("escape")})`}
                 className="rounded-md px-2.5 py-1.5 text-xs text-chrome-400 hover:bg-chrome-800 hover:text-chrome-100"
               >
                 Cancel
@@ -390,6 +398,7 @@ export default function DiagramStylePanel() {
             <>
               <button
                 onClick={() => setSaving(true)}
+                title="Save the current style as a new template"
                 data-testid="style-template-save-btn"
                 className="rounded-md bg-chrome-800 px-3 py-1.5 text-xs text-chrome-200 hover:bg-chrome-700 hover:text-chrome-100"
               >
@@ -398,6 +407,7 @@ export default function DiagramStylePanel() {
               {isCustom && (
                 <button
                   onClick={resetToBase}
+                  title={`Discard your edits to ${templates.find((t) => t.id === baseTemplateId)?.name ?? "this style"}`}
                   data-testid="style-reset-btn"
                   className="rounded-md px-2.5 py-1.5 text-xs text-chrome-400 hover:bg-chrome-800 hover:text-chrome-100"
                 >

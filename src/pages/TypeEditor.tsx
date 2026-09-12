@@ -13,6 +13,7 @@ import { saveTemplate } from "../utils/savedTemplates";
 import TypeFilterHeader from "../components/TypeFilterHeader";
 import type { TypeTab } from "../components/TypeFilterHeader";
 import { useTemplateLibrary } from "../hooks/useTemplateLibrary";
+import { formatKey } from "../utils/shortcuts";
 import type { N2Template } from "mdo-n2";
 
 /** How long a freshly added row keeps its highlight ring. */
@@ -176,6 +177,7 @@ export default function TypeEditor() {
             values: { name: tmpl.name, type: tmpl.type, inputs: [...tmpl.inputs], outputs: [...tmpl.outputs] },
           });
         }}
+        title="Edit the name, type, and ports"
         className={`${actionClass} text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100`}
         data-testid="edit-type-btn"
       >
@@ -183,6 +185,7 @@ export default function TypeEditor() {
       </button>
       <button
         onClick={() => handleSave(tmpl)}
+        title={savedIds.has(tmpl.id) ? "Update the copy in your library" : "Save this type to your library"}
         className={`${actionClass} ${
           savedIds.has(tmpl.id)
             ? "text-accent-400 hover:bg-accent-500/15"
@@ -197,6 +200,7 @@ export default function TypeEditor() {
           setDetail(null);
           handleDeleteClick(tmpl.id, tmpl.name);
         }}
+        title="Remove this type from the diagram"
         className={`${actionClass} text-red-400 hover:bg-red-500/15`}
         data-testid="remove-from-diagram-detail-btn"
       >
@@ -212,12 +216,14 @@ export default function TypeEditor() {
         <div className="flex gap-2">
           <button
             onClick={() => navigate("/diagram")}
+            title={`Return to the diagram (${formatKey("escape")})`}
             className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
           >
             Back to Diagram
           </button>
           <button
             onClick={() => setShowAddModal(true)}
+            title="Define a new element type (N)"
             className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400"
             data-testid="add-type-btn"
           >
@@ -262,6 +268,7 @@ export default function TypeEditor() {
             >
               <button
                 onClick={() => setShowAddModal(true)}
+                title="Define a new element type (N)"
                 className="mt-4 rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400"
               >
                 Add Type
@@ -278,6 +285,7 @@ export default function TypeEditor() {
                   setSearch("");
                   setTypeTab("all");
                 }}
+                title="Clear the search and type filter"
                 className="mt-3 rounded-md px-3 py-1.5 text-xs text-accent-300 hover:bg-chrome-800"
               >
                 Clear filters

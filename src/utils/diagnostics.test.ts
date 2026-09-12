@@ -42,8 +42,8 @@ describe("analyzeDiagram", () => {
       expect(loop.target).toEqual({ kind: "elements", ids: ["aero", "struct"] });
       expect(problemText(loop)).toBe("Aero and Struct feed each other with no solver to converge them");
       expect(loop.detail).toBe("Aero → Struct → Aero");
-      expect(loop.hint).toMatch(/top level/);
       expect(loop.fix).toEqual({ kind: "add-solver", containerId: null });
+      expect(loop.fixText).toBe("Add a solver at the top level");
     });
 
     it("is satisfied by a solver in the group holding the loop", () => {
@@ -82,13 +82,13 @@ describe("analyzeDiagram", () => {
       ]);
       const [loop] = byRule(analyzeDiagram(load(input)), "unsolved-loop");
       // The loop spans both groups, so the solver has to be above both
-      expect(loop.hint).toMatch(/top level/);
+      expect(loop.fixText).toBe("Add a solver at the top level");
     });
 
-    it("names the smallest container holding the loop in its hint", () => {
+    it("adds the solver to the smallest container holding the loop", () => {
       const input = coupled((m) => [{ id: "wing", name: "Wing", type: "partition", disciplines: m }]);
       const [loop] = byRule(analyzeDiagram(load(input)), "unsolved-loop");
-      expect(loop.hint).toBe("Add a solver to Wing, or to a container enclosing it.");
+      expect(loop.fixText).toBe("Add a solver to Wing");
       expect(loop.fix).toEqual({ kind: "add-solver", containerId: "wing" });
     });
 
@@ -161,6 +161,7 @@ describe("analyzeDiagram", () => {
       expect(dangling.severity).toBe("error");
       expect(problemText(dangling)).toBe("Aero sends 2 connections to wing, which is not in the diagram");
       expect(dangling.detail).toBe("loads → cl, loads → cd");
+      expect(dangling.fixText).toBe("Remove the 2 connections to wing");
       expect(dangling.fix).toEqual({
         kind: "remove-connections",
         ownerId: "aero",
@@ -185,6 +186,7 @@ describe("analyzeDiagram", () => {
       expect(stale.severity).toBe("error");
       expect(problemText(stale)).toBe("Connections from Aero still carry its old id aero and will be lost when the diagram is reopened");
       expect(stale.fix).toEqual({ kind: "repair-source-ids", ownerId: "aerodynamics" });
+      expect(stale.fixText).toBe("Point them at Aero's current id, aerodynamics");
     });
 
     it("is silent when the ids agree", () => {
@@ -253,7 +255,7 @@ describe("analyzeDiagram", () => {
       const [dup] = byRule(analyzeDiagram(data), "duplicate-id");
       expect(dup.severity).toBe("error");
       expect(problemText(dup)).toMatch(/^2 elements share the id aero/);
-      expect(dup.hint).toBe("Renumber gives the later one an id of its own; what names aero stays with the first.");
+      expect(dup.fixText).toBe("Give the later one the id aero_1");
       expect(dup.fix).toEqual({ kind: "renumber-duplicates", id: "aero" });
     });
 
@@ -274,6 +276,7 @@ describe("analyzeDiagram", () => {
       const [step] = byRule(analyzeDiagram(load(input)), "missing-process-step");
       expect(problemText(step)).toBe("Step 2 of process 1 names gone, which is not in the diagram");
       expect(step.fix).toEqual({ kind: "remove-process-step", processIndex: 0, stepIndex: 1 });
+      expect(step.fixText).toBe("Remove the step");
       // The missing step has nowhere to point, so the rest of the process stands in
       expect(step.target).toEqual({ kind: "elements", ids: ["aero", "struct"] });
       expect(step.open).toEqual({ kind: "process", processIndex: 0 });
@@ -289,7 +292,7 @@ describe("analyzeDiagram", () => {
       const [step] = byRule(analyzeDiagram(load(input)), "container-process-step");
       expect(step.severity).toBe("error");
       expect(problemText(step)).toBe("Step 2 of process 1 goes to the MDA group instead of the elements in it");
-      expect(step.hint).toBe("Expand replaces it with the 2 elements inside, in order.");
+      expect(step.fixText).toBe("Replace the step with Aero and Struct, in order");
       expect(step.target).toEqual({ kind: "elements", ids: ["mda"] });
       expect(step.fix).toEqual({ kind: "expand-process-step", processIndex: 0, stepIndex: 1 });
       expect(step.open).toEqual({ kind: "process", processIndex: 0 });
@@ -304,7 +307,8 @@ describe("analyzeDiagram", () => {
         processes: [{ steps: ["a", "g"] }],
       } as N2Input;
       const [step] = byRule(analyzeDiagram(load(input)), "container-process-step");
-      expect(step.hint).toBe("G is empty, so expanding it removes the step.");
+      // Removing it leaves one step, so the process goes too
+      expect(step.fixText).toBe("Remove the step, since G is empty, and the process with it, since fewer than two steps would be left");
     });
 
     it("is silent for steps through elements inside a group", () => {

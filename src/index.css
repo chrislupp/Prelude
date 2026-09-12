@@ -122,9 +122,24 @@ body {
   animation: flyout-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+/* Tooltip entrance: a quick fade, so it arrives without drawing the eye */
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.tooltip-in {
+  animation: tooltip-in 0.12s ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rise-in,
-  .flyout-in {
+  .flyout-in,
+  .tooltip-in {
     animation: none;
   }
 }

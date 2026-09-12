@@ -32,7 +32,12 @@ const CELL = problem({
   target: { kind: "cell", sourceId: "a", targetId: "b" },
   open: { kind: "connection", sourceId: "a", targetId: "b" },
 });
-const WARNING = problem({ key: "warn", parts: ["loop problem"], hint: "Add a solver at the top level, or group them with one." });
+const WARNING = problem({
+  key: "warn",
+  parts: ["loop problem"],
+  fix: { kind: "add-solver", containerId: null },
+  fixText: "Add a solver at the top level",
+});
 const OPENED = problem({ key: "open", rule: "opened-other", source: "open", parts: ["dropped on open"], target: null });
 const NOTE = problem({ key: "note", rule: "unfed-inputs", severity: "note", parts: ["A has 1 input nothing feeds"], detail: "alpha" });
 
@@ -70,12 +75,16 @@ describe("ProblemsPanel", () => {
     expect(rowKeys()).toContain("note");
   });
 
-  it("renders the message, its detail, and its hint", () => {
+  it("renders the message, its detail, and what its fix will do", () => {
     setup();
     const [err] = screen.getAllByTestId("problem-row");
     expect(err).toHaveTextContent("Aero sends 1 connection to wing");
     expect(err).toHaveTextContent("loads → cl");
-    expect(screen.getByText(/Add a solver at the top level/)).toBeInTheDocument();
+    // Written out as the fix, shown without hovering, and named on
+    // the button that applies it
+    const warnRow = screen.getAllByRole("listitem")[2];
+    expect(within(warnRow).getByTestId("problem-fix-text")).toHaveTextContent("Fix: Add a solver at the top level");
+    expect(within(warnRow).getByTestId("problem-fix")).toHaveAccessibleName("Apply the fix: Add a solver at the top level");
   });
 
   it("says so when there is nothing to report", () => {
@@ -98,23 +107,23 @@ describe("ProblemsPanel", () => {
     setup();
     const [errRow, cellRow] = screen.getAllByRole("listitem");
     expect(within(errRow).queryByTestId("problem-open")).toBeNull();
-    expect(within(errRow).getByTestId("problem-fix")).toHaveAccessibleName("Remove");
+    expect(within(errRow).getByTestId("problem-fix")).toHaveAccessibleName("Apply the fix: Remove");
     expect(within(cellRow).getByTestId("problem-open")).toBeInTheDocument();
     expect(within(cellRow).queryByTestId("problem-fix")).toBeNull();
   });
 
-  it("keeps hidden row actions from taking taps, and shows them on the chosen row", () => {
+  it("keeps a hidden Open from taking taps, and shows it on the chosen row", () => {
     const { rerender, onActivate, onOpen, onFix, onDismissOpened, onEscape, onClose } = setup();
-    const hidden = within(screen.getAllByRole("listitem")[0]).getByTestId("problem-fix").parentElement!;
+    const hidden = within(screen.getAllByRole("listitem")[1]).getByTestId("problem-open").parentElement!;
     expect(hidden.className).toContain("pointer-events-none");
     rerender(
       <ProblemsPanel
         problems={[ERROR, CELL, WARNING, OPENED, NOTE]}
-        activeKey="err"
+        activeKey="cell"
         {...{ onActivate, onOpen, onFix, onDismissOpened, onEscape, onClose }}
       />,
     );
-    const shown = within(screen.getAllByRole("listitem")[0]).getByTestId("problem-fix").parentElement!;
+    const shown = within(screen.getAllByRole("listitem")[1]).getByTestId("problem-open").parentElement!;
     expect(shown.className).not.toContain("pointer-events-none");
   });
 
@@ -143,9 +152,22 @@ describe("ProblemsPanel", () => {
     const LOOP = problem({ key: "loop", parts: ["loop"], fix: { kind: "add-solver", containerId: null } });
     setup({ problems: [DUP, LOOP, CELL] });
     const [dupRow, cellRow, loopRow] = screen.getAllByRole("listitem");
-    expect(within(dupRow).getByTestId("problem-fix")).toHaveAccessibleName("Renumber");
+    expect(within(dupRow).getByTestId("problem-fix")).toHaveAccessibleName("Apply the fix: Renumber");
     expect(within(cellRow).getByTestId("problem-open")).toHaveAccessibleName("Open the connection");
-    expect(within(loopRow).getByTestId("problem-fix")).toHaveAccessibleName("Add a solver");
+    expect(within(loopRow).getByTestId("problem-fix")).toHaveAccessibleName("Apply the fix: Add a solver");
+  });
+
+  it("draws the wand on every fix", () => {
+    const fixes = [
+      problem({ key: "renumber", rule: "duplicate-id", severity: "error", parts: ["r"], fix: { kind: "renumber-duplicates", id: "a" } }),
+      problem({ key: "repair", rule: "stale-source-id", severity: "error", parts: ["r"], fix: { kind: "repair-source-ids", ownerId: "a" } }),
+      problem({ key: "expand", rule: "container-process-step", severity: "error", parts: ["e"], fix: { kind: "expand-process-step", processIndex: 0, stepIndex: 0 } }),
+      problem({ key: "solver", parts: ["s"], fix: { kind: "add-solver", containerId: null } }),
+    ];
+    setup({ problems: [ERROR, ...fixes] });
+    for (const row of screen.getAllByRole("listitem")) {
+      expect(within(row).getByTestId("problem-fix").querySelector('[data-glyph="wand"]')).not.toBeNull();
+    }
   });
 
   it("runs only removals on Delete, leaving the other fixes to their buttons", () => {

@@ -169,7 +169,7 @@ describe("N2Diagram problems panel", () => {
     pressProblemsChord();
     const row = rowFor("container-process-step").closest("li")!;
     const expand = within(row).getByTestId("problem-fix");
-    expect(expand).toHaveAccessibleName("Expand");
+    expect(expand).toHaveAccessibleName("Apply the fix: Replace the step with Aero and Struct, in order");
     await userEvent.click(expand);
     expect(rows().some((r) => r.dataset.problemRule === "container-process-step")).toBe(false);
     expect(JSON.parse(screen.getByTestId("probe").textContent ?? "{}").steps).toEqual(["opt", "aero", "struct", "report"]);
@@ -195,7 +195,7 @@ describe("N2Diagram problems panel", () => {
     pressProblemsChord();
     const row = rowFor("unsolved-loop").closest("li")!;
     const add = within(row).getByTestId("problem-fix");
-    expect(add).toHaveAccessibleName("Add a solver");
+    expect(add).toHaveAccessibleName("Apply the fix: Add a solver to MDA");
     await userEvent.click(add);
     expect(probe().mdaTypes).toEqual(["solver", "explicit", "explicit"]);
     expect(rows().some((r) => r.dataset.problemRule === "unsolved-loop")).toBe(false);
@@ -213,7 +213,7 @@ describe("N2Diagram problems panel", () => {
     pressProblemsChord();
     const row = rowFor("duplicate-id").closest("li")!;
     const renumber = within(row).getByTestId("problem-fix");
-    expect(renumber).toHaveAccessibleName("Renumber");
+    expect(renumber).toHaveAccessibleName("Apply the fix: Give the later one the id struct_1");
     await userEvent.click(renumber);
     expect(rows().some((r) => r.dataset.problemRule === "duplicate-id")).toBe(false);
     // The first keeps the id and what names it; the copy takes struct_1 and its own wire

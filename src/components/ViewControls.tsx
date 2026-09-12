@@ -134,6 +134,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
                         onClick={() => onLoad(view.id)}
                         onDoubleClick={() => startRename(view)}
                         aria-current={active || undefined}
+                        title={`Go to ${view.name}${i < 9 ? ` (${i + 1})` : ""}`}
                         className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors ${
                           active ? "bg-accent-500/15" : "hover:bg-chrome-800"
                         }`}
@@ -199,6 +200,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
           <div className="mt-1 border-t border-chrome-700/60 p-2">
             <button
               onClick={onSave}
+              title="Capture the current view as a new view"
               className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100"
               data-testid="views-add-btn"
             >

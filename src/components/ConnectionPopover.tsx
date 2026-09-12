@@ -4,6 +4,7 @@
 import { useState, useEffect, useRef, useLayoutEffect } from "react";
 import type { N2Element } from "mdo-n2";
 import { isDriverLike } from "../utils/elementTree";
+import { formatKey } from "../utils/shortcuts";
 
 export { isDriverLike };
 
@@ -152,6 +153,17 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
       ? connections.length
       : connections.filter((c) => (side === "out" ? c.outputName === name : c.inputName === name)).length;
 
+  // What clicking a variable will do. An undeclared one says so instead,
+  // since that is what the Problems panel sent you here to see.
+  const rowTitle = (side: Side, name: string) => {
+    if (isUndeclared(side, name)) return `Not declared as ${side === "out" ? "an output" : "an input"} of ${(side === "out" ? source : target).name}`;
+    if (driverSide) {
+      const driver = (driverSide === "out" ? source : target).name;
+      return wireCount(side, name) > 0 ? `Uncouple ${name} from ${driver}` : `Couple ${name} with ${driver}`;
+    }
+    return side === "out" ? `Wire ${name} to an input of ${target.name}` : `Wire an output of ${source.name} to ${name}`;
+  };
+
   // One click couples the variable to the driver by name. An existing coupling
   // is removed with the names it was stored under, so a legacy mismatched pair
   // still clears instead of leaving a stale wire behind.
@@ -265,6 +277,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
         <button
           onClick={onClose}
           aria-label="Close"
+          title={`Close the connection editor (${formatKey("escape")})`}
           className="rounded p-0.5 text-chrome-400 hover:bg-chrome-800 hover:text-chrome-200"
         >
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-4 w-4">
@@ -287,7 +300,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
                   ref={setRowRef(`out:${name}`)}
                   onClick={() => handleRowClick("out", name)}
                   className={rowClass("out", name)}
-                  title={isUndeclared("out", name) ? `Not declared as an output of ${source.name}` : undefined}
+                  title={rowTitle("out", name)}
                   data-undeclared={isUndeclared("out", name) || undefined}
                   data-testid={`output-item-${name}`}
                 >
@@ -311,7 +324,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
                   ref={setRowRef(`in:${name}`)}
                   onClick={() => handleRowClick("in", name)}
                   className={rowClass("in", name)}
-                  title={isUndeclared("in", name) ? `Not declared as an input of ${target.name}` : undefined}
+                  title={rowTitle("in", name)}
                   data-undeclared={isUndeclared("in", name) || undefined}
                   data-testid={`input-item-${name}`}
                 >

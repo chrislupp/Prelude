@@ -211,7 +211,7 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
           <button
             onClick={handleSave}
             disabled={!canSave}
-            title={editable ? undefined : "Available in the desktop app"}
+            title={editable ? "Save the changes to this group" : "Available in the desktop app"}
             className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
             data-testid="save-group-meta-btn"
           >
@@ -223,6 +223,7 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
               setError(null);
             }}
             disabled={!dirty}
+            title="Discard unsaved changes to this group"
             className="rounded-md px-3 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100 disabled:cursor-not-allowed disabled:opacity-50"
             data-testid="revert-group-btn"
           >
@@ -231,6 +232,7 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
           <button
             onClick={() => setConfirmDelete(selected)}
             disabled={!editable}
+            title={editable ? "Delete this group from your library" : "Available in the desktop app"}
             className="ml-auto rounded-md px-3 py-2 text-sm text-red-400 hover:bg-red-500/15 disabled:cursor-not-allowed disabled:opacity-50"
             data-testid="delete-group-btn"
           >
@@ -285,6 +287,7 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
                 <div>
                   <button
                     onClick={() => setSearch("")}
+                    title="Clear the search and show every group"
                     className="mt-3 rounded-md px-3 py-1.5 text-xs text-accent-300 hover:bg-chrome-800"
                   >
                     Clear filter

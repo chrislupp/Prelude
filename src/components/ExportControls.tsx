@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { formatKey } from "../utils/shortcuts";
+
 export type ExportFormat = "svg" | "pdf";
 
 interface ExportControlsProps {
@@ -70,6 +72,7 @@ export default function ExportControls({
           <button
             key={f}
             onClick={() => onFormatChange(f)}
+            title={`Set the export format to ${f.toUpperCase()}`}
             className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition ${
               format === f
                 ? "bg-accent-500/20 text-accent-300 shadow-sm"
@@ -225,12 +228,14 @@ export default function ExportControls({
       <div className="flex justify-end gap-2">
         <button
           onClick={onCancel}
+          title={`Leave export mode (${formatKey("escape")})`}
           className="rounded-md px-3 py-1.5 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
         >
           Cancel
         </button>
         <button
           onClick={onExport}
+          title={`Save the figure as ${format.toUpperCase()}`}
           className="rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-chrome-950 hover:bg-accent-400"
           data-testid="export-btn"
         >

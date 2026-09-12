@@ -77,6 +77,11 @@ export default function AppearancePanel() {
               onClick={() => setAppearanceMode(mode.value)}
               data-testid={`theme-${mode.value}-btn`}
               aria-pressed={appearanceMode === mode.value}
+              title={
+                mode.value === "system"
+                  ? "Follow the system's light or dark setting"
+                  : `Use the ${mode.label.toLowerCase()} appearance`
+              }
               className={choiceClasses(appearanceMode === mode.value)}
             >
               <ModePreview palette={palette} mode={mode.value} />
@@ -95,6 +100,7 @@ export default function AppearancePanel() {
               onClick={() => setPaletteId(option.id)}
               data-testid={`palette-${option.id}-btn`}
               aria-pressed={palette.id === option.id}
+              title={`Use the ${option.label} theme`}
               className={choiceClasses(palette.id === option.id)}
             >
               <PalettePreview tokens={option.modes[theme]} />

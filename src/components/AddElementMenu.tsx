@@ -155,6 +155,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
               <button
                 key="__custom__"
                 onClick={onSelectCustom}
+                title="Create an element from scratch"
                 onMouseEnter={() => setActiveIndex(i)}
                 className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-chrome-200 hover:bg-chrome-800 ${bg}`}
                 data-testid="add-custom-element"
@@ -189,7 +190,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
                 <button
                   onClick={() => onSelectGroup(saved)}
                   onMouseEnter={() => setActiveIndex(i)}
-                  title={saved.description || undefined}
+                  title={saved.description || `Place the saved group ${saved.name}`}
                   className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm text-chrome-200 hover:bg-chrome-800 ${bg}`}
                   data-testid="add-from-group"
                 >
@@ -208,6 +209,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
               {headingEl}
               <button
                 onClick={() => onSelectTemplate(tmpl)}
+                title={`Add a new element of type ${tmpl.name}`}
                 onMouseEnter={() => setActiveIndex(i)}
                 className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm text-chrome-200 hover:bg-chrome-800 ${bg}`}
                 data-testid="add-from-template"

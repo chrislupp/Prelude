@@ -14,6 +14,7 @@ import {
   toHexColor,
 } from "../utils/color";
 import type { Cmyk, Rgb } from "../utils/color";
+import { formatKey } from "../utils/shortcuts";
 
 interface ColorPickerModalProps {
   /** What is being colored — "Driver", "Connection line". Names the dialog. */
@@ -312,6 +313,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
         <div className="flex justify-end gap-2 border-t border-chrome-800 px-5 py-3.5">
           <button
             onClick={cancel}
+            title={`Close and restore the original color (${formatKey("escape")})`}
             data-testid="color-picker-cancel"
             className="rounded-md px-3 py-1.5 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
           >
@@ -319,6 +321,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
           </button>
           <button
             onClick={onClose}
+            title="Keep this color and close"
             data-testid="color-picker-done"
             className="rounded-md bg-accent-500 px-4 py-1.5 text-sm font-medium text-white hover:bg-accent-400"
           >

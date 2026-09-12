@@ -3,7 +3,8 @@
 
 import type { N2Data, N2Element } from "mdo-n2";
 import { CONTAINER_TYPES, isDriverLike, walkElements } from "./elementTree";
-import { isProcessStep, memberSteps } from "./processSteps";
+import { isProcessStep, memberSteps, mergeRepeats } from "./processSteps";
+import { numberedElementId } from "./elementNaming";
 
 /**
  * What the Problems panel reports about a diagram's meaning, as opposed to its
@@ -91,8 +92,11 @@ export interface Problem {
   parts: MessagePart[];
   /** A second line: a loop's path, or the variables a note is about. */
   detail?: string;
-  /** What would resolve it, where that isn't obvious from the message. */
-  hint?: string;
+  /**
+   * What the fix will do, in words, shown with its button: which connections
+   * go, which solver is added and where, which ids are given out.
+   */
+  fixText?: string;
   open?: OpenTarget;
   target: ProblemTarget;
   fix?: QuickFix;
@@ -116,6 +120,12 @@ function listParts<T>(items: T[], part: (item: T) => MessagePart): MessagePart[]
 }
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+/** "A", "A and B", "A, B and C", or "A, B and 3 more" past three. */
+function nameList(names: string[]): string {
+  if (names.length > 3) return `${names[0]}, ${names[1]} and ${names.length - 2} more`;
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
 
 /**
  * Leaf elements that iterate with their neighbours. Drivers and solvers close
@@ -215,11 +225,20 @@ export function analyzeDiagram(data: N2Data | null): Problem[] {
       severity: "error",
       source: "model",
       parts: [`${uses} elements share the id `, { id }, ", so connections and steps naming it are ambiguous"],
-      // Whatever names the id resolves to the first on the diagonal, so that
-      // one keeps it
-      hint: `Renumber gives ${plural(uses - 1, "the later one an id of its own", `the later ${uses - 1} ids of their own`)}; what names ${id} stays with the first.`,
       target: { kind: "elements", ids: [id] },
       fix: { kind: "renumber-duplicates", id },
+      // The ids the fix will hand out, worked out the way it will. Whatever
+      // names the id resolves to the first on the diagonal, which keeps it.
+      fixText: (() => {
+        const taken = entries.map(({ el }) => el.id);
+        const next: string[] = [];
+        for (let k = 1; k < uses; k++) {
+          const fresh = numberedElementId(id, taken);
+          taken.push(fresh);
+          next.push(fresh);
+        }
+        return uses === 2 ? `Give the later one the id ${next[0]}` : `Give the later ${uses - 1} the ids ${next.join(", ")}`;
+      })(),
     });
   }
 
@@ -249,6 +268,7 @@ export function analyzeDiagram(data: N2Data | null): Problem[] {
           parts: [{ element: owner.name }, " is connected to itself (", { variable: c.outputName }, " → ", { variable: c.inputName }, ")"],
           target: { kind: "elements", ids: [owner.id] },
           fix: { kind: "remove-connections", ownerId: owner.id, connections: [ref] },
+          fixText: "Remove this connection",
         });
         continue;
       }
@@ -297,6 +317,7 @@ export function analyzeDiagram(data: N2Data | null): Problem[] {
         ],
         target: { kind: "elements", ids: [owner.id] },
         fix: { kind: "repair-source-ids", ownerId: owner.id },
+        fixText: `Point them at ${owner.name}'s current id, ${owner.id}`,
       });
     }
 
@@ -315,6 +336,7 @@ export function analyzeDiagram(data: N2Data | null): Problem[] {
         detail: refs.map((r) => `${r.outputName} → ${r.inputName}`).join(", "),
         target: { kind: "elements", ids: [owner.id] },
         fix: { kind: "remove-connections", ownerId: owner.id, connections: refs },
+        fixText: `Remove ${plural(refs.length, "the connection", `the ${refs.length} connections`)} to ${missing}`,
       });
     }
 
@@ -333,6 +355,7 @@ export function analyzeDiagram(data: N2Data | null): Problem[] {
         detail: `${owner.name} → ${nameOf(targetId)}: ${refs.map((r) => `${r.outputName} → ${r.inputName}`).join(", ")}`,
         target: { kind: "elements", ids: [container.id] },
         fix: { kind: "remove-connections", ownerId: owner.id, connections: refs },
+        fixText: `Remove ${plural(refs.length, "the connection", `the ${refs.length} connections`)} from ${owner.name} to ${nameOf(targetId)}`,
       });
     }
 
@@ -381,20 +404,25 @@ export function analyzeDiagram(data: N2Data | null): Problem[] {
   data.processes.forEach((process, processIndex) => {
     process.steps.forEach((step, stepIndex) => {
       const el = byId.get(step);
+      // Both fixes drop a process left with fewer than two steps, so say so
+      const leaves = (replacement: string[]) =>
+        mergeRepeats([...process.steps.slice(0, stepIndex), ...replacement, ...process.steps.slice(stepIndex + 1)]).length < 2
+          ? `, and the process with it, since fewer than two steps would be left`
+          : "";
       if (el && !isProcessStep(el)) {
-        const members = memberSteps(el).length;
+        const members = memberSteps(el);
         problems.push({
           key: `container-process-step:${processIndex}:${stepIndex}:${step}`,
           rule: "container-process-step",
           severity: "error",
           source: "model",
           parts: [`Step ${stepIndex + 1} of process ${processIndex + 1} goes to the `, { element: el.name }, ` ${el.type} instead of the elements in it`],
-          hint:
-            members === 0
-              ? `${el.name} is empty, so expanding it removes the step.`
-              : `Expand replaces it with the ${members} ${plural(members, "element", "elements")} inside, in order.`,
           target: { kind: "elements", ids: [el.id] },
           fix: { kind: "expand-process-step", processIndex, stepIndex },
+          fixText:
+            members.length === 0
+              ? `Remove the step, since ${el.name} is empty${leaves([])}`
+              : `Replace the step with ${nameList(members.map(nameOf))}, in order${leaves(members)}`,
           open: { kind: "process", processIndex },
         });
         return;
@@ -411,6 +439,7 @@ export function analyzeDiagram(data: N2Data | null): Problem[] {
         parts: [`Step ${stepIndex + 1} of process ${processIndex + 1} names `, { id: step }, ", which is not in the diagram"],
         target: present.length > 0 ? { kind: "elements", ids: present } : null,
         fix: { kind: "remove-process-step", processIndex, stepIndex },
+        fixText: `Remove the step${leaves([])}`,
         open: { kind: "process", processIndex },
       });
     });
@@ -468,12 +497,10 @@ export function analyzeDiagram(data: N2Data | null): Problem[] {
       source: "model",
       parts: [...nameParts, " feed each other with no solver to converge them"],
       detail: path.join(" → "),
-      hint:
-        lca === null
-          ? "Add a solver at the top level, or group them with one."
-          : `Add a solver to ${nameOf(lca)}, or to a container enclosing it.`,
       target: { kind: "elements", ids: component },
       fix: { kind: "add-solver", containerId: lca },
+      // The smallest container holding the loop; one enclosing it would do too
+      fixText: lca === null ? "Add a solver at the top level" : `Add a solver to ${nameOf(lca)}`,
     });
   }
 

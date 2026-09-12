@@ -47,6 +47,7 @@ export default function UpdateNotice() {
       <button
         onClick={dismiss}
         aria-label="Dismiss update notice"
+        title="Hide this notice"
         data-testid="update-dismiss-btn"
         className="absolute top-2 right-2 rounded px-1.5 text-chrome-400 hover:bg-chrome-800 hover:text-chrome-100"
       >
@@ -69,6 +70,7 @@ export default function UpdateNotice() {
           <div className="mt-3 flex gap-2">
             <button
               onClick={() => void download()}
+              title={`Download Prelude ${state.availableVersion}`}
               data-testid="update-download-btn"
               className="rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-400"
             >
@@ -76,6 +78,7 @@ export default function UpdateNotice() {
             </button>
             <button
               onClick={dismiss}
+              title="Hide this until the next update"
               className="rounded-md bg-chrome-800 px-3 py-1.5 text-sm text-chrome-200 hover:bg-chrome-700 hover:text-chrome-100"
             >
               Not now
@@ -109,6 +112,7 @@ export default function UpdateNotice() {
           <div className="mt-3 flex gap-2">
             <button
               onClick={handleInstall}
+              title="Restart Prelude to install the update"
               data-testid="update-restart-btn"
               className="rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-400"
             >
@@ -116,6 +120,7 @@ export default function UpdateNotice() {
             </button>
             <button
               onClick={dismiss}
+              title="Hide this and install when you quit"
               className="rounded-md bg-chrome-800 px-3 py-1.5 text-sm text-chrome-200 hover:bg-chrome-700 hover:text-chrome-100"
             >
               Later (installs when you quit)

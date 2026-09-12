@@ -35,7 +35,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
   const badgeCount = errorCount + (problemCounts?.warning ?? 0);
   const navigate = useNavigate();
   return (
-    <div ref={rootRef} className="touch-roomy safe-l absolute left-4 top-1/2 flex -translate-y-1/2 flex-col gap-1 rounded-2xl border border-chrome-700 bg-chrome-900/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur">
+    <div ref={rootRef} data-tooltip-side="right" className="touch-roomy safe-l absolute left-4 top-1/2 flex -translate-y-1/2 flex-col gap-1 rounded-2xl border border-chrome-700 bg-chrome-900/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur">
       <button
         onClick={() => (onHome ? onHome() : navigate("/"))}
         aria-label="Home"

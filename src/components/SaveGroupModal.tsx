@@ -7,6 +7,7 @@ import { groupFileName, withGroupMeta } from "../utils/groupSnapshot";
 import type { GroupSnapshot } from "../utils/groupSnapshot";
 import { isDuplicateGroupName, uniqueGroupName } from "../utils/savedGroups";
 import type { SavedGroup } from "../utils/savedGroups";
+import { formatKey } from "../utils/shortcuts";
 
 interface SaveGroupModalProps {
   /** The captured group, or null when the modal is closed. */
@@ -163,6 +164,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
         <div className="mt-4 flex justify-end gap-2">
           <button
             onClick={onCancel}
+            title={`Close without saving (${formatKey("escape")})`}
             className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
             data-testid="cancel-save-group-btn"
           >
@@ -171,6 +173,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
           <button
             onClick={() => void submit()}
             disabled={!canSave}
+            title={`Save the group to your library (${formatKey("enter")})`}
             className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
             data-testid="confirm-save-group-btn"
           >

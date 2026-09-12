@@ -22,6 +22,7 @@ export default function GroupCard({ group, onOpen, selected }: GroupCardProps) {
     <button
       onClick={onOpen}
       aria-label={`Open ${group.name}`}
+      title={`Show the details of ${group.name}`}
       aria-current={selected ? "true" : undefined}
       className={`group mb-3 flex w-full items-stretch gap-3 overflow-hidden rounded-lg border text-left transition ${
         selected

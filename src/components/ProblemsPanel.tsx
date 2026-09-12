@@ -115,48 +115,18 @@ function OpenGlyph({ kind }: { kind: OpenTarget["kind"] }) {
   );
 }
 
-function FixGlyph({ kind }: { kind: QuickFix["kind"] }) {
-  switch (kind) {
-    case "repair-source-ids":
-      return (
-        <svg {...glyph}>
-          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-        </svg>
-      );
-    case "expand-process-step":
-      return (
-        <svg {...glyph}>
-          <polyline points="15 3 21 3 21 9" />
-          <polyline points="9 21 3 21 3 15" />
-          <line x1="21" y1="3" x2="14" y2="10" />
-          <line x1="3" y1="21" x2="10" y2="14" />
-        </svg>
-      );
-    case "renumber-duplicates":
-      return (
-        <svg {...glyph}>
-          <line x1="4" y1="9" x2="20" y2="9" />
-          <line x1="4" y1="15" x2="20" y2="15" />
-          <line x1="10" y1="3" x2="8" y2="21" />
-          <line x1="16" y1="3" x2="14" y2="21" />
-        </svg>
-      );
-    case "add-solver":
-      return (
-        <svg {...glyph}>
-          <line x1="12" y1="5" x2="12" y2="19" />
-          <line x1="5" y1="12" x2="19" y2="12" />
-        </svg>
-      );
-    default:
-      return (
-        <svg {...glyph}>
-          <line x1="18" y1="6" x2="6" y2="18" />
-          <line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-      );
-  }
+/** Every fix wears the wand; the row's "Fix:" line says what it does. */
+function FixGlyph() {
+  return (
+    <svg {...glyph} data-glyph="wand">
+      <line x1="3" y1="21" x2="13" y2="11" />
+      <g fill="currentColor" strokeWidth={1}>
+        <path d="M17.5 3 L18.55 5.45 L21 6.5 L18.55 7.55 L17.5 10 L16.45 7.55 L14 6.5 L16.45 5.45 Z" />
+        <path d="M8 2.5 L8.6 3.9 L10 4.5 L8.6 5.1 L8 6.5 L7.4 5.1 L6 4.5 L7.4 3.9 Z" />
+        <path d="M19.5 13 L20.1 14.4 L21.5 15 L20.1 15.6 L19.5 17 L18.9 15.6 L17.5 15 L18.9 14.4 Z" />
+      </g>
+    </svg>
+  );
 }
 
 function Part({ part }: { part: MessagePart }) {
@@ -279,9 +249,10 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
     const open = problem.open;
     const fix = problem.fix;
     const destructive = fix !== undefined && isRemoval(fix);
-    const hasActions = Boolean(open || fix);
+    const fixText = fix ? (problem.fixText ?? FIX_LABEL[fix.kind]) : null;
+    const actionCount = (open ? 1 : 0) + (fix ? 1 : 0);
     // Hidden actions are also untouchable: on a touch screen an invisible
-    // Remove would still take a tap meant for the row.
+    // button would still take a tap meant for the row.
     const actionVisibility = isActive
       ? "opacity-100"
       : "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100";
@@ -293,10 +264,12 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
             else rowRefs.current.delete(problem.key);
           }}
           onClick={() => onActivate(problem, "full")}
+          // Enter does the same, unless the row opens an editor instead
+          title={open ? "Show this on the diagram" : `Show this on the diagram (${formatKey("enter")})`}
           aria-current={isActive || undefined}
-          className={`flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left transition-colors ${focusRing} ${hasActions ? "pr-14" : ""} ${
-            isActive ? "bg-accent-500/15" : "hover:bg-chrome-800"
-          }`}
+          className={`flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left transition-colors ${focusRing} ${
+            actionCount === 2 ? "pr-14" : actionCount === 1 ? "pr-9" : ""
+          } ${isActive ? "bg-accent-500/15" : "hover:bg-chrome-800"}`}
           data-testid="problem-row"
           data-problem-row=""
           data-problem-key={problem.key}
@@ -314,10 +287,17 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
                 {problem.detail}
               </span>
             )}
-            {problem.hint && <span className="mt-0.5 block text-[11px] text-chrome-400">{problem.hint}</span>}
+            {fixText && (
+              // Always shown, so what the fix would do is read before it is
+              // chosen; the button that applies it is the one on the right
+              <span className="mt-1 block text-xs leading-snug" data-testid="problem-fix-text">
+                <span className="font-medium text-chrome-400">Fix: </span>
+                <span className="text-accent-300">{fixText}</span>
+              </span>
+            )}
           </span>
         </button>
-        {hasActions && (
+        {actionCount > 0 && (
           <span className={`absolute right-1.5 top-1.5 flex items-center gap-0.5 transition-opacity ${actionVisibility}`}>
             {open && (
               <button
@@ -332,8 +312,8 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
             )}
             {fix && (
               <button
-                aria-label={FIX_LABEL[fix.kind]}
-                title={destructive ? `${FIX_LABEL[fix.kind]} (${formatKey("delete")})` : FIX_LABEL[fix.kind]}
+                aria-label={`Apply the fix: ${fixText}`}
+                title={destructive ? `Apply the fix (${formatKey("delete")})` : "Apply the fix"}
                 onClick={() => onFix(problem)}
                 className={
                   destructive
@@ -342,7 +322,7 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
                 }
                 data-testid="problem-fix"
               >
-                <FixGlyph kind={fix.kind} />
+                <FixGlyph />
               </button>
             )}
           </span>
@@ -382,6 +362,7 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
           <SectionHeading title="When opened" count={opened.length}>
             <button
               onClick={onDismissOpened}
+              title="Clear what was reported on opening"
               className={`ml-auto rounded-md px-1.5 py-0.5 text-[11px] text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100 ${focusRing}`}
               data-testid="problems-dismiss-opened"
             >
@@ -401,6 +382,7 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
           <button
             onClick={() => setNotesOpen((o) => !o)}
             aria-expanded={notesOpen}
+            title={notesOpen ? "Hide the notes" : "Show the notes"}
             className={`flex w-full items-center rounded-lg text-left transition-colors hover:bg-chrome-800 ${focusRing}`}
             data-testid="problems-notes-toggle"
           >

@@ -4,6 +4,7 @@
 import { useState, useEffect, useRef } from "react";
 import type { N2Template } from "mdo-n2";
 import { slugify } from "../utils/elementNaming";
+import { formatKey } from "../utils/shortcuts";
 
 const ELEMENT_TYPES: { value: string; label: string }[] = [
   { value: "explicit", label: "Explicit Discipline" },
@@ -198,6 +199,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
             </span>
             <button
               onClick={handleUnlink}
+              title={`Detach from ${linkedTemplateName} to edit its variables`}
               className="rounded px-2 py-1 text-xs text-purple-300 hover:bg-purple-500/20"
               data-testid="unlink-btn"
             >
@@ -297,6 +299,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                         onClick={() => memberEditing.onRemove(m.id)}
                         className="text-purple-400 hover:text-purple-200"
                         aria-label={`Remove member ${m.name}`}
+                        title={`Remove ${m.name} from this ${type}`}
                       >
                         ×
                       </button>
@@ -330,6 +333,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                       }
                     }}
                     disabled={!memberToAdd}
+                    title={memberToAdd ? `Add the chosen element to this ${type}` : "Choose an element to add first"}
                     className="rounded-md bg-purple-500/15 px-2 py-1 text-sm text-purple-300 hover:bg-purple-500/25 disabled:cursor-not-allowed disabled:opacity-40"
                     data-testid="member-add-btn"
                   >
@@ -379,6 +383,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                           onClick={() => handleRemoveInput(val)}
                           className="text-sky-400 hover:text-sky-200"
                           aria-label={`Remove input ${val}`}
+                          title={`Remove input ${val}`}
                         >
                           ×
                         </button>
@@ -405,6 +410,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                   <button
                     type="button"
                     onClick={handleAddInput}
+                    title={`Add the typed input (${formatKey("enter")})`}
                     className="rounded-md bg-sky-500/15 px-2 py-1 text-sm text-sky-300 hover:bg-sky-500/25"
                     data-testid="add-input-btn"
                   >
@@ -449,6 +455,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                           onClick={() => handleRemoveOutput(val)}
                           className="text-accent-400 hover:text-accent-300"
                           aria-label={`Remove output ${val}`}
+                          title={`Remove output ${val}`}
                         >
                           ×
                         </button>
@@ -475,6 +482,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                   <button
                     type="button"
                     onClick={handleAddOutput}
+                    title={`Add the typed output (${formatKey("enter")})`}
                     className="rounded-md bg-accent-500/15 px-2 py-1 text-sm text-accent-300 hover:bg-accent-500/25"
                     data-testid="add-output-btn"
                   >
@@ -489,6 +497,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         <div className="flex justify-end gap-2">
           <button
             onClick={onClose}
+            title={`${isEdit ? "Close without saving" : "Close without adding"} (${formatKey("escape")})`}
             className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
           >
             Cancel
@@ -496,6 +505,13 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           <button
             onClick={handleSubmit}
             disabled={!canSubmit}
+            title={
+              canSubmit
+                ? `${isEdit ? "Save the changes to this element" : "Add this element to the diagram"} (${formatKey("enter")})`
+                : isDuplicateId
+                  ? "Choose an ID no other element uses"
+                  : "Enter a name and an ID first"
+            }
             className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isEdit ? "Save" : "Add"}
