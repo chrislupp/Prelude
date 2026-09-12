@@ -104,6 +104,35 @@ function makeHoverReveal(
   return { show, hide };
 }
 
+/**
+ * Bounds of the CURRENTLY VISIBLE layout — a collapsed container is a single
+ * cell, so its (stale) children are skipped. Read from the laid-out data rather
+ * than the DOM, which mid-morph still holds the previous layout and its ghosts.
+ */
+function visibleLayoutBounds(data: N2Data): { x: number; y: number; width: number; height: number } | null {
+  if (data.disciplines.length === 0) return null;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const walk = (elements: N2Element[]) => {
+    for (const el of elements) {
+      minX = Math.min(minX, el.x);
+      minY = Math.min(minY, el.y);
+      maxX = Math.max(maxX, el.x + el.width);
+      maxY = Math.max(maxY, el.y + el.height);
+      if (el.children.length > 0 && !isCollapsedContainer(el)) walk(el.children);
+    }
+  };
+  walk(data.disciplines);
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+}
+
+/**
+ * The camera a diagram opens with: 100%, centered in the canvas. The Home
+ * button returns here, so both read it from this one place.
+ */
+function homeTransform(data: N2Data, width: number, height: number): d3.ZoomTransform {
+  const b = visibleLayoutBounds(data) ?? { x: 0, y: 0, width: 0, height: 0 };
+  return d3.zoomIdentity.translate((width - b.width) / 2 - b.x, (height - b.height) / 2 - b.y);
+}
 
 /** Long enough not to fire on a tap, short enough not to feel stuck. */
 const LONG_PRESS_MS = 500;
@@ -213,7 +242,8 @@ export default function N2Diagram() {
 
   // A view whose collapse state differs triggers a full redraw; the camera
   // transition is deferred through this ref and played after the redraw.
-  const pendingViewTransformRef = useRef<d3.ZoomTransform | null>(null);
+  // "home" is resolved then, because it centers on the layout being drawn.
+  const pendingCameraRef = useRef<d3.ZoomTransform | "home" | null>(null);
   // Layout morph across the next redraw: snapshot of the previous geometry
   // plus the requested duration (set by collapse toggles and view loads).
   const lastGeometryRef = useRef<DiagramGeometry | null>(null);
@@ -251,7 +281,7 @@ export default function N2Diagram() {
     setActiveViewId(view.id);
     if (applyViewCollapse(view.collapsedIds)) {
       morphDurationRef.current = 700; // layout morph paces the camera glide
-      pendingViewTransformRef.current = target;
+      pendingCameraRef.current = target;
     } else if (svgRef.current && zoomBehaviorRef.current) {
       const svgSelection = d3.select(svgRef.current);
       svgSelection.interrupt();
@@ -494,31 +524,24 @@ export default function N2Diagram() {
     svgSelection.call(zoomBehavior);
     zoomBehaviorRef.current = zoomBehavior;
 
-    // Restore previous transform or center the diagram on first render
+    // Restore previous transform or center the diagram on first render. A
+    // canvas with no size yet has no center to find, so it keeps the identity.
     if (existingTransform) {
       n2.attr("transform", existingTransform.toString());
       (svg as unknown as { __zoom: d3.ZoomTransform }).__zoom = existingTransform;
-    } else {
-      const n2Node = n2.node() as SVGGElement;
-      if (typeof n2Node.getBBox === "function") {
-        const bbox = n2Node.getBBox();
-        const svgWidth = svg.clientWidth;
-        const svgHeight = svg.clientHeight;
-        const centerTransform = d3.zoomIdentity.translate(
-          (svgWidth - bbox.width) / 2 - bbox.x,
-          (svgHeight - bbox.height) / 2 - bbox.y,
-        );
-        n2.attr("transform", centerTransform.toString());
-        (svg as unknown as { __zoom: d3.ZoomTransform }).__zoom = centerTransform;
-      }
+    } else if (svg.clientWidth > 0 && svg.clientHeight > 0) {
+      const centerTransform = homeTransform(data, svg.clientWidth, svg.clientHeight);
+      n2.attr("transform", centerTransform.toString());
+      (svg as unknown as { __zoom: d3.ZoomTransform }).__zoom = centerTransform;
     }
 
-    // A saved view was applied with a collapse change: the redraw has landed,
-    // now glide the camera to the view's transform
-    const pendingView = pendingViewTransformRef.current;
-    if (pendingView) {
-      pendingViewTransformRef.current = null;
-      svgSelection.transition().duration(700).ease(appleEase).call(zoomBehavior.transform, pendingView);
+    // A saved view or Home was applied with a collapse change: the redraw has
+    // landed, now glide the camera to where it asked to go
+    const pendingCamera = pendingCameraRef.current;
+    if (pendingCamera) {
+      pendingCameraRef.current = null;
+      const target = pendingCamera === "home" ? homeTransform(data, svg.clientWidth, svg.clientHeight) : pendingCamera;
+      svgSelection.transition().duration(700).ease(appleEase).call(zoomBehavior.transform, target);
     }
 
     // Remove d3.zoom's built-in wheel handler so we can fully control it
@@ -1710,15 +1733,26 @@ export default function N2Diagram() {
     svgSelection.call(zoomBehavior.scaleTo, newZoom);
   };
 
-  // Home view glides back to 100% instead of jumping
+  // Home restores the whole diagram as it is first drawn: every container
+  // expanded, at 100%, centered. It glides there rather than jumping, and an
+  // expansion defers the glide until the expanded layout exists to center on.
   const handleResetView = () => {
     const svg = svgRef.current;
     const zoomBehavior = zoomBehaviorRef.current;
     if (!svg || !zoomBehavior) return;
     setActiveViewId(null);
+    if (applyViewCollapse([])) {
+      morphDurationRef.current = 700;
+      pendingCameraRef.current = "home";
+      return;
+    }
     const svgSelection = d3.select(svg);
     svgSelection.interrupt();
-    svgSelection.transition().duration(700).ease(appleEase).call(zoomBehavior.scaleTo, 1);
+    svgSelection
+      .transition()
+      .duration(700)
+      .ease(appleEase)
+      .call(zoomBehavior.transform, homeTransform(dataRef.current, svg.clientWidth, svg.clientHeight));
   };
 
   const handleFitToScreen = () => {
@@ -2007,26 +2041,9 @@ export default function N2Diagram() {
     }
   };
 
-  // Bounds of the CURRENTLY VISIBLE layout — a collapsed container is a single
-  // cell, so its (stale) children are skipped. This keeps the export frame's
-  // centering true to what's on screen rather than a phantom expanded diagram.
-  const getDiagramBBox = () => {
-    const data = dataRef.current;
-    const elems = data.disciplines;
-    if (elems.length === 0) return null;
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    const walk = (elements: typeof elems) => {
-      for (const el of elements) {
-        minX = Math.min(minX, el.x);
-        minY = Math.min(minY, el.y);
-        maxX = Math.max(maxX, el.x + el.width);
-        maxY = Math.max(maxY, el.y + el.height);
-        if (el.children.length > 0 && !isCollapsedContainer(el)) walk(el.children);
-      }
-    };
-    walk(elems);
-    return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
-  };
+  // Visible bounds keep the export frame's centering true to what's on screen
+  // rather than a phantom expanded diagram.
+  const getDiagramBBox = () => visibleLayoutBounds(dataRef.current);
 
   const handleAlignH = () => {
     const bbox = getDiagramBBox();

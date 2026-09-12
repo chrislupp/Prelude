@@ -198,6 +198,14 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       if (!n2Data) return;
       const elem = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
       if (!elem) return;
+      // Views name the containers they collapse by id; a view that kept the
+      // old one would silently expand the renamed container when applied.
+      const data = n2Data as N2DataWithViews;
+      if (id !== elementId && data.views) {
+        data.views = data.views.map((v) =>
+          v.collapsedIds.includes(elementId) ? { ...v, collapsedIds: v.collapsedIds.map((c) => (c === elementId ? id : c)) } : v,
+        );
+      }
       elem.name = name;
       elem.id = id;
       elem.type = type;

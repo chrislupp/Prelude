@@ -344,6 +344,19 @@ describe("saved views", () => {
     expect(result.current.views.map((v) => v.name)).toEqual(["Overview"]);
   });
 
+  it("follows a container whose id is renamed, so the view still collapses it", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("Group", "grp", "group"));
+    act(() => result.current.addElement("Other", "other", "group"));
+    act(() => result.current.addView("Detail", t, ["grp", "other"]));
+
+    act(() => result.current.updateElementById("grp", "Group", "wing", "group"));
+    expect(result.current.views[0].collapsedIds).toEqual(["wing", "other"]);
+
+    act(() => result.current.undo());
+    expect(result.current.views[0].collapsedIds).toEqual(["grp", "other"]);
+  });
+
   it("applyViewCollapse sets the exact collapse state and reports changes", () => {
     const { result } = setup();
     act(() => result.current.addElement("G1", "g1", "group"));

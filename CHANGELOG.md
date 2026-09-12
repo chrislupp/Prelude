@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A saved group is placed from the same "+" that places an element, under a Groups heading beneath the element types, and it arrives whole — members, the connections between them, nesting, and the element types those members are linked to. Ids are renumbered around whatever the diagram already uses, so placing the same group twice gives two independent copies rather than a collision, and a type the diagram already has is reused instead of copied in a second time. The whole placement is one undo. Connections that crossed the group's boundary are not saved, since they name elements the next diagram will not have; the dialog says how many before you commit, and the variables stay on the elements so they can be rewired once placed.
 - The Library screen now holds both halves of what you have saved: Element Types as before, and Groups. Each saved group is shown as the diagram draws it, with its contents listed beside a larger drawing, where it can be renamed, described, or deleted. New Type has moved from the screen's header to the top of the list it adds to.
 
+### Bug Fixes
+
+- The Home view button now restores the whole diagram, not just the zoom. It expands every collapsed group and partition and glides back to the 100%, centered framing the diagram opens with; before, it only reset the zoom to 100% about the current center, leaving anything collapsed still collapsed and the diagram wherever it had been panned. Like collapsing a group, it can be undone and does not mark the diagram as changed.
+- A saved view now keeps track of a group or partition whose id is changed. Views record which containers they collapse by id, so a renamed container used to be forgotten and would come back expanded when the view was applied.
+
 ### Documentation & Infrastructure
 
 - Updated the dependencies carrying published advisories: `@xmldom/xmldom` to 0.8.15, and the `fast-uri` and `js-yaml` override pins to 3.1.6 and 4.3.2. Together they clear fifteen advisories reached through `electron-builder`, `electron-updater`, and the Capacitor CLI.
