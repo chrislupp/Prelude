@@ -42,7 +42,13 @@ function diagram({ collapsed = true, dangling = true, solver = false } = {}): N2
     connections: [
       { source: "opt.x", sink: "aero.x" },
       { source: "aero.loads", sink: "struct.loads" },
-      { source: "struct.disp", sink: "aero.disp" },
+      // With a solver, the feedback runs through it, the way Add a solver wires one
+      ...(solver
+        ? [
+            { source: "newton.disp", sink: "aero.disp" },
+            { source: "struct.disp", sink: "newton.disp" },
+          ]
+        : [{ source: "struct.disp", sink: "aero.disp" }]),
     ],
   };
   const { data } = convert(input);
@@ -195,10 +201,41 @@ describe("N2Diagram problems panel", () => {
     pressProblemsChord();
     const row = rowFor("unsolved-loop").closest("li")!;
     const add = within(row).getByTestId("problem-fix");
-    expect(add).toHaveAccessibleName("Apply the fix: Add a solver to MDA");
+    expect(add).toHaveAccessibleName("Apply the fix: Add a solver to MDA, route disp back through it");
     await userEvent.click(add);
     expect(probe().mdaTypes).toEqual(["solver", "explicit", "explicit"]);
     expect(rows().some((r) => r.dataset.problemRule === "unsolved-loop")).toBe(false);
+    // Added wired, so it doesn't turn straight into an unconnected-solver warning
+    expect(rows().some((r) => r.dataset.problemRule === "unconnected-solver")).toBe(false);
+    expect(probe().structConns).toEqual(["solver_1"]);
+  });
+
+  it("opens a collapsed group when its process-step row is chosen, to show the elements the step should go to", async () => {
+    const data = diagram({ dangling: false });
+    data.addProcess(["opt", "mda", "report"], true);
+    const { container } = renderEditor(data);
+    pressProblemsChord();
+    expect(probe().collapsed).toBe(true);
+    await userEvent.click(rowFor("container-process-step"));
+    expect(probe().collapsed).toBe(false);
+    // Aero and Struct, outlined
+    expect(container.querySelectorAll(".problem-highlight .problem-outline")).toHaveLength(2);
+  });
+
+  it("keeps the process whole when the solver is added after the process was fixed", async () => {
+    const data = diagram({ collapsed: false, dangling: false });
+    data.addProcess(["opt", "mda", "report"], true);
+    renderEditor(data);
+    pressProblemsChord();
+    // First the process: the group step becomes its elements
+    await userEvent.click(within(rowFor("container-process-step").closest("li")!).getByTestId("problem-fix"));
+    expect(probe().steps).toEqual(["opt", "aero", "struct", "report"]);
+    // Then the loop: the solver goes into the group and into the process
+    const loopFix = within(rowFor("unsolved-loop").closest("li")!).getByTestId("problem-fix-text");
+    expect(loopFix).toHaveTextContent("Add a solver to MDA, route disp back through it and run it ahead of Aero in process 1");
+    await userEvent.click(within(rowFor("unsolved-loop").closest("li")!).getByTestId("problem-fix"));
+    expect(probe().steps).toEqual(["opt", "solver_1", "aero", "struct", "report"]);
+    expect(rows().some((r) => r.dataset.problemRule === "process-skips-solver")).toBe(false);
   });
 
   it("renumbers an element that shares another's id, keeping its own connections", async () => {
@@ -216,8 +253,9 @@ describe("N2Diagram problems panel", () => {
     expect(renumber).toHaveAccessibleName("Apply the fix: Give the later one the id struct_1");
     await userEvent.click(renumber);
     expect(rows().some((r) => r.dataset.problemRule === "duplicate-id")).toBe(false);
-    // The first keeps the id and what names it; the copy takes struct_1 and its own wire
-    expect(probe().structConns).toEqual(["aero"]);
+    // The first keeps the id and what names it (its feedback to the solver);
+    // the copy takes struct_1 and its own wire
+    expect(probe().structConns).toEqual(["newton"]);
     expect(probe().copy).toEqual({ id: "struct_1", conns: ["struct_1→report"] });
   });
 
@@ -239,6 +277,17 @@ describe("N2Diagram problems panel", () => {
 
     act(() => void fireEvent.keyDown(screen.getByTestId("problems-panel"), { key: "Escape" }));
     expect(screen.queryByTestId("problems-panel")).toBeNull();
+  });
+
+  it("dismisses one When opened row with its fix, leaving the rest", async () => {
+    renderEditor(diagram(), ["Target element 'wing' not found (from 'wing.cl')", "Something else happened"]);
+    pressProblemsChord();
+    const section = () => screen.getByTestId("problems-section-opened");
+    expect(within(section()).getAllByTestId("problem-row")).toHaveLength(2);
+    const first = within(section()).getAllByRole("listitem")[0];
+    await userEvent.click(within(first).getByTestId("problem-fix"));
+    expect(within(section()).getAllByTestId("problem-row")).toHaveLength(1);
+    expect(section()).toHaveTextContent("Something else happened");
   });
 
   it("lists what mdo-n2 reported on opening under When opened, until dismissed", async () => {

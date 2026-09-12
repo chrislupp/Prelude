@@ -224,7 +224,7 @@ export default function N2Diagram() {
   // included). When unlinked, text is counter-scaled to hold its point size.
   const [linkFontToScale, setLinkFontToScale] = useState(true);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
-  const { n2Data, openWarnings, dismissOpenWarnings, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
+  const { n2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver, putSolverAhead, declareVariables, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
   const { theme, tokens } = useTheme();
   const { styleInput: diagramStyleInput, boundary: styleBoundary } = useDiagramStyle();
   const { library } = useTemplateLibrary();
@@ -263,8 +263,8 @@ export default function N2Diagram() {
   // process editor — so closing it hands the keyboard back to the list
   const openedFromPanelRef = useRef(false);
   const problems = useMemo(
-    () => [...analyzeDiagram(n2Data), ...problemsFromOpenWarnings(openWarnings, n2Data)],
-    [n2Data, openWarnings],
+    () => [...analyzeDiagram(n2Data), ...problemsFromOpenWarnings(openWarnings, n2Data, openDropped, dismissedOpenWarnings)],
+    [n2Data, openWarnings, openDropped, dismissedOpenWarnings],
   );
   const activeProblem = useMemo(() => problems.find((p) => p.key === activeProblemKey) ?? null, [problems, activeProblemKey]);
   const undoRef = useRef(undo);
@@ -515,16 +515,38 @@ export default function N2Diagram() {
   const fixProblem = (problem: Problem) => {
     const fix = problem.fix;
     if (!fix) return;
-    if (fix.kind === "remove-connections") removeConnections(fix.ownerId, fix.connections);
-    else if (fix.kind === "repair-source-ids") repairConnectionSources(fix.ownerId);
-    else if (fix.kind === "expand-process-step") expandProcessStep(fix.processIndex, fix.stepIndex);
-    else if (fix.kind === "add-solver") {
-      // First in its container, where a solver injected from a file lands.
-      // Named generically; the element editor gives it the solver's real name.
-      const ids = n2Data ? walkElements(n2Data.disciplines).map(({ el }) => el.id) : [];
-      addElement("Solver", numberedElementId("Solver", ids), "solver", 0, undefined, undefined, undefined, fix.containerId ?? undefined);
-    } else if (fix.kind === "renumber-duplicates") renumberDuplicates(fix.id);
-    else removeProcessStep(fix.processIndex, fix.stepIndex);
+    switch (fix.kind) {
+      case "remove-connections":
+        removeConnections(fix.ownerId, fix.connections);
+        break;
+      case "repair-source-ids":
+        repairConnectionSources(fix.ownerId);
+        break;
+      case "expand-process-step":
+        expandProcessStep(fix.processIndex, fix.stepIndex);
+        break;
+      case "remove-process-step":
+        removeProcessStep(fix.processIndex, fix.stepIndex);
+        break;
+      case "add-solver":
+        addSolver(fix.containerId);
+        break;
+      case "route-through-solver":
+        routeThroughSolver(fix.solverId, fix.containerId);
+        break;
+      case "put-solver-ahead":
+        putSolverAhead(fix.processIndex, fix.solverId, fix.containerId);
+        break;
+      case "declare-variables":
+        declareVariables(fix.elementId, fix.side, fix.names);
+        break;
+      case "renumber-duplicates":
+        renumberDuplicates(fix.id);
+        break;
+      case "dismiss-open-warning":
+        dismissOpenWarning(fix.index);
+        break;
+    }
     // The row just fixed is gone, and the keyboard with it; keep it in the list
     problemsPanelRef.current?.focus({ preventScroll: true });
   };

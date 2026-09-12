@@ -49,7 +49,7 @@ match your hardware.
 | <kbd>↑</kbd> / <kbd>↓</kbd> | Previous or next problem, without expanding anything |
 | <kbd>Home</kbd> / <kbd>End</kbd> | First or last problem |
 | <kbd>Enter</kbd> | Open the editor the problem is fixed in, or reveal it fully |
-| <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Remove, where the row offers it |
+| <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Remove or Dismiss, where the row offers it |
 | <kbd>Esc</kbd> | Close the connection editor, then the panel |
 
 ## Selection and grouping (Edit mode)

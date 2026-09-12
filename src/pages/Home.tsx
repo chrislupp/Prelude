@@ -14,6 +14,7 @@ import {
   diagramFileLabel,
   applyExtraFields,
 } from "../utils/diagramFile";
+import { droppedConnections } from "../utils/diagnostics";
 import { hasFileStorage } from "../utils/desktop";
 import { ariaKeyShortcut, formatActionShortcut, isActionChord } from "../utils/shortcuts";
 import ErrorDialog from "../components/ErrorDialog";
@@ -119,7 +120,7 @@ export default function Home() {
       // Problems panel, under When opened.
       const { data, warnings } = convert(json as N2Input);
       applyExtraFields(data, json);
-      setN2Data(data, warnings);
+      setN2Data(data, warnings, droppedConnections(json as N2Input, data));
       setFilePath(path);
       navigate("/diagram");
     } catch (err) {

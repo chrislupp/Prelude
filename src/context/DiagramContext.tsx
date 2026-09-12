@@ -9,10 +9,12 @@ import { serializeN2Data, applyExtraFields } from "../utils/diagramFile";
 import type { DiagramJSON, SavedView, N2DataWithViews, N2ElementWithTab, GroupTabAnchor } from "../utils/diagramFile";
 import { generateTemplateId, linkTemplate } from "../utils/diagramTemplates";
 import { instantiateGroup } from "../utils/groupSnapshot";
-import { isProcessStep, memberSteps, mergeRepeats } from "../utils/processSteps";
+import { isProcessStep, memberSteps, mergeRepeats, solverScope, withSolverAhead } from "../utils/processSteps";
 import { CONTAINER_TYPES } from "../utils/elementTree";
 import { numberedElementId } from "../utils/elementNaming";
 import type { GroupFileJSON } from "../utils/groupSnapshot";
+import { loopFeedback } from "../utils/diagnostics";
+import type { DroppedConnection } from "../utils/diagnostics";
 
 function cloneN2Data(original: N2Data): N2Data {
   return Object.assign(new N2Data(), original);
@@ -26,13 +28,18 @@ interface DiagramContextValue {
    * Replaces the diagram and resets the dirty flag (use for new/open).
    * `openWarnings` are what mdo-n2 reported while converting the file.
    */
-  setN2Data: (data: N2Data | null, openWarnings?: string[]) => void;
+  setN2Data: (data: N2Data | null, openWarnings?: string[], openDropped?: DroppedConnection[]) => void;
   /**
    * mdo-n2's conversion warnings for the diagram last opened. They describe
    * what already happened on the way in, so edits and undo keep them; opening
    * another diagram or dismissing them clears them.
    */
   openWarnings: string[];
+  /** The connections opening the file dropped, both ends included; see `droppedConnections`. */
+  openDropped: DroppedConnection[];
+  /** Indices into `openWarnings` dismissed one at a time. */
+  dismissedOpenWarnings: number[];
+  dismissOpenWarning: (index: number) => void;
   dismissOpenWarnings: () => void;
   filePath: string | null;
   setFilePath: (path: string | null) => void;
@@ -103,6 +110,19 @@ interface DiagramContextValue {
    * keeps its own outgoing connections.
    */
   renumberDuplicates: (id: string) => void;
+  /**
+   * Adds a solver first in the container (null: the top level), and puts it
+   * at the head of every stretch of a process that runs through what it will
+   * converge — a solver left out of the process would show a loop that never
+   * iterates. One undo step. Returns the new solver's id.
+   */
+  addSolver: (containerId: string | null) => string | null;
+  /** Routes the loop's feedback in the solver's container through it, replacing the direct feedback. */
+  routeThroughSolver: (solverId: string, containerId: string | null) => void;
+  /** Puts a container's solver at the head of each stretch of the process that runs its elements without it. */
+  putSolverAhead: (processIndex: number, solverId: string, containerId: string | null) => void;
+  /** Declares variables a connection already uses on the element, as its outputs or inputs. */
+  declareVariables: (elementId: string, side: "output" | "input", names: string[]) => void;
   updateConnection: (oldSourceId: string, oldTargetId: string, oldOutput: string, oldInput: string, newSourceId: string, newTargetId: string, newOutput: string, newInput: string) => void;
   addProcess: (steps: string[], arrow?: boolean) => void;
   removeProcess: (index: number) => void;
@@ -140,6 +160,24 @@ function findContainingArray(disciplines: N2Element[], elementId: string): N2Ele
     if (found) return found;
   }
   return null;
+}
+
+/**
+ * Sends a loop's feedback through its solver instead of straight back up the
+ * diagonal: the solver passes its guess to the element that takes the value,
+ * and the element that computes it hands it back to the solver. Feed-forward
+ * connections stay as they are. Driver-style connections carry one name on
+ * both ends, so each leg is named for the variable at its element's end.
+ */
+function routeThroughSolver(data: N2Data, solver: N2Element, containerId: string | null) {
+  const all = findAllElements(data.disciplines);
+  for (const f of loopFeedback(data, containerId)) {
+    const source = all.find((e) => e.id === f.sourceId);
+    if (!source) continue;
+    solver.addConnection(f.targetId, f.inputName, f.inputName);
+    source.addConnection(solver.id, f.outputName, f.outputName);
+    source.removeConnection(f.targetId, f.outputName, f.inputName);
+  }
 }
 
 const cleanNames = (names: string[]) => [...new Set(names.map((v) => v.trim()).filter(Boolean))];
@@ -213,6 +251,8 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   const [filePath, setFilePath] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [openWarnings, setOpenWarnings] = useState<string[]>([]);
+  const [openDropped, setOpenDropped] = useState<DroppedConnection[]>([]);
+  const [dismissedOpenWarnings, setDismissedOpenWarnings] = useState<number[]>([]);
 
   // Undo/redo history: snapshots are plain JSON (via serializeN2Data) because
   // mutators modify N2Data in place, so object references can't serve as history.
@@ -220,11 +260,23 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   const futureRef = useRef<DiagramJSON[]>([]);
   const snapshotRef = useRef<DiagramJSON | null>(null);
 
-  const dismissOpenWarnings = useCallback(() => setOpenWarnings([]), []);
+  const dismissOpenWarnings = useCallback(() => {
+    setOpenWarnings([]);
+    setOpenDropped([]);
+    setDismissedOpenWarnings([]);
+  }, []);
 
-  const setN2Data = useCallback((data: N2Data | null, warnings: string[] = []) => {
+  // Recorded, not removed: the rows are matched to dropped connections by
+  // their place in the list, and removing one would shift the rest
+  const dismissOpenWarning = useCallback((index: number) => {
+    setDismissedOpenWarnings((d) => (d.includes(index) ? d : [...d, index]));
+  }, []);
+
+  const setN2Data = useCallback((data: N2Data | null, warnings: string[] = [], dropped: DroppedConnection[] = []) => {
     _setN2Data(data);
     setOpenWarnings(warnings);
+    setOpenDropped(dropped);
+    setDismissedOpenWarnings([]);
     setDirty(false);
     pastRef.current = [];
     futureRef.current = [];
@@ -607,6 +659,63 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     [n2Data, commit],
   );
 
+  const addSolver = useCallback(
+    (containerId: string | null) => {
+      if (!n2Data) return null;
+      const all = findAllElements(n2Data.disciplines);
+      const parent = containerId === null ? null : all.find((e) => e.id === containerId);
+      if (containerId !== null && !parent) return null;
+      const id = numberedElementId("Solver", all.map((e) => e.id));
+      // Named generically; the element editor gives it the solver's real name
+      const solver = new N2Element("Solver", id, "solver");
+      (parent ? parent.children : n2Data.disciplines).unshift(solver);
+      // Wired to the loop at once, or it would converge nothing
+      routeThroughSolver(n2Data, solver, containerId);
+      const inScope = solverScope(n2Data.disciplines, containerId);
+      n2Data.processes = n2Data.processes.map((p) => ({ ...p, steps: withSolverAhead(p.steps, id, inScope) }));
+      commit(n2Data);
+      return id;
+    },
+    [n2Data, commit],
+  );
+
+  const routeThroughSolverFix = useCallback(
+    (solverId: string, containerId: string | null) => {
+      if (!n2Data) return;
+      const solver = findAllElements(n2Data.disciplines).find((e) => e.id === solverId);
+      if (!solver) return;
+      routeThroughSolver(n2Data, solver, containerId);
+      commit(n2Data);
+    },
+    [n2Data, commit],
+  );
+
+  const putSolverAhead = useCallback(
+    (processIndex: number, solverId: string, containerId: string | null) => {
+      const process = n2Data?.processes[processIndex];
+      if (!n2Data || !process) return;
+      const steps = withSolverAhead(process.steps, solverId, solverScope(n2Data.disciplines, containerId));
+      if (steps.length === process.steps.length && steps.every((s, i) => s === process.steps[i])) return;
+      n2Data.processes[processIndex] = { ...process, steps };
+      commit(n2Data);
+    },
+    [n2Data, commit],
+  );
+
+  const declareVariables = useCallback(
+    (elementId: string, side: "output" | "input", names: string[]) => {
+      if (!n2Data) return;
+      const el = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
+      if (!el) return;
+      for (const name of names) {
+        if (side === "output") el.addOutput(name);
+        else el.addInput(name);
+      }
+      commit(n2Data);
+    },
+    [n2Data, commit],
+  );
+
   const renumberDuplicates = useCallback(
     (id: string) => {
       if (!n2Data) return;
@@ -734,7 +843,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, openWarnings, dismissOpenWarnings, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, putSolverAhead, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
       {children}
     </DiagramContext.Provider>
   );

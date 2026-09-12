@@ -34,11 +34,22 @@ error and amber otherwise. Notes never count.
 - two elements with the same id;
 - a process step naming an element that is not in the diagram;
 - a process step that goes to a group or partition rather than the elements in
-  it. A process visits elements; see [Processes](processes.md).
+  it. A process visits elements; see [Processes](processes.md). Choosing the
+  row opens the group, if it is collapsed, and outlines the elements the step
+  should go to.
 
 **Warnings** mean the model is probably not what you meant:
 
 - disciplines that feed each other in a loop with no solver to converge them;
+- a solver connected to nothing. A solver converges a loop by trading the
+  loop's feedback with its elements, so one wired to nothing converges nothing.
+  Where its container has a loop, the fix routes that loop's feedback through
+  it; where it doesn't, there is nothing to route, and the row only asks
+  whether the solver is needed at all;
+- a process that runs a group's elements without the group's solver. A solver
+  iterates what it converges, so a process that skips it draws a loop that
+  never loops — which is what happens when the solver is added after the
+  process was drawn;
 - a connection sent or received by a group or partition. It draws, but the
   matrix only edits connections between elements, so there is no cell to change
   it from.
@@ -49,9 +60,14 @@ and process steps refer to, so those are what must be unique.
 **When opened** lists what Prelude repaired while reading the file: a connection
 dropped because it named an element that doesn't exist, or a variable added to
 an element because a connection used it. These describe something that has
-already happened rather than something still wrong, so they stay until you
-dismiss them or open another diagram. Ports added to a driver or solver are
-left out, since that is how those elements get their ports.
+already happened rather than something still wrong: the connection is already
+gone, the variable already there. So each one's fix is to dismiss it, and above
+the fix it says what to check first, under **Check:**; choosing the row takes
+you to the element involved. A dropped connection names both ends — the element
+that lost it and the id that doesn't exist — so you can connect it again in the
+matrix if it should still go somewhere. **Dismiss all** clears the section, and
+opening another diagram does too. Ports added to a driver or solver are left out, since that is
+how those elements get their ports.
 
 **Notes** are collapsed, because they are usually deliberate: inputs nothing
 feeds, outputs nothing reads, an element with no connections at all, and an
@@ -111,14 +127,28 @@ right of the row applies it. The fixes are:
 - **Repair** points a renamed element's connections back at its current id.
 - **Expand** replaces a process step that names a group or partition with the
   elements inside it, in order.
-- **Add a solver** puts a solver first in the container the loop's hint names,
-  or at the top level. It is called Solver until you rename it.
+- **Add a solver** puts a solver first in the smallest container holding the
+  loop, or at the top level, routes the loop's feedback through it, and puts it
+  at the head of every stretch of a process that runs through what it
+  converges, so the process shows it iterating. It is called Solver until you
+  rename it.
+- **Route the feedback through the solver** wires a solver that is connected to
+  nothing into its loop. Each connection running back up the diagonal inside
+  the loop is replaced by two: the solver passes its guess of the value to the
+  element that takes it, and the element that computes it hands it back to the
+  solver. Connections running forward are left as they are.
+- **Put the solver in the process** does the same for a solver that already
+  exists but a process skips.
+- **Declare** adds a variable a connection already uses to the element's
+  outputs or inputs, where the element never listed it.
+- **Dismiss** takes away a When opened row. Unlike the others it changes
+  nothing in the diagram, so there is nothing to undo.
 - **Renumber** gives every element after the first that shares an id a fresh
   one of its own. Connections into the id and process steps through it already
   meant the first, so they stay with it; each renumbered element keeps its own
   outgoing connections.
 
-Each one is a single undo step.
+Every fix but Dismiss is a single undo step.
 
 :::note
 Undo and redo rebuild the diagram from its file form, which drops any
@@ -136,7 +166,7 @@ With the panel open and holding the keyboard:
 | <kbd>↑</kbd> / <kbd>↓</kbd> | Previous or next problem, without expanding anything |
 | <kbd>Home</kbd> / <kbd>End</kbd> | First or last problem |
 | <kbd>Enter</kbd> | Open the editor the problem is fixed in, or reveal it fully |
-| <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Remove, where the row offers it |
+| <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Remove or Dismiss, where the row offers it |
 | <kbd>Tab</kbd> | Reach a row's other buttons: Repair, Expand, Add a solver, Renumber |
 | <kbd>Esc</kbd> | Close the connection editor if it is open, otherwise the panel |
 

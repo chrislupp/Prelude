@@ -3,7 +3,7 @@
 
 import { describe, it, expect } from "vitest";
 import { N2Element } from "mdo-n2";
-import { isProcessStep, memberSteps, mergeRepeats, stepsFor } from "./processSteps";
+import { isProcessStep, memberSteps, mergeRepeats, runsWithin, solverScope, stepsFor, withSolverAhead } from "./processSteps";
 
 function mda(): N2Element {
   const group = new N2Element("MDA", "mda", "group");
@@ -32,5 +32,30 @@ describe("process steps", () => {
 
   it("collapses the same element twice in a row", () => {
     expect(mergeRepeats(["a", "a", "b", "a", "a"])).toEqual(["a", "b", "a"]);
+  });
+});
+
+describe("solvers in processes", () => {
+  const inMda = (id: string) => ["newton", "aero", "struct"].includes(id);
+
+  it("finds the stretches of a process inside a scope", () => {
+    expect(runsWithin(["opt", "aero", "struct", "opt", "struct"], inMda)).toEqual([
+      [1, 3],
+      [4, 5],
+    ]);
+  });
+
+  it("puts a solver at the head of every stretch that lacks it", () => {
+    expect(withSolverAhead(["opt", "aero", "struct", "opt"], "newton", inMda)).toEqual(["opt", "newton", "aero", "struct", "opt"]);
+    expect(withSolverAhead(["aero", "opt", "struct"], "newton", inMda)).toEqual(["newton", "aero", "opt", "newton", "struct"]);
+    expect(withSolverAhead(["opt", "newton", "aero"], "newton", inMda)).toEqual(["opt", "newton", "aero"]);
+  });
+
+  it("scopes a group's solver to the group, and a top-level one to everything but drivers", () => {
+    const roots = [new N2Element("Opt", "opt", "driver"), mda(), new N2Element("Perf", "perf", "explicit")];
+    const group = solverScope(roots, "mda");
+    expect(["newton", "aero", "loads", "perf", "opt"].map(group)).toEqual([true, true, true, false, false]);
+    const top = solverScope(roots, null);
+    expect(["aero", "perf", "opt"].map(top)).toEqual([true, true, false]);
   });
 });

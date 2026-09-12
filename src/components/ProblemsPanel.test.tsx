@@ -87,6 +87,36 @@ describe("ProblemsPanel", () => {
     expect(within(warnRow).getByTestId("problem-fix")).toHaveAccessibleName("Apply the fix: Add a solver at the top level");
   });
 
+  it("shows what to check alongside the fix, and dismisses a row with Delete", () => {
+    const DROPPED = problem({
+      key: "dropped",
+      rule: "opened-missing-target",
+      source: "open",
+      parts: ["dropped"],
+      checkText: "A's x goes nowhere now; connect it in the matrix if it should",
+      fix: { kind: "dismiss-open-warning", index: 0 },
+      fixText: "Dismiss this; the connection was already dropped when the file was opened",
+    });
+    const { onFix } = setup({ problems: [DROPPED], activeKey: "dropped" });
+    expect(screen.getByTestId("problem-check-text")).toHaveTextContent("Check: A's x goes nowhere now");
+    expect(screen.getByTestId("problem-fix-text")).toHaveTextContent("Fix: Dismiss this; the connection was already dropped");
+    fireEvent.keyDown(screen.getByTestId("problems-panel"), { key: "Delete" });
+    expect(onFix).toHaveBeenCalledWith(DROPPED);
+  });
+
+  it("says what to check where there is nothing to apply", () => {
+    const DROPPED = problem({
+      key: "dropped",
+      rule: "opened-missing-target",
+      source: "open",
+      parts: ["dropped"],
+      checkText: "Aero's loads goes nowhere now; connect it in the matrix if it should",
+    });
+    setup({ problems: [DROPPED] });
+    expect(screen.getByTestId("problem-check-text")).toHaveTextContent("Check: Aero's loads goes nowhere now");
+    expect(screen.queryByTestId("problem-fix")).toBeNull();
+  });
+
   it("says so when there is nothing to report", () => {
     setup({ problems: [] });
     expect(screen.getByTestId("problems-empty")).toBeInTheDocument();

@@ -86,11 +86,16 @@ const FIX_LABEL: Record<QuickFix["kind"], string> = {
   "repair-source-ids": "Repair",
   "expand-process-step": "Expand",
   "add-solver": "Add a solver",
+  "put-solver-ahead": "Put the solver in the process",
+  "route-through-solver": "Route the feedback through the solver",
+  "declare-variables": "Declare the variables",
   "renumber-duplicates": "Renumber",
+  "dismiss-open-warning": "Dismiss",
 };
 
-/** Fixes that take something away: the only ones Delete may run. */
-const isRemoval = (fix: QuickFix) => fix.kind === "remove-connections" || fix.kind === "remove-process-step";
+/** Fixes that take something away — a connection, a step, a row: the only ones Delete may run. */
+const isRemoval = (fix: QuickFix) =>
+  fix.kind === "remove-connections" || fix.kind === "remove-process-step" || fix.kind === "dismiss-open-warning";
 
 const glyph = {
   xmlns: "http://www.w3.org/2000/svg",
@@ -287,6 +292,13 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
                 {problem.detail}
               </span>
             )}
+            {problem.checkText && (
+              // What to look at, where the fix alone doesn't say
+              <span className="mt-1 block text-xs leading-snug" data-testid="problem-check-text">
+                <span className="font-medium text-chrome-400">Check: </span>
+                <span className="text-chrome-200">{problem.checkText}</span>
+              </span>
+            )}
             {fixText && (
               // Always shown, so what the fix would do is read before it is
               // chosen; the button that applies it is the one on the right
@@ -362,11 +374,11 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
           <SectionHeading title="When opened" count={opened.length}>
             <button
               onClick={onDismissOpened}
-              title="Clear what was reported on opening"
+              title="Dismiss everything reported on opening"
               className={`ml-auto rounded-md px-1.5 py-0.5 text-[11px] text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100 ${focusRing}`}
               data-testid="problems-dismiss-opened"
             >
-              Dismiss
+              Dismiss all
             </button>
           </SectionHeading>
           <ul>{opened.map(renderRow)}</ul>

@@ -4,7 +4,7 @@
 import { describe, it, expect } from "vitest";
 import { convert, N2Data, N2Element } from "mdo-n2";
 import type { N2DisciplineInput, N2Input } from "mdo-n2";
-import { analyzeDiagram, problemCounts, problemsFromOpenWarnings, problemText } from "./diagnostics";
+import { analyzeDiagram, droppedConnections, loopFeedback, problemCounts, problemsFromOpenWarnings, problemText } from "./diagnostics";
 import type { Problem, ProblemRule } from "./diagnostics";
 import { applyExtraFields } from "./diagramFile";
 
@@ -43,7 +43,7 @@ describe("analyzeDiagram", () => {
       expect(problemText(loop)).toBe("Aero and Struct feed each other with no solver to converge them");
       expect(loop.detail).toBe("Aero → Struct → Aero");
       expect(loop.fix).toEqual({ kind: "add-solver", containerId: null });
-      expect(loop.fixText).toBe("Add a solver at the top level");
+      expect(loop.fixText).toBe("Add a solver at the top level, route disp back through it");
     });
 
     it("is satisfied by a solver in the group holding the loop", () => {
@@ -82,13 +82,13 @@ describe("analyzeDiagram", () => {
       ]);
       const [loop] = byRule(analyzeDiagram(load(input)), "unsolved-loop");
       // The loop spans both groups, so the solver has to be above both
-      expect(loop.fixText).toBe("Add a solver at the top level");
+      expect(loop.fixText).toBe("Add a solver at the top level, route disp back through it");
     });
 
     it("adds the solver to the smallest container holding the loop", () => {
       const input = coupled((m) => [{ id: "wing", name: "Wing", type: "partition", disciplines: m }]);
       const [loop] = byRule(analyzeDiagram(load(input)), "unsolved-loop");
-      expect(loop.fixText).toBe("Add a solver to Wing");
+      expect(loop.fixText).toBe("Add a solver to Wing, route disp back through it");
       expect(loop.fix).toEqual({ kind: "add-solver", containerId: "wing" });
     });
 
@@ -216,7 +216,11 @@ describe("analyzeDiagram", () => {
       expect(out.target).toEqual({ kind: "cell", sourceId: "aero", targetId: "struct" });
       expect(out.open).toEqual({ kind: "connection", sourceId: "aero", targetId: "struct" });
       expect(inp.open).toEqual({ kind: "connection", sourceId: "aero", targetId: "struct" });
-      expect(out.fix).toBeUndefined();
+      // Declared where the connection says it is
+      expect(out.fix).toEqual({ kind: "declare-variables", elementId: "aero", side: "output", names: ["drag"] });
+      expect(out.fixText).toBe("Add drag to Aero's outputs");
+      expect(inp.fix).toEqual({ kind: "declare-variables", elementId: "struct", side: "input", names: ["thrust"] });
+      expect(inp.fixText).toBe("Add thrust to Struct's inputs");
     });
 
     it("exempts the driver side, whose ports come from its connections", () => {
@@ -293,7 +297,8 @@ describe("analyzeDiagram", () => {
       expect(step.severity).toBe("error");
       expect(problemText(step)).toBe("Step 2 of process 1 goes to the MDA group instead of the elements in it");
       expect(step.fixText).toBe("Replace the step with Aero and Struct, in order");
-      expect(step.target).toEqual({ kind: "elements", ids: ["mda"] });
+      // The elements it should go to, so revealing it opens the group
+      expect(step.target).toEqual({ kind: "elements", ids: ["aero", "struct"] });
       expect(step.fix).toEqual({ kind: "expand-process-step", processIndex: 0, stepIndex: 1 });
       expect(step.open).toEqual({ kind: "process", processIndex: 0 });
     });
@@ -369,6 +374,213 @@ describe("analyzeDiagram", () => {
   });
 });
 
+describe("loopFeedback", () => {
+  it("finds the connections running back up the diagonal inside a loop", () => {
+    expect(loopFeedback(load(coupled()), null)).toEqual([{ sourceId: "struct", targetId: "aero", outputName: "disp", inputName: "disp" }]);
+  });
+
+  it("leaves out a connection running back with no loop behind it", () => {
+    const input: N2Input = {
+      disciplines: [
+        { id: "a", name: "A", type: "explicit", inputs: ["y"] },
+        { id: "b", name: "B", type: "explicit", outputs: ["y"] },
+      ],
+      connections: [{ source: "b.y", sink: "a.y" }],
+    };
+    expect(loopFeedback(load(input), null)).toEqual([]);
+  });
+
+  it("keeps to the container it is asked about", () => {
+    const input = coupled((m) => [{ id: "mda", name: "MDA", type: "group", disciplines: m }, { id: "other", name: "Other", type: "group", disciplines: [] }]);
+    expect(loopFeedback(load(input), "mda")).toHaveLength(1);
+    expect(loopFeedback(load(input), "other")).toEqual([]);
+  });
+});
+
+describe("unconnected-solver", () => {
+  it("proposes routing the loop's feedback through a solver wired to nothing", () => {
+    const input = coupled((m) => [{ id: "mda", name: "MDA", type: "group", disciplines: [{ id: "newton", name: "Newton", type: "solver" }, ...m] }]);
+    const [solver] = byRule(analyzeDiagram(load(input)), "unconnected-solver");
+    expect(solver.severity).toBe("warning");
+    expect(problemText(solver)).toBe("Newton isn't connected to the loop it converges");
+    expect(solver.fix).toEqual({ kind: "route-through-solver", solverId: "newton", containerId: "mda" });
+    expect(solver.fixText).toBe("Route disp from Struct back to Aero through Newton");
+  });
+
+  it("only warns, and says what to check, when there is no loop for it to converge", () => {
+    const input: N2Input = {
+      disciplines: [
+        { id: "g", name: "G", type: "group", disciplines: [{ id: "newton", name: "Newton", type: "solver" }, { id: "a", name: "A", type: "explicit" }] },
+      ],
+    };
+    const [solver] = byRule(analyzeDiagram(load(input)), "unconnected-solver");
+    expect(problemText(solver)).toBe("Newton isn't connected to anything, and nothing in G feeds back for it to converge");
+    expect(solver.fix).toBeUndefined();
+    expect(solver.checkText).toBe("Whether G needs Newton at all");
+  });
+
+  it("is silent for a solver that is wired in", () => {
+    const input: N2Input = {
+      disciplines: [
+        { id: "newton", name: "Newton", type: "solver" },
+        { id: "aero", name: "Aero", type: "explicit", inputs: ["disp"], outputs: ["loads"] },
+        { id: "struct", name: "Struct", type: "explicit", inputs: ["loads"], outputs: ["disp"] },
+      ],
+      connections: [
+        { source: "aero.loads", sink: "struct.loads" },
+        { source: "newton.disp", sink: "aero.disp" },
+        { source: "struct.disp", sink: "newton.disp" },
+      ],
+    };
+    expect(byRule(analyzeDiagram(load(input)), "unconnected-solver")).toEqual([]);
+  });
+});
+
+describe("processes that skip a solver", () => {
+  /** Opt drives Aero and Struct, which feed each other inside MDA. */
+  const mda = (withSolver: boolean, steps: string[]): N2Input =>
+    ({
+      disciplines: [
+        { id: "opt", name: "Optimizer", type: "driver" },
+        {
+          id: "mda",
+          name: "MDA",
+          type: "group",
+          disciplines: [
+            ...(withSolver ? [{ id: "newton", name: "Newton", type: "solver" }] : []),
+            { id: "aero", name: "Aero", type: "explicit", inputs: ["disp"], outputs: ["loads"] },
+            { id: "struct", name: "Struct", type: "explicit", inputs: ["loads"], outputs: ["disp"] },
+          ],
+        },
+      ],
+      connections: [
+        { source: "aero.loads", sink: "struct.loads" },
+        { source: "struct.disp", sink: "aero.disp" },
+      ],
+      processes: [{ steps }],
+    }) as N2Input;
+
+  it("flags a process that runs a group's elements without the group's solver", () => {
+    const [skip] = byRule(analyzeDiagram(load(mda(true, ["opt", "aero", "struct", "opt"]))), "process-skips-solver");
+    expect(skip.severity).toBe("warning");
+    expect(problemText(skip)).toBe("Process 1 runs Aero and Struct without their solver, Newton");
+    expect(skip.fix).toEqual({ kind: "put-solver-ahead", processIndex: 0, solverId: "newton", containerId: "mda" });
+    expect(skip.fixText).toBe("Put Newton ahead of Aero in process 1");
+    expect(skip.open).toEqual({ kind: "process", processIndex: 0 });
+  });
+
+  it("is satisfied when the process visits the solver", () => {
+    expect(byRule(analyzeDiagram(load(mda(true, ["opt", "newton", "aero", "struct", "opt"]))), "process-skips-solver")).toEqual([]);
+  });
+
+  it("says the loop's own fix will put the new solver into the process", () => {
+    const [loop] = byRule(analyzeDiagram(load(mda(false, ["opt", "aero", "struct", "opt"]))), "unsolved-loop");
+    expect(loop.fixText).toBe("Add a solver to MDA, route disp back through it and run it ahead of Aero in process 1");
+  });
+});
+
+describe("droppedConnections", () => {
+  it("finds both ends of every connection that named a missing element", () => {
+    const input: N2Input = {
+      disciplines: [
+        { id: "struct", name: "Struct", type: "explicit", outputs: ["mass"] },
+        { id: "perf", name: "Performance", type: "explicit", inputs: ["mass", "x"] },
+      ],
+      connections: [
+        { source: "struct.mass", sink: ["perf.mass", "wing.mass"] },
+        { source: "ghost.x", sink: "perf.x" },
+      ],
+    };
+    const { data } = convert(input);
+    expect(droppedConnections(input, data)).toEqual([
+      { source: "struct.mass", sink: "wing.mass", missing: "target" },
+      { source: "ghost.x", sink: "perf.x", missing: "source" },
+    ]);
+  });
+
+  it("counts an injected solver as present", () => {
+    const input = {
+      disciplines: [
+        { id: "mda", name: "MDA", type: "group", solvers: { nonlinear: { name: "Newton" } }, disciplines: [{ id: "a", name: "A", type: "explicit", inputs: ["r"] }] },
+      ],
+      connections: [{ source: "mda_nl_solver.r", sink: "a.r" }],
+    } as N2Input;
+    const { data } = convert(input);
+    expect(droppedConnections(input, data)).toEqual([]);
+  });
+});
+
+describe("every error and warning leads somewhere", () => {
+  // One diagram that sets off every rule that can be an error or a warning.
+  // A row with neither a fix, an editor to open, nor something to check
+  // would leave you knowing a thing is wrong and nothing about where.
+  it("gives each one a fix, an editor to open, or something to check", () => {
+    const input = {
+      disciplines: [
+        { id: "opt", name: "Optimizer", type: "driver" },
+        {
+          id: "mda",
+          name: "MDA",
+          type: "group",
+          outputs: ["g"],
+          disciplines: [
+            { id: "newton", name: "Newton", type: "solver" },
+            { id: "aero", name: "Aero", type: "explicit", inputs: ["disp"], outputs: ["loads"] },
+            { id: "struct", name: "Struct", type: "explicit", inputs: ["loads"], outputs: ["disp"] },
+          ],
+        },
+        { id: "c1", name: "C1", type: "explicit", inputs: ["y"], outputs: ["x"] },
+        { id: "c2", name: "C2", type: "explicit", inputs: ["x"], outputs: ["y"] },
+        { id: "perf", name: "Performance", type: "explicit", inputs: ["g", "mass"] },
+      ],
+      connections: [
+        { source: "aero.loads", sink: "struct.loads" },
+        { source: "struct.disp", sink: "aero.disp" },
+        { source: "c1.x", sink: "c2.x" },
+        { source: "c2.y", sink: "c1.y" },
+        { source: "mda.g", sink: "c2.g" },
+        { source: "struct.mass", sink: "wing.mass" },
+      ],
+      processes: [{ steps: ["opt", "aero", "struct", "mda", "ghost", "perf"] }],
+    } as N2Input;
+    const { data, warnings } = convert(input);
+    applyExtraFields(data, input);
+    const perf = data.findElement("perf")!;
+    const aero = data.findElement("aero")!;
+    aero.addConnection("aero", "loads", "disp"); // self-connection
+    aero.addConnection("gone", "loads", "x"); // dangling target
+    aero.addConnection("c2", "drag", "thrust"); // undeclared output and input
+    perf.addConnection("opt", "mass", "mass");
+    perf.id = "performance"; // its connection still records "perf": a stale source id
+    data.disciplines.push(new N2Element("Copy", "c1", "explicit")); // duplicate id
+
+    const problems = [...analyzeDiagram(data), ...problemsFromOpenWarnings(warnings, data, droppedConnections(input, data))];
+    const serious = problems.filter((p) => p.severity !== "note");
+    const rules = new Set(serious.map((p) => p.rule));
+    for (const rule of [
+      "duplicate-id",
+      "self-connection",
+      "dangling-target",
+      "stale-source-id",
+      "undeclared-output",
+      "undeclared-input",
+      "container-process-step",
+      "missing-process-step",
+      "process-skips-solver",
+      "unconnected-solver",
+      "unsolved-loop",
+      "container-connection",
+      "opened-missing-target",
+      "opened-added-output",
+    ] as ProblemRule[]) {
+      expect(rules, rule).toContain(rule);
+    }
+    for (const p of serious) {
+      expect(Boolean(p.fix || p.open || p.checkText), `${p.rule}: ${problemText(p)}`).toBe(true);
+    }
+  });
+});
+
 describe("problemsFromOpenWarnings", () => {
   // The real strings, from mdo-n2 itself, so a change of wording fails here
   // rather than quietly turning every row into an unparsed one.
@@ -412,6 +624,52 @@ describe("problemsFromOpenWarnings", () => {
     const { data, warnings } = convert(input);
     expect(warnings).toHaveLength(2);
     expect(problemsFromOpenWarnings(warnings, data)).toEqual([]);
+  });
+
+  it("names the element that lost a dropped connection, and what to check on it", () => {
+    const { data, warnings } = convert(broken);
+    const problems = problemsFromOpenWarnings(warnings, data, droppedConnections(broken, data));
+    const [lostSink] = problems.filter((p) => p.rule === "opened-missing-target");
+    expect(problemText(lostSink)).toBe("The connection from Aero's loads to wing.loads was dropped: no element has the id wing");
+    expect(lostSink.target).toEqual({ kind: "elements", ids: ["aero"] });
+    expect(lostSink.checkText).toBe("Aero's loads goes nowhere now; connect it in the matrix if it should");
+    const [lostSource] = problems.filter((p) => p.rule === "opened-missing-source");
+    expect(problemText(lostSource)).toBe("The connection from ghost.x into Struct's x was dropped: no element has the id ghost");
+    expect(lostSource.target).toEqual({ kind: "elements", ids: ["struct"] });
+    expect(lostSource.checkText).toBe("Struct's x has nothing feeding it now; connect it in the matrix if something should");
+  });
+
+  it("offers to dismiss each row, since what it reports already happened", () => {
+    const { data, warnings } = convert(broken);
+    const problems = problemsFromOpenWarnings(warnings, data, droppedConnections(broken, data));
+    expect(problems.every((p) => p.fix?.kind === "dismiss-open-warning")).toBe(true);
+    const lost = problems.find((p) => p.rule === "opened-missing-target")!;
+    expect(lost.fixText).toBe("Dismiss this; the connection was already dropped when the file was opened");
+    // What to check stays alongside it
+    expect(lost.checkText).toMatch(/goes nowhere now/);
+  });
+
+  it("hides a dismissed row and leaves the others matched to their own connections", () => {
+    // Two connections into the same missing sink, from different sources
+    const input: N2Input = {
+      disciplines: [
+        { id: "a", name: "A", type: "explicit", outputs: ["x"] },
+        { id: "b", name: "B", type: "explicit", outputs: ["x"] },
+      ],
+      connections: [
+        { source: "a.x", sink: "gone.x" },
+        { source: "b.x", sink: "gone.x" },
+      ],
+    };
+    const { data, warnings } = convert(input);
+    const dropped = droppedConnections(input, data);
+    const all = problemsFromOpenWarnings(warnings, data, dropped);
+    const first = all.find((p) => p.rule === "opened-missing-target")!;
+    const index = (first.fix as { index: number }).index;
+    const rest = problemsFromOpenWarnings(warnings, data, dropped, [index]);
+    expect(rest.map(problemText)).not.toContain(problemText(first));
+    const remaining = rest.filter((p) => p.rule === "opened-missing-target");
+    expect(remaining.map(problemText)).toEqual(["The connection from B's x to gone.x was dropped: no element has the id gone"]);
   });
 
   it("keeps a warning it doesn't recognise, as mdo-n2 wrote it", () => {

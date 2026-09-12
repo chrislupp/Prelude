@@ -651,6 +651,17 @@ describe("open warnings", () => {
     expect(result.current.openWarnings).toHaveLength(1);
   });
 
+  it("dismisses them one at a time, and forgets that on the next open", () => {
+    const { result } = renderHook(() => useDiagram(), { wrapper });
+    act(() => result.current.setN2Data(new N2Data(), ["one", "two"]));
+    act(() => result.current.dismissOpenWarning(1));
+    act(() => result.current.dismissOpenWarning(1));
+    expect(result.current.dismissedOpenWarnings).toEqual([1]);
+    expect(result.current.openWarnings).toEqual(["one", "two"]);
+    act(() => result.current.setN2Data(new N2Data(), ["three"]));
+    expect(result.current.dismissedOpenWarnings).toEqual([]);
+  });
+
   it("clears them when another diagram is opened, or when dismissed", () => {
     const { result } = renderHook(() => useDiagram(), { wrapper });
     act(() => result.current.setN2Data(new N2Data(), ["one"]));
@@ -886,5 +897,69 @@ describe("renumberDuplicates", () => {
     expect(renumbered.conn.map((c) => c.sourceElementId)).toEqual(["a_1"]);
     // The first keeps the id and its own wire
     expect(result.current.n2Data!.disciplines[0].conn.map((c) => c.sourceElementId)).toEqual(["a"]);
+  });
+});
+
+describe("solver fixes", () => {
+  function processThroughGroup() {
+    const hook = setup();
+    act(() => hook.result.current.addElement("Opt", "opt", "driver"));
+    act(() => hook.result.current.addElement("MDA", "mda", "group"));
+    act(() => hook.result.current.addElement("Aero", "aero", "explicit", undefined, undefined, undefined, undefined, "mda"));
+    act(() => hook.result.current.addElement("Struct", "struct", "explicit", undefined, undefined, undefined, undefined, "mda"));
+    // The process was fixed first: the group step expanded into its elements
+    act(() => hook.result.current.addProcess(["opt", "aero", "struct", "opt"], true));
+    return hook;
+  }
+
+  it("puts a solver added to a group into the processes that run the group, as one undo step", () => {
+    const { result } = processThroughGroup();
+    let id: string | null = null;
+    act(() => {
+      id = result.current.addSolver("mda");
+    });
+    expect(id).toBe("solver_1");
+    expect(result.current.n2Data!.findElement("mda")!.children.map((c) => c.id)).toEqual(["solver_1", "aero", "struct"]);
+    expect(result.current.n2Data!.processes[0].steps).toEqual(["opt", "solver_1", "aero", "struct", "opt"]);
+    act(() => result.current.undo());
+    expect(result.current.n2Data!.findElement("solver_1")).toBeNull();
+    expect(result.current.n2Data!.processes[0].steps).toEqual(["opt", "aero", "struct", "opt"]);
+  });
+
+  it("wires a solver it adds to the loop, routing the feedback through it", () => {
+    const { result } = processThroughGroup();
+    act(() => result.current.addConnectionAutoVars("aero", "struct", "loads", "loads"));
+    act(() => result.current.addConnectionAutoVars("struct", "aero", "disp", "disp"));
+    act(() => result.current.addSolver("mda"));
+    const data = result.current.n2Data!;
+    const conns = (id: string) => data.findElement(id)!.conn.map((c) => `${c.outputName}→${c.targetElementId}.${c.inputName}`);
+    // Feed-forward stays; the feedback now goes through the solver
+    expect(conns("aero")).toEqual(["loads→struct.loads"]);
+    expect(conns("struct")).toEqual(["disp→solver_1.disp"]);
+    expect(conns("solver_1")).toEqual(["disp→aero.disp"]);
+  });
+
+  it("routes an existing solver's loop through it on request", () => {
+    const { result } = processThroughGroup();
+    act(() => result.current.addConnectionAutoVars("aero", "struct", "loads", "loads"));
+    act(() => result.current.addConnectionAutoVars("struct", "aero", "disp", "disp"));
+    act(() => result.current.addElement("Newton", "newton", "solver", 0, undefined, undefined, undefined, "mda"));
+    act(() => result.current.routeThroughSolver("newton", "mda"));
+    expect(result.current.n2Data!.findElement("newton")!.conn.map((c) => c.targetElementId)).toEqual(["aero"]);
+    expect(result.current.n2Data!.findElement("struct")!.conn.map((c) => c.targetElementId)).toEqual(["newton"]);
+  });
+
+  it("puts an existing solver ahead of the stretch that skips it", () => {
+    const { result } = processThroughGroup();
+    act(() => result.current.addElement("Newton", "newton", "solver", 0, undefined, undefined, undefined, "mda"));
+    act(() => result.current.putSolverAhead(0, "newton", "mda"));
+    expect(result.current.n2Data!.processes[0].steps).toEqual(["opt", "newton", "aero", "struct", "opt"]);
+  });
+
+  it("declares variables a connection uses on the element", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("A", "a", "explicit", undefined, [], ["x"]));
+    act(() => result.current.declareVariables("a", "output", ["drag", "lift"]));
+    expect(result.current.n2Data!.findElement("a")!.outputs).toEqual(["x", "drag", "lift"]);
   });
 });
