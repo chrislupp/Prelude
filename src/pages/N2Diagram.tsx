@@ -224,7 +224,7 @@ export default function N2Diagram() {
   // included). When unlinked, text is counter-scaled to hold its point size.
   const [linkFontToScale, setLinkFontToScale] = useState(true);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
-  const { n2Data, openWarnings, dismissOpenWarnings, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
+  const { n2Data, openWarnings, dismissOpenWarnings, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
   const { theme, tokens } = useTheme();
   const { styleInput: diagramStyleInput, boundary: styleBoundary } = useDiagramStyle();
   const { library } = useTemplateLibrary();
@@ -465,7 +465,7 @@ export default function N2Diagram() {
    * same as applying a saved view — and glides once the new layout exists.
    * Zoom is kept if the problem fits, and never goes past 100% to get closer.
    */
-  const revealProblem = (problem: Problem, depth: RevealDepth, openCell = false) => {
+  const revealProblem = (problem: Problem, depth: RevealDepth, openCell?: { sourceId: string; targetId: string }) => {
     setActiveProblemKey(problem.key);
     const target = problem.target;
     const svg = svgRef.current;
@@ -481,7 +481,7 @@ export default function N2Diagram() {
       const transform = toZoomTransform(
         fitTransform(box, { width: svg.clientWidth, height: svg.clientHeight }, { insetLeft: inset, padding: 48, maxScale: Math.max(k, 1) }),
       );
-      if (openCell && target.kind === "cell") openCellAt(data, target.sourceId, target.targetId, transform);
+      if (openCell) openCellAt(data, openCell.sourceId, openCell.targetId, transform);
       return transform;
     };
 
@@ -518,6 +518,12 @@ export default function N2Diagram() {
     if (fix.kind === "remove-connections") removeConnections(fix.ownerId, fix.connections);
     else if (fix.kind === "repair-source-ids") repairConnectionSources(fix.ownerId);
     else if (fix.kind === "expand-process-step") expandProcessStep(fix.processIndex, fix.stepIndex);
+    else if (fix.kind === "add-solver") {
+      // First in its container, where a solver injected from a file lands.
+      // Named generically; the element editor gives it the solver's real name.
+      const ids = n2Data ? walkElements(n2Data.disciplines).map(({ el }) => el.id) : [];
+      addElement("Solver", numberedElementId("Solver", ids), "solver", 0, undefined, undefined, undefined, fix.containerId ?? undefined);
+    } else if (fix.kind === "renumber-duplicates") renumberDuplicates(fix.id);
     else removeProcessStep(fix.processIndex, fix.stepIndex);
     // The row just fixed is gone, and the keyboard with it; keep it in the list
     problemsPanelRef.current?.focus({ preventScroll: true });
@@ -540,20 +546,22 @@ export default function N2Diagram() {
   };
 
   /**
-   * Opens the editor a problem is fixed in. A process step is fixed in its
-   * process, among the steps around it, so that is what opens — with the
-   * camera on the problem behind it.
+   * Opens the editor a problem is fixed in, with the camera on the problem
+   * behind it: the connection popover over the cell, or the process the bad
+   * step is in. Each of those editors marks what is wrong itself.
    */
   const openProblem = (problem: Problem) => {
-    if (problem.process === undefined) {
-      revealProblem(problem, "full", true);
+    const open = problem.open;
+    if (!open || !n2Data) return;
+    if (open.kind === "connection") {
+      revealProblem(problem, "full", { sourceId: open.sourceId, targetId: open.targetId });
       return;
     }
-    const proc = n2Data?.processes[problem.process];
+    const proc = n2Data.processes[open.processIndex];
     if (!proc) return;
     revealProblem(problem, "full");
     openedFromPanelRef.current = true;
-    setEditingProcess({ index: problem.process, steps: [...proc.steps], arrow: proc.arrow !== false });
+    setEditingProcess({ index: open.processIndex, steps: [...proc.steps], arrow: proc.arrow !== false });
   };
 
   // Esc in the panel closes what the panel opened before the panel itself

@@ -6,7 +6,7 @@ import { useLayoutEffect } from "react";
 import { render, screen, act, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { convert, N2Data } from "mdo-n2";
+import { convert, N2Data, N2Element } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
@@ -62,8 +62,12 @@ function Probe() {
   const { n2Data } = useDiagram();
   const collapsed = n2Data?.findElement("mda")?.collapsed ?? false;
   const aeroConns = n2Data?.findElement("aero")?.conn.map((c) => c.targetElementId) ?? [];
+  const structConns = n2Data?.findElement("struct")?.conn.map((c) => c.targetElementId) ?? [];
   const steps = n2Data?.processes[0]?.steps ?? [];
-  return <output data-testid="probe">{JSON.stringify({ collapsed, aeroConns, steps })}</output>;
+  const mdaTypes = n2Data?.findElement("mda")?.children.map((c) => c.type) ?? [];
+  const copyEl = n2Data?.disciplines.find((d) => d.name === "Struct copy");
+  const copy = copyEl ? { id: copyEl.id, conns: copyEl.conn.map((c) => `${c.sourceElementId}→${c.targetElementId}`) } : null;
+  return <output data-testid="probe">{JSON.stringify({ collapsed, aeroConns, structConns, steps, mdaTypes, copy })}</output>;
 }
 
 const probe = () => JSON.parse(screen.getByTestId("probe").textContent ?? "{}");
@@ -186,6 +190,37 @@ describe("N2Diagram problems panel", () => {
     expect(screen.getByTestId("problems-panel")).toHaveFocus();
   });
 
+  it("adds a solver where the loop needs one", async () => {
+    renderEditor(diagram({ collapsed: false, dangling: false }));
+    pressProblemsChord();
+    const row = rowFor("unsolved-loop").closest("li")!;
+    const add = within(row).getByTestId("problem-fix");
+    expect(add).toHaveAccessibleName("Add a solver");
+    await userEvent.click(add);
+    expect(probe().mdaTypes).toEqual(["solver", "explicit", "explicit"]);
+    expect(rows().some((r) => r.dataset.problemRule === "unsolved-loop")).toBe(false);
+  });
+
+  it("renumbers an element that shares another's id, keeping its own connections", async () => {
+    const data = diagram({ collapsed: false, dangling: false, solver: true });
+    // A second element under Struct's id, wired to Report
+    const copy = new N2Element("Struct copy", "struct", "explicit");
+    copy.addOutput("summary");
+    data.findElement("report")!.addInput("summary");
+    copy.addConnection("report", "summary", "summary");
+    data.disciplines.push(copy);
+    renderEditor(data);
+    pressProblemsChord();
+    const row = rowFor("duplicate-id").closest("li")!;
+    const renumber = within(row).getByTestId("problem-fix");
+    expect(renumber).toHaveAccessibleName("Renumber");
+    await userEvent.click(renumber);
+    expect(rows().some((r) => r.dataset.problemRule === "duplicate-id")).toBe(false);
+    // The first keeps the id and what names it; the copy takes struct_1 and its own wire
+    expect(probe().structConns).toEqual(["aero"]);
+    expect(probe().copy).toEqual({ id: "struct_1", conns: ["struct_1→report"] });
+  });
+
   it("opens the connection popover on a cell problem, and Esc closes it before the panel", async () => {
     const data = diagram({ collapsed: false, dangling: false });
     // Struct receives a variable it doesn't declare
@@ -195,6 +230,8 @@ describe("N2Diagram problems panel", () => {
     const row = rowFor("undeclared-input").closest("li")!;
     await userEvent.click(within(row).getByTestId("problem-open"));
     expect(screen.getByTestId("connection-popover-title")).toHaveTextContent("Aero→Struct");
+    // The popover points at what the row was about
+    expect(screen.getByTestId("undeclared-note")).toHaveTextContent("pressure isn't declared as an input of Struct");
 
     act(() => void fireEvent.keyDown(screen.getByTestId("problems-panel"), { key: "Escape" }));
     expect(screen.queryByTestId("connection-popover")).toBeNull();

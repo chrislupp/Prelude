@@ -10,6 +10,8 @@ import type { DiagramJSON, SavedView, N2DataWithViews, N2ElementWithTab, GroupTa
 import { generateTemplateId, linkTemplate } from "../utils/diagramTemplates";
 import { instantiateGroup } from "../utils/groupSnapshot";
 import { isProcessStep, memberSteps, mergeRepeats } from "../utils/processSteps";
+import { CONTAINER_TYPES } from "../utils/elementTree";
+import { numberedElementId } from "../utils/elementNaming";
 import type { GroupFileJSON } from "../utils/groupSnapshot";
 
 function cloneN2Data(original: N2Data): N2Data {
@@ -94,6 +96,13 @@ interface DiagramContextValue {
    * boundary around them.
    */
   expandProcessStep: (processIndex: number, stepIndex: number) => void;
+  /**
+   * Gives every element but the first that has this id a fresh one of its
+   * own. Whatever names the id — connections into it, process steps, views —
+   * already resolves to the first, so it stays there; each renumbered element
+   * keeps its own outgoing connections.
+   */
+  renumberDuplicates: (id: string) => void;
   updateConnection: (oldSourceId: string, oldTargetId: string, oldOutput: string, oldInput: string, newSourceId: string, newTargetId: string, newOutput: string, newInput: string) => void;
   addProcess: (steps: string[], arrow?: boolean) => void;
   removeProcess: (index: number) => void;
@@ -131,6 +140,72 @@ function findContainingArray(disciplines: N2Element[], elementId: string): N2Ele
     if (found) return found;
   }
   return null;
+}
+
+const cleanNames = (names: string[]) => [...new Set(names.map((v) => v.trim()).filter(Boolean))];
+
+/**
+ * Sets an element's variable lists, dropping only the connections whose
+ * variable is gone: its own on a removed output, and other elements' into a
+ * removed input.
+ *
+ * mdo-n2's removeInput/removeOutput can't do this. removeOutput drops every
+ * connection on the name, so rebuilding the lists by removing and re-adding
+ * each one wiped the element's couplings on every save of the editor (#34);
+ * removeInput filters the element's own outgoing connections by input name,
+ * and leaves the inbound ones it should drop.
+ */
+function setVariables(data: N2Data, el: N2Element, inputs: string[], outputs: string[]) {
+  const nextIn = cleanNames(inputs);
+  const nextOut = cleanNames(outputs);
+  const droppedOut = new Set(el.outputs.filter((v) => !nextOut.includes(v)));
+  const droppedIn = new Set(el.inputs.filter((v) => !nextIn.includes(v)));
+  if (droppedOut.size > 0) el.conn = el.conn.filter((c) => !droppedOut.has(c.outputName));
+  if (droppedIn.size > 0) {
+    for (const other of findAllElements(data.disciplines)) {
+      other.conn = other.conn.filter((c) => !(c.targetElementId === el.id && droppedIn.has(c.inputName)));
+    }
+  }
+  el.inputs = nextIn;
+  el.outputs = nextOut;
+}
+
+/**
+ * Points everything that names an element by id at its new one (#35): the
+ * source its own connections recorded when they were made — which is what the
+ * file is written from — connections into it, process steps, and saved views.
+ */
+function renameReferences(data: N2Data, el: N2Element, oldId: string, newId: string) {
+  for (const c of el.conn) c.sourceElementId = newId;
+  for (const other of findAllElements(data.disciplines)) {
+    for (const c of other.conn) if (c.targetElementId === oldId) c.targetElementId = newId;
+  }
+  data.processes = data.processes.map((p) => (p.steps.includes(oldId) ? { ...p, steps: p.steps.map((s) => (s === oldId ? newId : s)) } : p));
+  const withViews = data as N2DataWithViews;
+  if (withViews.views) {
+    withViews.views = withViews.views.map((v) =>
+      v.collapsedIds.includes(oldId) ? { ...v, collapsedIds: v.collapsedIds.map((c) => (c === oldId ? newId : c)) } : v,
+    );
+  }
+}
+
+/**
+ * Drops what still names elements that are gone (#35): connections into
+ * them, process steps through them, and views collapsing them. A process
+ * whose removed step brings the same element together twice merges it, and
+ * one left with fewer than two steps goes, as removing a step does.
+ */
+function dropReferences(data: N2Data, removed: Set<string>) {
+  for (const el of findAllElements(data.disciplines)) {
+    el.conn = el.conn.filter((c) => !removed.has(c.targetElementId));
+  }
+  data.processes = data.processes
+    .map((p) => ({ ...p, steps: mergeRepeats(p.steps.filter((s) => !removed.has(s))) }))
+    .filter((p) => p.steps.length >= 2);
+  const withViews = data as N2DataWithViews;
+  if (withViews.views) {
+    withViews.views = withViews.views.map((v) => ({ ...v, collapsedIds: v.collapsedIds.filter((c) => !removed.has(c)) }));
+  }
 }
 
 export function DiagramProvider({ children }: { children: ReactNode }) {
@@ -222,7 +297,8 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       if (!n2Data) return;
       const arr = findContainingArray(n2Data.disciplines, elementId);
       if (!arr) return;
-      arr.splice(arr.findIndex((e) => e.id === elementId), 1);
+      const [removedEl] = arr.splice(arr.findIndex((e) => e.id === elementId), 1);
+      dropReferences(n2Data, new Set(findAllElements([removedEl]).map((e) => e.id)));
       commit(n2Data);
     },
     [n2Data, commit],
@@ -233,24 +309,17 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       if (!n2Data) return;
       const elem = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
       if (!elem) return;
-      // Views name the containers they collapse by id; a view that kept the
-      // old one would silently expand the renamed container when applied.
-      const data = n2Data as N2DataWithViews;
-      if (id !== elementId && data.views) {
-        data.views = data.views.map((v) =>
-          v.collapsedIds.includes(elementId) ? { ...v, collapsedIds: v.collapsedIds.map((c) => (c === elementId ? id : c)) } : v,
-        );
-      }
+      // A view that kept the old id would silently expand the renamed
+      // container when applied; a connection or step that kept it would point
+      // at nothing
+      if (id !== elementId) renameReferences(n2Data, elem, elementId, id);
       elem.name = name;
       elem.id = id;
       elem.type = type;
-      if (inputs) {
-        [...elem.inputs].forEach((v) => elem.removeInput(v));
-        inputs.forEach((v) => elem.addInput(v));
-      }
-      if (outputs) {
-        [...elem.outputs].forEach((v) => elem.removeOutput(v));
-        outputs.forEach((v) => elem.addOutput(v));
+      // The editor shows no variables for a group or partition and submits
+      // empty lists for one, which can't mean "remove them all"
+      if ((inputs || outputs) && !CONTAINER_TYPES.has(type)) {
+        setVariables(n2Data, elem, inputs ?? elem.inputs, outputs ?? elem.outputs);
       }
       if (newParentId !== undefined) {
         const currentArr = findContainingArray(n2Data.disciplines, elem.id)!;
@@ -322,8 +391,15 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       const elem = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
       if (!elem) return;
       const arr = findContainingArray(n2Data.disciplines, elementId)!;
+      // A step through the container becomes a step through each of its
+      // members, which stay; anything else naming the container goes with it
+      const members = memberSteps(elem);
+      n2Data.processes = n2Data.processes.map((p) =>
+        p.steps.includes(elementId) ? { ...p, steps: mergeRepeats(p.steps.flatMap((s) => (s === elementId ? members : [s]))) } : p,
+      );
       // The container's children take its place, preserving order
       arr.splice(arr.findIndex((e) => e.id === elementId), 1, ...elem.children);
+      dropReferences(n2Data, new Set([elementId]));
       commit(n2Data);
     },
     [n2Data, commit],
@@ -531,6 +607,26 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     [n2Data, commit],
   );
 
+  const renumberDuplicates = useCallback(
+    (id: string) => {
+      if (!n2Data) return;
+      const all = findAllElements(n2Data.disciplines);
+      const same = all.filter((e) => e.id === id);
+      if (same.length < 2) return;
+      const taken = all.map((e) => e.id);
+      for (const el of same.slice(1)) {
+        const next = numberedElementId(id, taken);
+        taken.push(next);
+        el.id = next;
+        // The file is written from the source each connection recorded, which
+        // still reads as the shared id
+        for (const c of el.conn) c.sourceElementId = next;
+      }
+      commit(n2Data);
+    },
+    [n2Data, commit],
+  );
+
   const updateConnection = useCallback(
     (oldSourceId: string, oldTargetId: string, oldOutput: string, oldInput: string, newSourceId: string, newTargetId: string, newOutput: string, newInput: string) => {
       if (!n2Data) return;
@@ -594,15 +690,13 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       tmpl.type = type;
       tmpl.inputs = [...inputs];
       tmpl.outputs = [...outputs];
-      // Propagate to all linked elements
+      // Propagate to all linked elements, keeping the connections of every
+      // variable the type still has
       const allElems = findAllElements(n2Data.disciplines);
       for (const el of allElems) {
         if (el.templateId === templateId) {
           el.type = type;
-          [...el.inputs].forEach((v) => el.removeInput(v));
-          inputs.forEach((v) => el.addInput(v));
-          [...el.outputs].forEach((v) => el.removeOutput(v));
-          outputs.forEach((v) => el.addOutput(v));
+          setVariables(n2Data, el, inputs, outputs);
         }
       }
       commit(n2Data);
@@ -640,7 +734,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, openWarnings, dismissOpenWarnings, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, openWarnings, dismissOpenWarnings, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
       {children}
     </DiagramContext.Provider>
   );

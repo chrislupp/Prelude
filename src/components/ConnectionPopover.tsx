@@ -132,6 +132,18 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
   const outputs = driverSide === "out" ? [] : [...new Set([...source.outputs, ...connections.map((c) => c.outputName)])];
   const inputs = driverSide === "in" ? [] : [...new Set([...target.inputs, ...connections.map((c) => c.inputName)])];
 
+  // Those unioned-in names are the ones the element doesn't declare. They are
+  // marked, so whoever came here from the Problems panel sees what it meant.
+  const undeclaredOut = outputs.filter((n) => !source.outputs.includes(n));
+  const undeclaredIn = inputs.filter((n) => !target.inputs.includes(n));
+  const isUndeclared = (side: Side, name: string) => (side === "out" ? undeclaredOut : undeclaredIn).includes(name);
+  const undeclaredNote = [
+    undeclaredOut.length > 0 &&
+      `${undeclaredOut.join(", ")} ${undeclaredOut.length === 1 ? "isn't declared as an output" : "aren't declared as outputs"} of ${source.name}`,
+    undeclaredIn.length > 0 &&
+      `${undeclaredIn.join(", ")} ${undeclaredIn.length === 1 ? "isn't declared as an input" : "aren't declared as inputs"} of ${target.name}`,
+  ].filter(Boolean);
+
   const isWired = (out: string, inp: string) => connections.some((c) => c.outputName === out && c.inputName === inp);
   // In driver mode the element side is whichever column the driver isn't, and
   // this same expression already reads that side's name off the connection.
@@ -181,7 +193,13 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
     return [
       "flex w-full items-center gap-1.5 rounded-md px-2 py-1 font-mono text-xs",
       side === "out" ? "justify-end text-right" : "",
-      armed ? "bg-accent-500/20 text-accent-300 ring-1 ring-accent-500" : wired ? "text-accent-300 hover:bg-chrome-800/70" : "text-chrome-200 hover:bg-chrome-800/70",
+      armed
+        ? "bg-accent-500/20 text-accent-300 ring-1 ring-accent-500"
+        : isUndeclared(side, name)
+          ? "text-error-400 hover:bg-chrome-800/70"
+          : wired
+            ? "text-accent-300 hover:bg-chrome-800/70"
+            : "text-chrome-200 hover:bg-chrome-800/70",
     ].join(" ");
   };
 
@@ -269,6 +287,8 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
                   ref={setRowRef(`out:${name}`)}
                   onClick={() => handleRowClick("out", name)}
                   className={rowClass("out", name)}
+                  title={isUndeclared("out", name) ? `Not declared as an output of ${source.name}` : undefined}
+                  data-undeclared={isUndeclared("out", name) || undefined}
                   data-testid={`output-item-${name}`}
                 >
                   <span className="truncate">{name}</span>
@@ -291,6 +311,8 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
                   ref={setRowRef(`in:${name}`)}
                   onClick={() => handleRowClick("in", name)}
                   className={rowClass("in", name)}
+                  title={isUndeclared("in", name) ? `Not declared as an input of ${target.name}` : undefined}
+                  data-undeclared={isUndeclared("in", name) || undefined}
                   data-testid={`input-item-${name}`}
                 >
                   {port("in", name)}
@@ -329,6 +351,11 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
         </svg>
       </div>
 
+      {undeclaredNote.length > 0 && (
+        <p className="mt-2 text-[11px] text-error-400" data-testid="undeclared-note">
+          {undeclaredNote.join("; ")}. Click its wire to remove it, or add it on the element.
+        </p>
+      )}
       <p className="mt-2 text-[11px] text-chrome-400">
         {driverSide
           ? `Click a variable to couple it with ${(driverSide === "out" ? source : target).name} · click a wire to remove it`

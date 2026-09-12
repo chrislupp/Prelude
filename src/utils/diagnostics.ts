@@ -33,7 +33,6 @@ export type ProblemRule =
   | "container-process-step"
   | "unsolved-loop"
   | "container-connection"
-  | "duplicate-name"
   | "isolated-element"
   | "unfed-inputs"
   | "unread-outputs"
@@ -63,12 +62,25 @@ export interface ConnectionRef {
   inputName: string;
 }
 
+/**
+ * The editor a problem is fixed in, opened by the row's Open action with the
+ * thing that is wrong in front of you: the connection popover (which marks an
+ * undeclared variable) or the process editor (which marks a bad step).
+ */
+export type OpenTarget =
+  | { kind: "connection"; sourceId: string; targetId: string }
+  | { kind: "process"; processIndex: number };
+
 /** A repair the panel can make itself, for things the matrix cannot reach. */
 export type QuickFix =
   | { kind: "remove-connections"; ownerId: string; connections: ConnectionRef[] }
   | { kind: "repair-source-ids"; ownerId: string }
   | { kind: "remove-process-step"; processIndex: number; stepIndex: number }
-  | { kind: "expand-process-step"; processIndex: number; stepIndex: number };
+  | { kind: "expand-process-step"; processIndex: number; stepIndex: number }
+  /** A solver as the first child of the container (null: the top level). */
+  | { kind: "add-solver"; containerId: string | null }
+  /** A fresh id for every element but the first that has this one. */
+  | { kind: "renumber-duplicates"; id: string };
 
 export interface Problem {
   /** Stable across recomputes, so the row you chose stays chosen while you edit. */
@@ -81,8 +93,7 @@ export interface Problem {
   detail?: string;
   /** What would resolve it, where that isn't obvious from the message. */
   hint?: string;
-  /** The process a step problem is in, so the panel can open it in the process editor. */
-  process?: number;
+  open?: OpenTarget;
   target: ProblemTarget;
   fix?: QuickFix;
 }
@@ -204,7 +215,11 @@ export function analyzeDiagram(data: N2Data | null): Problem[] {
       severity: "error",
       source: "model",
       parts: [`${uses} elements share the id `, { id }, ", so connections and steps naming it are ambiguous"],
+      // Whatever names the id resolves to the first on the diagonal, so that
+      // one keeps it
+      hint: `Renumber gives ${plural(uses - 1, "the later one an id of its own", `the later ${uses - 1} ids of their own`)}; what names ${id} stays with the first.`,
       target: { kind: "elements", ids: [id] },
+      fix: { kind: "renumber-duplicates", id },
     });
   }
 
@@ -337,6 +352,7 @@ export function analyzeDiagram(data: N2Data | null): Problem[] {
           ` without declaring ${plural(vars.length, "it as an output", "them as outputs")}`,
         ],
         target: { kind: "cell", sourceId: owner.id, targetId },
+        open: { kind: "connection", sourceId: owner.id, targetId },
       });
     }
 
@@ -356,6 +372,7 @@ export function analyzeDiagram(data: N2Data | null): Problem[] {
           ` without declaring ${plural(vars.length, "it as an input", "them as inputs")}`,
         ],
         target: { kind: "cell", sourceId: owner.id, targetId },
+        open: { kind: "connection", sourceId: owner.id, targetId },
       });
     }
   }
@@ -378,7 +395,7 @@ export function analyzeDiagram(data: N2Data | null): Problem[] {
               : `Expand replaces it with the ${members} ${plural(members, "element", "elements")} inside, in order.`,
           target: { kind: "elements", ids: [el.id] },
           fix: { kind: "expand-process-step", processIndex, stepIndex },
-          process: processIndex,
+          open: { kind: "process", processIndex },
         });
         return;
       }
@@ -394,7 +411,7 @@ export function analyzeDiagram(data: N2Data | null): Problem[] {
         parts: [`Step ${stepIndex + 1} of process ${processIndex + 1} names `, { id: step }, ", which is not in the diagram"],
         target: present.length > 0 ? { kind: "elements", ids: present } : null,
         fix: { kind: "remove-process-step", processIndex, stepIndex },
-        process: processIndex,
+        open: { kind: "process", processIndex },
       });
     });
   });
@@ -456,28 +473,7 @@ export function analyzeDiagram(data: N2Data | null): Problem[] {
           ? "Add a solver at the top level, or group them with one."
           : `Add a solver to ${nameOf(lca)}, or to a container enclosing it.`,
       target: { kind: "elements", ids: component },
-    });
-  }
-
-  // ── Duplicate names ────────────────────────────────────────────────────────
-  // Solvers are exempt: every group with a Newton solver has one called that.
-  const byName = new Map<string, string[]>();
-  for (const { el } of entries) {
-    if (el.type === "solver" || byId.get(el.id) !== el) continue;
-    const name = el.name.trim();
-    if (!name) continue;
-    byName.set(name, [...(byName.get(name) ?? []), el.id]);
-  }
-  for (const [name, ids] of byName) {
-    if (ids.length < 2) continue;
-    problems.push({
-      key: `duplicate-name:${name}`,
-      rule: "duplicate-name",
-      severity: "warning",
-      source: "model",
-      parts: [`${ids.length} elements are named `, { element: name }, ", so the matrix can't tell them apart"],
-      detail: ids.join(", "),
-      target: { kind: "elements", ids },
+      fix: { kind: "add-solver", containerId: lca },
     });
   }
 

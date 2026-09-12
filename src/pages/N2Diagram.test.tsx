@@ -1440,3 +1440,45 @@ describe("modifier click as multi-select", () => {
     expect(screen.getByTestId("add-element-backdrop")).toBeInTheDocument();
   });
 });
+
+describe("the element editor", () => {
+  it("keeps the element's connections when it is saved from the canvas (#34)", async () => {
+    const data = new N2Data();
+    const a = new N2Element("A", "a", "explicit");
+    a.addOutput("x");
+    const b = new N2Element("B", "b", "explicit");
+    b.addInput("x");
+    a.addConnection("b", "x", "x");
+    data.disciplines.push(a, b);
+    function Probe() {
+      const { n2Data } = useDiagram();
+      return <output data-testid="conns">{n2Data?.findElement("a")?.conn.length ?? -1}</output>;
+    }
+    const { container } = render(
+      <MemoryRouter>
+        <ThemeProvider>
+          <DiagramStyleProvider>
+            <DiagramProvider>
+              <LoadDiagram data={data} />
+              <Probe />
+              <N2Diagram />
+            </DiagramProvider>
+          </DiagramStyleProvider>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await userEvent.keyboard("a");
+    });
+    // Handles are drawn in diagonal order, so the first is A's
+    const handle = container.querySelector(".edit-click-handle")!;
+    await act(async () => {
+      handle.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(screen.getByText("Edit Element")).toBeInTheDocument();
+    // The editor's Save, not the toolbar's
+    await userEvent.click(within(screen.getByTestId("add-element-backdrop")).getByRole("button", { name: "Save" }));
+    expect(screen.queryByText("Edit Element")).toBeNull();
+    expect(screen.getByTestId("conns")).toHaveTextContent("1");
+  });
+});

@@ -41,8 +41,10 @@ error and amber otherwise. Notes never count.
 - disciplines that feed each other in a loop with no solver to converge them;
 - a connection sent or received by a group or partition. It draws, but the
   matrix only edits connections between elements, so there is no cell to change
-  it from;
-- two elements with the same name, which the matrix cannot tell apart.
+  it from.
+
+Names are not checked: two elements may share one. Ids are what connections
+and process steps refer to, so those are what must be unique.
 
 **When opened** lists what Prelude repaired while reading the file: a connection
 dropped because it named an element that doesn't exist, or a variable added to
@@ -81,18 +83,18 @@ your zoom if the problem already fits, and never zooms past 100% to get closer.
   hidden in a collapsed group outlines that group instead, so you can scan the
   list without the diagram reshaping itself under you.
 
-Some rows can also open the editor where the problem is fixed. <kbd>Enter</kbd>
-does the same:
+Rows that are fixed in an editor offer to open it, with what is wrong marked
+there. <kbd>Enter</kbd> does the same:
 
-- a row about a matrix cell offers **Open the connection**, which opens that
-  cell's connection editor;
-- a row about a process step offers **Open the process**, which opens that
-  process in the process editor with the bad step marked, so you can fix it
-  among the steps around it. A step naming an element that no longer exists is
-  shown by its old id, and the process won't save until it is replaced or
-  removed.
+- **Open the connection**, for a connection naming a variable one of its ends
+  doesn't declare. The connection editor opens over that cell with the
+  undeclared variable in red and a line saying which element is missing it.
+- **Open the process**, for a bad process step. The process editor opens with
+  the step marked: a group can be expanded right there, and a step naming an
+  element that no longer exists is shown by its old id until it is replaced or
+  removed. The process won't save until it is fixed.
 
-Closing either editor hands the keyboard back to the panel.
+Closing either one hands the keyboard back to the panel.
 
 ## Fixing from the panel
 
@@ -106,6 +108,12 @@ do. The panel fixes only the things the matrix cannot reach:
 - **Repair** points a renamed element's connections back at its current id.
 - **Expand** replaces a process step that names a group or partition with the
   elements inside it, in order.
+- **Add a solver** puts a solver first in the container the loop's hint names,
+  or at the top level. It is called Solver until you rename it.
+- **Renumber** gives every element after the first that shares an id a fresh
+  one of its own. Connections into the id and process steps through it already
+  meant the first, so they stay with it; each renumbered element keeps its own
+  outgoing connections.
 
 Each one is a single undo step.
 
@@ -124,8 +132,9 @@ With the panel open and holding the keyboard:
 | --- | --- |
 | <kbd>↑</kbd> / <kbd>↓</kbd> | Previous or next problem, without expanding anything |
 | <kbd>Home</kbd> / <kbd>End</kbd> | First or last problem |
-| <kbd>Enter</kbd> | Reveal fully, or open the connection or process the problem is in |
-| <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Remove, Repair or Expand, where the row offers one |
+| <kbd>Enter</kbd> | Open the editor the problem is fixed in, or reveal it fully |
+| <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Remove, where the row offers it |
+| <kbd>Tab</kbd> | Reach a row's other buttons: Repair, Expand, Add a solver, Renumber |
 | <kbd>Esc</kbd> | Close the connection editor if it is open, otherwise the panel |
 
 Tool-mode letters and shortcuts with <kbd>Ctrl/⌘</kbd> still work while the

@@ -43,6 +43,7 @@ describe("analyzeDiagram", () => {
       expect(problemText(loop)).toBe("Aero and Struct feed each other with no solver to converge them");
       expect(loop.detail).toBe("Aero → Struct → Aero");
       expect(loop.hint).toMatch(/top level/);
+      expect(loop.fix).toEqual({ kind: "add-solver", containerId: null });
     });
 
     it("is satisfied by a solver in the group holding the loop", () => {
@@ -88,6 +89,7 @@ describe("analyzeDiagram", () => {
       const input = coupled((m) => [{ id: "wing", name: "Wing", type: "partition", disciplines: m }]);
       const [loop] = byRule(analyzeDiagram(load(input)), "unsolved-loop");
       expect(loop.hint).toBe("Add a solver to Wing, or to a container enclosing it.");
+      expect(loop.fix).toEqual({ kind: "add-solver", containerId: "wing" });
     });
 
     it("ignores an optimizer's loop through a driver", () => {
@@ -210,6 +212,8 @@ describe("analyzeDiagram", () => {
       expect(problemText(out)).toBe("Aero sends drag to Struct without declaring it as an output");
       expect(problemText(inp)).toBe("Struct receives thrust from Aero without declaring it as an input");
       expect(out.target).toEqual({ kind: "cell", sourceId: "aero", targetId: "struct" });
+      expect(out.open).toEqual({ kind: "connection", sourceId: "aero", targetId: "struct" });
+      expect(inp.open).toEqual({ kind: "connection", sourceId: "aero", targetId: "struct" });
       expect(out.fix).toBeUndefined();
     });
 
@@ -249,6 +253,18 @@ describe("analyzeDiagram", () => {
       const [dup] = byRule(analyzeDiagram(data), "duplicate-id");
       expect(dup.severity).toBe("error");
       expect(problemText(dup)).toMatch(/^2 elements share the id aero/);
+      expect(dup.hint).toBe("Renumber gives the later one an id of its own; what names aero stays with the first.");
+      expect(dup.fix).toEqual({ kind: "renumber-duplicates", id: "aero" });
+    });
+
+    it("never objects to a shared name, since only ids must be unique", () => {
+      const input: N2Input = {
+        disciplines: [
+          { id: "a1", name: "Aero", type: "explicit" },
+          { id: "a2", name: "Aero", type: "explicit" },
+        ],
+      };
+      expect(analyzeDiagram(load(input)).filter((p) => p.severity !== "note")).toEqual([]);
     });
   });
 
@@ -260,7 +276,7 @@ describe("analyzeDiagram", () => {
       expect(step.fix).toEqual({ kind: "remove-process-step", processIndex: 0, stepIndex: 1 });
       // The missing step has nowhere to point, so the rest of the process stands in
       expect(step.target).toEqual({ kind: "elements", ids: ["aero", "struct"] });
-      expect(step.process).toBe(0);
+      expect(step.open).toEqual({ kind: "process", processIndex: 0 });
     });
   });
 
@@ -276,7 +292,7 @@ describe("analyzeDiagram", () => {
       expect(step.hint).toBe("Expand replaces it with the 2 elements inside, in order.");
       expect(step.target).toEqual({ kind: "elements", ids: ["mda"] });
       expect(step.fix).toEqual({ kind: "expand-process-step", processIndex: 0, stepIndex: 1 });
-      expect(step.process).toBe(0);
+      expect(step.open).toEqual({ kind: "process", processIndex: 0 });
     });
 
     it("says expanding an empty one removes the step", () => {
@@ -294,30 +310,6 @@ describe("analyzeDiagram", () => {
     it("is silent for steps through elements inside a group", () => {
       const input = { ...coupled((m) => [{ id: "mda", name: "MDA", type: "group" as const, disciplines: m }]), processes: [{ steps: ["aero", "struct"] }] };
       expect(byRule(analyzeDiagram(load(input)), "container-process-step")).toEqual([]);
-    });
-  });
-
-  describe("duplicate-name", () => {
-    it("flags elements the matrix can't tell apart", () => {
-      const input: N2Input = {
-        disciplines: [
-          { id: "a1", name: "Aero", type: "explicit" },
-          { id: "a2", name: " Aero ", type: "explicit" },
-        ],
-      };
-      const [dup] = byRule(analyzeDiagram(load(input)), "duplicate-name");
-      expect(dup.severity).toBe("warning");
-      expect(dup.target).toEqual({ kind: "elements", ids: ["a1", "a2"] });
-    });
-
-    it("exempts solvers, which are routinely named alike", () => {
-      const input: N2Input = {
-        disciplines: [
-          { id: "g1", name: "G1", type: "group", solvers: { nonlinear: { name: "Newton" } }, disciplines: [{ id: "a", name: "A", type: "explicit" }] },
-          { id: "g2", name: "G2", type: "group", solvers: { nonlinear: { name: "Newton" } }, disciplines: [{ id: "b", name: "B", type: "explicit" }] },
-        ],
-      };
-      expect(byRule(analyzeDiagram(load(input)), "duplicate-name")).toEqual([]);
     });
   });
 

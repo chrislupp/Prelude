@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode, Ref } from "react";
-import type { MessagePart, Problem, Severity } from "../utils/diagnostics";
+import type { MessagePart, OpenTarget, Problem, QuickFix, Severity } from "../utils/diagnostics";
 import { formatKey } from "../utils/shortcuts";
 
 /** How far choosing a row goes: pan to it as it is, or expand whatever hides it too. */
@@ -14,8 +14,8 @@ interface ProblemsPanelProps {
   activeKey: string | null;
   onActivate: (problem: Problem, depth: RevealDepth) => void;
   /**
-   * Opens the editor a problem is fixed in — the connection editor for a
-   * cell, the process editor for a process step — revealing it fully first.
+   * Opens the editor a problem is fixed in — the connection popover or the
+   * process editor — revealing it fully first.
    */
   onOpen: (problem: Problem) => void;
   onFix: (problem: Problem) => void;
@@ -73,6 +73,90 @@ function SeverityGlyph({ severity }: { severity: Severity }) {
       <line x1="12" y1="8" x2="12.01" y2="8" />
     </svg>
   );
+}
+
+const OPEN_LABEL: Record<OpenTarget["kind"], string> = {
+  connection: "Open the connection",
+  process: "Open the process",
+};
+
+const FIX_LABEL: Record<QuickFix["kind"], string> = {
+  "remove-connections": "Remove",
+  "remove-process-step": "Remove",
+  "repair-source-ids": "Repair",
+  "expand-process-step": "Expand",
+  "add-solver": "Add a solver",
+  "renumber-duplicates": "Renumber",
+};
+
+/** Fixes that take something away: the only ones Delete may run. */
+const isRemoval = (fix: QuickFix) => fix.kind === "remove-connections" || fix.kind === "remove-process-step";
+
+const glyph = {
+  xmlns: "http://www.w3.org/2000/svg",
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round" as const,
+  strokeLinejoin: "round" as const,
+  className: "h-3.5 w-3.5",
+};
+
+/** The glyph the app already uses for the editor each Open lands in. */
+function OpenGlyph({ kind }: { kind: OpenTarget["kind"] }) {
+  // The toolbar's Edit connections and Edit processes glyphs
+  return (
+    <svg {...glyph}>
+      <line x1="4" y1="8" x2="14" y2="8" />
+      <line x1="14" y1="8" x2="14" y2="20" />
+      {kind === "process" ? <polyline points="11,17 14,20 17,17" /> : <circle cx="14" cy="8" r="2.5" fill="currentColor" />}
+    </svg>
+  );
+}
+
+function FixGlyph({ kind }: { kind: QuickFix["kind"] }) {
+  switch (kind) {
+    case "repair-source-ids":
+      return (
+        <svg {...glyph}>
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+        </svg>
+      );
+    case "expand-process-step":
+      return (
+        <svg {...glyph}>
+          <polyline points="15 3 21 3 21 9" />
+          <polyline points="9 21 3 21 3 15" />
+          <line x1="21" y1="3" x2="14" y2="10" />
+          <line x1="3" y1="21" x2="10" y2="14" />
+        </svg>
+      );
+    case "renumber-duplicates":
+      return (
+        <svg {...glyph}>
+          <line x1="4" y1="9" x2="20" y2="9" />
+          <line x1="4" y1="15" x2="20" y2="15" />
+          <line x1="10" y1="3" x2="8" y2="21" />
+          <line x1="16" y1="3" x2="14" y2="21" />
+        </svg>
+      );
+    case "add-solver":
+      return (
+        <svg {...glyph}>
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+      );
+    default:
+      return (
+        <svg {...glyph}>
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      );
+  }
 }
 
 function Part({ part }: { part: MessagePart }) {
@@ -165,12 +249,14 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
       case "Enter":
         // preventDefault below also keeps a focused row from firing its click.
         // Opening reveals fully on the way, so it is one or the other.
-        if (current && (current.target?.kind === "cell" || current.process !== undefined)) onOpen(current);
+        if (current?.open) onOpen(current);
         else if (current) onActivate(current, "full");
         break;
+      // Only for fixes that take something away. The rest — Repair, Expand,
+      // Add a solver, Renumber — are the row's buttons, reached with Tab.
       case "Delete":
       case "Backspace":
-        if (current?.fix) onFix(current);
+        if (current?.fix && isRemoval(current.fix)) onFix(current);
         break;
       case "Escape":
         onEscape();
@@ -190,13 +276,10 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
 
   const renderRow = (problem: Problem) => {
     const isActive = problem.key === activeKey;
-    const opensProcess = problem.process !== undefined;
-    const canOpen = opensProcess || problem.target?.kind === "cell";
-    const openLabel = opensProcess ? "Open the process" : "Open the connection";
-    const fixKind = problem.fix?.kind;
-    const destructive = fixKind === "remove-connections" || fixKind === "remove-process-step";
-    const fixLabel = fixKind === "repair-source-ids" ? "Repair" : fixKind === "expand-process-step" ? "Expand" : "Remove";
-    const hasActions = canOpen || Boolean(problem.fix);
+    const open = problem.open;
+    const fix = problem.fix;
+    const destructive = fix !== undefined && isRemoval(fix);
+    const hasActions = Boolean(open || fix);
     // Hidden actions are also untouchable: on a touch screen an invisible
     // Remove would still take a tap meant for the row.
     const actionVisibility = isActive
@@ -236,26 +319,21 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
         </button>
         {hasActions && (
           <span className={`absolute right-1.5 top-1.5 flex items-center gap-0.5 transition-opacity ${actionVisibility}`}>
-            {canOpen && (
+            {open && (
               <button
-                aria-label={openLabel}
-                title={`${openLabel} (${formatKey("enter")})`}
+                aria-label={OPEN_LABEL[open.kind]}
+                title={`${OPEN_LABEL[open.kind]} (${formatKey("enter")})`}
                 onClick={() => onOpen(problem)}
                 className={iconBtn}
                 data-testid="problem-open"
               >
-                {/* The toolbar's own glyph for the editor it opens */}
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
-                  <line x1="4" y1="8" x2="14" y2="8" />
-                  <line x1="14" y1="8" x2="14" y2="20" />
-                  {opensProcess ? <polyline points="11,17 14,20 17,17" /> : <circle cx="14" cy="8" r="2.5" fill="currentColor" />}
-                </svg>
+                <OpenGlyph kind={open.kind} />
               </button>
             )}
-            {problem.fix && (
+            {fix && (
               <button
-                aria-label={fixLabel}
-                title={`${fixLabel} (${formatKey("delete")})`}
+                aria-label={FIX_LABEL[fix.kind]}
+                title={destructive ? `${FIX_LABEL[fix.kind]} (${formatKey("delete")})` : FIX_LABEL[fix.kind]}
                 onClick={() => onFix(problem)}
                 className={
                   destructive
@@ -264,24 +342,7 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
                 }
                 data-testid="problem-fix"
               >
-                {fixKind === "repair-source-ids" ? (
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
-                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-                  </svg>
-                ) : fixKind === "expand-process-step" ? (
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
-                    <polyline points="15 3 21 3 21 9" />
-                    <polyline points="9 21 3 21 3 15" />
-                    <line x1="21" y1="3" x2="14" y2="10" />
-                    <line x1="3" y1="21" x2="10" y2="14" />
-                  </svg>
-                ) : (
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
-                )}
+                <FixGlyph kind={fix.kind} />
               </button>
             )}
           </span>

@@ -30,6 +30,7 @@ const CELL = problem({
   severity: "error",
   parts: ["cell problem"],
   target: { kind: "cell", sourceId: "a", targetId: "b" },
+  open: { kind: "connection", sourceId: "a", targetId: "b" },
 });
 const WARNING = problem({ key: "warn", parts: ["loop problem"], hint: "Add a solver at the top level, or group them with one." });
 const OPENED = problem({ key: "open", rule: "opened-other", source: "open", parts: ["dropped on open"], target: null });
@@ -93,7 +94,7 @@ describe("ProblemsPanel", () => {
     expect(onActivate).toHaveBeenCalledWith(ERROR, "full");
   });
 
-  it("offers Open on cell problems only, and Remove where there is a fix", () => {
+  it("offers Open only where a problem names an editor, and Remove where there is a fix", () => {
     setup();
     const [errRow, cellRow] = screen.getAllByRole("listitem");
     expect(within(errRow).queryByTestId("problem-open")).toBeNull();
@@ -123,7 +124,7 @@ describe("ProblemsPanel", () => {
       rule: "missing-process-step",
       severity: "error",
       parts: ["step problem"],
-      process: 0,
+      open: { kind: "process", processIndex: 0 },
       fix: { kind: "remove-process-step", processIndex: 0, stepIndex: 1 },
     });
     const { onOpen, onActivate } = setup({ problems: [STEP], activeKey: "step" });
@@ -135,6 +136,26 @@ describe("ProblemsPanel", () => {
     fireEvent.keyDown(screen.getByTestId("problems-panel"), { key: "Enter" });
     expect(onOpen).toHaveBeenCalledWith(STEP);
     expect(onActivate).not.toHaveBeenCalledWith(STEP, "full");
+  });
+
+  it("names each open and fix for what it does", () => {
+    const DUP = problem({ key: "dup", rule: "duplicate-id", severity: "error", parts: ["dup"], fix: { kind: "renumber-duplicates", id: "aero" } });
+    const LOOP = problem({ key: "loop", parts: ["loop"], fix: { kind: "add-solver", containerId: null } });
+    setup({ problems: [DUP, LOOP, CELL] });
+    const [dupRow, cellRow, loopRow] = screen.getAllByRole("listitem");
+    expect(within(dupRow).getByTestId("problem-fix")).toHaveAccessibleName("Renumber");
+    expect(within(cellRow).getByTestId("problem-open")).toHaveAccessibleName("Open the connection");
+    expect(within(loopRow).getByTestId("problem-fix")).toHaveAccessibleName("Add a solver");
+  });
+
+  it("runs only removals on Delete, leaving the other fixes to their buttons", () => {
+    const LOOP = problem({ key: "loop", parts: ["loop"], fix: { kind: "add-solver", containerId: null } });
+    const { onFix } = setup({ problems: [LOOP, ERROR], activeKey: "loop" });
+    fireEvent.keyDown(screen.getByTestId("problems-panel"), { key: "Delete" });
+    expect(onFix).not.toHaveBeenCalled();
+    // The error sorts first, into Errors
+    fireEvent.keyDown(screen.getAllByTestId("problem-row")[0], { key: "Delete" });
+    expect(onFix).toHaveBeenCalledWith(ERROR);
   });
 
   it("runs the fix and the open actions", async () => {
