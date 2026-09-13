@@ -3,7 +3,7 @@
 
 import { describe, it, expect } from "vitest";
 import { N2Element } from "mdo-n2";
-import { isProcessStep, memberSteps, mergeRepeats, runsWithin, solverScope, stepsFor, withSolverAhead } from "./processSteps";
+import { isProcessStep, loopsThrough, memberSteps, mergeRepeats, runsWithin, solverScope, stepsFor, withSolverLoop } from "./processSteps";
 
 function mda(): N2Element {
   const group = new N2Element("MDA", "mda", "group");
@@ -20,13 +20,20 @@ describe("process steps", () => {
     expect(isProcessStep(new N2Element("Opt", "opt", "driver"))).toBe(true);
   });
 
-  it("goes through every element in a container, nested ones included, in diagonal order", () => {
-    expect(memberSteps(mda())).toEqual(["newton", "aero", "struct", "loads"]);
+  it("goes through every element in a container, nested ones included, in diagonal order, looping through its solver", () => {
+    // Newton first, its elements, then back to Newton: the iteration
+    expect(memberSteps(mda())).toEqual(["newton", "aero", "struct", "loads", "newton"]);
+  });
+
+  it("gives a container without a solver its elements in order, with no loop", () => {
+    const group = new N2Element("G", "g", "group");
+    group.children.push(new N2Element("A", "a", "explicit"), new N2Element("B", "b", "explicit"));
+    expect(memberSteps(group)).toEqual(["a", "b"]);
   });
 
   it("gives an element itself, and a container its members", () => {
     expect(stepsFor(new N2Element("Opt", "opt", "driver"))).toEqual(["opt"]);
-    expect(stepsFor(mda())).toEqual(["newton", "aero", "struct", "loads"]);
+    expect(stepsFor(mda())).toEqual(["newton", "aero", "struct", "loads", "newton"]);
     expect(stepsFor(new N2Element("Empty", "empty", "group"))).toEqual([]);
   });
 
@@ -45,10 +52,20 @@ describe("solvers in processes", () => {
     ]);
   });
 
-  it("puts a solver at the head of every stretch that lacks it", () => {
-    expect(withSolverAhead(["opt", "aero", "struct", "opt"], "newton", inMda)).toEqual(["opt", "newton", "aero", "struct", "opt"]);
-    expect(withSolverAhead(["aero", "opt", "struct"], "newton", inMda)).toEqual(["newton", "aero", "opt", "newton", "struct"]);
-    expect(withSolverAhead(["opt", "newton", "aero"], "newton", inMda)).toEqual(["opt", "newton", "aero"]);
+  it("makes every stretch a loop through the solver: first, then back to it", () => {
+    expect(withSolverLoop(["opt", "aero", "struct", "opt"], "newton", inMda)).toEqual(["opt", "newton", "aero", "struct", "newton", "opt"]);
+    expect(withSolverLoop(["aero", "opt", "struct"], "newton", inMda)).toEqual(["newton", "aero", "newton", "opt", "newton", "struct", "newton"]);
+    // Already opened but never closed: only the return is added
+    expect(withSolverLoop(["opt", "newton", "aero", "struct", "opt"], "newton", inMda)).toEqual(["opt", "newton", "aero", "struct", "newton", "opt"]);
+    // Already a loop: left alone
+    expect(withSolverLoop(["opt", "newton", "aero", "newton", "opt"], "newton", inMda)).toEqual(["opt", "newton", "aero", "newton", "opt"]);
+  });
+
+  it("tells a stretch that loops through its solver from one that doesn't", () => {
+    expect(loopsThrough(["newton", "aero", "struct", "newton"], "newton")).toBe(true);
+    expect(loopsThrough(["newton", "aero", "struct"], "newton")).toBe(false);
+    expect(loopsThrough(["aero", "struct"], "newton")).toBe(false);
+    expect(loopsThrough(["newton"], "newton")).toBe(false);
   });
 
   it("scopes a group's solver to the group, and a top-level one to everything but drivers", () => {

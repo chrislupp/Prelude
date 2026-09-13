@@ -86,7 +86,7 @@ const FIX_LABEL: Record<QuickFix["kind"], string> = {
   "repair-source-ids": "Repair",
   "expand-process-step": "Expand",
   "add-solver": "Add a solver",
-  "put-solver-ahead": "Put the solver in the process",
+  "loop-through-solver": "Loop the process through the solver",
   "route-through-solver": "Route the feedback through the solver",
   "declare-variables": "Declare the variables",
   "renumber-duplicates": "Renumber",

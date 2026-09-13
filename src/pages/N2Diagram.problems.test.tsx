@@ -234,9 +234,10 @@ describe("N2Diagram problems panel", () => {
     expect(probe().steps).toEqual(["opt", "aero", "struct", "report"]);
     // Then the loop: the solver goes into the group and into the process
     const loopFix = within(rowFor("unsolved-loop").closest("li")!).getByTestId("problem-fix-text");
-    expect(loopFix).toHaveTextContent("Add a solver to MDA, route disp back through it and run it ahead of Aero in process 1");
+    expect(loopFix).toHaveTextContent("Add a solver to MDA, route disp back through it and loop process 1 through it");
     await userEvent.click(within(rowFor("unsolved-loop").closest("li")!).getByTestId("problem-fix"));
-    expect(probe().steps).toEqual(["opt", "solver_1", "aero", "struct", "report"]);
+    // The process now cycles through the solver
+    expect(probe().steps).toEqual(["opt", "solver_1", "aero", "struct", "solver_1", "report"]);
     expect(rows().some((r) => r.dataset.problemRule === "process-skips-solver")).toBe(false);
   });
 

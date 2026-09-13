@@ -920,7 +920,8 @@ describe("solver fixes", () => {
     });
     expect(id).toBe("solver_1");
     expect(result.current.n2Data!.findElement("mda")!.children.map((c) => c.id)).toEqual(["solver_1", "aero", "struct"]);
-    expect(result.current.n2Data!.processes[0].steps).toEqual(["opt", "solver_1", "aero", "struct", "opt"]);
+    // A cycle: the solver, what it converges, then back to the solver
+    expect(result.current.n2Data!.processes[0].steps).toEqual(["opt", "solver_1", "aero", "struct", "solver_1", "opt"]);
     act(() => result.current.undo());
     expect(result.current.n2Data!.findElement("solver_1")).toBeNull();
     expect(result.current.n2Data!.processes[0].steps).toEqual(["opt", "aero", "struct", "opt"]);
@@ -949,11 +950,11 @@ describe("solver fixes", () => {
     expect(result.current.n2Data!.findElement("struct")!.conn.map((c) => c.targetElementId)).toEqual(["newton"]);
   });
 
-  it("puts an existing solver ahead of the stretch that skips it", () => {
+  it("loops a process through an existing solver it skips", () => {
     const { result } = processThroughGroup();
     act(() => result.current.addElement("Newton", "newton", "solver", 0, undefined, undefined, undefined, "mda"));
-    act(() => result.current.putSolverAhead(0, "newton", "mda"));
-    expect(result.current.n2Data!.processes[0].steps).toEqual(["opt", "newton", "aero", "struct", "opt"]);
+    act(() => result.current.loopThroughSolver(0, "newton", "mda"));
+    expect(result.current.n2Data!.processes[0].steps).toEqual(["opt", "newton", "aero", "struct", "newton", "opt"]);
   });
 
   it("declares variables a connection uses on the element", () => {

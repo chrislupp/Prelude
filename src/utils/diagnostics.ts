@@ -3,7 +3,7 @@
 
 import type { N2ConnectionInput, N2Data, N2DisciplineInput, N2Element, N2Input } from "mdo-n2";
 import { CONTAINER_TYPES, isDriverLike, walkElements } from "./elementTree";
-import { isProcessStep, memberSteps, mergeRepeats, runsWithin, solverScope } from "./processSteps";
+import { isProcessStep, loopsThrough, memberSteps, mergeRepeats, runsWithin, solverScope } from "./processSteps";
 import { numberedElementId } from "./elementNaming";
 
 /**
@@ -82,7 +82,7 @@ export type QuickFix =
   | { kind: "expand-process-step"; processIndex: number; stepIndex: number }
   /** A solver as the first child of the container (null: the top level), put into the processes too. */
   | { kind: "add-solver"; containerId: string | null }
-  | { kind: "put-solver-ahead"; processIndex: number; solverId: string; containerId: string | null }
+  | { kind: "loop-through-solver"; processIndex: number; solverId: string; containerId: string | null }
   | { kind: "declare-variables"; elementId: string; side: "output" | "input"; names: string[] }
   /** Routes the loop's feedback through the solver instead of straight back. */
   | { kind: "route-through-solver"; solverId: string; containerId: string | null }
@@ -487,7 +487,9 @@ export function analyzeDiagram(data: N2Data | null): Problem[] {
           fixText:
             members.length === 0
               ? `Remove the step, since ${el.name} is empty${leaves([])}`
-              : `Replace the step with ${nameList(members.map(nameOf))}, in order${leaves(members)}`,
+              : members.length > 2 && members[0] === members[members.length - 1] && el.children.some((c) => c.id === members[0])
+                ? `Replace the step with a loop: ${nameList(members.map(nameOf))}${leaves(members)}`
+                : `Replace the step with ${nameList(members.map(nameOf))}, in order${leaves(members)}`,
           open: { kind: "process", processIndex },
           // The arrow into the group is the thing that is wrong
           processMark: { processIndex, stepIndex },
@@ -512,10 +514,11 @@ export function analyzeDiagram(data: N2Data | null): Problem[] {
     });
   });
 
-  // ── Processes that run a solver's elements without it ──────────────────────
+  // ── Processes that don't loop through their solver ─────────────────────────
   // A solver iterates what it converges, so a process through those elements
-  // that never visits it draws a loop that never loops. It happens when the
-  // solver is added after the process is drawn.
+  // has to cycle: the solver first, its elements, then back to the solver. A
+  // process that skips it, or visits it without coming back, draws a loop that
+  // never loops — as a process drawn before its solver was added does.
   const solvers: [string | null, N2Element][] = [];
   const topSolver = data.disciplines.find((c) => c.type === "solver");
   if (topSolver) solvers.push([null, topSolver]);
@@ -526,31 +529,29 @@ export function analyzeDiagram(data: N2Data | null): Problem[] {
   for (const [containerId, solver] of solvers) {
     const inScope = solverScope(data.disciplines, containerId);
     data.processes.forEach((process, processIndex) => {
-      const skipping = runsWithin(process.steps, inScope).filter(([start, end]) => !process.steps.slice(start, end).includes(solver.id));
-      if (skipping.length === 0) return;
-      const run = [...new Set(skipping.flatMap(([start, end]) => process.steps.slice(start, end)))];
-      const first = process.steps[skipping[0][0]];
+      const broken = runsWithin(process.steps, inScope)
+        .map(([start, end]) => process.steps.slice(start, end))
+        .filter((run) => run.some((id) => id !== solver.id) && !loopsThrough(run, solver.id));
+      if (broken.length === 0) return;
+      const elements = [...new Set(broken.flat().filter((id) => id !== solver.id))];
+      const named = [
+        ...listParts(elements.slice(0, 3), (id) => ({ element: nameOf(id) })),
+        elements.length > 3 ? ` and ${elements.length - 3} more` : "",
+      ];
+      // Skipped outright, or visited without the process coming back to it
+      const skipped = broken.every((run) => !run.includes(solver.id));
       problems.push({
         key: `process-skips-solver:${processIndex}:${solver.id}`,
         rule: "process-skips-solver",
         severity: "warning",
         source: "model",
-        parts: [
-          `Process ${processIndex + 1} runs `,
-          ...listParts(run.slice(0, 3), (id) => ({ element: nameOf(id) })),
-          run.length > 3 ? ` and ${run.length - 3} more` : "",
-          " without ",
-          plural(run.length, "its", "their"),
-          " solver, ",
-          { element: solver.name },
-        ],
-        target: { kind: "elements", ids: [solver.id, ...run] },
+        parts: skipped
+          ? [`Process ${processIndex + 1} runs `, ...named, ` without ${plural(elements.length, "its", "their")} solver, `, { element: solver.name }]
+          : [`Process ${processIndex + 1} doesn't loop `, ...named, " back through ", { element: solver.name }, ", so the iteration never closes"],
+        target: { kind: "elements", ids: [solver.id, ...elements] },
         open: { kind: "process", processIndex },
-        fix: { kind: "put-solver-ahead", processIndex, solverId: solver.id, containerId },
-        fixText:
-          skipping.length === 1
-            ? `Put ${solver.name} ahead of ${nameOf(first)} in process ${processIndex + 1}`
-            : `Put ${solver.name} ahead of each of those ${skipping.length} stretches of process ${processIndex + 1}`,
+        fix: { kind: "loop-through-solver", processIndex, solverId: solver.id, containerId },
+        fixText: `Loop process ${processIndex + 1} through ${solver.name}: ${solver.name}, ${nameList(elements.map(nameOf))}, then back to ${solver.name}`,
       });
     });
   }
@@ -621,8 +622,8 @@ export function analyzeDiagram(data: N2Data | null): Problem[] {
           const runs = runsWithin(p.steps, inScope);
           return runs.length > 0 ? [{ index: i, first: p.steps[runs[0][0]] }] : [];
         });
-        if (touched.length === 1) clauses.push(`run it ahead of ${nameOf(touched[0].first)} in process ${touched[0].index + 1}`);
-        else if (touched.length > 1) clauses.push(`run it ahead of its elements in processes ${nameList(touched.map((t) => `${t.index + 1}`))}`);
+        if (touched.length === 1) clauses.push(`loop process ${touched[0].index + 1} through it`);
+        else if (touched.length > 1) clauses.push(`loop processes ${nameList(touched.map((t) => `${t.index + 1}`))} through it`);
         return clauses.length === 0 ? where : `${where}, ${nameList(clauses)}`;
       })(),
     });

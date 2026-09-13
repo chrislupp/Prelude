@@ -17,7 +17,9 @@ architecture.
 2. Click elements in the order they run. Each click appends a numbered step to
    the bar at the bottom of the window. Clicking a group or partition, rather
    than an element inside it, appends every element in it in the order they
-   sit on the diagonal. That works on a collapsed group too.
+   sit on the diagonal. That works on a collapsed group too. A group with a
+   solver becomes a loop: the solver, the elements it converges, then back to
+   the solver, so the process line shows it iterating.
 3. Leave **Arrows** ticked to draw an arrowhead on each segment, or untick it
    for a plain line.
 4. Press <kbd>Enter</kbd>, or **Add process**, once you have at least two steps.

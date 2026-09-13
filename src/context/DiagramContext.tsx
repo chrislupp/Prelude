@@ -9,7 +9,7 @@ import { serializeN2Data, applyExtraFields } from "../utils/diagramFile";
 import type { DiagramJSON, SavedView, N2DataWithViews, N2ElementWithTab, GroupTabAnchor } from "../utils/diagramFile";
 import { generateTemplateId, linkTemplate } from "../utils/diagramTemplates";
 import { instantiateGroup } from "../utils/groupSnapshot";
-import { isProcessStep, memberSteps, mergeRepeats, solverScope, withSolverAhead } from "../utils/processSteps";
+import { isProcessStep, memberSteps, mergeRepeats, solverScope, withSolverLoop } from "../utils/processSteps";
 import { CONTAINER_TYPES } from "../utils/elementTree";
 import { numberedElementId } from "../utils/elementNaming";
 import type { GroupFileJSON } from "../utils/groupSnapshot";
@@ -111,16 +111,17 @@ interface DiagramContextValue {
    */
   renumberDuplicates: (id: string) => void;
   /**
-   * Adds a solver first in the container (null: the top level), and puts it
-   * at the head of every stretch of a process that runs through what it will
-   * converge — a solver left out of the process would show a loop that never
-   * iterates. One undo step. Returns the new solver's id.
+   * Adds a solver first in the container (null: the top level), wires the
+   * loop's feedback through it, and makes every stretch of a process through
+   * what it converges a loop through it — solver first, back to it after —
+   * since a process that doesn't cycle shows a loop that never iterates. One
+   * undo step. Returns the new solver's id.
    */
   addSolver: (containerId: string | null) => string | null;
   /** Routes the loop's feedback in the solver's container through it, replacing the direct feedback. */
   routeThroughSolver: (solverId: string, containerId: string | null) => void;
-  /** Puts a container's solver at the head of each stretch of the process that runs its elements without it. */
-  putSolverAhead: (processIndex: number, solverId: string, containerId: string | null) => void;
+  /** Loops each stretch of the process through a container's elements through its solver: solver first, back to it after. */
+  loopThroughSolver: (processIndex: number, solverId: string, containerId: string | null) => void;
   /** Declares variables a connection already uses on the element, as its outputs or inputs. */
   declareVariables: (elementId: string, side: "output" | "input", names: string[]) => void;
   updateConnection: (oldSourceId: string, oldTargetId: string, oldOutput: string, oldInput: string, newSourceId: string, newTargetId: string, newOutput: string, newInput: string) => void;
@@ -672,7 +673,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       // Wired to the loop at once, or it would converge nothing
       routeThroughSolver(n2Data, solver, containerId);
       const inScope = solverScope(n2Data.disciplines, containerId);
-      n2Data.processes = n2Data.processes.map((p) => ({ ...p, steps: withSolverAhead(p.steps, id, inScope) }));
+      n2Data.processes = n2Data.processes.map((p) => ({ ...p, steps: withSolverLoop(p.steps, id, inScope) }));
       commit(n2Data);
       return id;
     },
@@ -690,11 +691,11 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     [n2Data, commit],
   );
 
-  const putSolverAhead = useCallback(
+  const loopThroughSolver = useCallback(
     (processIndex: number, solverId: string, containerId: string | null) => {
       const process = n2Data?.processes[processIndex];
       if (!n2Data || !process) return;
-      const steps = withSolverAhead(process.steps, solverId, solverScope(n2Data.disciplines, containerId));
+      const steps = withSolverLoop(process.steps, solverId, solverScope(n2Data.disciplines, containerId));
       if (steps.length === process.steps.length && steps.every((s, i) => s === process.steps[i])) return;
       n2Data.processes[processIndex] = { ...process, steps };
       commit(n2Data);
@@ -843,7 +844,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, putSolverAhead, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, loopThroughSolver, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
       {children}
     </DiagramContext.Provider>
   );

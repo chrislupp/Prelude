@@ -465,18 +465,24 @@ describe("processes that skip a solver", () => {
     const [skip] = byRule(analyzeDiagram(load(mda(true, ["opt", "aero", "struct", "opt"]))), "process-skips-solver");
     expect(skip.severity).toBe("warning");
     expect(problemText(skip)).toBe("Process 1 runs Aero and Struct without their solver, Newton");
-    expect(skip.fix).toEqual({ kind: "put-solver-ahead", processIndex: 0, solverId: "newton", containerId: "mda" });
-    expect(skip.fixText).toBe("Put Newton ahead of Aero in process 1");
+    expect(skip.fix).toEqual({ kind: "loop-through-solver", processIndex: 0, solverId: "newton", containerId: "mda" });
+    expect(skip.fixText).toBe("Loop process 1 through Newton: Newton, Aero and Struct, then back to Newton");
     expect(skip.open).toEqual({ kind: "process", processIndex: 0 });
   });
 
-  it("is satisfied when the process visits the solver", () => {
-    expect(byRule(analyzeDiagram(load(mda(true, ["opt", "newton", "aero", "struct", "opt"]))), "process-skips-solver")).toEqual([]);
+  it("flags a process that visits the solver but never comes back to it", () => {
+    const [open] = byRule(analyzeDiagram(load(mda(true, ["opt", "newton", "aero", "struct", "opt"]))), "process-skips-solver");
+    expect(problemText(open)).toBe("Process 1 doesn't loop Aero and Struct back through Newton, so the iteration never closes");
+    expect(open.fixText).toBe("Loop process 1 through Newton: Newton, Aero and Struct, then back to Newton");
+  });
+
+  it("is satisfied when the process loops through the solver", () => {
+    expect(byRule(analyzeDiagram(load(mda(true, ["opt", "newton", "aero", "struct", "newton", "opt"]))), "process-skips-solver")).toEqual([]);
   });
 
   it("says the loop's own fix will put the new solver into the process", () => {
     const [loop] = byRule(analyzeDiagram(load(mda(false, ["opt", "aero", "struct", "opt"]))), "unsolved-loop");
-    expect(loop.fixText).toBe("Add a solver to MDA, route disp back through it and run it ahead of Aero in process 1");
+    expect(loop.fixText).toBe("Add a solver to MDA, route disp back through it and loop process 1 through it");
   });
 });
 

@@ -46,10 +46,11 @@ error and amber otherwise. Notes never count.
   Where its container has a loop, the fix routes that loop's feedback through
   it; where it doesn't, there is nothing to route, and the row only asks
   whether the solver is needed at all;
-- a process that runs a group's elements without the group's solver. A solver
-  iterates what it converges, so a process that skips it draws a loop that
-  never loops — which is what happens when the solver is added after the
-  process was drawn;
+- a process that doesn't loop through a group's solver. A solver iterates what
+  it converges, so a process through those elements has to cycle: the solver,
+  its elements, then back to the solver. One that skips the solver, or visits
+  it without coming back, draws a loop that never loops — which is what
+  happens when the solver is added after the process was drawn;
 - a connection sent or received by a group or partition. It draws, but the
   matrix only edits connections between elements, so there is no cell to change
   it from.
@@ -126,19 +127,20 @@ right of the row applies it. The fixes are:
   left with fewer than two steps is removed.
 - **Repair** points a renamed element's connections back at its current id.
 - **Expand** replaces a process step that names a group or partition with the
-  elements inside it, in order.
+  elements inside it, in order; with a solver in the group, as a loop through
+  it.
 - **Add a solver** puts a solver first in the smallest container holding the
-  loop, or at the top level, routes the loop's feedback through it, and puts it
-  at the head of every stretch of a process that runs through what it
-  converges, so the process shows it iterating. It is called Solver until you
-  rename it.
+  loop, or at the top level, routes the loop's feedback through it, and loops
+  every process that runs through what it converges through it — the solver,
+  those elements, then back to the solver — so the process shows it iterating.
+  It is called Solver until you rename it.
 - **Route the feedback through the solver** wires a solver that is connected to
   nothing into its loop. Each connection running back up the diagonal inside
   the loop is replaced by two: the solver passes its guess of the value to the
   element that takes it, and the element that computes it hands it back to the
   solver. Connections running forward are left as they are.
-- **Put the solver in the process** does the same for a solver that already
-  exists but a process skips.
+- **Loop the process through the solver** does the same for a solver that
+  already exists but a process skips or never returns to.
 - **Declare** adds a variable a connection already uses to the element's
   outputs or inputs, where the element never listed it.
 - **Dismiss** takes away a When opened row. Unlike the others it changes
