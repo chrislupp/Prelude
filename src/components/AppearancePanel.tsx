@@ -1,15 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { useEffect, useState } from "react";
+import darkAppIcon from "../assets/app-icon-dark.svg";
+import lightAppIcon from "../assets/app-icon-light.svg";
 import { useTheme } from "../context/ThemeContext";
 import type { AppearanceMode } from "../context/ThemeContext";
 import type { Palette, PaletteTokens } from "../theme/palette";
+import { appIconScope, getAppIcon, setAppIcon } from "../utils/desktop";
+import type { AppIcon } from "../utils/desktop";
 
 const MODES: { value: AppearanceMode; label: string }[] = [
   { value: "system", label: "System" },
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
 ];
+
+const APP_ICONS: { value: AppIcon; label: string; src: string }[] = [
+  { value: "light", label: "Light", src: lightAppIcon },
+  { value: "dark", label: "Dark", src: darkAppIcon },
+];
+
+/** What the choice reaches, which depends on how far the host lets it go. */
+const APP_ICON_NOTES = {
+  running: "Shown in the Dock or taskbar while Prelude is open. Once it quits, the installed light icon returns.",
+  installed: "Used wherever the system shows Prelude's icon, and kept after it quits.",
+} as const;
 
 /**
  * A palette's own colors, laid out the way the app lays them out: page,
@@ -63,6 +79,69 @@ function choiceClasses(selected: boolean): string {
   }`;
 }
 
+/**
+ * The light or dark tile. The host keeps the choice rather than localStorage,
+ * because it needs it before any renderer exists — to draw the first window's
+ * icon, or because the system itself applies it.
+ */
+function AppIconSection() {
+  const scope = appIconScope();
+  const [icon, setIcon] = useState<AppIcon | null>(null);
+
+  useEffect(() => {
+    if (scope === "none") return;
+    let current = true;
+    getAppIcon().then(
+      (stored) => {
+        if (current) setIcon(stored);
+      },
+      // Nothing is marked selected, which is better than claiming the wrong one.
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [scope]);
+
+  if (scope === "none") return null;
+
+  const choose = async (next: AppIcon) => {
+    if (next === icon) return;
+    const previous = icon;
+    setIcon(next);
+    try {
+      setIcon(await setAppIcon(next));
+    } catch {
+      // Nothing changed, so show the icon that is still in place.
+      setIcon(previous);
+    }
+  };
+
+  return (
+    <div>
+      <SectionLabel>App Icon</SectionLabel>
+      <div className="grid grid-cols-3 gap-5">
+        {APP_ICONS.map((option) => (
+          <button
+            key={option.value}
+            onClick={() => void choose(option.value)}
+            data-testid={`app-icon-${option.value}-btn`}
+            aria-pressed={icon === option.value}
+            title={`Use the ${option.label.toLowerCase()} app icon`}
+            className={choiceClasses(icon === option.value)}
+          >
+            <img src={option.src} alt="" draggable={false} className="h-16 w-16" />
+            <span className="text-sm font-medium text-chrome-100">{option.label}</span>
+          </button>
+        ))}
+      </div>
+      <p className="mt-3 max-w-2xl text-xs text-chrome-400" data-testid="app-icon-note">
+        {APP_ICON_NOTES[scope]}
+      </p>
+    </div>
+  );
+}
+
 export default function AppearancePanel() {
   const { theme, appearanceMode, setAppearanceMode, palette, setPaletteId, palettes } = useTheme();
 
@@ -110,6 +189,8 @@ export default function AppearancePanel() {
           ))}
         </div>
       </div>
+
+      <AppIconSection />
 
       <p className="max-w-2xl text-xs text-chrome-400">
         Your choice is saved as the default for future launches. Themes cover the app and the

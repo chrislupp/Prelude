@@ -2,7 +2,7 @@
    Copyright 2026 Christopher Lupp
 
    The site wears the app's own chrome: IBM Plex, a graphite shell, and the
-   teal→violet wave from the wordmark. Diagram colors are never redefined here
+   blue→teal of the nested-corner mark. Diagram colors are never redefined here
    — the hero renders through mdo-n2, the same library the app draws with, so
    what the page shows is what the app produces. */
 
@@ -31,12 +31,11 @@
   --p-accent-bright: #2cc8c0;
   --p-accent-deep: #008f88;
 
-  /* The wordmark wave: teal → indigo → violet. Used on the mark, one rule,
-     and nothing else. */
-  --p-wave-1: #2dd4cf;
-  --p-wave-2: #4f46c8;
-  --p-wave-3: #a06ee8;
-  --p-wave: linear-gradient(90deg, var(--p-wave-1), var(--p-wave-2), var(--p-wave-3));
+  /* The mark's outer and middle corners: blue → teal. Used on one rule and
+     nothing else; assets/brand/mark.svg is the source of both stops. */
+  --p-mark-1: #0ba5f5;
+  --p-mark-2: #18c8b1;
+  --p-mark: linear-gradient(90deg, var(--p-mark-1), var(--p-mark-2));
 
   /* Display face. The wordmark is set in a geometric sans, and headlines
      follow it rather than the interface face the app uses for its own chrome;

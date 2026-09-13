@@ -21,6 +21,8 @@ const native = vi.hoisted(() => ({
   saveDocument: vi.fn(),
   readBookmark: vi.fn(),
   writeBookmark: vi.fn(),
+  getAppIcon: vi.fn(),
+  setAppIcon: vi.fn(),
 }));
 
 vi.mock("@capacitor/core", () => ({ registerPlugin: () => native }));
@@ -55,11 +57,37 @@ describe("normalizePath", () => {
 });
 
 describe("capacitor bridge", () => {
-  it("has storage and a document picker, but no updates", () => {
+  it("has storage, a document picker, and an installed app icon, but no updates", () => {
     expect(createCapacitorBridge().capabilities).toEqual({
       fileStorage: true,
       nativeFileDialogs: true,
       autoUpdate: false,
+      appIcon: "installed",
+    });
+  });
+
+  describe("app icon", () => {
+    it("reads the icon the system has applied", async () => {
+      native.getAppIcon.mockResolvedValue({ icon: "dark" });
+      await expect(createCapacitorBridge().getAppIcon()).resolves.toBe("dark");
+    });
+
+    it("hands the choice to the system and reports what it applied", async () => {
+      native.setAppIcon.mockResolvedValue({ icon: "dark" });
+      await expect(createCapacitorBridge().setAppIcon("dark")).resolves.toBe("dark");
+      expect(native.setAppIcon).toHaveBeenCalledWith({ icon: "dark" });
+    });
+
+    // Native answers are untyped strings; an unexpected one means the primary
+    // set, which is the light icon.
+    it("reads an unrecognised answer as the light icon", async () => {
+      native.getAppIcon.mockResolvedValue({ icon: "AppIcon-Blue" });
+      await expect(createCapacitorBridge().getAppIcon()).resolves.toBe("light");
+    });
+
+    it("passes a refusal through, so the picker can put its selection back", async () => {
+      native.setAppIcon.mockRejectedValue(new Error("This device cannot change the app icon"));
+      await expect(createCapacitorBridge().setAppIcon("dark")).rejects.toThrow("cannot change");
     });
   });
 

@@ -8,6 +8,17 @@ import { basename, dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { promises as fs } from "node:fs";
 import { appDataDirectory, assertConfigPath, isPathInside, normalizePath } from "./appData";
+import {
+  APP_ICON_REACH_ARG,
+  DEFAULT_APP_ICON,
+  appIconFile,
+  installedIconFile,
+  isAppIcon,
+  restoreInstalledIconAtLaunch,
+} from "./appIcon";
+import type { AppIcon } from "./appIcon";
+import { readAppIcon, writeAppIcon } from "./appSettings";
+import { hasCustomIcon, setBundleIcon, writableAppBundle } from "./installedIcon";
 import { appHost, appScheme, assertTrustedSender, isTrustedRendererUrl } from "./ipcSecurity";
 import { buildAppMenu } from "./menu";
 import { checkForUpdates, initUpdater, openReleasesPage, registerUpdateIpc, scheduleStartupCheck } from "./updater";
@@ -30,11 +41,38 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-// Runtime app icon. In dev it lives in the repo's build/ dir; when packaged
-// it's copied into the app's resources (see electron-builder extraResources).
-const iconPath = app.isPackaged
-  ? join(process.resourcesPath, "icon.png")
-  : join(__dirname, "../../build/icon.png");
+// Runtime app icons. In dev they live in the repo's build/app-icons; when
+// packaged they're copied into the app's resources (see electron-builder
+// extraResources).
+const appIconDirectory = app.isPackaged
+  ? join(process.resourcesPath, "app-icons")
+  : join(__dirname, "../../build/app-icons");
+const appIconPath = (icon: AppIcon): string => join(appIconDirectory, appIconFile(icon, process.platform));
+
+/** The icon chosen in Settings. */
+let appIcon: AppIcon = DEFAULT_APP_ICON;
+
+/**
+ * The installed .app whose custom icon follows the choice, so Finder and the
+ * Dock keep showing it after Prelude quits. Null where the choice reaches only
+ * the running app: Windows, Linux, dev, and a bundle this user can't write.
+ */
+let installedBundle: string | null = null;
+
+function showAppIcon(icon: AppIcon): void {
+  appIcon = icon;
+  // macOS ignores the window icon and draws the Dock's instead.
+  if (process.platform === "darwin") app.dock?.setIcon(appIconPath(icon));
+  else for (const win of BrowserWindow.getAllWindows()) win.setIcon(appIconPath(icon));
+}
+
+// A failure leaves the bundle as it was, and the running icon has changed
+// regardless. A dark choice that didn't stick is tried again at next launch.
+async function applyInstalledIcon(icon: AppIcon): Promise<void> {
+  if (!installedBundle) return;
+  const file = installedIconFile(icon);
+  await setBundleIcon(installedBundle, file && join(appIconDirectory, file));
+}
 
 async function assertReadableOrWritablePath(event: IpcMainInvokeEvent, path: unknown): Promise<string> {
   const normalized = normalizePath(path);
@@ -123,9 +161,10 @@ function createWindow(): void {
     width: 1280,
     height: 860,
     show: false,
-    icon: iconPath,
+    icon: appIconPath(appIcon),
     webPreferences: {
       preload: join(__dirname, "../preload/preload.js"),
+      additionalArguments: [`${APP_ICON_REACH_ARG}${installedBundle ? "installed" : "running"}`],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -242,6 +281,21 @@ function registerIpc(): void {
     if (!parts.every((part) => typeof part === "string")) throw new Error("Invalid path parts");
     return join(...parts);
   });
+
+  ipcMain.handle("appIcon:get", (event) => {
+    assertTrustedSender(event);
+    return appIcon;
+  });
+
+  // The value names a file under the app's own resources, so anything but one
+  // of the two icons is refused rather than joined into a path.
+  ipcMain.handle("appIcon:set", async (event, icon: unknown) => {
+    assertTrustedSender(event);
+    if (!isAppIcon(icon)) throw new Error("Invalid app icon");
+    showAppIcon(icon);
+    await applyInstalledIcon(icon);
+    return writeAppIcon(icon);
+  });
 }
 
 // A second instance would fight the first over an in-place update install.
@@ -255,11 +309,18 @@ if (!app.requestSingleInstanceLock()) {
     existing.focus();
   });
 
-  app.whenReady().then(() => {
-    // macOS ignores the BrowserWindow icon and uses the dock icon instead.
-    // The packaged .app already carries icon.icns, so this only matters in dev.
-    if (process.platform === "darwin" && !app.isPackaged) {
-      app.dock?.setIcon(iconPath);
+  app.whenReady().then(async () => {
+    // Read before the first window, which takes its icon from this. The
+    // packaged .app already carries the light icon in icon.icns, and setting
+    // the Dock icon anyway would replace the one macOS draws from it — so on
+    // macOS this only runs in dev or for the dark icon.
+    appIcon = await readAppIcon();
+    if (process.platform === "darwin" && (!app.isPackaged || appIcon !== DEFAULT_APP_ICON)) {
+      showAppIcon(appIcon);
+    }
+    installedBundle = await writableAppBundle();
+    if (installedBundle && restoreInstalledIconAtLaunch(appIcon, await hasCustomIcon(installedBundle))) {
+      void applyInstalledIcon(appIcon);
     }
     // Gives the NSIS updater a stable relaunch identity on Windows.
     if (process.platform === "win32") app.setAppUserModelId("com.clupp.prelude");

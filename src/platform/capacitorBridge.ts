@@ -2,7 +2,9 @@
 // Copyright 2026 Christopher Lupp
 
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
+import { parseAppIcon } from "../../electron/appIcon";
 import { DEFAULT_UPDATE_SETTINGS, createInitialUpdateState } from "../../electron/updateTypes";
+import { PreludeAppIcon } from "./preludeAppIcon";
 import { PreludeFiles, decodeBookmark, encodeBookmark, isBookmark } from "./preludeFiles";
 import { PlatformUnsupportedError } from "./types";
 import type { PlatformBridge } from "./types";
@@ -85,7 +87,7 @@ export function createCapacitorBridge(): PlatformBridge {
 
   return {
     name: "capacitor",
-    capabilities: { fileStorage: true, nativeFileDialogs: true, autoUpdate: false },
+    capabilities: { fileStorage: true, nativeFileDialogs: true, autoUpdate: false, appIcon: "installed" },
 
     // Capacitor reports the native build's version through its own config; the
     // launch screen falls back to omitting it rather than showing something wrong.
@@ -201,6 +203,10 @@ export function createCapacitorBridge(): PlatformBridge {
     homeDir: () => Promise.resolve(""),
     join: (...parts) => Promise.resolve(normalizePath(...parts)),
     appDataDir: () => Promise.resolve(APP_DATA_DIR),
+
+    // An alternate icon set, applied by the system and kept across launches.
+    getAppIcon: async () => parseAppIcon((await PreludeAppIcon.getAppIcon()).icon),
+    setAppIcon: async (icon) => parseAppIcon((await PreludeAppIcon.setAppIcon({ icon })).icon),
 
     getUpdateState: () => Promise.resolve(createInitialUpdateState("", "unsupported")),
     checkForUpdates: () => Promise.resolve(),
