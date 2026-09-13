@@ -153,6 +153,7 @@ export default function TemplateCard({
         type="button"
         onClick={onOpen}
         aria-label={openLabel ?? `Show details for ${template.name}`}
+        title={openLabel ?? `Show details for ${template.name}`}
         aria-pressed={selected === undefined ? undefined : selected}
         data-testid="template-card-open"
         className={`flex min-w-0 flex-1 flex-col justify-center gap-1 px-3 text-left transition-colors ${

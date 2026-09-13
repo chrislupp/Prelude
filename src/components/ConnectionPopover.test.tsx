@@ -234,3 +234,19 @@ describe("ConnectionPopover with a driver on one side", () => {
     expect(props.onRemove).toHaveBeenCalledWith("loads", "loads");
   });
 });
+
+describe("ConnectionPopover and undeclared variables", () => {
+  it("marks a wired name the element doesn't declare, and says so", () => {
+    renderPopover({ connections: [{ outputName: "thrust", inputName: "loads" }] });
+    const row = screen.getByTestId("output-item-thrust");
+    expect(row).toHaveAttribute("data-undeclared", "true");
+    expect(row.className).toContain("text-error-400");
+    expect(screen.getByTestId("output-item-lift")).not.toHaveAttribute("data-undeclared");
+    expect(screen.getByTestId("undeclared-note")).toHaveTextContent("thrust isn't declared as an output of Aerodynamics");
+  });
+
+  it("says nothing when every wired name is declared", () => {
+    renderPopover({ connections: [{ outputName: "lift", inputName: "loads" }] });
+    expect(screen.queryByTestId("undeclared-note")).toBeNull();
+  });
+});

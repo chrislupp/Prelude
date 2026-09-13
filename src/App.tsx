@@ -7,6 +7,7 @@ import { DiagramStyleProvider } from "./context/DiagramStyleContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { UpdateProvider } from "./context/UpdateContext";
 import UpdateNotice from "./components/UpdateNotice";
+import TooltipLayer from "./components/TooltipLayer";
 import Home from "./pages/Home";
 import N2Diagram from "./pages/N2Diagram";
 import TypeEditor from "./pages/TypeEditor";
@@ -29,6 +30,7 @@ function App() {
                   <Route path="/settings" element={<Settings />} />
                 </Routes>
                 <UpdateNotice />
+                <TooltipLayer />
               </main>
             </DiagramProvider>
           </DiagramStyleProvider>

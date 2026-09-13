@@ -20,6 +20,15 @@ interface TypeFilterHeaderProps {
   controls: string;
 }
 
+/** What each filter chip narrows the list to, in the plural. */
+const TAB_NOUNS: Record<(typeof BUILTIN_ELEMENT_TYPES)[number], string> = {
+  explicit: "explicit disciplines",
+  implicit: "implicit disciplines",
+  solver: "solvers",
+  driver: "drivers",
+  datablock: "datablocks",
+};
+
 /** `count` is for headings over a list; omit it when nothing is being counted. */
 export function ColumnHeading({ title, count }: { title: string; count?: number }) {
   return (
@@ -79,6 +88,7 @@ export default function TypeFilterHeader({
             aria-controls={controls}
             tabIndex={typeTab === t ? 0 : -1}
             onClick={() => onSelectTab(t)}
+            title={t === "all" ? "Show every element type" : `Show only ${TAB_NOUNS[t]}`}
             className={`rounded-md px-2 py-1 text-[11px] leading-4 transition-colors ${
               typeTab === t
                 ? "bg-accent-500/15 text-accent-300"

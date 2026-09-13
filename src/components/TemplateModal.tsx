@@ -4,6 +4,7 @@
 import { useState, useEffect, useRef } from "react";
 import TemplateFields, { isDuplicateTemplateName } from "./TemplateFields";
 import type { TemplateValues } from "./TemplateFields";
+import { formatKey } from "../utils/shortcuts";
 
 export type { TemplateValues };
 
@@ -86,6 +87,7 @@ export default function TemplateModal({
         <div className="mt-1 flex justify-end gap-2">
           <button
             onClick={onClose}
+            title={`Close without saving (${formatKey("escape")})`}
             className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
           >
             Cancel
@@ -93,6 +95,7 @@ export default function TemplateModal({
           <button
             onClick={handleSubmit}
             disabled={!canSubmit}
+            title={`${isEdit ? "Save changes to this type" : "Add this type to the diagram"} (${formatKey("enter")})`}
             className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isEdit ? "Save" : "Add"}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { actionKeyLabel, formatActionShortcut } from "../utils/shortcuts";
+import { actionKeyLabel, formatActionShortcut, formatKey } from "../utils/shortcuts";
 
 export interface SelectedElement {
   id: string;
@@ -49,6 +49,7 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
           </div>
           <button
             onClick={() => onWrap("group")}
+            title={`Wrap the selection in a group (${formatActionShortcut("g")})`}
             className="shrink-0 rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-chrome-950 hover:bg-accent-400"
             data-testid="wrap-group-btn"
           >
@@ -56,6 +57,7 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
           </button>
           <button
             onClick={() => onWrap("partition")}
+            title={`Wrap the selection in a partition (${formatActionShortcut("g", { shift: true })})`}
             className="shrink-0 rounded-md bg-accent-500/20 px-3 py-1.5 text-sm font-medium text-accent-300 hover:bg-accent-500/30"
             data-testid="wrap-partition-btn"
           >
@@ -73,6 +75,7 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
           )}
           <button
             onClick={onClear}
+            title={`Deselect everything (${formatKey("escape")})`}
             className="shrink-0 rounded-md px-2 py-1.5 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
             data-testid="selection-clear-btn"
           >

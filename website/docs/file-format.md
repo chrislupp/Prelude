@@ -1,7 +1,7 @@
 ---
 id: file-format
 title: Diagram file format
-sidebar_position: 10
+sidebar_position: 11
 ---
 
 # Diagram file format
@@ -103,7 +103,9 @@ several inputs:
 ```
 
 A connection naming a variable that does not exist on the element it points at
-is reported when the file is opened.
+adds that variable to the element, and one naming an element that does not
+exist is dropped. Both are listed under **When opened** in the
+[Problems](problems.md) panel.
 
 ## Ordering
 

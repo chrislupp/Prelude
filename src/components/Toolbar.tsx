@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import type { Ref } from "react";
 import { useNavigate } from "react-router";
-import { formatActionShortcut } from "../utils/shortcuts";
+import { ariaKeyShortcut, formatActionShortcut } from "../utils/shortcuts";
 
 export type ToolMode = "pan" | "select" | "connections" | "processes" | "export";
 
@@ -17,15 +18,24 @@ interface ToolbarProps {
   canUndo?: boolean;
   canRedo?: boolean;
   onSettings?: () => void;
+  /** Toggles the Problems panel; the button is only drawn when this is given. */
+  onProblems?: () => void;
+  problemsOpen?: boolean;
+  /** Errors and warnings only — notes never light the badge. */
+  problemCounts?: { error: number; warning: number };
+  /** The toolbar column itself, for chrome that lines up with it. */
+  rootRef?: Ref<HTMLDivElement>;
 }
 
 const btn = "rounded-lg p-2 text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100";
 const btnActive = "rounded-lg p-2 bg-accent-500/20 text-accent-400 transition-colors";
 
-export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirty = false, onHome, onUndo, onRedo, canUndo = false, canRedo = false, onSettings }: ToolbarProps) {
+export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirty = false, onHome, onUndo, onRedo, canUndo = false, canRedo = false, onSettings, onProblems, problemsOpen = false, problemCounts, rootRef }: ToolbarProps) {
+  const errorCount = problemCounts?.error ?? 0;
+  const badgeCount = errorCount + (problemCounts?.warning ?? 0);
   const navigate = useNavigate();
   return (
-    <div className="touch-roomy safe-l absolute left-4 top-1/2 flex -translate-y-1/2 flex-col gap-1 rounded-2xl border border-chrome-700 bg-chrome-900/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur">
+    <div ref={rootRef} data-tooltip-side="right" className="touch-roomy safe-l absolute left-4 top-1/2 flex -translate-y-1/2 flex-col gap-1 rounded-2xl border border-chrome-700 bg-chrome-900/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur">
       <button
         onClick={() => (onHome ? onHome() : navigate("/"))}
         aria-label="Home"
@@ -153,6 +163,33 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
         </svg>
       </button>
       <hr className="mx-2 border-chrome-700" />
+      {onProblems && (
+        <button
+          aria-label="Problems"
+          aria-pressed={problemsOpen}
+          aria-keyshortcuts={ariaKeyShortcut("m", { shift: true })}
+          title={`Problems (${formatActionShortcut("m", { shift: true })})`}
+          onClick={onProblems}
+          className={`relative ${problemsOpen ? btnActive : btn}`}
+        >
+          {badgeCount > 0 && (
+            // Colored by the worst thing counted, like the dirty dot on Save
+            <span
+              className={`absolute -right-0.5 -top-0.5 h-4 min-w-4 rounded-full px-1 text-center font-mono text-[9px] font-semibold leading-4 ${
+                errorCount > 0 ? "bg-error-500 text-white" : "bg-warning-500 text-black"
+              }`}
+              data-testid="problems-badge"
+            >
+              {badgeCount > 99 ? "99+" : badgeCount}
+            </span>
+          )}
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+            <line x1="12" y1="9" x2="12" y2="13" />
+            <line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+        </button>
+      )}
       <button
         aria-label="Settings"
         title="Settings"

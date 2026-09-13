@@ -20,6 +20,7 @@ import {
 } from "../utils/savedTemplates";
 import { elementTypeLabel } from "../utils/elementTypeLabels";
 import { hasFileStorage } from "../utils/desktop";
+import { formatKey } from "../utils/shortcuts";
 import { N2Template } from "mdo-n2";
 
 /** Which half of the library is open. */
@@ -277,7 +278,7 @@ export default function LibraryEditor() {
             <button
               onClick={() => handleDuplicate(tmpl)}
               disabled={!editable}
-              title={editable ? undefined : "Available in the desktop app"}
+              title={editable ? "Make an editable copy of this built-in type" : "Available in the desktop app"}
               className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
               data-testid="duplicate-builtin-btn"
             >
@@ -300,7 +301,9 @@ export default function LibraryEditor() {
           <button
             onClick={handleSave}
             disabled={!canSave}
-            title={editable ? undefined : "Available in the desktop app"}
+            title={
+              !editable ? "Available in the desktop app" : selection.kind === "new" ? "Add this type to your library" : "Save the changes to this type"
+            }
             className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
             data-testid="save-library-type-btn"
           >
@@ -312,6 +315,7 @@ export default function LibraryEditor() {
               setError(null);
             }}
             disabled={!dirty}
+            title="Discard unsaved changes to this type"
             className="rounded-md px-3 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100 disabled:cursor-not-allowed disabled:opacity-50"
             data-testid="revert-library-type-btn"
           >
@@ -320,6 +324,7 @@ export default function LibraryEditor() {
           {selection.kind === "saved" && (
             <button
               onClick={() => setConfirmDeleteId({ id: selection.id, name: baseline.name })}
+              title="Delete this type from your library"
               className="ml-auto rounded-md px-3 py-2 text-sm text-red-400 hover:bg-red-500/15"
               data-testid="delete-library-type-btn"
             >
@@ -346,6 +351,7 @@ export default function LibraryEditor() {
                 role="tab"
                 aria-selected={tab === t.id}
                 onClick={() => guard(() => setTab(t.id))}
+                title={`Show your saved ${t.label.toLowerCase()}`}
                 className={`rounded-md px-3 py-1 text-xs transition-colors ${
                   tab === t.id
                     ? "bg-chrome-800 font-medium text-chrome-100"
@@ -360,6 +366,7 @@ export default function LibraryEditor() {
         </div>
         <button
           onClick={() => guard(() => navigate("/"))}
+          title={dirty && tab === "types" ? "Return to Home" : `Return to Home (${formatKey("escape")})`}
           className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
         >
           Back to Home
@@ -387,7 +394,7 @@ export default function LibraryEditor() {
             <button
               onClick={startNew}
               disabled={!editable}
-              title={editable ? undefined : "Available in the desktop app"}
+              title={editable ? "Define a new element type (N)" : "Available in the desktop app"}
               className="h-7 shrink-0 rounded-md bg-accent-500 px-3 text-xs font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
               data-testid="new-library-type-btn"
             >
@@ -426,6 +433,7 @@ export default function LibraryEditor() {
                       setSearch("");
                       setTypeTab("all");
                     }}
+                    title="Clear the search and type filter"
                     className="mt-3 rounded-md px-3 py-1.5 text-xs text-accent-300 hover:bg-chrome-800"
                   >
                     Clear filters

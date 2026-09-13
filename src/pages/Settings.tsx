@@ -7,6 +7,7 @@ import type { ReactElement } from "react";
 import AppearancePanel from "../components/AppearancePanel";
 import DiagramStylePanel from "../components/DiagramStylePanel";
 import UpdatesPanel from "../components/UpdatesPanel";
+import { formatKey } from "../utils/shortcuts";
 
 type SettingsSection = "appearance" | "diagram-style" | "updates";
 
@@ -97,6 +98,7 @@ export default function Settings() {
               arrow, the label, and each row's text. */}
           <button
             onClick={leave}
+            title={`Leave settings for the ${cameFromDiagram ? "diagram" : "home screen"} (${formatKey("escape")})`}
             data-testid="settings-back-btn"
             className="flex items-center gap-2.5 rounded-md px-3 py-2.5 text-sm text-chrome-400 transition hover:bg-chrome-800 hover:text-chrome-100"
           >
@@ -128,6 +130,7 @@ export default function Settings() {
                 onClick={() => setSection(s.id)}
                 data-testid={`settings-section-${s.id}`}
                 aria-pressed={section === s.id}
+                title={`Show the ${s.label.toLowerCase()} settings`}
                 className={`rounded-md px-3 py-2.5 text-left text-sm transition ${
                   section === s.id
                     ? "bg-accent-500/10 font-medium text-accent-300"

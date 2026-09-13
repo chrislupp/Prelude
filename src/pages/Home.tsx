@@ -14,6 +14,7 @@ import {
   diagramFileLabel,
   applyExtraFields,
 } from "../utils/diagramFile";
+import { droppedConnections } from "../utils/diagnostics";
 import { hasFileStorage } from "../utils/desktop";
 import { ariaKeyShortcut, formatActionShortcut, isActionChord } from "../utils/shortcuts";
 import ErrorDialog from "../components/ErrorDialog";
@@ -115,13 +116,11 @@ export default function Home() {
         return;
       }
 
+      // What mdo-n2 repaired or dropped on the way in goes to the editor's
+      // Problems panel, under When opened.
       const { data, warnings } = convert(json as N2Input);
       applyExtraFields(data, json);
-      if (warnings.length > 0) {
-        console.warn("Conversion warnings:", warnings);
-      }
-
-      setN2Data(data);
+      setN2Data(data, warnings, droppedConnections(json as N2Input, data));
       setFilePath(path);
       navigate("/diagram");
     } catch (err) {

@@ -1,7 +1,7 @@
 ---
 id: keyboard-shortcuts
 title: Keyboard shortcuts
-sidebar_position: 11
+sidebar_position: 12
 ---
 
 # Keyboard shortcuts
@@ -39,7 +39,18 @@ match your hardware.
 | <kbd>Ctrl/⌘</kbd>+<kbd>Z</kbd> | Undo |
 | <kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> | Redo |
 | <kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | Back to the launch screen |
+| <kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> | Show or hide the [Problems](problems.md) panel |
 | <kbd>Ctrl/⌘</kbd>+<kbd>,</kbd> | Settings |
+
+## Problems panel
+
+| Key | Action |
+| --- | --- |
+| <kbd>↑</kbd> / <kbd>↓</kbd> | Previous or next problem, without expanding anything |
+| <kbd>Home</kbd> / <kbd>End</kbd> | First or last problem |
+| <kbd>Enter</kbd> | Open the editor the problem is fixed in, or reveal it fully |
+| <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Remove or Dismiss, where the row offers it |
+| <kbd>Esc</kbd> | Close the connection editor, then the panel |
 
 ## Selection and grouping (Edit mode)
 

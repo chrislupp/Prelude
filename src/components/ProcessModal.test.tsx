@@ -141,3 +141,48 @@ describe("ProcessModal", () => {
     expect(onClose).toHaveBeenCalled();
   });
 });
+
+describe("ProcessModal and containers", () => {
+  function withGroup() {
+    const group = new N2Element("MDA", "mda", "group");
+    const a = makeElement("Aero", "aero2");
+    const s = makeElement("Struct", "struct2");
+    group.children.push(a, s);
+    return [aero, group, a, s];
+  }
+
+  it("never offers a group or partition as a step", () => {
+    renderModal({ elements: withGroup() });
+    const select = screen.getByTestId("step-select-0") as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.value)).not.toContain("mda");
+  });
+
+  it("won't save a group step it was given, and expands it into the group's elements", async () => {
+    const onUpdate = vi.fn();
+    renderModal({ elements: withGroup(), onUpdate, initialValues: { index: 0, steps: ["aero", "mda"], arrow: true } });
+    expect(screen.getByTestId("step-container-1")).toHaveTextContent("A process goes to the elements in a group");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    await userEvent.click(screen.getByTestId("expand-step-1"));
+    expect(screen.queryByTestId("step-container-1")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onUpdate).toHaveBeenCalledWith(0, ["aero", "aero2", "struct2"], true);
+  });
+});
+
+describe("ProcessModal and missing elements", () => {
+  it("marks a step naming an element that is gone, and won't save it", async () => {
+    const onUpdate = vi.fn();
+    renderModal({ onUpdate, initialValues: { index: 0, steps: ["aero", "ghost", "structures"], arrow: true } });
+    const select = screen.getByTestId("step-select-1") as HTMLSelectElement;
+    // Shown as what it is rather than as an unset step
+    expect(select.value).toBe("ghost");
+    expect(screen.getByTestId("step-missing-1")).toHaveTextContent("No element has the id ghost");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    await userEvent.selectOptions(select, "propulsion");
+    expect(screen.queryByTestId("step-missing-1")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onUpdate).toHaveBeenCalledWith(0, ["aero", "propulsion", "structures"], true);
+  });
+});

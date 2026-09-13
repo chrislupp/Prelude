@@ -36,12 +36,14 @@ export default function ConfirmDialog({
         <div className="flex justify-end gap-2">
           <button
             onClick={onCancel}
+            title="Close without changing anything"
             className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
           >
             Cancel
           </button>
           <button
             onClick={onConfirm}
+            title={confirmLabel}
             className="rounded-md bg-red-500 px-4 py-2 text-sm font-medium text-white hover:bg-red-400"
             data-testid={confirmTestId}
           >

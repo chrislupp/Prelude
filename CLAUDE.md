@@ -105,6 +105,11 @@ validation/conversion, layout, SVG rendering, and export helpers.
   Never write ⌘ or Ctrl into a label — the same build ships to both keyboards,
   so a hard-coded symbol is wrong on one of them. `isActionChord` requires the
   modifiers not asked for to be absent, which is what keeps ⌘H and ⇧⌘H apart.
+- Every `<button>` carries a `title` saying what it does, with its shortcut
+  where it has one. `src/tooltips.test.ts` parses the components and fails on
+  one without, or one that can come out empty. `TooltipLayer` draws the tip
+  from that `title`; the host's own never shows on iPadOS and is slow on macOS,
+  so don't rely on it or build a second tooltip mechanism.
 - Before binding a chord, check `electron/menu.ts` and the macOS system
   shortcuts. A menu accelerator is consumed before the renderer sees the key,
   so ⌘H (Hide) reaches the page on Windows and Linux and never on macOS.

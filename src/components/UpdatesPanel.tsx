@@ -70,6 +70,7 @@ export default function UpdatesPanel() {
             <button
               onClick={() => void check()}
               disabled={busy}
+              title="Look for a newer version of Prelude"
               data-testid="update-check-btn"
               className="rounded-md bg-chrome-800 px-3 py-1.5 text-sm text-chrome-200 hover:bg-chrome-700 hover:text-chrome-100 disabled:opacity-50"
             >
@@ -78,6 +79,7 @@ export default function UpdatesPanel() {
             {state.status === "available" && (
               <button
                 onClick={() => void download()}
+                title={`Download Prelude ${state.availableVersion}`}
                 data-testid="update-panel-download-btn"
                 className="rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-400"
               >
@@ -87,6 +89,7 @@ export default function UpdatesPanel() {
             {state.status === "downloaded" && (
               <button
                 onClick={() => void install()}
+                title="Restart Prelude to install the update"
                 data-testid="update-panel-restart-btn"
                 className="rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-400"
               >
@@ -116,6 +119,7 @@ export default function UpdatesPanel() {
           </p>
           <button
             onClick={() => void openReleasePage()}
+            title="Open the Prelude releases page"
             data-testid="update-releases-btn"
             className="mt-3 rounded-md bg-chrome-800 px-3 py-1.5 text-sm text-chrome-200 hover:bg-chrome-700 hover:text-chrome-100"
           >

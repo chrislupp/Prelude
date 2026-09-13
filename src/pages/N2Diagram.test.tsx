@@ -689,6 +689,33 @@ describe("N2Diagram", () => {
     expect(screen.getByTestId("draft-step-0")).toHaveTextContent("A");
     expect(screen.queryByTestId("process-modal-backdrop")).not.toBeInTheDocument();
   });
+
+  it("adds every element in a group when the group itself is clicked, never the group", async () => {
+    const data = new N2Data();
+    const opt = new N2Element("Opt", "opt", "driver");
+    const group = new N2Element("MDA", "mda", "group");
+    group.children.push(new N2Element("Aero", "aero", "explicit"), new N2Element("Struct", "struct", "explicit"));
+    data.disciplines.push(opt, group);
+
+    const { container } = renderDiagramWithData(data);
+    await act(async () => {
+      await userEvent.keyboard("x");
+    });
+    const target = (id: string) => container.querySelector(`.process-step-target[data-element-id="${id}"]`)!;
+    expect(target("mda").querySelector("title")).toHaveTextContent("Adds every element in MDA, in order");
+
+    await act(async () => {
+      target("opt").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      target("mda").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(screen.getAllByTestId(/^draft-step-\d+$/).map((s) => s.textContent)).toEqual([
+      expect.stringContaining("Opt"),
+      expect.stringContaining("Aero"),
+      expect.stringContaining("Struct"),
+    ]);
+  });
 });
 
 describe("connection cells", () => {
@@ -1411,5 +1438,47 @@ describe("modifier click as multi-select", () => {
     await clickHandle(container, {});
     expect(selected(container)).toBe(0);
     expect(screen.getByTestId("add-element-backdrop")).toBeInTheDocument();
+  });
+});
+
+describe("the element editor", () => {
+  it("keeps the element's connections when it is saved from the canvas (#34)", async () => {
+    const data = new N2Data();
+    const a = new N2Element("A", "a", "explicit");
+    a.addOutput("x");
+    const b = new N2Element("B", "b", "explicit");
+    b.addInput("x");
+    a.addConnection("b", "x", "x");
+    data.disciplines.push(a, b);
+    function Probe() {
+      const { n2Data } = useDiagram();
+      return <output data-testid="conns">{n2Data?.findElement("a")?.conn.length ?? -1}</output>;
+    }
+    const { container } = render(
+      <MemoryRouter>
+        <ThemeProvider>
+          <DiagramStyleProvider>
+            <DiagramProvider>
+              <LoadDiagram data={data} />
+              <Probe />
+              <N2Diagram />
+            </DiagramProvider>
+          </DiagramStyleProvider>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await userEvent.keyboard("a");
+    });
+    // Handles are drawn in diagonal order, so the first is A's
+    const handle = container.querySelector(".edit-click-handle")!;
+    await act(async () => {
+      handle.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(screen.getByText("Edit Element")).toBeInTheDocument();
+    // The editor's Save, not the toolbar's
+    await userEvent.click(within(screen.getByTestId("add-element-backdrop")).getByRole("button", { name: "Save" }));
+    expect(screen.queryByText("Edit Element")).toBeNull();
+    expect(screen.getByTestId("conns")).toHaveTextContent("1");
   });
 });

@@ -3,19 +3,14 @@
 
 import { useState, useEffect, useRef, useLayoutEffect } from "react";
 import type { N2Element } from "mdo-n2";
+import { isDriverLike } from "../utils/elementTree";
+import { formatKey } from "../utils/shortcuts";
+
+export { isDriverLike };
 
 export interface PairConnection {
   outputName: string;
   inputName: string;
-}
-
-/**
- * Drivers and solvers don't map an output to an input — they drive (or receive
- * feedback of) a variable that lives on another element, so their connections
- * carry a single variable name on both sides (outputName === inputName).
- */
-export function isDriverLike(el: N2Element | null): boolean {
-  return el?.type === "driver" || el?.type === "solver";
 }
 
 /**
@@ -138,6 +133,18 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
   const outputs = driverSide === "out" ? [] : [...new Set([...source.outputs, ...connections.map((c) => c.outputName)])];
   const inputs = driverSide === "in" ? [] : [...new Set([...target.inputs, ...connections.map((c) => c.inputName)])];
 
+  // Those unioned-in names are the ones the element doesn't declare. They are
+  // marked, so whoever came here from the Problems panel sees what it meant.
+  const undeclaredOut = outputs.filter((n) => !source.outputs.includes(n));
+  const undeclaredIn = inputs.filter((n) => !target.inputs.includes(n));
+  const isUndeclared = (side: Side, name: string) => (side === "out" ? undeclaredOut : undeclaredIn).includes(name);
+  const undeclaredNote = [
+    undeclaredOut.length > 0 &&
+      `${undeclaredOut.join(", ")} ${undeclaredOut.length === 1 ? "isn't declared as an output" : "aren't declared as outputs"} of ${source.name}`,
+    undeclaredIn.length > 0 &&
+      `${undeclaredIn.join(", ")} ${undeclaredIn.length === 1 ? "isn't declared as an input" : "aren't declared as inputs"} of ${target.name}`,
+  ].filter(Boolean);
+
   const isWired = (out: string, inp: string) => connections.some((c) => c.outputName === out && c.inputName === inp);
   // In driver mode the element side is whichever column the driver isn't, and
   // this same expression already reads that side's name off the connection.
@@ -145,6 +152,17 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
     name === DRIVER_PORT
       ? connections.length
       : connections.filter((c) => (side === "out" ? c.outputName === name : c.inputName === name)).length;
+
+  // What clicking a variable will do. An undeclared one says so instead,
+  // since that is what the Problems panel sent you here to see.
+  const rowTitle = (side: Side, name: string) => {
+    if (isUndeclared(side, name)) return `Not declared as ${side === "out" ? "an output" : "an input"} of ${(side === "out" ? source : target).name}`;
+    if (driverSide) {
+      const driver = (driverSide === "out" ? source : target).name;
+      return wireCount(side, name) > 0 ? `Uncouple ${name} from ${driver}` : `Couple ${name} with ${driver}`;
+    }
+    return side === "out" ? `Wire ${name} to an input of ${target.name}` : `Wire an output of ${source.name} to ${name}`;
+  };
 
   // One click couples the variable to the driver by name. An existing coupling
   // is removed with the names it was stored under, so a legacy mismatched pair
@@ -187,7 +205,13 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
     return [
       "flex w-full items-center gap-1.5 rounded-md px-2 py-1 font-mono text-xs",
       side === "out" ? "justify-end text-right" : "",
-      armed ? "bg-accent-500/20 text-accent-300 ring-1 ring-accent-500" : wired ? "text-accent-300 hover:bg-chrome-800/70" : "text-chrome-200 hover:bg-chrome-800/70",
+      armed
+        ? "bg-accent-500/20 text-accent-300 ring-1 ring-accent-500"
+        : isUndeclared(side, name)
+          ? "text-error-400 hover:bg-chrome-800/70"
+          : wired
+            ? "text-accent-300 hover:bg-chrome-800/70"
+            : "text-chrome-200 hover:bg-chrome-800/70",
     ].join(" ");
   };
 
@@ -253,6 +277,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
         <button
           onClick={onClose}
           aria-label="Close"
+          title={`Close the connection editor (${formatKey("escape")})`}
           className="rounded p-0.5 text-chrome-400 hover:bg-chrome-800 hover:text-chrome-200"
         >
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-4 w-4">
@@ -275,6 +300,8 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
                   ref={setRowRef(`out:${name}`)}
                   onClick={() => handleRowClick("out", name)}
                   className={rowClass("out", name)}
+                  title={rowTitle("out", name)}
+                  data-undeclared={isUndeclared("out", name) || undefined}
                   data-testid={`output-item-${name}`}
                 >
                   <span className="truncate">{name}</span>
@@ -297,6 +324,8 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
                   ref={setRowRef(`in:${name}`)}
                   onClick={() => handleRowClick("in", name)}
                   className={rowClass("in", name)}
+                  title={rowTitle("in", name)}
+                  data-undeclared={isUndeclared("in", name) || undefined}
                   data-testid={`input-item-${name}`}
                 >
                   {port("in", name)}
@@ -335,6 +364,11 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
         </svg>
       </div>
 
+      {undeclaredNote.length > 0 && (
+        <p className="mt-2 text-[11px] text-error-400" data-testid="undeclared-note">
+          {undeclaredNote.join("; ")}. Click its wire to remove it, or add it on the element.
+        </p>
+      )}
       <p className="mt-2 text-[11px] text-chrome-400">
         {driverSide
           ? `Click a variable to couple it with ${(driverSide === "out" ? source : target).name} · click a wire to remove it`

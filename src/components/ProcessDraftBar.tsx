@@ -59,6 +59,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
           <button
             onClick={onCommit}
             disabled={steps.length < 2}
+            title={steps.length < 2 ? "Add at least two steps first" : `Add this process to the diagram (${formatKey("enter")})`}
             className="shrink-0 rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-40"
             data-testid="draft-commit-btn"
           >
@@ -66,6 +67,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
           </button>
           <button
             onClick={onCancel}
+            title={`Discard this process (${formatKey("escape")})`}
             className="shrink-0 rounded-md px-2 py-1.5 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
             data-testid="draft-cancel-btn"
           >

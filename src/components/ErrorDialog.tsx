@@ -2,6 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { useEffect, useRef } from "react";
+import { formatKey } from "../utils/shortcuts";
 
 interface ErrorDialogProps {
   /** Omit where the message says the whole thing on its own. */
@@ -92,6 +93,7 @@ export default function ErrorDialog({
           <button
             ref={dismissRef}
             onClick={onDismiss}
+            title={`Close this message (${formatKey("enter")})`}
             className="mt-5 w-full rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400"
             data-testid="error-dialog-dismiss"
           >

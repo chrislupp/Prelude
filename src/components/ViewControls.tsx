@@ -20,6 +20,13 @@ interface ViewControlsProps {
   /** Glides the camera back to 100% (animated, unlike onZoomChange). */
   onResetView?: () => void;
   onFitToScreen?: () => void;
+  /**
+   * The Views flyout's open state, when the editor holds it. It shares the
+   * strip beside the toolbar with the Problems panel, so opening one closes
+   * the other. Left out, the flyout keeps its own state.
+   */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 const iconBtn = "rounded-md p-1 text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100";
@@ -33,8 +40,14 @@ const pillBtn = "rounded-md p-1.5 text-chrome-300 transition-colors hover:bg-chr
  * views. Click a row to glide there, "+" captures the current view instantly,
  * the hover actions recapture/rename/delete, double-click renames.
  */
-export default function ViewControls({ views, activeViewId, onSave, onLoad, onUpdate, onRename, onDelete, zoomLevel = 1, onZoomChange, onResetView, onFitToScreen }: ViewControlsProps) {
-  const [open, setOpen] = useState(false);
+export default function ViewControls({ views, activeViewId, onSave, onLoad, onUpdate, onRename, onDelete, zoomLevel = 1, onZoomChange, onResetView, onFitToScreen, open: openProp, onOpenChange }: ViewControlsProps) {
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = (next: boolean | ((o: boolean) => boolean)) => {
+    const value = typeof next === "function" ? next(open) : next;
+    setOpenState(value);
+    onOpenChange?.(value);
+  };
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
   const [zoomInput, setZoomInput] = useState("");
@@ -121,6 +134,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
                         onClick={() => onLoad(view.id)}
                         onDoubleClick={() => startRename(view)}
                         aria-current={active || undefined}
+                        title={`Go to ${view.name}${i < 9 ? ` (${i + 1})` : ""}`}
                         className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors ${
                           active ? "bg-accent-500/15" : "hover:bg-chrome-800"
                         }`}
@@ -186,6 +200,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
           <div className="mt-1 border-t border-chrome-700/60 p-2">
             <button
               onClick={onSave}
+              title="Capture the current view as a new view"
               className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100"
               data-testid="views-add-btn"
             >
