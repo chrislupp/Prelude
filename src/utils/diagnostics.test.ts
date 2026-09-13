@@ -301,6 +301,7 @@ describe("analyzeDiagram", () => {
       expect(step.target).toEqual({ kind: "elements", ids: ["aero", "struct"] });
       expect(step.fix).toEqual({ kind: "expand-process-step", processIndex: 0, stepIndex: 1 });
       expect(step.open).toEqual({ kind: "process", processIndex: 0 });
+      expect(step.processMark).toEqual({ processIndex: 0, stepIndex: 1 });
     });
 
     it("says expanding an empty one removes the step", () => {

@@ -35,8 +35,8 @@ error and amber otherwise. Notes never count.
 - a process step naming an element that is not in the diagram;
 - a process step that goes to a group or partition rather than the elements in
   it. A process visits elements; see [Processes](processes.md). Choosing the
-  row opens the group, if it is collapsed, and outlines the elements the step
-  should go to.
+  row marks the arrows into and out of that step, opens the group if it is
+  collapsed, and outlines the elements the step should go to.
 
 **Warnings** mean the model is probably not what you meant:
 

@@ -220,6 +220,8 @@ describe("N2Diagram problems panel", () => {
     expect(probe().collapsed).toBe(false);
     // Aero and Struct, outlined
     expect(container.querySelectorAll(".problem-highlight .problem-outline")).toHaveLength(2);
+    // And the arrows into and out of the group step: Optimizer → MDA → Report
+    expect(container.querySelectorAll(".problem-highlight .problem-process-segment")).toHaveLength(2);
   });
 
   it("keeps the process whole when the solver is added after the process was fixed", async () => {

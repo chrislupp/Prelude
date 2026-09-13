@@ -163,6 +163,25 @@ function connectionRoute(src: N2Element, tgt: N2Element): { d: string; elbow: { 
   return { d: `M ${x1},${y1} L ${xMid},${y1} L ${xMid},${y2}`, elbow: { x: xMid, y: y1 } };
 }
 
+/**
+ * The visible part of one process segment, on the route mdo-n2's
+ * renderProcess draws: across from the source to the target's column, then to
+ * the target's top or bottom edge, whichever faces the source. mdo-n2 starts
+ * at the source's center, under the box; this starts where the line comes out
+ * of it, so a highlight along it doesn't cover the source's name.
+ */
+function processRoute(src: N2Element, tgt: N2Element): string {
+  const srcCy = src.y + src.height / 2;
+  const tgtCx = tgt.x + tgt.width / 2;
+  const down = tgt.y + tgt.height / 2 > srcCy;
+  const edge = down ? tgt.y : tgt.y + tgt.height;
+  // Leaving by the side the target's column is on, or straight out of the
+  // top or bottom when that column runs through the source itself
+  if (tgtCx > src.x + src.width) return `M ${src.x + src.width},${srcCy} L ${tgtCx},${srcCy} L ${tgtCx},${edge}`;
+  if (tgtCx < src.x) return `M ${src.x},${srcCy} L ${tgtCx},${srcCy} L ${tgtCx},${edge}`;
+  return `M ${tgtCx},${down ? src.y + src.height : src.y} L ${tgtCx},${edge}`;
+}
+
 const boxOf = (el: N2Element): Box => ({ x: el.x, y: el.y, width: el.width, height: el.height });
 
 /**
@@ -2167,6 +2186,32 @@ export default function N2Diagram() {
         if (!el || seen.has(el)) continue;
         seen.add(el);
         outline(boxOf(el), el.radius);
+      }
+    }
+
+    // A bad process step: the arrows into and out of it, traced along the
+    // route mdo-n2 draws them on (processRoute), under a halo in the
+    // severity's color
+    const mark = problem.processMark;
+    const steps = mark ? data.processes[mark.processIndex]?.steps : undefined;
+    if (mark && steps) {
+      const at = (k: number) => (k >= 0 && k < steps.length ? shown(steps[k]) : null);
+      const width = data.getResolvedStyle().process.lineWidth + 8;
+      for (const [from, to] of [
+        [at(mark.stepIndex - 1), at(mark.stepIndex)],
+        [at(mark.stepIndex), at(mark.stepIndex + 1)],
+      ]) {
+        if (!from || !to || from === to) continue;
+        layer
+          .append("path")
+          .attr("class", "problem-process-segment")
+          .attr("d", processRoute(from, to))
+          .attr("fill", "none")
+          .attr("stroke", color)
+          .attr("stroke-width", width)
+          .attr("stroke-linecap", "round")
+          .attr("stroke-linejoin", "round")
+          .attr("opacity", 0.4);
       }
     }
 

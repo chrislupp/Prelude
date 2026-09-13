@@ -112,6 +112,8 @@ export interface Problem {
   checkText?: string;
   open?: OpenTarget;
   target: ProblemTarget;
+  /** A process step the problem is about; the arrows into and out of it are marked on the canvas. */
+  processMark?: { processIndex: number; stepIndex: number };
   fix?: QuickFix;
 }
 
@@ -487,6 +489,8 @@ export function analyzeDiagram(data: N2Data | null): Problem[] {
               ? `Remove the step, since ${el.name} is empty${leaves([])}`
               : `Replace the step with ${nameList(members.map(nameOf))}, in order${leaves(members)}`,
           open: { kind: "process", processIndex },
+          // The arrow into the group is the thing that is wrong
+          processMark: { processIndex, stepIndex },
         });
         return;
       }
