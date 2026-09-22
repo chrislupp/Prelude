@@ -29,8 +29,24 @@ cover_page:
     enabled: false
   footer:
     enabled: true
-    center: "Public release review"
+    # Replace the placeholder with Prelude's assigned public-release case number.
+    text: |
+      Distribution A: This work has been cleared for public release,
+      distribution unlimited, case number: AFRL-2026-XXXX. The views expressed
+      are those of the authors and do not reflect the official guidance or
+      position of the United States Government, the Department of Defense or of
+      the United States Air Force.
+
+      Statement from DoD: The Appearance of external hyperlinks does not
+      constitute endorsement by the United States Department of Defense (DoD) of
+      the linked websites, of the information, products, or services contained
+      therein. The DoD does not exercise any editorial, security, or other
+      control over the information you may find at these locations.
     font_size: 8
+    margins:
+      left: "0.5 in"
+      right: "0.5 in"
+      bottom: "2 in"
 
 files:
   # Explicit review manifest: add new source files here when they are added.
@@ -482,7 +498,7 @@ header:
 
 footer:
   enabled: true
-  center: "Public release review"
+  center: "Distribution A: Distribution Unlimited"
   right: "{date}"
   font_size: 8
 
