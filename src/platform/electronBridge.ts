@@ -11,7 +11,7 @@ import type { PlatformBridge } from "./types";
 export function createElectronBridge(api: ElectronAPI): PlatformBridge {
   return {
     name: "electron",
-    capabilities: { fileStorage: true, nativeFileDialogs: true, autoUpdate: true },
+    capabilities: { fileStorage: true, nativeFileDialogs: true, autoUpdate: true, appIcon: api.appIconReach },
 
     getAppVersion: () => api.getAppVersion(),
 
@@ -30,6 +30,9 @@ export function createElectronBridge(api: ElectronAPI): PlatformBridge {
     // A dotfile in the home directory, the desktop convention. The main
     // process independently pins config access to this same path.
     appDataDir: async () => api.join(await api.homeDir(), ".prelude"),
+
+    getAppIcon: () => api.getAppIcon(),
+    setAppIcon: (icon) => api.setAppIcon(icon),
 
     getUpdateState: () => api.getUpdateState(),
     checkForUpdates: () => api.checkForUpdates(),

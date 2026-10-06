@@ -6,6 +6,7 @@
 
 import { getPlatform } from "../platform";
 import type {
+  AppIcon,
   DirEntry,
   OpenDialogOptions,
   PlatformCapabilities,
@@ -15,6 +16,7 @@ import type {
 } from "../platform";
 
 export type {
+  AppIcon,
   DirEntry,
   FileFilter,
   OpenDialogOptions,
@@ -43,6 +45,12 @@ export const canAutoUpdate = (): boolean => capabilities().autoUpdate;
  * `saveDialog` and `openDialog` reject.
  */
 export const hasNativeFileDialogs = (): boolean => capabilities().nativeFileDialogs;
+
+/**
+ * How far a change of app icon reaches here: the running app's Dock or taskbar
+ * icon, the installed icon, or — for "none" — nowhere, so offer no choice.
+ */
+export const appIconScope = (): PlatformCapabilities["appIcon"] => capabilities().appIcon;
 
 /** Which host this is. For diagnostics — never branch behavior on it. */
 export const platformName = (): string => getPlatform().name;
@@ -76,6 +84,10 @@ export const join = (...parts: string[]): Promise<string> => getPlatform().join(
 
 /** Where app data lives on this host. Prefer `appDataPath()` in `appData.ts`. */
 export const appDataDir = (): Promise<string> => getPlatform().appDataDir();
+
+// App icon operations reject where appIconScope() is "none". Guard before calling.
+export const getAppIcon = (): Promise<AppIcon> => getPlatform().getAppIcon();
+export const setAppIcon = (icon: AppIcon): Promise<AppIcon> => getPlatform().setAppIcon(icon);
 
 /** Empty string where the host cannot report one. */
 export const getAppVersion = (): Promise<string> => getPlatform().getAppVersion();

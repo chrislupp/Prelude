@@ -4,6 +4,8 @@
 import { join } from "node:path";
 import { promises as fs } from "node:fs";
 import { appDataDirectory, assertConfigPath } from "./appData";
+import { parseAppIcon } from "./appIcon";
+import type { AppIcon } from "./appIcon";
 import { parseUpdateSettings, sanitizeUpdateSettingsPatch } from "./updateLogic";
 import { DEFAULT_UPDATE_SETTINGS } from "./updateTypes";
 import type { UpdateSettings } from "./updateTypes";
@@ -13,30 +15,25 @@ import type { UpdateSettings } from "./updateTypes";
  *
  * These live here rather than in renderer localStorage because the main process
  * needs them at app.whenReady() — before any renderer exists — to decide whether
- * to schedule the startup check and which release channel to ask for.
+ * to schedule the startup check, which release channel to ask for, and which
+ * icon the first window and the Dock should show.
  */
 const settingsPath = join(appDataDirectory, "settings.json");
 
-async function readSettingsFile(): Promise<unknown> {
+async function readSettingsFile(): Promise<Record<string, unknown> | null> {
   try {
     const contents = await fs.readFile(await assertConfigPath(settingsPath), "utf-8");
-    return JSON.parse(contents) as unknown;
+    const parsed = JSON.parse(contents) as unknown;
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
   } catch {
     // Missing, unreadable, or corrupt — callers fall back to defaults.
     return null;
   }
 }
 
-export async function readUpdateSettings(): Promise<UpdateSettings> {
-  return parseUpdateSettings(await readSettingsFile());
-}
-
-export async function writeUpdateSettings(patch: Partial<UpdateSettings>): Promise<UpdateSettings> {
-  const existing = (await readSettingsFile()) as Record<string, unknown> | null;
-  const current = parseUpdateSettings(existing);
-  const next: UpdateSettings = { ...current, ...sanitizeUpdateSettingsPatch(patch) };
-  const document = { ...(existing ?? {}), updates: next };
-
+/** Replaces one top-level entry, keeping every other one as it was on disk. */
+async function writeSettingsEntry(key: string, value: unknown): Promise<void> {
+  const document = { ...((await readSettingsFile()) ?? {}), [key]: value };
   const resolvedPath = await assertConfigPath(settingsPath);
   const tempPath = `${resolvedPath}.tmp`;
   try {
@@ -46,9 +43,27 @@ export async function writeUpdateSettings(patch: Partial<UpdateSettings>): Promi
   } catch {
     // Settings are best-effort: a read-only home directory must not break the
     // updater, it just means the choice does not survive a restart.
-    return next;
   }
+}
+
+export async function readUpdateSettings(): Promise<UpdateSettings> {
+  return parseUpdateSettings(await readSettingsFile());
+}
+
+export async function writeUpdateSettings(patch: Partial<UpdateSettings>): Promise<UpdateSettings> {
+  const current = parseUpdateSettings(await readSettingsFile());
+  const next: UpdateSettings = { ...current, ...sanitizeUpdateSettingsPatch(patch) };
+  await writeSettingsEntry("updates", next);
   return next;
+}
+
+export async function readAppIcon(): Promise<AppIcon> {
+  return parseAppIcon((await readSettingsFile())?.["appIcon"]);
+}
+
+export async function writeAppIcon(icon: AppIcon): Promise<AppIcon> {
+  await writeSettingsEntry("appIcon", icon);
+  return icon;
 }
 
 export { DEFAULT_UPDATE_SETTINGS };

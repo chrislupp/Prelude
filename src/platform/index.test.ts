@@ -12,6 +12,9 @@ function fakeElectronAPI() {
     mkdir: vi.fn(async () => undefined),
     join: vi.fn(async (...parts: string[]) => parts.join("/")),
     getUpdateState: vi.fn(async () => ({ status: "idle" })),
+    appIconReach: "running",
+    getAppIcon: vi.fn(async () => "dark"),
+    setAppIcon: vi.fn(async (icon: string) => icon),
     onUpdateState: vi.fn(() => () => {}),
   };
 }
@@ -53,7 +56,12 @@ describe("platform detection", () => {
 
 describe("web bridge", () => {
   it("reports no capabilities", () => {
-    expect(getPlatform().capabilities).toEqual({ fileStorage: false, nativeFileDialogs: false, autoUpdate: false });
+    expect(getPlatform().capabilities).toEqual({
+      fileStorage: false,
+      nativeFileDialogs: false,
+      autoUpdate: false,
+      appIcon: "none",
+    });
   });
 
   // Resolving these to an empty value would let a missing hasFileStorage()
@@ -71,6 +79,8 @@ describe("web bridge", () => {
     ["remove", () => getPlatform().remove("/x")],
     ["homeDir", () => getPlatform().homeDir()],
     ["join", () => getPlatform().join("a", "b")],
+    ["getAppIcon", () => getPlatform().getAppIcon()],
+    ["setAppIcon", () => getPlatform().setAppIcon("dark")],
   ])("rejects %s rather than failing silently", async (_name, call) => {
     await expect(call()).rejects.toBeInstanceOf(PlatformUnsupportedError);
   });
@@ -94,9 +104,30 @@ describe("web bridge", () => {
 });
 
 describe("electron bridge", () => {
-  it("reports both capabilities", () => {
+  it("reports its capabilities, the app icon reaching only the running app", () => {
     installElectronAPI(fakeElectronAPI());
-    expect(getPlatform().capabilities).toEqual({ fileStorage: true, nativeFileDialogs: true, autoUpdate: true });
+    expect(getPlatform().capabilities).toEqual({
+      fileStorage: true,
+      nativeFileDialogs: true,
+      autoUpdate: true,
+      appIcon: "running",
+    });
+  });
+
+  // The main process decides: only a packaged macOS app with a bundle this user
+  // can write keeps the icon after quitting.
+  it("reports the reach the main process passed to the preload", () => {
+    installElectronAPI({ ...fakeElectronAPI(), appIconReach: "installed" });
+    expect(getPlatform().capabilities.appIcon).toBe("installed");
+  });
+
+  it("asks the main process for the app icon, which keeps the choice", async () => {
+    const api = fakeElectronAPI();
+    installElectronAPI(api);
+
+    await expect(getPlatform().getAppIcon()).resolves.toBe("dark");
+    await expect(getPlatform().setAppIcon("light")).resolves.toBe("light");
+    expect(api.setAppIcon).toHaveBeenCalledWith("light");
   });
 
   it("delegates to the preload API", async () => {

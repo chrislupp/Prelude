@@ -19,7 +19,7 @@ export function createWebBridge(): PlatformBridge {
 
   return {
     name: "web",
-    capabilities: { fileStorage: false, nativeFileDialogs: false, autoUpdate: false },
+    capabilities: { fileStorage: false, nativeFileDialogs: false, autoUpdate: false, appIcon: "none" },
 
     getAppVersion: () => Promise.resolve(""),
 
@@ -36,6 +36,9 @@ export function createWebBridge(): PlatformBridge {
     homeDir: unsupported("homeDir"),
     join: unsupported("join"),
     appDataDir: unsupported("appDataDir"),
+
+    getAppIcon: unsupported("getAppIcon"),
+    setAppIcon: unsupported("setAppIcon"),
 
     getUpdateState: () => Promise.resolve(createInitialUpdateState("", "unsupported")),
     checkForUpdates: () => Promise.resolve(),

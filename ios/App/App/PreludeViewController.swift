@@ -25,6 +25,7 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(PreludeFilesPlugin())
+        bridge?.registerPluginInstance(PreludeAppIconPlugin())
     }
 
     override func viewDidLoad() {

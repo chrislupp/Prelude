@@ -301,7 +301,7 @@
   width: 24px;
   height: 2px;
   border-radius: 2px;
-  background: var(--p-wave);
+  background: var(--p-mark);
 }
 
 .sectionTitle {

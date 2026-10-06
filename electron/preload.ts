@@ -3,8 +3,11 @@
 
 import { contextBridge, ipcRenderer } from "electron";
 import type { IpcRendererEvent } from "electron";
+import { parseAppIconReach } from "./appIcon";
+import type { AppIcon } from "./appIcon";
 import type { UpdateSettings, UpdateState, UpdateStatus } from "./updateTypes";
 
+export type { AppIcon, AppIconReach } from "./appIcon";
 export type { UpdateSettings, UpdateState, UpdateStatus, UpdateTrigger } from "./updateTypes";
 
 const UPDATE_STATUSES: UpdateStatus[] = [
@@ -76,6 +79,10 @@ const electronAPI = {
   join: (...parts: string[]): Promise<string> => ipcRenderer.invoke("path:join", ...parts),
 
   getAppVersion: (): Promise<string> => ipcRenderer.invoke("app:getVersion"),
+  /** Set by the main process at window creation; see APP_ICON_REACH_ARG. */
+  appIconReach: parseAppIconReach(process.argv),
+  getAppIcon: (): Promise<AppIcon> => ipcRenderer.invoke("appIcon:get"),
+  setAppIcon: (icon: AppIcon): Promise<AppIcon> => ipcRenderer.invoke("appIcon:set", icon),
   getUpdateState: (): Promise<UpdateState> => ipcRenderer.invoke("updates:getState"),
   checkForUpdates: (): Promise<void> => ipcRenderer.invoke("updates:check"),
   downloadUpdate: (): Promise<void> => ipcRenderer.invoke("updates:download"),

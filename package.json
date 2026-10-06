@@ -20,7 +20,8 @@
     "build:web": "tsc && vite build",
     "preview:web": "vite preview",
     "sync:ios": "bun run build:web && cap sync ios",
-    "open:ios": "cap open ios"
+    "open:ios": "cap open ios",
+    "brand": "node scripts/brand.mjs"
   },
   "dependencies": {
     "@capacitor/core": "^8.5.0",
@@ -47,7 +48,7 @@
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^4.6.0",
-    "electron": "^43.2.0",
+    "electron": "^43.7.7",
     "electron-builder": "^26.15.3",
     "electron-vite": "^5.0.0",
     "jsdom": "^27.4.0",
@@ -58,18 +59,19 @@
   },
   "overrides": {
     "@babel/core": "7.29.7",
-    "brace-expansion": "5.0.9",
-    "dompurify": "3.4.13",
+    "brace-expansion": "5.0.12",
+    "dompurify": "3.4.16",
     "electron-builder-squirrel-windows": "26.15.3",
     "esbuild": "0.28.1",
-    "fast-uri": "3.1.6",
+    "fast-uri": "3.1.8",
+    "http-cache-semantics": "4.3.0",
     "js-yaml": "4.3.2",
     "nanoid": "3.3.18",
     "picomatch": "4.0.5",
     "postcss": "8.5.26",
     "rollup": "4.62.2",
     "tar": "7.5.21",
-    "undici": "7.29.0",
+    "undici": "7.30.0",
     "uuid": "11.1.1",
     "ws": "8.21.1"
   },
@@ -100,8 +102,8 @@
     ],
     "extraResources": [
       {
-        "from": "build/icon.png",
-        "to": "icon.png"
+        "from": "build/app-icons",
+        "to": "app-icons"
       }
     ],
     "mac": {

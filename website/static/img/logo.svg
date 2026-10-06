@@ -1,26 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 12 320 96" role="img" aria-label="Prelude">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="34 34 302 302" role="img" aria-label="Prelude">
   <defs>
-    <linearGradient id="plg-a" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#2dd4cf"/>
-      <stop offset="0.5" stop-color="#4f46c8"/>
-      <stop offset="1" stop-color="#a06ee8"/>
+    <linearGradient id="pm-blue" x1="0.05" y1="0.05" x2="0.95" y2="0.95">
+      <stop offset="0" stop-color="#40d7ff"/>
+      <stop offset="0.45" stop-color="#0ba5f5"/>
+      <stop offset="1" stop-color="#1358db"/>
     </linearGradient>
-    <linearGradient id="plg-b" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#9d6bf0"/>
-      <stop offset="0.5" stop-color="#4338b8"/>
-      <stop offset="1" stop-color="#36d6cd"/>
+    <linearGradient id="pm-teal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5cf3db"/>
+      <stop offset="0.48" stop-color="#18c8b1"/>
+      <stop offset="1" stop-color="#038f7f"/>
+    </linearGradient>
+    <linearGradient id="pm-deep" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2a7683"/>
+      <stop offset="1" stop-color="#0b2f38"/>
     </linearGradient>
   </defs>
-  <g fill="none" stroke-width="12" stroke-linecap="round">
-    <path stroke="url(#plg-a)" d="M 30 38
-      C 55 22, 80 38, 105 60
-      C 130 82, 155 98, 180 98
-      S 230 82, 255 60
-      C 280 38, 305 22, 330 38"/>
-    <path stroke="url(#plg-b)" d="M 30 82
-      C 55 98, 80 82, 105 60
-      C 130 38, 155 22, 180 22
-      S 230 38, 255 60
-      C 280 82, 305 98, 330 82"/>
+  <!-- The corners of nested-corners.svg, with one change: every arm ends at
+       336, cap included. There they stop at 300 whatever their width, so the
+       wider outer arms overhang the inner ones along the right and bottom. -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="url(#pm-blue)" stroke-width="72" d="M70 300 V132 Q70 70 132 70 H300"/>
+    <path stroke="url(#pm-teal)" stroke-width="66" d="M145 303 V182 Q145 145 182 145 H303"/>
+    <path stroke="url(#pm-deep)" stroke-width="60" d="M216 306 V236 Q216 216 236 216 H306"/>
   </g>
 </svg>

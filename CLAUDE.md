@@ -134,6 +134,19 @@ validation/conversion, layout, SVG rendering, and export helpers.
   an export picker can only place a file that already exists, so it cannot name
   a location up front. Such hosts implement `exportDocument`, which chooses and
   writes in one step; guard with `canExportDocuments()`.
+- The `appIcon` capability says how far a light/dark icon choice reaches.
+  `"installed"` is iPadOS (`setAlternateIconName`) and a packaged macOS app
+  that can write its own bundle, where `electron/installedIcon.ts` sets a
+  custom icon through `NSWorkspace.setIcon` — an `Icon\r` file and a Finder
+  flag beside `Contents/`, as Get Info does. `"running"` is everything else:
+  `app.dock.setIcon` and `win.setIcon` last only until quit. The main process
+  decides and hands the preload the answer as a launch argument, because
+  capabilities are read synchronously. Never write into `Contents/`: it is
+  sealed by the code signature. Never clear a custom icon at launch either —
+  it may be one the user pasted. On iPadOS an alternate set ships only if
+  `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES` in the Xcode project names it,
+  and each set holds one appearance, so a choice of dark stays dark on a light
+  Home Screen. `bun run brand` regenerates every icon from `assets/brand/`.
 - Each host names its own app-data directory through `appDataDir()`, and
   `src/utils/appData.ts` is the only place that resolves a path inside it.
   Never rebuild one from `homeDir()` plus a literal — the hosts disagree on

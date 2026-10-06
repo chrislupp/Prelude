@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import type { AppIcon } from "../../electron/appIcon";
 import type { UpdateSettings, UpdateState } from "../../electron/updateTypes";
 
+export type { AppIcon } from "../../electron/appIcon";
 export type { UpdateSettings, UpdateState, UpdateStatus, UpdateTrigger } from "../../electron/updateTypes";
 
 export interface FileFilter {
@@ -42,6 +44,18 @@ export interface PlatformCapabilities {
   nativeFileDialogs: boolean;
   /** In-app update checking, download, and install. */
   autoUpdate: boolean;
+  /**
+   * How far switching between the light and dark app icon reaches.
+   *
+   * - `"installed"` — the icon the system shows everywhere, kept after the app
+   *   quits: an alternate icon on iPadOS, and on macOS a custom icon on the
+   *   installed bundle, set beside its signed contents the way Finder's Get
+   *   Info sets one.
+   * - `"running"` — only the Dock or taskbar icon while the app is open:
+   *   Windows, Linux, dev, and a macOS bundle this user can't write to.
+   * - `"none"` — there is no choice to offer.
+   */
+  appIcon: "none" | "running" | "installed";
 }
 
 /**
@@ -92,6 +106,11 @@ export interface PlatformBridge {
    * invisible in Files, which is the sole way in.
    */
   appDataDir(): Promise<string>;
+
+  // App icon — rejects where capabilities.appIcon is "none". The host keeps
+  // the choice, since it may need it before any renderer exists.
+  getAppIcon(): Promise<AppIcon>;
+  setAppIcon(icon: AppIcon): Promise<AppIcon>;
 
   // Updates — inert rather than throwing when capabilities.autoUpdate is false,
   // so the UI can render a real state without special-casing the call.
