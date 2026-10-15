@@ -3,7 +3,7 @@
 
 import { describe, it, expect, vi } from "vitest";
 import { useLayoutEffect } from "react";
-import { render, screen, act, fireEvent, within } from "@testing-library/react";
+import { render, screen, act, fireEvent, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router";
 import { N2Data, N2Element } from "mdo-n2";
@@ -120,6 +120,52 @@ describe("N2Diagram", () => {
     expect(svg.__zoom.k).toBe(initialTransform.k);
     expect(svg.__zoom.x).toBe(initialTransform.x - deltaX);
     expect(svg.__zoom.y).toBe(initialTransform.y - deltaY);
+  });
+
+  it("paints a burst of trackpad input once without losing fractional movement", () => {
+    const { container, unmount } = renderDiagram();
+    const svg = container.querySelector("svg") as SVGSVGElement & {
+      __zoom: { k: number; x: number; y: number; toString(): string };
+    };
+    const group = svg.querySelector("#n2")!;
+    const initial = { ...svg.__zoom };
+    let frame: FrameRequestCallback | undefined;
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frame = callback;
+      return 123;
+    });
+    const write = vi.spyOn(group, "setAttribute");
+    try {
+      for (let i = 0; i < 20; i++) {
+        fireEvent.wheel(svg, { deltaX: 0.25, deltaY: 1.5 });
+      }
+      expect(svg.__zoom.x).toBe(initial.x - 5);
+      expect(svg.__zoom.y).toBe(initial.y - 30);
+      expect(svg.__zoom.k).toBe(initial.k);
+      expect(raf).toHaveBeenCalledTimes(1);
+      expect(write).not.toHaveBeenCalled();
+      act(() => frame!(0));
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(group).toHaveAttribute("transform", svg.__zoom.toString());
+    } finally {
+      unmount();
+      raf.mockRestore();
+      write.mockRestore();
+    }
+  });
+
+  it("cancels a queued wheel paint when the diagram unmounts", () => {
+    const { container, unmount } = renderDiagram();
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(123);
+    const cancel = vi.spyOn(window, "cancelAnimationFrame");
+    try {
+      fireEvent.wheel(container.querySelector("svg")!, { deltaX: 2, deltaY: 3 });
+      unmount();
+      expect(cancel).toHaveBeenCalledWith(123);
+    } finally {
+      raf.mockRestore();
+      cancel.mockRestore();
+    }
   });
 
   it("Cmd+, goes to the settings page, saying to come back here", () => {
@@ -480,7 +526,7 @@ describe("N2Diagram", () => {
         await act(async () => {
           svg.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -100 }));
         });
-        expect(scaleOf(svg)).not.toBe(before);
+        await waitFor(() => expect(scaleOf(svg)).not.toBe(before));
       });
 
       it("ignores a pinch that did not start over the canvas", async () => {
@@ -510,7 +556,7 @@ describe("N2Diagram", () => {
       await act(async () => {
         svg.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -100 }));
       });
-      expect(scaleOf(svg)).not.toBe(after);
+      await waitFor(() => expect(scaleOf(svg)).not.toBe(after));
     });
   });
 
