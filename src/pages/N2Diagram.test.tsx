@@ -122,6 +122,51 @@ describe("N2Diagram", () => {
     expect(svg.__zoom.y).toBe(initialTransform.y - deltaY);
   });
 
+  // Deferring the write to requestAnimationFrame measured about one frame of
+  // extra lag in Electron, and the browser already paints once per frame.
+  it.each([
+    { kind: "pan", init: { deltaX: 3, deltaY: 2 } },
+    { kind: "zoom", init: { ctrlKey: true, deltaY: -40 } },
+  ])("draws the $kind from a wheel event before the event returns", ({ init }) => {
+    const { container } = renderDiagram();
+    const svg = container.querySelector("svg") as SVGSVGElement & {
+      __zoom: { toString(): string };
+    };
+    const before = svg.__zoom.toString();
+
+    fireEvent.wheel(svg, init);
+
+    expect(svg.__zoom.toString()).not.toBe(before);
+    expect(svg.querySelector("#n2")).toHaveAttribute("transform", svg.__zoom.toString());
+  });
+
+  it("updates the zoom readout once per frame, after the diagram has moved", () => {
+    const { container, unmount } = renderDiagram();
+    const svg = container.querySelector("svg") as SVGSVGElement & {
+      __zoom: { k: number; toString(): string };
+    };
+    const readout = screen.getByLabelText("Zoom percentage");
+    const before = (readout as HTMLInputElement).value;
+    let frame: FrameRequestCallback | undefined;
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frame = callback;
+      return 1;
+    });
+    try {
+      for (let i = 0; i < 5; i++) fireEvent.wheel(svg, { ctrlKey: true, deltaY: -10 });
+
+      expect(svg.querySelector("#n2")).toHaveAttribute("transform", svg.__zoom.toString());
+      expect(raf).toHaveBeenCalledTimes(1);
+      expect(readout).toHaveValue(before);
+
+      act(() => frame!(0));
+      expect(readout).toHaveValue(String(Math.round(svg.__zoom.k * 100)));
+    } finally {
+      unmount();
+      raf.mockRestore();
+    }
+  });
+
   it("Cmd+, goes to the settings page, saying to come back here", () => {
     let landedOn: { from?: string } | null = null;
     function SettingsSpy() {

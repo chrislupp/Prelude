@@ -32,6 +32,28 @@ function initialNavigation(sample: WheelSample): WheelNavigation {
 }
 
 /**
+ * The scale one zooming wheel event applies. Chromium reports a touchpad
+ * pinch as a Ctrl-modified wheel with deltaY = -100·ln(scale), so inverting
+ * that exactly keeps the diagram under the fingers. Wheels, and Cmd+wheel,
+ * keep a gentler rate of their own.
+ */
+export function wheelZoomFactor(
+  sample: Pick<WheelSample, "ctrlKey" | "metaKey" | "deltaMode" | "deltaY">,
+): number {
+  // A pinch carries wheelDeltaY = 120 like a wheel detent, so only the size of
+  // the step tells a Ctrl+wheel notch on Windows apart from it.
+  const pinch =
+    sample.ctrlKey &&
+    !sample.metaKey &&
+    sample.deltaMode === WheelEvent.DOM_DELTA_PIXEL &&
+    Math.abs(sample.deltaY) < MOUSE_PIXEL_DELTA_MIN;
+  if (pinch) return Math.exp(-sample.deltaY / 100);
+
+  const rate = sample.deltaMode === WheelEvent.DOM_DELTA_LINE ? 0.05 : sample.deltaMode ? 1 : 0.004;
+  return Math.pow(2, -sample.deltaY * rate);
+}
+
+/**
  * WheelEvent has no device-type field, so infer the source from its deltas and
  * keep that decision stable for the duration of one gesture. This prevents an
  * accelerating touchpad swipe from changing from pan to zoom halfway through.

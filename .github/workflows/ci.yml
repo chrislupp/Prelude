@@ -118,5 +118,9 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # GHSA-hp3w-g68c-fv3c (sprintf-js, moderate) has no patched release. It
+      # arrives only through Electron's download tooling, a dev dependency that
+      # never ships, and only formats strings roarr itself chose. Drop the
+      # ignore once a fixed sprintf-js exists.
       - name: Audit dependencies
-        run: bun audit
+        run: bun audit --ignore=GHSA-hp3w-g68c-fv3c
