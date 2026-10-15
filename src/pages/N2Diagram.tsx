@@ -46,7 +46,7 @@ import { numberedElementId } from "../utils/elementNaming";
 import { fitTransform, unionBoxes } from "../utils/camera";
 import { isProcessStep, mergeRepeats, stepsFor } from "../utils/processSteps";
 import type { Box, CameraTransform } from "../utils/camera";
-import { createWheelNavigationClassifier } from "../utils/wheelNavigation";
+import { createWheelNavigationClassifier, wheelZoomFactor } from "../utils/wheelNavigation";
 import { isActionChord } from "../utils/shortcuts";
 import {
   styleContainerBoundaries,
@@ -777,22 +777,18 @@ export default function N2Diagram() {
     n2GroupRef.current = n2;
     dataRef.current = data;
 
-    // Keep D3's camera current for every input, but paint wheel bursts only
-    // once per display frame. No interpolation: momentum already comes from
-    // the trackpad, and smoothing it again would add latency.
-    let handlingWheel = false;
-    let wheelFrame: number | null = null;
-    let paintedScale = existingTransform?.k ?? 1;
-    const paintCamera = (transform: d3.ZoomTransform) => {
-      n2.attr("transform", transform.toString());
-      if (transform.k !== paintedScale) {
-        paintedScale = transform.k;
-        setZoomLevel(transform.k);
-      }
-    };
-    const cancelWheelFrame = () => {
-      if (wheelFrame !== null) cancelAnimationFrame(wheelFrame);
-      wheelFrame = null;
+    // The camera is drawn on every input, because deferring it costs a frame
+    // of lag. Only the zoom readout waits for the next frame: re-rendering it
+    // on each zoom step is React work and layout the diagram doesn't need.
+    let readoutFrame: number | null = null;
+    let readoutScale = existingTransform?.k ?? 1;
+    const showZoomLevel = (k: number) => {
+      if (k === readoutScale || readoutFrame !== null) return;
+      readoutFrame = requestAnimationFrame(() => {
+        readoutFrame = null;
+        readoutScale = d3.zoomTransform(svg).k;
+        setZoomLevel(readoutScale);
+      });
     };
 
     // Set up d3.zoom for drag-to-pan and touch gestures
@@ -814,20 +810,8 @@ export default function N2Diagram() {
         }
       })
       .on("zoom", (event: d3.D3ZoomEvent<SVGSVGElement, unknown>) => {
-        if (handlingWheel) {
-          if (wheelFrame === null) {
-            wheelFrame = requestAnimationFrame(() => {
-              wheelFrame = null;
-              paintCamera(d3.zoomTransform(svg));
-              setActiveViewId(null);
-            });
-          }
-        } else {
-          // Buttons, touch gestures and camera transitions supersede any
-          // queued wheel paint, so an old frame cannot overwrite them.
-          cancelWheelFrame();
-          paintCamera(event.transform);
-        }
+        n2.attr("transform", event.transform.toString());
+        showZoomLevel(event.transform.k);
 
         if (event.sourceEvent) {
           // A manual pan/zoom means the camera no longer matches a saved view
@@ -848,7 +832,7 @@ export default function N2Diagram() {
     // canvas with no size yet has no center to find, so it keeps the identity.
     if (existingTransform) {
       n2.attr("transform", existingTransform.toString());
-      // A redraw can replace a wheel frame before its zoom readout was painted.
+      // The redraw may have cancelled a readout update the camera was owed.
       setZoomLevel(existingTransform.k);
       (svg as unknown as { __zoom: d3.ZoomTransform }).__zoom = existingTransform;
     } else if (svg.clientWidth > 0 && svg.clientHeight > 0) {
@@ -891,26 +875,17 @@ export default function N2Diagram() {
       event.preventDefault();
       if (gestureActive()) return;
 
-      handlingWheel = true;
-      try {
-        if (classifyWheelNavigation(event) === "pan") {
-          // Two-finger touchpad scroll — preserve both movement axes.
-          const t = d3.zoomTransform(svg);
-          const newTransform = d3.zoomIdentity
-            .translate(t.x - event.deltaX, t.y - event.deltaY)
-            .scale(t.k);
-          svgSelection.call(zoomBehavior.transform, newTransform);
-        } else {
-          // Physical wheel or touchpad pinch — zoom toward the pointer.
-          const delta =
-            -event.deltaY *
-            (event.deltaMode === 1 ? 0.05 : event.deltaMode ? 1 : 0.004);
-          const factor = Math.pow(2, delta);
-          const point = d3.pointer(event, svg);
-          svgSelection.call(zoomBehavior.scaleBy, factor, point);
-        }
-      } finally {
-        handlingWheel = false;
+      if (classifyWheelNavigation(event) === "pan") {
+        // Two-finger touchpad scroll — preserve both movement axes.
+        const t = d3.zoomTransform(svg);
+        const newTransform = d3.zoomIdentity
+          .translate(t.x - event.deltaX, t.y - event.deltaY)
+          .scale(t.k);
+        svgSelection.call(zoomBehavior.transform, newTransform);
+      } else {
+        // Physical wheel or touchpad pinch — zoom toward the pointer.
+        const point = d3.pointer(event, svg);
+        svgSelection.call(zoomBehavior.scaleBy, wheelZoomFactor(event), point);
       }
     };
 
@@ -983,9 +958,7 @@ export default function N2Diagram() {
     (window as unknown as { __preludePinch?: typeof nativePinch }).__preludePinch = nativePinch;
 
     return () => {
-      cancelWheelFrame();
-      svgSelection.interrupt();
-      svgSelection.on(".zoom", null);
+      if (readoutFrame !== null) cancelAnimationFrame(readoutFrame);
       svg.removeEventListener("wheel", handleWheel);
       svg.removeEventListener("gesturestart", handleGestureStart);
       svg.removeEventListener("gesturechange", handleGestureChange);

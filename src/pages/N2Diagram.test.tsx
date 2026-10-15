@@ -3,7 +3,7 @@
 
 import { describe, it, expect, vi } from "vitest";
 import { useLayoutEffect } from "react";
-import { render, screen, act, fireEvent, within, waitFor } from "@testing-library/react";
+import { render, screen, act, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router";
 import { N2Data, N2Element } from "mdo-n2";
@@ -122,49 +122,48 @@ describe("N2Diagram", () => {
     expect(svg.__zoom.y).toBe(initialTransform.y - deltaY);
   });
 
-  it("paints a burst of trackpad input once without losing fractional movement", () => {
+  // Deferring the write to requestAnimationFrame measured about one frame of
+  // extra lag in Electron, and the browser already paints once per frame.
+  it.each([
+    { kind: "pan", init: { deltaX: 3, deltaY: 2 } },
+    { kind: "zoom", init: { ctrlKey: true, deltaY: -40 } },
+  ])("draws the $kind from a wheel event before the event returns", ({ init }) => {
+    const { container } = renderDiagram();
+    const svg = container.querySelector("svg") as SVGSVGElement & {
+      __zoom: { toString(): string };
+    };
+    const before = svg.__zoom.toString();
+
+    fireEvent.wheel(svg, init);
+
+    expect(svg.__zoom.toString()).not.toBe(before);
+    expect(svg.querySelector("#n2")).toHaveAttribute("transform", svg.__zoom.toString());
+  });
+
+  it("updates the zoom readout once per frame, after the diagram has moved", () => {
     const { container, unmount } = renderDiagram();
     const svg = container.querySelector("svg") as SVGSVGElement & {
-      __zoom: { k: number; x: number; y: number; toString(): string };
+      __zoom: { k: number; toString(): string };
     };
-    const group = svg.querySelector("#n2")!;
-    const initial = { ...svg.__zoom };
+    const readout = screen.getByLabelText("Zoom percentage");
+    const before = (readout as HTMLInputElement).value;
     let frame: FrameRequestCallback | undefined;
     const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
       frame = callback;
-      return 123;
+      return 1;
     });
-    const write = vi.spyOn(group, "setAttribute");
     try {
-      for (let i = 0; i < 20; i++) {
-        fireEvent.wheel(svg, { deltaX: 0.25, deltaY: 1.5 });
-      }
-      expect(svg.__zoom.x).toBe(initial.x - 5);
-      expect(svg.__zoom.y).toBe(initial.y - 30);
-      expect(svg.__zoom.k).toBe(initial.k);
-      expect(raf).toHaveBeenCalledTimes(1);
-      expect(write).not.toHaveBeenCalled();
-      act(() => frame!(0));
-      expect(write).toHaveBeenCalledTimes(1);
-      expect(group).toHaveAttribute("transform", svg.__zoom.toString());
-    } finally {
-      unmount();
-      raf.mockRestore();
-      write.mockRestore();
-    }
-  });
+      for (let i = 0; i < 5; i++) fireEvent.wheel(svg, { ctrlKey: true, deltaY: -10 });
 
-  it("cancels a queued wheel paint when the diagram unmounts", () => {
-    const { container, unmount } = renderDiagram();
-    const raf = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(123);
-    const cancel = vi.spyOn(window, "cancelAnimationFrame");
-    try {
-      fireEvent.wheel(container.querySelector("svg")!, { deltaX: 2, deltaY: 3 });
-      unmount();
-      expect(cancel).toHaveBeenCalledWith(123);
+      expect(svg.querySelector("#n2")).toHaveAttribute("transform", svg.__zoom.toString());
+      expect(raf).toHaveBeenCalledTimes(1);
+      expect(readout).toHaveValue(before);
+
+      act(() => frame!(0));
+      expect(readout).toHaveValue(String(Math.round(svg.__zoom.k * 100)));
     } finally {
+      unmount();
       raf.mockRestore();
-      cancel.mockRestore();
     }
   });
 
@@ -526,7 +525,7 @@ describe("N2Diagram", () => {
         await act(async () => {
           svg.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -100 }));
         });
-        await waitFor(() => expect(scaleOf(svg)).not.toBe(before));
+        expect(scaleOf(svg)).not.toBe(before);
       });
 
       it("ignores a pinch that did not start over the canvas", async () => {
@@ -556,7 +555,7 @@ describe("N2Diagram", () => {
       await act(async () => {
         svg.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -100 }));
       });
-      await waitFor(() => expect(scaleOf(svg)).not.toBe(after));
+      expect(scaleOf(svg)).not.toBe(after);
     });
   });
 
