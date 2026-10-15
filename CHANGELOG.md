@@ -36,10 +36,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Updated Capacitor to 8.5.3 on both the npm and Swift Package Manager sides, fixing a critical advisory (GHSA-rvm3-566m-v7fv) in which remote content could be loaded at the app origin through Capacitor's internal HTTP proxy path on iPadOS.
 - Updated Electron to 43.7.7, which fixes four advisories in the runtime: a window opened from a sandboxed document escaped the sandbox, file and HTTP protocol handlers allowed cross-origin reads, `<webview>` could enable Node.js in Web Workers, and a compromised renderer could poison the sandboxed preload's code cache.
 
 ### Documentation & Infrastructure
 
+- Pinned `source-map-js` to 1.2.2, clearing a high-severity denial-of-service advisory (GHSA-68fv-2mgg-jv7q) in the build and test toolchain. The dependency audit in CI now ignores GHSA-hp3w-g68c-fv3c in `sprintf-js`, which has no patched release and is reached only through Electron's dev-only download tooling, which never ships.
 - `bun run brand` regenerates every icon, favicon, launch image, and banner from two masters in `assets/brand/`: `mark.svg`, and `type.svg`, the wordmark lettering already converted to outlines so that no font has to be installed to render it. It needs `rsvg-convert` (`brew install librsvg`) and macOS's `iconutil`. The designer's variant sheet is kept beside them as `nested-corners.svg`.
 - Updated the dependencies carrying published advisories: `@xmldom/xmldom` to 0.8.15, and the `fast-uri` and `js-yaml` override pins to 3.1.6 and 4.3.2. Together they clear fifteen advisories reached through `electron-builder`, `electron-updater`, and the Capacitor CLI.
 - Raised the override pins for the transitive dependencies with new advisories: `brace-expansion` to 5.0.12, `dompurify` to 3.4.16, `fast-uri` to 3.1.8, and `undici` to 7.30.0, and pinned `http-cache-semantics` to 4.3.0. They reach the build through `electron-builder`, Electron's binary download, the Capacitor CLI, and `jspdf`.
