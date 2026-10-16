@@ -494,7 +494,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           </>
         )}
 
-        <div className="flex justify-end gap-2">
+        <div className="touch-roomy flex justify-end gap-2">
           <button
             onClick={onClose}
             title={`${isEdit ? "Close without saving" : "Close without adding"} (${formatKey("escape")})`}

@@ -17,6 +17,8 @@ import WebKit
 /// takes, so both zoom the diagram and neither touches the chrome.
 class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
 
+    private let menuPlugin = PreludeMenuPlugin()
+
     /// Capacitor only auto-registers plugins named in the generated
     /// capacitor.config.json, which `cap sync` fills from installed npm
     /// packages. A plugin that lives in this app has no package to be listed
@@ -26,6 +28,35 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(PreludeFilesPlugin())
         bridge?.registerPluginInstance(PreludeAppIconPlugin())
+        bridge?.registerPluginInstance(menuPlugin)
+    }
+
+    // MARK: Menu bar
+
+    /// Every command in the renderer's menu ends here: this controller sits
+    /// on the responder chain behind the web view, whichever element of the
+    /// page has focus.
+    @objc func performPreludeMenuCommand(_ sender: UICommand) {
+        guard let id = sender.propertyList as? String else { return }
+        if let url = PreludeMenuModel.shared.urls[id] {
+            UIApplication.shared.open(url)
+        } else {
+            menuPlugin.send(id)
+        }
+    }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == PreludeMenuModel.action {
+            guard let id = (sender as? UICommand)?.propertyList as? String else { return false }
+            return PreludeMenuModel.shared.canPerform(id)
+        }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    override func validate(_ command: UICommand) {
+        super.validate(command)
+        guard command.action == PreludeMenuModel.action, let id = command.propertyList as? String else { return }
+        command.state = PreludeMenuModel.shared.checked.contains(id) ? .on : .off
     }
 
     override func viewDidLoad() {

@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { useEffect, useState } from "react";
+import { useLocation } from "react-router";
+import {
+  enabledCommands,
+  isEditingText,
+  menuChecked,
+  menuRoute,
+  nativeMenu,
+  onMenuCheckedChange,
+  runMenuCommand,
+  singleKeyCommands,
+} from "../utils/appMenu";
+import { onAppMenuCommand, setAppMenu, setAppMenuState } from "../utils/desktop";
+
+/**
+ * Hands the host its menu bar and keeps it current: which commands apply on
+ * this page, which modes are on, and whether a text field has the keys. Runs
+ * the commands that come back. Renders nothing, and does nothing on a host
+ * without a native menu bar.
+ */
+export default function AppMenuBridge() {
+  const { pathname } = useLocation();
+  const [checked, setChecked] = useState(menuChecked);
+  const [editingText, setEditingText] = useState(() => isEditingText(document.activeElement));
+
+  useEffect(() => {
+    setAppMenu(nativeMenu());
+    return onAppMenuCommand((id) => void runMenuCommand(id));
+  }, []);
+
+  useEffect(() => onMenuCheckedChange(() => setChecked(menuChecked())), []);
+
+  useEffect(() => {
+    const onFocusIn = (e: FocusEvent) => setEditingText(isEditingText(e.target as Element | null));
+    // Focus leaving a field without landing anywhere fires no focusin.
+    const onFocusOut = (e: FocusEvent) => setEditingText(isEditingText(e.relatedTarget as Element | null));
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("focusout", onFocusOut);
+    return () => {
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("focusout", onFocusOut);
+    };
+  }, []);
+
+  const route = menuRoute(pathname);
+  useEffect(() => {
+    const singleKey = singleKeyCommands();
+    const enabled = enabledCommands(route).filter((id) => !(editingText && singleKey.includes(id)));
+    setAppMenuState({ enabled, checked: route === "diagram" ? checked : [], editingText });
+  }, [route, checked, editingText]);
+
+  return null;
+}

@@ -15,6 +15,12 @@ import type { PlatformBridge } from "./types";
  * for them and never needs to branch at the call site.
  */
 export function createWebBridge(): PlatformBridge {
+  // The browser's own leave-page prompt is the only one a tab can show, and it
+  // offers no Save, so there is nothing for onCloseRequested to receive.
+  const holdUnload = (event: BeforeUnloadEvent) => {
+    event.preventDefault();
+    event.returnValue = "";
+  };
   const unsupported = (operation: string) => () => Promise.reject(new PlatformUnsupportedError(operation));
 
   return {
@@ -48,5 +54,15 @@ export function createWebBridge(): PlatformBridge {
     setUpdateSettings: () => Promise.resolve({ ...DEFAULT_UPDATE_SETTINGS }),
     openReleasePage: () => Promise.resolve(),
     onUpdateState: () => () => {},
+
+    setDocumentState: (edited) => {
+      if (edited) window.addEventListener("beforeunload", holdUnload);
+      else window.removeEventListener("beforeunload", holdUnload);
+    },
+    onCloseRequested: () => () => {},
+
+    setAppMenu: () => {},
+    setAppMenuState: () => {},
+    onAppMenuCommand: () => () => {},
   };
 }

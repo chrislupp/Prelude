@@ -310,7 +310,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-chrome-800 px-5 py-3.5">
+        <div className="touch-roomy flex justify-end gap-2 border-t border-chrome-800 px-5 py-3.5">
           <button
             onClick={cancel}
             title={`Close and restore the original color (${formatKey("escape")})`}

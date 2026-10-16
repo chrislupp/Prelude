@@ -33,7 +33,7 @@ export default function ConfirmDialog({
       >
         <h3 className="mb-2 font-semibold text-chrome-100">{title}</h3>
         <p className="mb-4 text-sm text-chrome-300">{message}</p>
-        <div className="flex justify-end gap-2">
+        <div className="touch-roomy flex justify-end gap-2">
           <button
             onClick={onCancel}
             title="Close without changing anything"

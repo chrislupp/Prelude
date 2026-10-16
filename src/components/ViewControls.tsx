@@ -213,7 +213,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
           </div>
         </div>
       )}
-      <div className="flex items-center gap-0.5 rounded-xl border border-chrome-700 bg-chrome-900/95 p-1 shadow-lg shadow-black/40 backdrop-blur">
+      <div className="touch-roomy flex items-center gap-0.5 rounded-xl border border-chrome-700 bg-chrome-900/95 p-1 shadow-lg shadow-black/40 backdrop-blur">
         <button
           aria-label="Zoom out"
           title="Zoom out (Shift+Minus)"

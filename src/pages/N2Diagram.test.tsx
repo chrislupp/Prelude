@@ -12,6 +12,7 @@ import { DiagramStyleProvider } from "../context/DiagramStyleContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import { findPalette } from "../theme/palette";
 import N2Diagram from "./N2Diagram";
+import { runMenuCommand } from "../utils/appMenu";
 import { BUILTIN_ELEMENT_TEMPLATES } from "../utils/builtinTemplates";
 
 function renderDiagram() {
@@ -88,6 +89,56 @@ describe("N2Diagram", () => {
     fireEvent.wheel(svg, { deltaY: -100, clientX: 200, clientY: 150 });
 
     expect(svg.__zoom.k).toBeGreaterThan(initialScale);
+  });
+
+  // The iPadOS menu bar replays each command as its key press, so a command
+  // working here is the page's own handler working.
+  it("runs menu commands through its keyboard handling", async () => {
+    const { container } = renderDiagram();
+    const svg = container.querySelector("svg") as SVGSVGElement & {
+      __zoom: { k: number; x: number; y: number };
+    };
+    const initialScale = svg.__zoom.k;
+    act(() => {
+      runMenuCommand("zoom-in");
+    });
+    expect(svg.__zoom.k).toBeCloseTo(initialScale * 1.2);
+    act(() => {
+      runMenuCommand("mode-select");
+    });
+    expect(screen.getByTestId("selection-bar")).toBeInTheDocument();
+    act(() => {
+      runMenuCommand("problems");
+    });
+    expect(await screen.findByTestId("problems-panel")).toBeInTheDocument();
+  });
+
+  // #39: these chords were dropped by the guard that keeps ⌘C and the like
+  // from triggering single-key tool shortcuts.
+  it.each(["ctrlKey", "metaKey"] as const)("zooms in, out, and back to 100%% with %s and +, −, 0", (modifier) => {
+    const { container } = renderDiagram();
+    const svg = container.querySelector("svg") as SVGSVGElement & {
+      __zoom: { k: number; x: number; y: number };
+    };
+    const initialScale = svg.__zoom.k;
+
+    fireEvent.keyDown(document, { key: "=", [modifier]: true });
+    expect(svg.__zoom.k).toBeCloseTo(initialScale * 1.2);
+    fireEvent.keyDown(document, { key: "-", [modifier]: true });
+    fireEvent.keyDown(document, { key: "-", [modifier]: true });
+    expect(svg.__zoom.k).toBeCloseTo(initialScale / 1.2);
+    fireEvent.keyDown(document, { key: "0", [modifier]: true });
+    expect(svg.__zoom.k).toBe(1);
+  });
+
+  it("still zooms with Shift and +", () => {
+    const { container } = renderDiagram();
+    const svg = container.querySelector("svg") as SVGSVGElement & {
+      __zoom: { k: number; x: number; y: number };
+    };
+    const initialScale = svg.__zoom.k;
+    fireEvent.keyDown(document, { key: "+", shiftKey: true });
+    expect(svg.__zoom.k).toBeCloseTo(initialScale * 1.2);
   });
 
   it.each(["ctrlKey", "metaKey"] as const)(

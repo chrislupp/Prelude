@@ -42,5 +42,20 @@ export function createElectronBridge(api: ElectronAPI): PlatformBridge {
     setUpdateSettings: (patch) => api.setUpdateSettings(patch),
     openReleasePage: () => api.openReleasePage(),
     onUpdateState: (listener) => api.onUpdateState(listener),
+
+    setDocumentState: (edited, name) => void api.setDocumentState(edited, name).catch(() => {}),
+    // Always answers, even when the handler throws: the main process holds the
+    // window until it hears back.
+    onCloseRequested: (handler) =>
+      api.onCloseRequested((choice) => {
+        void handler(choice)
+          .catch(() => false)
+          .then((proceed) => api.resolveClose(proceed));
+      }),
+
+    // The main process builds Electron's menu from roles; see electron/menu.ts.
+    setAppMenu: () => {},
+    setAppMenuState: () => {},
+    onAppMenuCommand: () => () => {},
   };
 }

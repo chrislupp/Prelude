@@ -5,6 +5,7 @@ import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { parseAppIcon } from "../../electron/appIcon";
 import { DEFAULT_UPDATE_SETTINGS, createInitialUpdateState } from "../../electron/updateTypes";
 import { PreludeAppIcon } from "./preludeAppIcon";
+import { PreludeMenu } from "./preludeMenu";
 import { PreludeFiles, decodeBookmark, encodeBookmark, isBookmark } from "./preludeFiles";
 import { PlatformUnsupportedError } from "./types";
 import type { PlatformBridge } from "./types";
@@ -216,5 +217,29 @@ export function createCapacitorBridge(): PlatformBridge {
     setUpdateSettings: () => Promise.resolve({ ...DEFAULT_UPDATE_SETTINGS }),
     openReleasePage: () => Promise.resolve(),
     onUpdateState: () => () => {},
+
+    // iPadOS suspends the app rather than closing it, and may end it without
+    // warning; the recovery snapshot is what keeps unsaved changes there.
+    setDocumentState: () => {},
+    onCloseRequested: () => () => {},
+
+    // Drawn natively; a failure leaves the system's own menus, which is a
+    // smaller menu bar rather than a broken app.
+    setAppMenu: (menu) => void PreludeMenu.setMenu({ menu }).catch(() => {}),
+    setAppMenuState: (state) => void PreludeMenu.setState(state).catch(() => {}),
+    onAppMenuCommand: (listener) => {
+      let removed = false;
+      let handle: { remove: () => Promise<void> } | null = null;
+      void PreludeMenu.addListener("command", ({ id }) => {
+        if (typeof id === "string") listener(id);
+      }).then((h) => {
+        if (removed) void h.remove();
+        else handle = h;
+      });
+      return () => {
+        removed = true;
+        void handle?.remove();
+      };
+    },
   };
 }
