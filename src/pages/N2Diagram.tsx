@@ -41,6 +41,7 @@ import { createSavedGroup } from "../utils/savedGroups";
 import type { SavedGroup } from "../utils/savedGroups";
 import { hasFileStorage } from "../utils/desktop";
 import { saveDiagramFile } from "../utils/diagramFile";
+import { setMenuChecked } from "../utils/appMenu";
 import { CONTAINER_TYPES, ancestorIds, walkElements, walkVisibleElements } from "../utils/elementTree";
 import { numberedElementId } from "../utils/elementNaming";
 import { fitTransform, unionBoxes } from "../utils/camera";
@@ -611,6 +612,12 @@ export default function N2Diagram() {
     else closeProblems();
   };
 
+  // The menu bar's checkmarks: the mode, and whether Problems is showing
+  useEffect(() => {
+    setMenuChecked([`mode-${toolMode}`, ...(problemsOpen ? ["problems"] : [])]);
+  }, [toolMode, problemsOpen]);
+  useEffect(() => () => setMenuChecked([]), []);
+
   // The artboard has no room for the panel, and no outline may reach an export
   useEffect(() => {
     if (toolMode === "export") closeProblems();
@@ -618,6 +625,11 @@ export default function N2Diagram() {
 
   // Keyboard shortcuts for tool modes and zoom
   useEffect(() => {
+    const zoomBy = (factor: number) => {
+      const svg = svgRef.current;
+      const zb = zoomBehaviorRef.current;
+      if (svg && zb) d3.select(svg).call(zb.scaleBy, factor);
+    };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
         e.target instanceof HTMLInputElement ||
@@ -675,6 +687,29 @@ export default function N2Diagram() {
         if (toolModeRef.current === "select") wrapSelectionRef.current(e.shiftKey ? "partition" : "group");
         return;
       }
+      // Cmd/Ctrl zoom, matched before the guard below drops every chord on
+      // the action key (#39). iPadOS gives web content no way to see a
+      // trackpad pinch, so on a Magic Keyboard this is the only zoom the hands
+      // can reach without leaving the keyboard for the on-screen controls.
+      if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+        if (e.key === "+" || e.key === "=") {
+          e.preventDefault();
+          zoomBy(1.2);
+          return;
+        }
+        if (e.key === "-" || e.key === "_") {
+          e.preventDefault();
+          zoomBy(1 / 1.2);
+          return;
+        }
+        if (e.key === "0" && !e.shiftKey) {
+          e.preventDefault();
+          const svg = svgRef.current;
+          const zb = zoomBehaviorRef.current;
+          if (svg && zb) d3.select(svg).call(zb.scaleTo, 1);
+          return;
+        }
+      }
       // Don't let modifier combos (e.g. Cmd+C) trigger single-key tool shortcuts
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "Escape" && toolModeRef.current === "select" && selectedIdsRef.current.length > 0) {
@@ -700,27 +735,14 @@ export default function N2Diagram() {
       if (e.key === "x") setToolMode("processes");
       if (e.key === "e") setToolMode("export");
       if (e.key === "t") navigate("/types");
-      // Cmd/Ctrl as well as Shift: iPadOS gives web content no way to see a
-      // trackpad pinch, so on a Magic Keyboard this is the only zoom the hands
-      // can reach without leaving the keyboard for the on-screen controls.
-      const zoomModifier = e.shiftKey || e.metaKey || e.ctrlKey;
-      if (zoomModifier && (e.key === "+" || e.key === "=")) {
+      // Shift alone zooms too: no modifier claims it on any host.
+      if (e.shiftKey && (e.key === "+" || e.key === "=")) {
         e.preventDefault();
-        const svg = svgRef.current;
-        const zb = zoomBehaviorRef.current;
-        if (svg && zb) d3.select(svg).call(zb.scaleBy, 1.2);
+        zoomBy(1.2);
       }
-      if (zoomModifier && (e.key === "-" || e.key === "_")) {
+      if (e.shiftKey && (e.key === "-" || e.key === "_")) {
         e.preventDefault();
-        const svg = svgRef.current;
-        const zb = zoomBehaviorRef.current;
-        if (svg && zb) d3.select(svg).call(zb.scaleBy, 1 / 1.2);
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key === "0") {
-        e.preventDefault();
-        const svg = svgRef.current;
-        const zb = zoomBehaviorRef.current;
-        if (svg && zb) d3.select(svg).call(zb.scaleTo, 1);
+        zoomBy(1 / 1.2);
       }
     };
     document.addEventListener("keydown", handleKeyDown);

@@ -92,6 +92,17 @@ const electronAPI = {
     ipcRenderer.invoke("updates:setSettings", patch),
   openReleasePage: (): Promise<void> => ipcRenderer.invoke("updates:openReleasePage"),
 
+  setDocumentState: (edited: boolean, name: string): Promise<void> =>
+    ipcRenderer.invoke("document:setState", edited, name),
+  resolveClose: (proceed: boolean): Promise<void> => ipcRenderer.invoke("document:resolveClose", proceed),
+  onCloseRequested: (listener: (choice: "save" | "discard") => void): (() => void) => {
+    const handler = (_event: IpcRendererEvent, choice: unknown) => {
+      if (choice === "save" || choice === "discard") listener(choice);
+    };
+    ipcRenderer.on("document:closeRequested", handler);
+    return () => ipcRenderer.removeListener("document:closeRequested", handler);
+  },
+
   onUpdateState: (listener: (state: UpdateState) => void): (() => void) => {
     // The IpcRendererEvent carries `sender` and `ports`; forwarding it would leak
     // a live ipcRenderer handle into the renderer world. Only the validated

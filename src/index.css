@@ -255,12 +255,20 @@ body,
   cursor: pointer;
 }
 
+/* Free-standing controls grow to a 44pt target under a finger, and the gap
+   grows with them. The minimum is what reaches a button sized by a fixed
+   h-/w- class, which padding alone leaves as it was. A dense run inside such a
+   container opts back out with .touch-dense: there an expanded target overlaps
+   its neighbour, and the wrong one wins. */
 @media (pointer: coarse) {
   .touch-roomy {
     gap: 0.5rem;
   }
 
-  .touch-roomy button {
+  .touch-roomy button:not(.touch-dense button),
+  button.touch-roomy {
     padding: 0.75rem;
+    min-height: 44px;
+    min-width: 44px;
   }
 }

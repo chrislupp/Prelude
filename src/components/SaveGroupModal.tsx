@@ -161,7 +161,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
           </p>
         )}
 
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="touch-roomy mt-4 flex justify-end gap-2">
           <button
             onClick={onCancel}
             title={`Close without saving (${formatKey("escape")})`}

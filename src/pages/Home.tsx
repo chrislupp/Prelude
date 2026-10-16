@@ -13,12 +13,16 @@ import {
   removeRecentFile,
   diagramFileLabel,
   applyExtraFields,
+  peekDiagramFile,
 } from "../utils/diagramFile";
+import { discardRecovery, listRecoveries, writeRecovery } from "../utils/recovery";
+import type { RecoveryEntry } from "../utils/recovery";
 import { droppedConnections } from "../utils/diagnostics";
 import { hasFileStorage } from "../utils/desktop";
 import { ariaKeyShortcut, formatActionShortcut, isActionChord } from "../utils/shortcuts";
 import ErrorDialog from "../components/ErrorDialog";
 import RecentFiles from "../components/RecentFiles";
+import RecoveredDiagrams, { recoveryName } from "../components/RecoveredDiagrams";
 
 const MAX_DIAGRAM_FILE_BYTES = 10 * 1024 * 1024;
 
@@ -84,16 +88,64 @@ function RailAction({ label, hint, shortcutKey, primary, onClick, delay, icon }:
 
 export default function Home() {
   const navigate = useNavigate();
-  const { setN2Data, setFilePath } = useDiagram();
+  const { setN2Data, setFilePath, markUnsaved } = useDiagram();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [recentFiles, setRecentFiles] = useState<string[]>([]);
+  const [recoveries, setRecoveries] = useState<RecoveryEntry[]>([]);
   const [fileError, setFileError] = useState<FileError | null>(null);
   const fileErrorRef = useRef(fileError);
   fileErrorRef.current = fileError;
 
   useEffect(() => {
     loadRecentFiles().then(setRecentFiles).catch(() => {});
+    listRecoveries().then(setRecoveries).catch(() => {});
   }, []);
+
+  /**
+   * Opens a recovery snapshot as an unsaved diagram. It is reattached to the
+   * file it came from when that file is still there, so Save writes the
+   * changes back where they belong; reading it again is what regains access
+   * after a relaunch. A file that has gone leaves the diagram untitled.
+   */
+  const handleRestore = async (entry: RecoveryEntry) => {
+    let path: string | null = null;
+    if (entry.filePath) {
+      try {
+        path = (await peekDiagramFile(entry.filePath))?.path ?? null;
+      } catch {
+        path = null;
+      }
+    }
+    try {
+      const { data, warnings } = convert(entry.diagram as N2Input);
+      applyExtraFields(data, entry.diagram);
+      setN2Data(data, warnings, droppedConnections(entry.diagram as N2Input, data));
+      markUnsaved();
+      setFilePath(path);
+    } catch (err) {
+      setFileError({
+        title: "Could not restore",
+        message: `The unsaved changes to “${recoveryName(entry)}” could not be read.`,
+        detail: (err as Error).message,
+      });
+      return;
+    }
+    // Carried over to this session's own snapshot before the old one goes, so
+    // there is no moment at which neither exists.
+    try {
+      await writeRecovery(entry.diagram, path);
+      await discardRecovery(entry.id);
+    } catch {
+      // The old snapshot stays and is offered again; better twice than never.
+    }
+    navigate("/diagram");
+  };
+
+  const handleDiscardRecovery = (entry: RecoveryEntry) => {
+    if (!window.confirm(`Discard the unsaved changes to “${recoveryName(entry)}”? This can’t be undone.`)) return;
+    setRecoveries((current) => current.filter((e) => e.id !== entry.id));
+    void discardRecovery(entry.id);
+  };
 
   const handleNew = () => {
     setN2Data(new N2Data());
@@ -262,7 +314,7 @@ export default function Home() {
             the screen saying what the screen is rather than what it offers. The
             padding matches the shelf's, so the first action lines up with the
             heading beside it. */}
-        <div className="flex h-full flex-col px-5 py-7 md:py-8">
+        <div className="touch-roomy flex h-full flex-col px-5 py-7 md:py-8">
           <nav className="grid grid-cols-1 gap-2 sm:grid-cols-3 md:grid-cols-1">
             <RailAction
               label="New"
@@ -341,6 +393,7 @@ export default function Home() {
       <main className="min-h-0 flex-1">
         <div className="safe-pt safe-pb safe-pr h-full overflow-y-auto">
           <div className="px-6 py-7 md:px-8 md:py-8">
+            <RecoveredDiagrams entries={recoveries} onRestore={handleRestore} onDiscard={handleDiscardRecovery} />
             <p
               className="rise-in mb-4 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400"
               style={{ animationDelay: "120ms" }}

@@ -58,6 +58,38 @@ export interface PlatformCapabilities {
   appIcon: "none" | "running" | "installed";
 }
 
+/** Where in a native menu bar a group of commands goes. */
+export type MenuPlacement = "app" | "file" | "view" | "help" | "mode" | "arrange";
+
+/** One entry of a native menu, as the renderer describes it; see `src/utils/appMenu.ts`. */
+export interface NativeMenuEntry {
+  id: string;
+  title: string;
+  /** The key equivalent, if any. */
+  input?: string;
+  modifiers?: ("command" | "shift" | "alternate")[];
+  /** Opened by the host itself rather than sent back as a command. */
+  url?: string;
+}
+
+export interface NativeMenuGroup {
+  placement: MenuPlacement;
+  /** The title of a menu this adds to the bar; ignored for the system's own menus. */
+  title?: string;
+  /** Each section is drawn between separators. */
+  sections: NativeMenuEntry[][];
+}
+
+export interface MenuState {
+  enabled: string[];
+  checked: string[];
+  /**
+   * A text field has focus. Single-key commands stand aside then, so the key
+   * types into the field rather than running a command.
+   */
+  editingText: boolean;
+}
+
 /**
  * Thrown by file operations on a host without `fileStorage`. Reaching one is a
  * bug in the caller: guard with `hasFileStorage()` first.
@@ -122,4 +154,22 @@ export interface PlatformBridge {
   setUpdateSettings(patch: Partial<UpdateSettings>): Promise<UpdateSettings>;
   openReleasePage(): Promise<void>;
   onUpdateState(listener: (state: UpdateState) => void): () => void;
+
+  // Unsaved changes. Where the host can close the app — a window's close
+  // button, quitting, a browser tab — it holds the close while `edited` is
+  // true; a host that is only ever suspended ignores both.
+  setDocumentState(edited: boolean, name: string): void;
+  /**
+   * The user chose Save or Don't Save at the host's own prompt. The handler
+   * resolves true once the window may close: saved, or discarded. False keeps
+   * it open — a save that was cancelled or failed. Returns an unsubscribe.
+   */
+  onCloseRequested(handler: (choice: "save" | "discard") => Promise<boolean>): () => void;
+
+  // Native menu bar, on a host that draws one from the renderer's description.
+  // Elsewhere these do nothing: Electron's menu is built in the main process.
+  setAppMenu(menu: NativeMenuGroup[]): void;
+  setAppMenuState(state: MenuState): void;
+  /** A command chosen from the menu or by its key equivalent. Returns an unsubscribe. */
+  onAppMenuCommand(listener: (id: string) => void): () => void;
 }

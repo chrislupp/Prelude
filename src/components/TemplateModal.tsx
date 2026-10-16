@@ -84,7 +84,7 @@ export default function TemplateModal({
           nameInputRef={nameInputRef}
         />
 
-        <div className="mt-1 flex justify-end gap-2">
+        <div className="touch-roomy mt-1 flex justify-end gap-2">
           <button
             onClick={onClose}
             title={`Close without saving (${formatKey("escape")})`}

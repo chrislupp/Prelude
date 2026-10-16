@@ -15,6 +15,19 @@ const recent = vi.hoisted(() => ({
   list: [] as string[],
   read: vi.fn(),
   remove: vi.fn(),
+  peek: vi.fn(),
+}));
+
+const recovery = vi.hoisted(() => ({
+  list: [] as unknown[],
+  write: vi.fn(async () => {}),
+  discard: vi.fn(async () => {}),
+}));
+
+vi.mock("../utils/recovery", () => ({
+  listRecoveries: () => Promise.resolve(recovery.list),
+  writeRecovery: recovery.write,
+  discardRecovery: recovery.discard,
 }));
 
 vi.mock("../utils/diagramFile", async (importOriginal) => {
@@ -24,14 +37,18 @@ vi.mock("../utils/diagramFile", async (importOriginal) => {
     loadRecentFiles: () => Promise.resolve(recent.list),
     readDiagramFile: (path: string) => recent.read(path),
     removeRecentFile: (path: string) => recent.remove(path),
+    peekDiagramFile: (path: string) => recent.peek(path),
   };
 });
 
 import Home from "./Home";
 
 // Helper to capture the context value on the diagram page
+let pageDiagram: ReturnType<typeof useDiagram> | null = null;
 function DiagramPageSpy({ onData }: { onData: (data: unknown) => void }) {
-  const { n2Data } = useDiagram();
+  const diagram = useDiagram();
+  pageDiagram = diagram;
+  const { n2Data } = diagram;
   onData(n2Data);
   return <div data-testid="diagram-page" />;
 }
@@ -59,6 +76,71 @@ function renderHome(onData?: (data: unknown) => void) {
 
 beforeEach(() => {
   recent.list = [];
+  recovery.list = [];
+  recovery.write.mockClear();
+  recovery.discard.mockClear();
+  recent.peek.mockReset();
+  pageDiagram = null;
+});
+
+describe("Home recovery", () => {
+  const snapshot = (filePath: string | null) => ({
+    id: "old-session",
+    version: 1,
+    savedAt: "2026-10-01T12:00:00.000Z",
+    filePath,
+    diagram: { disciplines: [{ id: "aero", name: "Aero", type: "explicit" as const }] },
+  });
+
+  it("shows nothing when no earlier session left changes", async () => {
+    renderHome();
+    await screen.findByTestId("recent-empty");
+    expect(screen.queryByTestId("recovered-diagrams")).toBeNull();
+  });
+
+  it("offers changes an earlier session left unsaved, by file name", async () => {
+    recovery.list = [snapshot("/d/wing.json")];
+    renderHome();
+    expect(await screen.findByTestId("recovered-diagram")).toHaveTextContent("wing.json");
+  });
+
+  it("restores into the file it came from, with the changes still unsaved", async () => {
+    recovery.list = [snapshot("/d/wing.json")];
+    recent.peek.mockResolvedValue({ path: "/d/wing.json", content: "{}" });
+    renderHome(() => {});
+    await userEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    await screen.findByTestId("diagram-page");
+    expect(pageDiagram!.filePath).toBe("/d/wing.json");
+    expect(pageDiagram!.dirty).toBe(true);
+    expect(pageDiagram!.n2Data!.disciplines.map((d) => d.id)).toEqual(["aero"]);
+    // Carried into this session's snapshot before the old one goes.
+    expect(recovery.write).toHaveBeenCalledWith(snapshot("/d/wing.json").diagram, "/d/wing.json");
+    expect(recovery.discard).toHaveBeenCalledWith("old-session");
+    expect(recovery.write.mock.invocationCallOrder[0]).toBeLessThan(recovery.discard.mock.invocationCallOrder[0]);
+  });
+
+  it("restores as untitled when the original file is gone", async () => {
+    recovery.list = [snapshot("/d/wing.json")];
+    recent.peek.mockResolvedValue(null);
+    renderHome(() => {});
+    await userEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    await screen.findByTestId("diagram-page");
+    expect(pageDiagram!.filePath).toBeNull();
+    expect(pageDiagram!.dirty).toBe(true);
+  });
+
+  it("discards only after confirming", async () => {
+    recovery.list = [snapshot(null)];
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    renderHome();
+    const discard = await screen.findByRole("button", { name: "Discard" });
+    await userEvent.click(discard);
+    expect(recovery.discard).not.toHaveBeenCalled();
+    await userEvent.click(discard);
+    expect(recovery.discard).toHaveBeenCalledWith("old-session");
+    expect(screen.queryByTestId("recovered-diagrams")).toBeNull();
+    confirm.mockRestore();
+  });
 });
 
 describe("Home", () => {

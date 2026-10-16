@@ -7,6 +7,8 @@
 import { getPlatform } from "../platform";
 import type {
   AppIcon,
+  MenuState,
+  NativeMenuGroup,
   DirEntry,
   OpenDialogOptions,
   PlatformCapabilities,
@@ -18,6 +20,10 @@ import type {
 export type {
   AppIcon,
   DirEntry,
+  MenuPlacement,
+  MenuState,
+  NativeMenuEntry,
+  NativeMenuGroup,
   FileFilter,
   OpenDialogOptions,
   PlatformCapabilities,
@@ -103,3 +109,15 @@ export const setUpdateSettings = (patch: Partial<UpdateSettings>): Promise<Updat
 export const openReleasePage = (): Promise<void> => getPlatform().openReleasePage();
 export const onUpdateState = (listener: (state: UpdateState) => void): (() => void) =>
   getPlatform().onUpdateState(listener);
+
+/** Tells the host whether to hold a close or quit for unsaved changes. */
+export const setDocumentState = (edited: boolean, name: string): void => getPlatform().setDocumentState(edited, name);
+/** See `PlatformBridge.onCloseRequested`. */
+export const onCloseRequested = (handler: (choice: "save" | "discard") => Promise<boolean>): (() => void) =>
+  getPlatform().onCloseRequested(handler);
+
+// The native menu bar, where the host draws one; inert elsewhere.
+export const setAppMenu = (menu: NativeMenuGroup[]): void => getPlatform().setAppMenu(menu);
+export const setAppMenuState = (state: MenuState): void => getPlatform().setAppMenuState(state);
+export const onAppMenuCommand = (listener: (id: string) => void): (() => void) =>
+  getPlatform().onAppMenuCommand(listener);

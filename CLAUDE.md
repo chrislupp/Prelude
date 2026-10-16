@@ -228,6 +228,22 @@ validation/conversion, layout, SVG rendering, and export helpers.
   for a trackpad pinch. iPadOS reports a trackpad pinch to UIKit only — web
   content is never told about it, and enabling Capacitor's `zoomEnabled` to
   compensate scales the whole interface rather than the diagram.
+- The iPadOS menu bar is described in `src/utils/appMenu.ts` and drawn by
+  `PreludeMenuPlugin.swift`. A command is replayed into the page as the key
+  press it names, so the page's keyboard handler stays the only place a
+  command is implemented — add a menu entry only for a chord a page already
+  handles, and list the routes it works on. The system matches a menu key
+  equivalent before the web view sees the key, so a chord bound there and
+  not replayed stops working. A system menu with a clashing chord has to be
+  removed in `build(into:)`: Find claimed ⌘G and ⇧⌘G until it was.
+  `setNeedsRebuild()` is lazy, so a print in `buildMenu` shows only the
+  launch-time menu until the menu bar is next opened.
+- Unsaved changes are guarded in two layers. `DocumentGuard` reports the
+  dirty state to the host — Electron holds the window's close and asks with
+  a native sheet (`electron/closeGuard.ts`) — and keeps a recovery snapshot
+  per session under `recovery/` in app data, which Home offers back. Clear the
+  snapshot only once changes are saved or discarded; a renderer that
+  crashes or is ended by iPadOS leaves it for the next one.
 - `SceneDelegate` constructs the root view controller in code and never loads
   `Main.storyboard`. Native subclasses must be named there; editing the
   storyboard alone compiles and ships but never runs.

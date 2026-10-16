@@ -94,7 +94,7 @@ export default function ErrorDialog({
             ref={dismissRef}
             onClick={onDismiss}
             title={`Close this message (${formatKey("enter")})`}
-            className="mt-5 w-full rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400"
+            className="touch-roomy mt-5 w-full rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400"
             data-testid="error-dialog-dismiss"
           >
             {dismissLabel}

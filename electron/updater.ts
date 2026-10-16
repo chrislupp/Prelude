@@ -193,7 +193,12 @@ function cancelStartupCheck(): void {
   startupTimer = null;
 }
 
-export function registerUpdateIpc(): void {
+/**
+ * `beforeInstall` runs just before the app quits to install. The renderer has
+ * already asked about unsaved changes by then, and quitAndInstall closes the
+ * windows itself, so their unsaved-changes guard must stand aside.
+ */
+export function registerUpdateIpc(beforeInstall: () => void = () => {}): void {
   ipcMain.handle("app:getVersion", (event) => {
     assertTrustedSender(event);
     return app.getVersion();
@@ -216,6 +221,7 @@ export function registerUpdateIpc(): void {
 
   ipcMain.handle("updates:install", (event) => {
     assertTrustedSender(event);
+    beforeInstall();
     installUpdate();
   });
 

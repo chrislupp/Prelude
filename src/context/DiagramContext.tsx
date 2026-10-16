@@ -45,6 +45,8 @@ interface DiagramContextValue {
   setFilePath: (path: string | null) => void;
   dirty: boolean;
   markSaved: () => void;
+  /** Marks the diagram as having unsaved changes: one restored from a recovery snapshot, whose changes never were saved. */
+  markUnsaved: () => void;
   /**
    * `template` is the type to link to, given as the type itself rather than an
    * id: it may come from the library and not yet exist in this diagram, in
@@ -285,6 +287,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const markSaved = useCallback(() => setDirty(false), []);
+  const markUnsaved = useCallback(() => setDirty(true), []);
 
   // markDirty=false is for view manipulation (collapse/expand, applying a
   // view): like code folding in an editor, it's undoable and written on the
@@ -844,7 +847,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, loopThroughSolver, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, markSaved, markUnsaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, loopThroughSolver, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
       {children}
     </DiagramContext.Provider>
   );

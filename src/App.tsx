@@ -8,6 +8,9 @@ import { ThemeProvider } from "./context/ThemeContext";
 import { UpdateProvider } from "./context/UpdateContext";
 import UpdateNotice from "./components/UpdateNotice";
 import TooltipLayer from "./components/TooltipLayer";
+import DocumentGuard from "./components/DocumentGuard";
+import AppMenuBridge from "./components/AppMenuBridge";
+import ErrorBoundary from "./components/ErrorBoundary";
 import Home from "./pages/Home";
 import N2Diagram from "./pages/N2Diagram";
 import TypeEditor from "./pages/TypeEditor";
@@ -22,13 +25,17 @@ function App() {
           <DiagramStyleProvider>
             <DiagramProvider>
               <main className="h-screen w-screen">
-                <Routes>
-                  <Route path="/" element={<Home />} />
-                  <Route path="/diagram" element={<N2Diagram />} />
-                  <Route path="/types" element={<TypeEditor />} />
-                  <Route path="/library" element={<LibraryEditor />} />
-                  <Route path="/settings" element={<Settings />} />
-                </Routes>
+                <ErrorBoundary>
+                  <Routes>
+                    <Route path="/" element={<Home />} />
+                    <Route path="/diagram" element={<N2Diagram />} />
+                    <Route path="/types" element={<TypeEditor />} />
+                    <Route path="/library" element={<LibraryEditor />} />
+                    <Route path="/settings" element={<Settings />} />
+                  </Routes>
+                </ErrorBoundary>
+                <DocumentGuard />
+                <AppMenuBridge />
                 <UpdateNotice />
                 <TooltipLayer />
               </main>

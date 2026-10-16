@@ -16,6 +16,9 @@ function fakeElectronAPI() {
     getAppIcon: vi.fn(async () => "dark"),
     setAppIcon: vi.fn(async (icon: string) => icon),
     onUpdateState: vi.fn(() => () => {}),
+    setDocumentState: vi.fn(async () => undefined),
+    resolveClose: vi.fn(async () => undefined),
+    onCloseRequested: vi.fn((_listener: (choice: "save" | "discard") => void) => () => {}),
   };
 }
 
@@ -101,6 +104,19 @@ describe("web bridge", () => {
   it("reports an empty version rather than rejecting", async () => {
     await expect(getPlatform().getAppVersion()).resolves.toBe("");
   });
+
+  it("holds the tab with the browser's prompt only while there are unsaved changes", () => {
+    const platform = getPlatform();
+    const unload = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    platform.setDocumentState(true, "wing.json");
+    expect(unload()).toBe(true);
+    platform.setDocumentState(false, "wing.json");
+    expect(unload()).toBe(false);
+  });
 });
 
 describe("electron bridge", () => {
@@ -128,6 +144,29 @@ describe("electron bridge", () => {
     await expect(getPlatform().getAppIcon()).resolves.toBe("dark");
     await expect(getPlatform().setAppIcon("light")).resolves.toBe("light");
     expect(api.setAppIcon).toHaveBeenCalledWith("light");
+  });
+
+  it("reports unsaved changes to the main process", () => {
+    const api = fakeElectronAPI();
+    installElectronAPI(api);
+    getPlatform().setDocumentState(true, "wing.json");
+    expect(api.setDocumentState).toHaveBeenCalledWith(true, "wing.json");
+  });
+
+  it("answers every close request, false when the handler throws", async () => {
+    const api = fakeElectronAPI();
+    installElectronAPI(api);
+    const handler = vi.fn(async (choice: "save" | "discard") => {
+      if (choice === "save") throw new Error("boom");
+      return true;
+    });
+    getPlatform().onCloseRequested(handler);
+    const listener = api.onCloseRequested.mock.calls[0][0];
+
+    listener("discard");
+    await vi.waitFor(() => expect(api.resolveClose).toHaveBeenLastCalledWith(true));
+    listener("save");
+    await vi.waitFor(() => expect(api.resolveClose).toHaveBeenLastCalledWith(false));
   });
 
   it("delegates to the preload API", async () => {

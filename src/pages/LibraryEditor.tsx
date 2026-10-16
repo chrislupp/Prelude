@@ -341,7 +341,7 @@ export default function LibraryEditor() {
 
   return (
     <div className="flex h-full flex-col bg-chrome-950">
-      <div className="flex shrink-0 items-center justify-between border-b border-chrome-700 bg-chrome-900 px-6 py-4">
+      <div className="touch-roomy flex shrink-0 items-center justify-between border-b border-chrome-700 bg-chrome-900 px-6 py-4">
         <div className="flex items-center gap-4">
           <h1 className="text-xl font-semibold text-chrome-100">Library</h1>
           <div role="tablist" aria-label="Library section" className="flex items-center gap-0.5 rounded-lg bg-chrome-950 p-0.5">
@@ -395,7 +395,7 @@ export default function LibraryEditor() {
               onClick={startNew}
               disabled={!editable}
               title={editable ? "Define a new element type (N)" : "Available in the desktop app"}
-              className="h-7 shrink-0 rounded-md bg-accent-500 px-3 text-xs font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
+              className="touch-roomy h-7 shrink-0 rounded-md bg-accent-500 px-3 text-xs font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
               data-testid="new-library-type-btn"
             >
               New Type
