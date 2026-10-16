@@ -22,6 +22,7 @@ import { elementTypeLabel } from "../utils/elementTypeLabels";
 import { hasFileStorage } from "../utils/desktop";
 import { formatKey } from "../utils/shortcuts";
 import { N2Template } from "mdo-n2";
+import LargerScreenNotice from "../components/LargerScreenNotice";
 
 /** Which half of the library is open. */
 type LibraryTab = "types" | "groups";
@@ -341,6 +342,7 @@ export default function LibraryEditor() {
 
   return (
     <div className="flex h-full flex-col bg-chrome-950">
+      <LargerScreenNotice what="The library" />
       <div className="touch-roomy flex shrink-0 items-center justify-between border-b border-chrome-700 bg-chrome-900 px-6 py-4">
         <div className="flex items-center gap-4">
           <h1 className="text-xl font-semibold text-chrome-100">Library</h1>

@@ -49,6 +49,8 @@ import { isProcessStep, mergeRepeats, stepsFor } from "../utils/processSteps";
 import type { Box, CameraTransform } from "../utils/camera";
 import { createWheelNavigationClassifier, wheelZoomFactor } from "../utils/wheelNavigation";
 import { isActionChord } from "../utils/shortcuts";
+import { useCompactLayout } from "../hooks/useCompactLayout";
+import { CHROME_GAP, useCollidesLeft, useWrapsAbove } from "../hooks/useClearance";
 import {
   styleContainerBoundaries,
   recolorForDarkCanvas,
@@ -145,6 +147,9 @@ function homeTransform(data: N2Data, width: number, height: number): d3.ZoomTran
 
 /** Long enough not to fire on a tap, short enough not to feel stuck. */
 const LONG_PRESS_MS = 500;
+
+/** The modes that change the diagram, and so the ones a compact screen leaves out. */
+const EDIT_MODES: ReadonlySet<ToolMode> = new Set(["select", "connections", "processes"]);
 
 /** The toolbar strip plus its gap: what a fit leaves clear on the left. */
 const TOOLBAR_INSET = 60;
@@ -267,6 +272,19 @@ export default function N2Diagram() {
   // The panel hangs from the toolbar's top edge; measured, since the toolbar
   // is centered and its height depends on the pointer (touch-roomy)
   const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const viewControlsRef = useRef<HTMLDivElement | null>(null);
+  // A short screen (the iPhone Duo's inner display in landscape) has no room
+  // for the touch-sized toolbar above the zoom bar, so it splits in two
+  const toolbarWrapped = useWrapsAbove(toolbarRef, viewControlsRef);
+  // Wrapped, the toolbar is wider than the fixed offsets the Problems panel,
+  // the Views flyout, and a fit assume, so they take its measured edge instead
+  const [toolbarRight, setToolbarRight] = useState<number | undefined>(undefined);
+  const toolbarRightRef = useRef(toolbarRight);
+  toolbarRightRef.current = toolbarRight;
+  useLayoutEffect(() => {
+    const right = toolbarWrapped ? toolbarRef.current?.getBoundingClientRect().right : undefined;
+    setToolbarRight(right && right > 0 ? right + CHROME_GAP : undefined);
+  }, [toolbarWrapped]);
   const [toolbarTop, setToolbarTop] = useState<number | undefined>(undefined);
   useLayoutEffect(() => {
     if (!problemsOpen) return;
@@ -278,7 +296,7 @@ export default function N2Diagram() {
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [problemsOpen]);
+  }, [problemsOpen, toolbarWrapped]);
   // Set when the panel opened an editor — the connection popover or the
   // process editor — so closing it hands the keyboard back to the list
   const openedFromPanelRef = useRef(false);
@@ -296,6 +314,38 @@ export default function N2Diagram() {
     toolModeRef.current = toolMode;
     if (toolMode !== "select") setSelectedIds([]);
   }, [toolMode]);
+
+  // A screen too small to edit on (the folded iPhone Duo) is view-only. Folding
+  // mid-edit drops to pan and keeps the mode, so unfolding puts it back —
+  // unless a mode was chosen in between, which is the newer intent.
+  const compact = useCompactLayout();
+  const compactRef = useRef(compact);
+  compactRef.current = compact;
+  const foldedFromRef = useRef<ToolMode | null>(null);
+  useEffect(() => {
+    if (compact) {
+      if (EDIT_MODES.has(toolModeRef.current)) {
+        foldedFromRef.current = toolModeRef.current;
+        setToolMode("pan");
+      }
+      return;
+    }
+    const resume = foldedFromRef.current;
+    foldedFromRef.current = null;
+    if (resume && toolModeRef.current === "pan") setToolMode(resume);
+  }, [compact]);
+  const changeToolMode = (mode: ToolMode) => {
+    if (compactRef.current && EDIT_MODES.has(mode)) return;
+    foldedFromRef.current = null;
+    setToolMode(mode);
+  };
+  const changeToolModeRef = useRef(changeToolMode);
+  changeToolModeRef.current = changeToolMode;
+
+  // Like the selection and process bars, the hint leaves the bottom edge to
+  // the zoom bar on a screen too narrow for both
+  const connectionsHintRef = useRef<HTMLDivElement | null>(null);
+  const connectionsHintAtTop = useCollidesLeft(connectionsHintRef, viewControlsRef);
 
   // Drop selected elements that were hidden (collapse) or removed
   useEffect(() => {
@@ -456,13 +506,20 @@ export default function N2Diagram() {
   const toggleProblemsRef = useRef(toggleProblems);
   toggleProblemsRef.current = toggleProblems;
 
+  /** Left edge of the canvas area the toolbar leaves uncovered, in svg pixels. */
+  const toolbarInset = (): number => {
+    const right = toolbarRightRef.current;
+    const svg = svgRef.current;
+    return right !== undefined && svg ? right - svg.getBoundingClientRect().left : TOOLBAR_INSET;
+  };
+
   /** Left edge of the canvas area the panel leaves uncovered, in svg pixels. */
   const panelInset = (): number => {
     const svg = svgRef.current;
     const panel = problemsPanelRef.current;
-    if (!svg || !panel) return TOOLBAR_INSET;
+    if (!svg || !panel) return toolbarInset();
     const right = panel.getBoundingClientRect().right - svg.getBoundingClientRect().left;
-    return right > 0 ? right + 8 : TOOLBAR_INSET;
+    return right > 0 ? right + 8 : toolbarInset();
   };
 
   /** Opens the connection popover over a cell, as seen through `transform`. */
@@ -663,6 +720,7 @@ export default function N2Diagram() {
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
+        if (compactRef.current) return;
         // Mid-draft, Cmd+Z takes back the last clicked step, not a diagram edit
         if (!e.shiftKey && toolModeRef.current === "processes" && draftStepsRef.current.length > 0) {
           setDraftSteps((s) => s.slice(0, -1));
@@ -729,12 +787,12 @@ export default function N2Diagram() {
           return;
         }
       }
-      if (e.key === "a") setToolMode("select");
-      if (e.key === "v") setToolMode("pan");
-      if (e.key === "c") setToolMode("connections");
-      if (e.key === "x") setToolMode("processes");
-      if (e.key === "e") setToolMode("export");
-      if (e.key === "t") navigate("/types");
+      if (e.key === "a") changeToolModeRef.current("select");
+      if (e.key === "v") changeToolModeRef.current("pan");
+      if (e.key === "c") changeToolModeRef.current("connections");
+      if (e.key === "x") changeToolModeRef.current("processes");
+      if (e.key === "e") changeToolModeRef.current("export");
+      if (e.key === "t" && !compactRef.current) navigate("/types");
       // Shift alone zooms too: no modifier claims it on any host.
       if (e.shiftKey && (e.key === "+" || e.key === "=")) {
         e.preventDefault();
@@ -2104,7 +2162,7 @@ export default function N2Diagram() {
     if (bbox.width === 0 || bbox.height === 0) return;
 
     // Centered in the area right of the toolbar strip and its gap
-    const fit = fitTransform(bbox, { width: svg.clientWidth, height: svg.clientHeight }, { insetLeft: TOOLBAR_INSET, padding: 40 });
+    const fit = fitTransform(bbox, { width: svg.clientWidth, height: svg.clientHeight }, { insetLeft: toolbarInset(), padding: 40 });
     svgSelection.interrupt();
     svgSelection.transition().duration(700).ease(appleEase).call(zoomBehavior.transform, toZoomTransform(fit));
   };
@@ -2629,7 +2687,9 @@ export default function N2Diagram() {
       />
       <Toolbar
         activeMode={toolMode}
-        onModeChange={setToolMode}
+        onModeChange={changeToolMode}
+        compact={compact}
+        wrapped={toolbarWrapped}
         onSave={() => handleSave(false)}
         dirty={dirty}
         onHome={handleHome}
@@ -2647,6 +2707,7 @@ export default function N2Diagram() {
         <ProblemsPanel
           panelRef={problemsPanelRef}
           anchorTop={toolbarTop}
+          anchorLeft={toolbarRight}
           problems={problems}
           activeKey={activeProblemKey}
           onActivate={(problem, depth) => revealProblem(problem, depth)}
@@ -2655,10 +2716,13 @@ export default function N2Diagram() {
           onDismissOpened={dismissOpenWarnings}
           onEscape={handleProblemsEscape}
           onClose={closeProblems}
+          readOnly={compact}
         />
       )}
       {toolMode !== "export" && (
         <ViewControls
+          rootRef={viewControlsRef}
+          flyoutLeft={toolbarRight !== undefined && viewControlsRef.current ? toolbarRight - viewControlsRef.current.getBoundingClientRect().left : undefined}
           open={viewsOpen}
           onOpenChange={(open) => {
             setViewsOpen(open);
@@ -2781,6 +2845,7 @@ export default function N2Diagram() {
           onRemoveSelection={(id) => setSelectedIds((s) => s.filter((i) => i !== id))}
           onClear={() => setSelectedIds([])}
           onSaveGroup={savableGroupId ? () => requestSaveGroup(savableGroupId) : undefined}
+          avoidRef={viewControlsRef}
         />
       )}
       <SaveGroupModal
@@ -2856,6 +2921,7 @@ export default function N2Diagram() {
           onRemoveStep={(i) => setDraftSteps((s) => s.filter((_, k) => k !== i))}
           onCommit={commitDraft}
           onCancel={() => setDraftSteps([])}
+          avoidRef={viewControlsRef}
         />
       )}
       {toolMode === "export" && (
@@ -2879,8 +2945,15 @@ export default function N2Diagram() {
           onCancel={() => setToolMode("pan")}
         />
       )}
+      {compact && toolMode === "pan" && (
+        // At the top: the zoom controls own the bottom edge of a narrow screen
+        <div className="safe-t pointer-events-none absolute left-1/2 top-4 -translate-x-1/2 whitespace-nowrap rounded-full border border-chrome-700 bg-chrome-900/90 px-4 py-2 text-xs text-chrome-200 shadow-lg shadow-black/30 backdrop-blur" data-testid="compact-hint">
+          {/* Not "unfold": an iPhone that does not fold, or Slide Over, is compact too */}
+          View only — <span className="font-semibold text-accent-400">edit on a larger screen</span>
+        </div>
+      )}
       {toolMode === "connections" && (
-        <div className="safe-b pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 rounded-full border border-chrome-700 bg-chrome-900/90 px-4 py-2 text-xs text-chrome-200 shadow-lg shadow-black/30 backdrop-blur">
+        <div ref={connectionsHintRef} className={`pointer-events-none absolute ${connectionsHintAtTop ? "safe-t top-4" : "safe-b bottom-6"} left-1/2 -translate-x-1/2 rounded-full border border-chrome-700 bg-chrome-900/90 px-4 py-2 text-xs text-chrome-200 shadow-lg shadow-black/30 backdrop-blur`}>
           Click a cell to connect <span className="font-semibold text-accent-400">row → column</span>
         </div>
       )}

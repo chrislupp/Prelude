@@ -82,15 +82,18 @@ export default function Settings() {
   }, []);
 
   return (
-    <div className="flex h-full w-full bg-chrome-900">
+    // Below md the rail stacks above the panel, as Home's does — beside it, a
+    // folded iPhone Duo would leave the panel a column a few words wide. The
+    // screen edges each pane meets change with it, so the insets do too.
+    <div className="flex h-full w-full flex-col bg-chrome-900 md:flex-row">
       {/* The safe-area helpers set the padding of the edge they name, so they
           have to be the only padding on it — a `px`/`py` beside them is
           silently dropped. The rail's own padding goes on the wrapper inside. */}
       <nav
         aria-label="Settings sections"
-        className="safe-pt safe-pb safe-pl w-64 shrink-0 overflow-y-auto border-r border-chrome-700"
+        className="safe-pt safe-pl max-md:safe-pr md:safe-pb shrink-0 overflow-y-auto border-b border-chrome-700 md:w-64 md:border-b-0 md:border-r"
       >
-        <div className="flex flex-col px-4 py-5">
+        <div className="flex flex-col px-4 py-3 md:py-5">
           {/* The way out sits above the page's own name, the way a back control
               sits above the title of the thing it leaves. Nothing is drawn
               between them — the empty rail is the separation, as it is on the
@@ -119,11 +122,11 @@ export default function Settings() {
             <span className="truncate">{back.label}</span>
           </button>
 
-          <h1 className="mb-2.5 mt-8 px-3 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">
+          <h1 className="mb-2.5 mt-3 px-3 md:mt-8 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">
             Settings
           </h1>
 
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap gap-1 md:flex-col">
             {SECTIONS.map((s) => (
               <button
                 key={s.id}
@@ -148,8 +151,8 @@ export default function Settings() {
           style preview wants — so a wide window puts the panel in the middle of
           the room rather than banking it against the rail with the rest of the
           screen left empty. */}
-      <div className="safe-pt safe-pb safe-pr min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-6xl px-10 py-10">{PANELS[section]}</div>
+      <div className="safe-pb safe-pr max-md:safe-pl md:safe-pt min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-6xl px-5 py-6 md:px-10 md:py-10">{PANELS[section]}</div>
       </div>
     </div>
   );

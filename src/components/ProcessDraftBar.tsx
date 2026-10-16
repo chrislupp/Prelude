@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { useRef, type RefObject } from "react";
 import { formatActionShortcut, formatKey } from "../utils/shortcuts";
+import { useCollidesLeft } from "../hooks/useClearance";
 
 export interface DraftStep {
   id: string;
@@ -15,12 +17,17 @@ interface ProcessDraftBarProps {
   onRemoveStep: (index: number) => void;
   onCommit: () => void;
   onCancel: () => void;
+  /** The zoom bar: on a screen too narrow for both, this bar moves to the top edge. */
+  avoidRef?: RefObject<HTMLElement | null>;
 }
 
-export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveStep, onCommit, onCancel }: ProcessDraftBarProps) {
+export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveStep, onCommit, onCancel, avoidRef }: ProcessDraftBarProps) {
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const atTop = useCollidesLeft(barRef, avoidRef);
   return (
     <div
-      className="touch-roomy safe-b fixed bottom-6 left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-xl border border-chrome-700 bg-chrome-900/95 px-4 py-2.5 shadow-2xl shadow-black/50 backdrop-blur"
+      ref={barRef}
+      className={`touch-roomy fixed ${atTop ? "safe-t top-4" : "safe-b bottom-6"} left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-xl border border-chrome-700 bg-chrome-900/95 px-4 py-2.5 shadow-2xl shadow-black/50 backdrop-blur`}
       data-testid="process-draft-bar"
     >
       {steps.length === 0 ? (

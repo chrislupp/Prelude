@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import SelectionBar from "./SelectionBar";
+import { resetPointerKind } from "../hooks/usePointerKind";
 
 const noop = () => {};
 
@@ -25,6 +26,16 @@ const twoSelected = [
 ];
 
 describe("SelectionBar", () => {
+  afterEach(() => resetPointerKind());
+
+  it("says long-press once the input is a finger, and the click again for a mouse", () => {
+    renderBar();
+    fireEvent.pointerDown(window, { pointerType: "touch" });
+    expect(screen.getByText(/Long-press elements to select them/)).toBeInTheDocument();
+    fireEvent.pointerMove(window, { pointerType: "mouse" });
+    expect(screen.getByText(/Ctrl-click elements to select them/)).toBeInTheDocument();
+  });
+
   // jsdom reports no platform, which is not an Apple one, so the hint names
   // the modifier a PC keyboard has.
   it("shows the action-click hint when nothing is selected", () => {

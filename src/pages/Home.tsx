@@ -297,7 +297,8 @@ export default function Home() {
   return (
     // Two panes, each scrolling itself: the rail holds what you can do, the
     // shelf holds what you have already done. Below `md` the rail stacks on top,
-    // where its actions spread across the width instead of down it.
+    // where its actions spread across the width instead of down it — and the
+    // screen edges each pane meets change with it, so the insets do too.
     <div className="flex h-full w-full flex-col overflow-hidden bg-chrome-950 md:flex-row">
       {fileError && (
         <ErrorDialog
@@ -308,7 +309,7 @@ export default function Home() {
         />
       )}
 
-      <aside className="safe-pt safe-pb safe-pl shrink-0 overflow-y-auto border-b border-chrome-800 bg-chrome-900 md:w-72 md:border-b-0 md:border-r">
+      <aside className="safe-pt safe-pl max-md:safe-pr md:safe-pb shrink-0 overflow-y-auto border-b border-chrome-800 bg-chrome-900 md:w-72 md:border-b-0 md:border-r">
         {/* No wordmark at the head of the rail: the window title bar already
             carries the app's name, and repeating it here would spend the top of
             the screen saying what the screen is rather than what it offers. The
@@ -391,7 +392,7 @@ export default function Home() {
       </aside>
 
       <main className="min-h-0 flex-1">
-        <div className="safe-pt safe-pb safe-pr h-full overflow-y-auto">
+        <div className="safe-pb safe-pr max-md:safe-pl md:safe-pt h-full overflow-y-auto">
           <div className="px-6 py-7 md:px-8 md:py-8">
             <RecoveredDiagrams entries={recoveries} onRestore={handleRestore} onDiscard={handleDiscardRecovery} />
             <p

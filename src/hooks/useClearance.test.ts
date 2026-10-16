@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { act, renderHook } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { useCollidesLeft, useWrapsAbove } from "./useClearance";
+
+/** An element whose box is whatever `box` currently says. */
+function boxed(box: { left: number; top: number; width: number; height: number }) {
+  const el = document.createElement("div");
+  el.getBoundingClientRect = () => {
+    const { left, top, width, height } = box;
+    return { left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) };
+  };
+  return { current: el };
+}
+
+describe("useWrapsAbove", () => {
+  it("stays one column while the column clears what is below it", () => {
+    const column = boxed({ left: 16, top: 100, width: 58, height: 400 });
+    const below = boxed({ left: 16, top: 560, width: 330, height: 50 });
+    const { result } = renderHook(() => useWrapsAbove(column, below));
+    expect(result.current).toBe(false);
+  });
+
+  it("wraps once the column runs into what is below it", () => {
+    // The iPhone Duo's inner screen in landscape: 669 pt tall
+    const column = boxed({ left: 16, top: 7, width: 58, height: 656 });
+    const below = boxed({ left: 16, top: 559, width: 330, height: 53 });
+    const { result } = renderHook(() => useWrapsAbove(column, below));
+    expect(result.current).toBe(true);
+  });
+
+  it("goes back to one column when a resize makes room", () => {
+    const columnBox = { left: 16, top: 7, width: 58, height: 656 };
+    const belowBox = { left: 16, top: 559, width: 330, height: 53 };
+    const { result } = renderHook(() => useWrapsAbove(boxed(columnBox), boxed(belowBox)));
+    expect(result.current).toBe(true);
+    Object.assign(columnBox, { top: 100 });
+    Object.assign(belowBox, { top: 900 });
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(result.current).toBe(false);
+  });
+
+  it("decides nothing where nothing is laid out", () => {
+    const empty = boxed({ left: 0, top: 0, width: 0, height: 0 });
+    const { result } = renderHook(() => useWrapsAbove(empty, empty));
+    expect(result.current).toBe(false);
+  });
+});
+
+describe("useCollidesLeft", () => {
+  const zoomBar = { left: 16, top: 559, width: 330, height: 53 };
+
+  it("is false while a centered bar clears the zoom bar", () => {
+    const { result } = renderHook(() => useCollidesLeft(boxed({ left: 500, top: 600, width: 300, height: 44 }), boxed(zoomBar)));
+    expect(result.current).toBe(false);
+  });
+
+  it("is true once the bar reaches over the zoom bar", () => {
+    const { result } = renderHook(() => useCollidesLeft(boxed({ left: 245, top: 600, width: 460, height: 44 }), boxed(zoomBar)));
+    expect(result.current).toBe(true);
+  });
+
+  it("is false with no zoom bar to avoid", () => {
+    const { result } = renderHook(() => useCollidesLeft(boxed({ left: 245, top: 600, width: 460, height: 44 }), undefined));
+    expect(result.current).toBe(false);
+  });
+});

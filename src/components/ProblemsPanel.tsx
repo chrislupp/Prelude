@@ -30,6 +30,16 @@ interface ProblemsPanelProps {
    * moving every row. Without it the panel centers on the toolbar's axis.
    */
   anchorTop?: number;
+  /**
+   * The toolbar's right edge plus a gap, in pixels, once it has wrapped into
+   * two columns and `left-20` would sit on the second one.
+   */
+  anchorLeft?: number;
+  /**
+   * A screen too small to edit on: rows still show the problem and what its
+   * fix would do, but nothing opens an editor or applies a fix.
+   */
+  readOnly?: boolean;
 }
 
 // The accent ring the app's inputs take on focus, instead of the platform's
@@ -160,7 +170,7 @@ function SectionHeading({ title, count, children }: { title: ReactNode; count: n
  * and outlines it, in whatever mode you are in. Arrowing through the list only
  * pans; clicking, or Enter, also expands a collapsed group in the way.
  */
-export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen, onFix, onDismissOpened, onEscape, onClose, panelRef, anchorTop }: ProblemsPanelProps) {
+export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen, onFix, onDismissOpened, onEscape, onClose, panelRef, anchorTop, anchorLeft, readOnly = false }: ProblemsPanelProps) {
   const [notesOpen, setNotesOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -224,14 +234,14 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
       case "Enter":
         // preventDefault below also keeps a focused row from firing its click.
         // Opening reveals fully on the way, so it is one or the other.
-        if (current?.open) onOpen(current);
+        if (current?.open && !readOnly) onOpen(current);
         else if (current) onActivate(current, "full");
         break;
       // Only for fixes that take something away. The rest — Repair, Expand,
       // Add a solver, Renumber — are the row's buttons, reached with Tab.
       case "Delete":
       case "Backspace":
-        if (current?.fix && isRemoval(current.fix)) onFix(current);
+        if (current?.fix && isRemoval(current.fix) && !readOnly) onFix(current);
         break;
       case "Escape":
         onEscape();
@@ -251,10 +261,12 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
 
   const renderRow = (problem: Problem) => {
     const isActive = problem.key === activeKey;
-    const open = problem.open;
-    const fix = problem.fix;
+    const open = readOnly ? undefined : problem.open;
+    const fix = readOnly ? undefined : problem.fix;
     const destructive = fix !== undefined && isRemoval(fix);
-    const fixText = fix ? (problem.fixText ?? FIX_LABEL[fix.kind]) : null;
+    // Described even where it cannot be applied, so the folded screen still
+    // says what unfolding would let you do
+    const fixText = problem.fix ? (problem.fixText ?? FIX_LABEL[problem.fix.kind]) : null;
     const actionCount = (open ? 1 : 0) + (fix ? 1 : 0);
     // Hidden actions are also untouchable: on a touch screen an invisible
     // button would still take a tap meant for the row.
@@ -422,7 +434,11 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
 
   const nothingSerious = errors.length === 0 && warnings.length === 0 && opened.length === 0;
   // The bottom margin keeps it clear of the view-controls pill and the mode bars
-  const anchorStyle = anchorTop !== undefined ? { top: anchorTop, maxHeight: `calc(100vh - ${anchorTop}px - 6rem)` } : undefined;
+  const anchorStyle = {
+    ...(anchorTop !== undefined ? { top: anchorTop, maxHeight: `calc(100vh - ${anchorTop}px - 6rem)` } : {}),
+    // Measured from the toolbar, so the safe-area inset is already in it
+    ...(anchorLeft !== undefined ? { left: anchorLeft, marginLeft: 0, maxWidth: `calc(100vw - ${anchorLeft}px - 1rem - var(--safe-right))` } : {}),
+  };
 
   return (
     <div
@@ -430,7 +446,7 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
       tabIndex={-1}
       onKeyDown={handleKeyDown}
       style={anchorStyle}
-      className={`flyout-in safe-l fixed left-20 z-40 flex w-80 flex-col rounded-xl border border-chrome-700 bg-chrome-900/95 shadow-2xl shadow-black/50 outline-none backdrop-blur ${
+      className={`flyout-in safe-l fixed left-20 z-40 flex w-80 max-w-[calc(100vw-6rem-var(--safe-left)-var(--safe-right))] flex-col rounded-xl border border-chrome-700 bg-chrome-900/95 shadow-2xl shadow-black/50 outline-none backdrop-blur ${
         anchorTop !== undefined ? "" : "top-1/2 max-h-[min(70vh,calc(100vh-9rem))] -translate-y-1/2"
       }`}
       role="region"
