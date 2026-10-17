@@ -31,8 +31,8 @@ interface ProblemsPanelProps {
    */
   anchorTop?: number;
   /**
-   * The toolbar's right edge plus a gap, in pixels, once it has wrapped into
-   * two columns and `left-20` would sit on the second one.
+   * Where the toolbar stands in a strip on the left-hand edge: the panel
+   * opens beside it, this many pixels in from that edge.
    */
   anchorLeft?: number;
   /**

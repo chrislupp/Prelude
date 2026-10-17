@@ -30,11 +30,6 @@ interface ViewControlsProps {
   /** The pill itself, for chrome that keeps clear of it. */
   rootRef?: Ref<HTMLDivElement>;
   /**
-   * Where the flyout starts, in pixels from the pill's left edge, when the
-   * toolbar has wrapped into two columns and `left-14` would sit on them.
-   */
-  flyoutLeft?: number;
-  /**
    * Where the pill starts, in pixels from the window's left edge, when the
    * toolbar stands in a strip on that edge and `left-4` would sit on it.
    */
@@ -52,7 +47,7 @@ const pillBtn = "rounded-md p-1.5 text-chrome-300 transition-colors hover:bg-chr
  * views. Click a row to glide there, "+" captures the current view instantly,
  * the hover actions recapture/rename/delete, double-click renames.
  */
-export default function ViewControls({ views, activeViewId, onSave, onLoad, onUpdate, onRename, onDelete, zoomLevel = 1, onZoomChange, onResetView, onFitToScreen, open: openProp, onOpenChange, rootRef, flyoutLeft, pillLeft }: ViewControlsProps) {
+export default function ViewControls({ views, activeViewId, onSave, onLoad, onUpdate, onRename, onDelete, zoomLevel = 1, onZoomChange, onResetView, onFitToScreen, open: openProp, onOpenChange, rootRef, pillLeft }: ViewControlsProps) {
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
   const setOpen = (next: boolean | ((o: boolean) => boolean)) => {
@@ -105,10 +100,10 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
 
   return (
     <div ref={rootRef} style={pillLeft !== undefined ? { left: pillLeft, marginLeft: 0 } : undefined} className="safe-b safe-l fixed bottom-6 left-4 z-40" data-testid="view-controls">
-      {/* left-14 keeps the flyout clear of the vertical toolbar column */}
+      {/* left-14 keeps the flyout clear of the vertical toolbar column; beside a strip, the pill already is */}
       {open && (
         <div
-          style={flyoutLeft !== undefined ? { left: flyoutLeft } : undefined}
+          style={pillLeft !== undefined ? { left: 0 } : undefined}
           className="flyout-in absolute bottom-full left-14 mb-2 w-64 origin-bottom-left rounded-xl border border-chrome-700 bg-chrome-900/95 shadow-2xl shadow-black/50 backdrop-blur"
           data-testid="views-panel"
         >

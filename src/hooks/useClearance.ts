@@ -24,26 +24,27 @@ function laidOut(ref: RefObject<HTMLElement | null> | undefined): DOMRect | null
 }
 
 /**
- * True while a vertical column, laid out in one column, would run down into
- * `below`. A short screen (the iPhone Duo's inner display in landscape is
- * 669 pt) has no room for the whole touch-sized toolbar above the zoom bar.
+ * True while a vertical column would run down into `below`. A short window
+ * has no room for the whole touch-sized toolbar above the zoom bar, and the
+ * toolbar is then laid out some other way.
  *
- * Measured only in one column: a resize drops back to it and measures again,
- * before paint, so a screen that grew gets the single column back.
+ * Measured only while false, with the column laid out: a resize goes back to
+ * false and measures again, before paint, so a window that grew gets the
+ * column back.
  */
-export function useWrapsAbove(column: RefObject<HTMLElement | null>, below: RefObject<HTMLElement | null>): boolean {
-  const [wrapped, setWrapped] = useState(false);
+export function useRunsInto(column: RefObject<HTMLElement | null>, below: RefObject<HTMLElement | null>): boolean {
+  const [runs, setRuns] = useState(false);
   const tick = useResizeTick();
-  useLayoutEffect(() => setWrapped(false), [tick]);
+  useLayoutEffect(() => setRuns(false), [tick]);
   useLayoutEffect(() => {
-    if (wrapped) return;
+    if (runs) return;
     const a = laidOut(column);
     const b = laidOut(below);
     // Nothing to collide with (export hides the zoom bar): keep what was decided
     if (!a || !b) return;
-    if (a.bottom + CHROME_GAP > b.top) setWrapped(true);
+    if (a.bottom + CHROME_GAP > b.top) setRuns(true);
   });
-  return wrapped;
+  return runs;
 }
 
 /**

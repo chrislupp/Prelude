@@ -50,8 +50,8 @@ import type { Box, CameraTransform } from "../utils/camera";
 import { createWheelNavigationClassifier, wheelZoomFactor } from "../utils/wheelNavigation";
 import { isActionChord } from "../utils/shortcuts";
 import { useCompactLayout } from "../hooks/useCompactLayout";
-import { CHROME_GAP, useBarPlacement, useResizeTick, useWrapsAbove, type BarLanes } from "../hooks/useClearance";
-import { useBarStrip } from "../hooks/useBarStrip";
+import { CHROME_GAP, useBarPlacement, useResizeTick, useRunsInto, type BarLanes } from "../hooks/useClearance";
+import { useBarStrip, type BarStrip } from "../hooks/useBarStrip";
 import {
   styleContainerBoundaries,
   recolorForDarkCanvas,
@@ -162,6 +162,8 @@ const EDIT_MODES: ReadonlySet<ToolMode> = new Set(["select", "connections", "pro
 
 /** The toolbar strip plus its gap: what a fit leaves clear on the left. */
 const TOOLBAR_INSET = 60;
+/** The strip a window too short for the toolbar's one column puts it in. */
+const SHORT_WINDOW_STRIP: BarStrip = { side: "left", systemTop: null };
 
 const toZoomTransform = (t: CameraTransform) => d3.zoomIdentity.translate(t.x, t.y).scale(t.k);
 
@@ -284,8 +286,12 @@ export default function N2Diagram() {
   const viewControlsRef = useRef<HTMLDivElement | null>(null);
   const resizes = useResizeTick();
   // On a device that keeps toolbars in a strip along one edge (iPhone Duo),
-  // the toolbar stands there, and the chrome around it keeps clear of it
-  const strip = useBarStrip();
+  // the toolbar stands there. A window too short for the one column above the
+  // zoom bar gets the same strip on the left, never a second column. Either
+  // way the chrome around it keeps clear of it.
+  const deviceStrip = useBarStrip();
+  const tooShort = useRunsInto(toolbarRef, viewControlsRef) && !deviceStrip;
+  const strip = deviceStrip ?? (tooShort ? SHORT_WINDOW_STRIP : null);
   const stripRef = useRef(strip);
   stripRef.current = strip;
   const [stripInset, setStripInset] = useState<number | undefined>(undefined);
@@ -300,18 +306,6 @@ export default function N2Diagram() {
     }
     setStripInset(strip.side === "right" ? window.innerWidth - rect.left + CHROME_GAP : rect.right + CHROME_GAP);
   }, [strip, resizes]);
-  // A short screen has no room for the touch-sized toolbar above the zoom
-  // bar, so it splits in two — except in a strip, which never wraps
-  const toolbarWrapped = useWrapsAbove(toolbarRef, viewControlsRef) && !strip;
-  // Wrapped, the toolbar is wider than the fixed offsets the Problems panel,
-  // the Views flyout, and a fit assume, so they take its measured edge instead
-  const [toolbarRight, setToolbarRight] = useState<number | undefined>(undefined);
-  const toolbarRightRef = useRef(toolbarRight);
-  toolbarRightRef.current = toolbarRight;
-  useLayoutEffect(() => {
-    const right = toolbarWrapped ? toolbarRef.current?.getBoundingClientRect().right : undefined;
-    setToolbarRight(right && right > 0 ? right + CHROME_GAP : undefined);
-  }, [toolbarWrapped]);
   const [toolbarTop, setToolbarTop] = useState<number | undefined>(undefined);
   useLayoutEffect(() => {
     if (!problemsOpen) return;
@@ -323,7 +317,7 @@ export default function N2Diagram() {
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [problemsOpen, toolbarWrapped, strip]);
+  }, [problemsOpen, strip]);
   // Set when the panel opened an editor — the connection popover or the
   // process editor — so closing it hands the keyboard back to the list
   const openedFromPanelRef = useRef(false);
@@ -558,11 +552,7 @@ export default function N2Diagram() {
 
   /** The canvas the toolbar leaves uncovered, in svg pixels. */
   const toolbarInsets = (): Insets => {
-    const inStrip = stripInsets();
-    if (inStrip) return inStrip;
-    const right = toolbarRightRef.current;
-    const svg = svgRef.current;
-    return { left: right !== undefined && svg ? right - svg.getBoundingClientRect().left : TOOLBAR_INSET, right: 0 };
+    return stripInsets() ?? { left: TOOLBAR_INSET, right: 0 };
   };
 
   /** Where the camera's home centers the diagram: clear of a strip, otherwise the whole canvas. */
@@ -2750,7 +2740,6 @@ export default function N2Diagram() {
         activeMode={toolMode}
         onModeChange={changeToolMode}
         compact={compact}
-        wrapped={toolbarWrapped}
         strip={strip}
         onSave={() => handleSave(false)}
         dirty={dirty}
@@ -2769,7 +2758,7 @@ export default function N2Diagram() {
         <ProblemsPanel
           panelRef={problemsPanelRef}
           anchorTop={toolbarTop}
-          anchorLeft={strip ? (strip.side === "left" ? stripInset : undefined) : toolbarRight}
+          anchorLeft={strip?.side === "left" ? stripInset : undefined}
           anchorRight={strip?.side === "right" ? stripInset : undefined}
           problems={problems}
           activeKey={activeProblemKey}
@@ -2786,7 +2775,6 @@ export default function N2Diagram() {
         <ViewControls
           rootRef={viewControlsRef}
           pillLeft={strip?.side === "left" ? stripInset : undefined}
-          flyoutLeft={toolbarRight !== undefined && viewControlsRef.current ? toolbarRight - viewControlsRef.current.getBoundingClientRect().left : undefined}
           open={viewsOpen}
           onOpenChange={(open) => {
             setViewsOpen(open);

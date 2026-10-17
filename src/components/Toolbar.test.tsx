@@ -16,29 +16,6 @@ function renderToolbar() {
 }
 
 describe("Toolbar", () => {
-  it("splits into two columns, modes and history, when wrapped", () => {
-    render(
-      <MemoryRouter>
-        <Toolbar wrapped />
-      </MemoryRouter>,
-    );
-    expect(screen.getByTestId("toolbar")).toHaveClass("flex-row");
-    const modes = screen.getByTestId("toolbar-modes");
-    const history = screen.getByTestId("toolbar-history");
-    expect(modes).toHaveClass("flex-col");
-    expect(modes).toContainElement(screen.getByRole("button", { name: "Edit processes" }));
-    expect(history).toHaveClass("flex-col");
-    expect(history).toContainElement(screen.getByRole("button", { name: "Undo" }));
-    expect(history).toContainElement(screen.getByRole("button", { name: "Settings" }));
-  });
-
-  it("keeps one column when not wrapped", () => {
-    renderToolbar();
-    expect(screen.getByTestId("toolbar")).toHaveClass("flex-col");
-    expect(screen.getByTestId("toolbar-modes")).toHaveClass("contents");
-    expect(screen.getByTestId("toolbar-history")).toHaveClass("contents");
-  });
-
   it("renders all buttons", () => {
     renderToolbar();
     expect(screen.getByRole("button", { name: "Home" })).toBeInTheDocument();

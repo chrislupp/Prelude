@@ -3,7 +3,7 @@
 
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { useBarPlacement, useCollidesLeft, useWrapsAbove } from "./useClearance";
+import { useBarPlacement, useCollidesLeft, useRunsInto } from "./useClearance";
 
 /** An element whose box is whatever `box` currently says. */
 function boxed(box: { left: number; top: number; width: number; height: number }) {
@@ -15,26 +15,26 @@ function boxed(box: { left: number; top: number; width: number; height: number }
   return { current: el };
 }
 
-describe("useWrapsAbove", () => {
-  it("stays one column while the column clears what is below it", () => {
+describe("useRunsInto", () => {
+  it("is false while the column clears what is below it", () => {
     const column = boxed({ left: 16, top: 100, width: 58, height: 400 });
     const below = boxed({ left: 16, top: 560, width: 330, height: 50 });
-    const { result } = renderHook(() => useWrapsAbove(column, below));
+    const { result } = renderHook(() => useRunsInto(column, below));
     expect(result.current).toBe(false);
   });
 
-  it("wraps once the column runs into what is below it", () => {
+  it("is true once the column runs into what is below it", () => {
     // The iPhone Duo's inner screen in landscape: 669 pt tall
     const column = boxed({ left: 16, top: 7, width: 58, height: 656 });
     const below = boxed({ left: 16, top: 559, width: 330, height: 53 });
-    const { result } = renderHook(() => useWrapsAbove(column, below));
+    const { result } = renderHook(() => useRunsInto(column, below));
     expect(result.current).toBe(true);
   });
 
-  it("goes back to one column when a resize makes room", () => {
+  it("goes back to false when a resize makes room", () => {
     const columnBox = { left: 16, top: 7, width: 58, height: 656 };
     const belowBox = { left: 16, top: 559, width: 330, height: 53 };
-    const { result } = renderHook(() => useWrapsAbove(boxed(columnBox), boxed(belowBox)));
+    const { result } = renderHook(() => useRunsInto(boxed(columnBox), boxed(belowBox)));
     expect(result.current).toBe(true);
     Object.assign(columnBox, { top: 100 });
     Object.assign(belowBox, { top: 900 });
@@ -46,7 +46,7 @@ describe("useWrapsAbove", () => {
 
   it("decides nothing where nothing is laid out", () => {
     const empty = boxed({ left: 0, top: 0, width: 0, height: 0 });
-    const { result } = renderHook(() => useWrapsAbove(empty, empty));
+    const { result } = renderHook(() => useRunsInto(empty, empty));
     expect(result.current).toBe(false);
   });
 });

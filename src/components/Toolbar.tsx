@@ -31,11 +31,10 @@ interface ToolbarProps {
   rootRef?: Ref<HTMLDivElement>;
   /** A screen too small to edit on: only the view, save, and export tools are drawn. */
   compact?: boolean;
-  /** Too short for one column above the zoom bar: the tools split in two, side by side. */
-  wrapped?: boolean;
   /**
-   * The device keeps toolbars in a strip along one edge (iPhone Duo): the
-   * tools go there instead, in two groups, as the system lays out its own.
+   * The tools go in a strip along one edge instead, in two groups: where the
+   * device keeps its own bars there (iPhone Duo), or where one column would
+   * run into the zoom bar.
    */
   strip?: BarStrip | null;
 }
@@ -152,7 +151,7 @@ const GROUP_GAP = 16;
 /** The editing tools, which a screen too small to edit on leaves out. */
 const EDITING: ReadonlySet<ToolId> = new Set(["types", "select", "connections", "processes", "undo", "redo"]);
 
-export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirty = false, onHome, onUndo, onRedo, canUndo = false, canRedo = false, onSettings, onProblems, problemsOpen = false, problemCounts, rootRef, compact = false, wrapped = false, strip = null }: ToolbarProps) {
+export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirty = false, onHome, onUndo, onRedo, canUndo = false, canRedo = false, onSettings, onProblems, problemsOpen = false, problemCounts, rootRef, compact = false, strip = null }: ToolbarProps) {
   const errorCount = problemCounts?.error ?? 0;
   const badgeCount = errorCount + (problemCounts?.warning ?? 0);
   const navigate = useNavigate();
@@ -279,23 +278,16 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
 
   if (strip) return <StripToolbar strip={strip} rootRef={rootRef} tool={tool} shown={shown} />;
 
-  // One column normally: the halves dissolve into it. Wrapped, they stand side
-  // by side, split where the modes end and history begins.
-  const half = wrapped ? "touch-roomy flex flex-col gap-1" : "contents";
   return (
-    <div ref={rootRef} data-tooltip-side="right" className={`touch-roomy safe-l absolute left-4 top-1/2 flex -translate-y-1/2 ${wrapped ? "flex-row" : "flex-col"} gap-1 rounded-2xl border border-chrome-700 bg-chrome-900/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur`} data-testid="toolbar">
-      <div className={half} data-testid="toolbar-modes">
-        {tool("home")}
-        <hr className="mx-2 border-chrome-700" />
-        {/* Too small to edit on: the type library and the editing modes wait for a larger screen */}
-        {(["types", "pan", "select", "connections", "processes"] as ToolId[]).filter(shown).map((id) => tool(id))}
-      </div>
-      {wrapped ? <div className="my-2 border-l border-chrome-700" /> : <hr className="mx-2 border-chrome-700" />}
-      <div className={half} data-testid="toolbar-history">
-        {(["undo", "redo", "save", "export"] as ToolId[]).filter(shown).map((id) => tool(id))}
-        <hr className="mx-2 border-chrome-700" />
-        {(["problems", "settings"] as ToolId[]).filter(shown).map((id) => tool(id))}
-      </div>
+    <div ref={rootRef} data-tooltip-side="right" className="touch-roomy safe-l absolute left-4 top-1/2 flex -translate-y-1/2 flex-col gap-1 rounded-2xl border border-chrome-700 bg-chrome-900/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur" data-testid="toolbar">
+      {tool("home")}
+      <hr className="mx-2 border-chrome-700" />
+      {/* Too small to edit on: the type library and the editing modes wait for a larger screen */}
+      {(["types", "pan", "select", "connections", "processes"] as ToolId[]).filter(shown).map((id) => tool(id))}
+      <hr className="mx-2 border-chrome-700" />
+      {(["undo", "redo", "save", "export"] as ToolId[]).filter(shown).map((id) => tool(id))}
+      <hr className="mx-2 border-chrome-700" />
+      {(["problems", "settings"] as ToolId[]).filter(shown).map((id) => tool(id))}
     </div>
   );
 }
@@ -308,12 +300,13 @@ interface StripToolbarProps {
 }
 
 /**
- * The toolbar in the strip a device keeps along one edge for its bars.
+ * The toolbar in a strip along one edge: the one a device keeps for its bars,
+ * or the left edge of a window too short for one column.
  *
  * Where the system is showing the strip, the groups stand in it, centered
- * across its width and beneath its status items. Where the device has the
- * strip but this pose doesn't (the inner display in portrait), they keep to
- * the same edge anyway, so turning the device moves nothing.
+ * across its width and beneath its status items. Elsewhere the app draws it
+ * — on the device's edge where this pose has no strip of its own (the inner
+ * display in portrait), so turning the device moves nothing.
  *
  * Tools the strip has no room for move into More, from the bottom of
  * `OVERFLOW_ORDER` up, as the system overflows its own bars. Never a second

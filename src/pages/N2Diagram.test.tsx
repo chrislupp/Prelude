@@ -1578,3 +1578,32 @@ describe("the element editor", () => {
     expect(screen.getByTestId("conns")).toHaveTextContent("1");
   });
 });
+
+describe("toolbar on a short window", () => {
+  it("moves into a strip on the left instead of running into the zoom bar, and back once there is room", () => {
+    let height = 500;
+    // The column is 600 tall, centered; the zoom bar sits 80 above the bottom
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const rect = (left: number, top: number, width: number, h: number) =>
+        ({ left, top, width, height: h, right: left + width, bottom: top + h, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+      if (this.dataset.testid === "toolbar") return rect(16, (height - 600) / 2, 58, 600);
+      if (this.dataset.testid === "view-controls") return rect(16, height - 80, 330, 53);
+      return rect(0, 0, 0, 0);
+    });
+    try {
+      renderDiagram();
+      expect(screen.queryByTestId("toolbar")).toBeNull();
+      expect(screen.getByTestId("toolbar-strip-top").parentElement!.style.left).toContain("--safe-left");
+      expect(screen.getByTestId("toolbar-strip-bottom")).toBeInTheDocument();
+
+      height = 900;
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      expect(screen.getByTestId("toolbar")).toBeInTheDocument();
+      expect(screen.queryByTestId("toolbar-strip-top")).toBeNull();
+    } finally {
+      box.mockRestore();
+    }
+  });
+});
