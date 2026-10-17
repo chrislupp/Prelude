@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useState, type CSSProperties, type RefObject } from "react";
 
 /** The space kept between two pieces of chrome that would otherwise touch. */
 export const CHROME_GAP = 8;
 
 /** Changes on every window resize, so a measurement taken once is taken again. */
-function useResizeTick(): number {
+export function useResizeTick(): number {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const onResize = () => setTick((t) => t + 1);
@@ -62,4 +62,45 @@ export function useCollidesLeft(bar: RefObject<HTMLElement | null>, corner: RefO
     setCollides(a.left < b.right + CHROME_GAP);
   });
   return collides;
+}
+
+/** The free span of one screen edge, as distances in from the left and right. */
+export interface Lane {
+  left: number;
+  right: number;
+}
+
+/**
+ * Where a centered bar may go when the toolbar stands in a strip on one side:
+ * along the bottom between the zoom bar and the strip, or failing that along
+ * the top, clear of the strip alone.
+ */
+export interface BarLanes {
+  top: Lane;
+  bottom: Lane;
+}
+
+/**
+ * Where a centered bar sits. Without lanes, at the bottom unless it would
+ * overlap the zoom bar (`corner`). With them, centered in the bottom lane if
+ * it fits there and in the top one otherwise — decided by width alone, which
+ * the move does not change, so the answer cannot flip back and forth.
+ */
+export function useBarPlacement(
+  bar: RefObject<HTMLElement | null>,
+  corner: RefObject<HTMLElement | null> | undefined,
+  lanes?: BarLanes,
+): { atTop: boolean; style?: CSSProperties } {
+  const collides = useCollidesLeft(bar, lanes ? undefined : corner);
+  const [fits, setFits] = useState(true);
+  useResizeTick();
+  useLayoutEffect(() => {
+    if (!lanes) return;
+    const a = laidOut(bar);
+    if (!a) return;
+    setFits(a.width + 2 * CHROME_GAP <= window.innerWidth - lanes.bottom.left - lanes.bottom.right);
+  });
+  if (!lanes) return { atTop: collides };
+  const lane = fits ? lanes.bottom : lanes.top;
+  return { atTop: !fits, style: { left: lane.left + (window.innerWidth - lane.left - lane.right) / 2 } };
 }

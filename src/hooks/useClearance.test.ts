@@ -3,7 +3,7 @@
 
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { useCollidesLeft, useWrapsAbove } from "./useClearance";
+import { useBarPlacement, useCollidesLeft, useWrapsAbove } from "./useClearance";
 
 /** An element whose box is whatever `box` currently says. */
 function boxed(box: { left: number; top: number; width: number; height: number }) {
@@ -67,5 +67,29 @@ describe("useCollidesLeft", () => {
   it("is false with no zoom bar to avoid", () => {
     const { result } = renderHook(() => useCollidesLeft(boxed({ left: 245, top: 600, width: 460, height: 44 }), undefined));
     expect(result.current).toBe(false);
+  });
+});
+
+describe("useBarPlacement", () => {
+  // 951 pt wide; zoom bar up to 346, strip from 867
+  const lanes = { bottom: { left: 354, right: 92 }, top: { left: 0, right: 92 } };
+
+  it("without lanes, goes to the top only when it would overlap the zoom bar", () => {
+    const { result } = renderHook(() => useBarPlacement(boxed({ left: 245, top: 600, width: 460, height: 44 }), boxed({ left: 16, top: 559, width: 330, height: 53 })));
+    expect(result.current).toEqual({ atTop: true });
+  });
+
+  it("centers in the bottom lane when it fits there", () => {
+    window.innerWidth = 951;
+    const { result } = renderHook(() => useBarPlacement(boxed({ left: 0, top: 600, width: 300, height: 44 }), undefined, lanes));
+    expect(result.current.atTop).toBe(false);
+    expect(result.current.style).toEqual({ left: 354 + (951 - 354 - 92) / 2 });
+  });
+
+  it("centers in the top lane when the bottom one is too narrow", () => {
+    window.innerWidth = 951;
+    const { result } = renderHook(() => useBarPlacement(boxed({ left: 0, top: 600, width: 600, height: 44 }), undefined, lanes));
+    expect(result.current.atTop).toBe(true);
+    expect(result.current.style).toEqual({ left: (951 - 92) / 2 });
   });
 });

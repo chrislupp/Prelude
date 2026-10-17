@@ -22,6 +22,8 @@ export const MAX_SCALE = 5;
 export interface FitOptions {
   /** Width covered on the left by chrome — the toolbar, and a panel beside it. */
   insetLeft?: number;
+  /** Width covered on the right: the toolbar where it stands in a strip on that edge. */
+  insetRight?: number;
   /** Clear space kept on every side of the box. */
   padding?: number;
   /**
@@ -34,8 +36,8 @@ export interface FitOptions {
 
 /** The camera that centers `box` in the part of the viewport right of the inset. */
 export function fitTransform(box: Box, viewport: { width: number; height: number }, options: FitOptions = {}): CameraTransform {
-  const { insetLeft = 0, padding = 40, maxScale = MAX_SCALE } = options;
-  const availableWidth = Math.max(1, viewport.width - insetLeft - padding * 2);
+  const { insetLeft = 0, insetRight = 0, padding = 40, maxScale = MAX_SCALE } = options;
+  const availableWidth = Math.max(1, viewport.width - insetLeft - insetRight - padding * 2);
   const availableHeight = Math.max(1, viewport.height - padding * 2);
   const fit = Math.min(availableWidth / Math.max(box.width, 1), availableHeight / Math.max(box.height, 1));
   const k = Math.min(Math.max(Math.min(fit, maxScale), MIN_SCALE), MAX_SCALE);

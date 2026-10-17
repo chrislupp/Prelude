@@ -57,5 +57,6 @@ export function createElectronBridge(api: ElectronAPI): PlatformBridge {
     setAppMenu: () => {},
     setAppMenuState: () => {},
     onAppMenuCommand: () => () => {},
+    onVerticalBar: () => () => {},
   };
 }

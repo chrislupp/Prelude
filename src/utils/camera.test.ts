@@ -23,6 +23,13 @@ describe("fitTransform", () => {
     expect(t.y + 150 * t.k).toBe(300);
   });
 
+  it("centers in the area left of an inset on the right", () => {
+    const t = fitTransform({ x: 100, y: 100, width: 100, height: 100 }, viewport, { insetRight: 300, padding: 50, maxScale: 1 });
+    expect(t.k).toBe(1);
+    // Box center lands at the middle of [0, 700]
+    expect(t.x + 150 * t.k).toBe(700 / 2);
+  });
+
   it("keeps a zoom the box already fits at", () => {
     expect(fitTransform({ x: 0, y: 0, width: 50, height: 50 }, viewport, { maxScale: 1.5 }).k).toBe(1.5);
   });

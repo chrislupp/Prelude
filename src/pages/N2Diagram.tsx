@@ -50,7 +50,8 @@ import type { Box, CameraTransform } from "../utils/camera";
 import { createWheelNavigationClassifier, wheelZoomFactor } from "../utils/wheelNavigation";
 import { isActionChord } from "../utils/shortcuts";
 import { useCompactLayout } from "../hooks/useCompactLayout";
-import { CHROME_GAP, useCollidesLeft, useWrapsAbove } from "../hooks/useClearance";
+import { CHROME_GAP, useBarPlacement, useResizeTick, useWrapsAbove, type BarLanes } from "../hooks/useClearance";
+import { useBarStrip } from "../hooks/useBarStrip";
 import {
   styleContainerBoundaries,
   recolorForDarkCanvas,
@@ -140,10 +141,18 @@ function visibleLayoutBounds(data: N2Data): { x: number; y: number; width: numbe
  * The camera a diagram opens with: 100%, centered in the canvas. The Home
  * button returns here, so both read it from this one place.
  */
-function homeTransform(data: N2Data, width: number, height: number): d3.ZoomTransform {
+function homeTransform(data: N2Data, width: number, height: number, insets: Insets = NO_INSETS): d3.ZoomTransform {
   const b = visibleLayoutBounds(data) ?? { x: 0, y: 0, width: 0, height: 0 };
-  return d3.zoomIdentity.translate((width - b.width) / 2 - b.x, (height - b.height) / 2 - b.y);
+  return d3.zoomIdentity.translate(insets.left + (width - insets.left - insets.right - b.width) / 2 - b.x, (height - b.height) / 2 - b.y);
 }
+
+/** Canvas width covered by chrome on each side, in svg pixels. */
+interface Insets {
+  left: number;
+  right: number;
+}
+
+const NO_INSETS: Insets = { left: 0, right: 0 };
 
 /** Long enough not to fire on a tap, short enough not to feel stuck. */
 const LONG_PRESS_MS = 500;
@@ -273,9 +282,27 @@ export default function N2Diagram() {
   // is centered and its height depends on the pointer (touch-roomy)
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const viewControlsRef = useRef<HTMLDivElement | null>(null);
-  // A short screen (the iPhone Duo's inner display in landscape) has no room
-  // for the touch-sized toolbar above the zoom bar, so it splits in two
-  const toolbarWrapped = useWrapsAbove(toolbarRef, viewControlsRef);
+  const resizes = useResizeTick();
+  // On a device that keeps toolbars in a strip along one edge (iPhone Duo),
+  // the toolbar stands there, and the chrome around it keeps clear of it
+  const strip = useBarStrip();
+  const stripRef = useRef(strip);
+  stripRef.current = strip;
+  const [stripInset, setStripInset] = useState<number | undefined>(undefined);
+  const stripInsetRef = useRef(stripInset);
+  stripInsetRef.current = stripInset;
+  useLayoutEffect(() => {
+    const rect = strip ? toolbarRef.current?.getBoundingClientRect() : undefined;
+    // jsdom lays nothing out
+    if (!strip || !rect || rect.width === 0) {
+      setStripInset(undefined);
+      return;
+    }
+    setStripInset(strip.side === "right" ? window.innerWidth - rect.left + CHROME_GAP : rect.right + CHROME_GAP);
+  }, [strip, resizes]);
+  // A short screen has no room for the touch-sized toolbar above the zoom
+  // bar, so it splits in two — except in a strip, which never wraps
+  const toolbarWrapped = useWrapsAbove(toolbarRef, viewControlsRef) && !strip;
   // Wrapped, the toolbar is wider than the fixed offsets the Problems panel,
   // the Views flyout, and a fit assume, so they take its measured edge instead
   const [toolbarRight, setToolbarRight] = useState<number | undefined>(undefined);
@@ -296,7 +323,7 @@ export default function N2Diagram() {
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [problemsOpen, toolbarWrapped]);
+  }, [problemsOpen, toolbarWrapped, strip]);
   // Set when the panel opened an editor — the connection popover or the
   // process editor — so closing it hands the keyboard back to the list
   const openedFromPanelRef = useRef(false);
@@ -345,7 +372,22 @@ export default function N2Diagram() {
   // Like the selection and process bars, the hint leaves the bottom edge to
   // the zoom bar on a screen too narrow for both
   const connectionsHintRef = useRef<HTMLDivElement | null>(null);
-  const connectionsHintAtTop = useCollidesLeft(connectionsHintRef, viewControlsRef);
+  // Beside a strip, the bars center in the space between the zoom bar and the
+  // strip, not on the window, or in the space beside the strip at the top
+  const [barLanes, setBarLanes] = useState<BarLanes | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!strip || stripInset === undefined) {
+      setBarLanes(undefined);
+      return;
+    }
+    const left = strip.side === "left" ? stripInset : 0;
+    const right = strip.side === "right" ? stripInset : 0;
+    const pill = viewControlsRef.current?.getBoundingClientRect();
+    const pillEnd = pill && pill.width > 0 ? pill.right + CHROME_GAP : left;
+    setBarLanes({ top: { left, right }, bottom: { left: Math.max(left, pillEnd), right } });
+  }, [strip, stripInset, toolMode, resizes]);
+  const connectionsHint = useBarPlacement(connectionsHintRef, viewControlsRef, barLanes);
+  const topLaneCenter = barLanes ? { left: barLanes.top.left + (window.innerWidth - barLanes.top.left - barLanes.top.right) / 2 } : undefined;
 
   // Drop selected elements that were hidden (collapse) or removed
   useEffect(() => {
@@ -506,20 +548,38 @@ export default function N2Diagram() {
   const toggleProblemsRef = useRef(toggleProblems);
   toggleProblemsRef.current = toggleProblems;
 
-  /** Left edge of the canvas area the toolbar leaves uncovered, in svg pixels. */
-  const toolbarInset = (): number => {
-    const right = toolbarRightRef.current;
-    const svg = svgRef.current;
-    return right !== undefined && svg ? right - svg.getBoundingClientRect().left : TOOLBAR_INSET;
+  /** The strip's width on its side, where the toolbar stands in one. */
+  const stripInsets = (): Insets | null => {
+    const side = stripRef.current?.side;
+    const width = stripInsetRef.current;
+    if (!side || width === undefined) return null;
+    return side === "right" ? { left: 0, right: width } : { left: width, right: 0 };
   };
 
-  /** Left edge of the canvas area the panel leaves uncovered, in svg pixels. */
-  const panelInset = (): number => {
+  /** The canvas the toolbar leaves uncovered, in svg pixels. */
+  const toolbarInsets = (): Insets => {
+    const inStrip = stripInsets();
+    if (inStrip) return inStrip;
+    const right = toolbarRightRef.current;
+    const svg = svgRef.current;
+    return { left: right !== undefined && svg ? right - svg.getBoundingClientRect().left : TOOLBAR_INSET, right: 0 };
+  };
+
+  /** Where the camera's home centers the diagram: clear of a strip, otherwise the whole canvas. */
+  const homeInsets = (): Insets => stripInsets() ?? NO_INSETS;
+
+  /** The canvas the toolbar and the Problems panel beside it leave uncovered, in svg pixels. */
+  const panelInsets = (): Insets => {
     const svg = svgRef.current;
     const panel = problemsPanelRef.current;
-    if (!svg || !panel) return toolbarInset();
-    const right = panel.getBoundingClientRect().right - svg.getBoundingClientRect().left;
-    return right > 0 ? right + 8 : toolbarInset();
+    const toolbar = toolbarInsets();
+    if (!svg || !panel) return toolbar;
+    const box = svg.getBoundingClientRect();
+    const rect = panel.getBoundingClientRect();
+    if (rect.width === 0) return toolbar;
+    // Beside a strip on the right, the panel covers that side instead
+    if (stripRef.current?.side === "right") return { ...toolbar, right: box.right - rect.left + 8 };
+    return { ...toolbar, left: rect.right - box.left + 8 };
   };
 
   /** Opens the connection popover over a cell, as seen through `transform`. */
@@ -550,13 +610,13 @@ export default function N2Diagram() {
     if (!target || !n2Data || !svg || !zoomBehavior) return;
     setActiveViewId(null);
 
-    const inset = panelInset();
+    const insets = panelInsets();
     const k = d3.zoomTransform(svg).k;
     const land = (data: N2Data): d3.ZoomTransform | null => {
       const box = problemBox(data, target);
       if (!box) return null;
       const transform = toZoomTransform(
-        fitTransform(box, { width: svg.clientWidth, height: svg.clientHeight }, { insetLeft: inset, padding: 48, maxScale: Math.max(k, 1) }),
+        fitTransform(box, { width: svg.clientWidth, height: svg.clientHeight }, { insetLeft: insets.left, insetRight: insets.right, padding: 48, maxScale: Math.max(k, 1) }),
       );
       if (openCell) openCellAt(data, openCell.sourceId, openCell.targetId, transform);
       return transform;
@@ -916,7 +976,7 @@ export default function N2Diagram() {
       setZoomLevel(existingTransform.k);
       (svg as unknown as { __zoom: d3.ZoomTransform }).__zoom = existingTransform;
     } else if (svg.clientWidth > 0 && svg.clientHeight > 0) {
-      const centerTransform = homeTransform(data, svg.clientWidth, svg.clientHeight);
+      const centerTransform = homeTransform(data, svg.clientWidth, svg.clientHeight, homeInsets());
       n2.attr("transform", centerTransform.toString());
       (svg as unknown as { __zoom: d3.ZoomTransform }).__zoom = centerTransform;
     }
@@ -928,7 +988,7 @@ export default function N2Diagram() {
       pendingCameraRef.current = null;
       const target =
         pendingCamera === "home"
-          ? homeTransform(data, svg.clientWidth, svg.clientHeight)
+          ? homeTransform(data, svg.clientWidth, svg.clientHeight, homeInsets())
           : typeof pendingCamera === "function"
             ? pendingCamera(data)
             : pendingCamera;
@@ -2140,7 +2200,7 @@ export default function N2Diagram() {
       .transition()
       .duration(700)
       .ease(appleEase)
-      .call(zoomBehavior.transform, homeTransform(dataRef.current, svg.clientWidth, svg.clientHeight));
+      .call(zoomBehavior.transform, homeTransform(dataRef.current, svg.clientWidth, svg.clientHeight, homeInsets()));
   };
 
   const handleFitToScreen = () => {
@@ -2161,8 +2221,9 @@ export default function N2Diagram() {
     svgSelection.call(zoomBehavior.transform, currentTransform);
     if (bbox.width === 0 || bbox.height === 0) return;
 
-    // Centered in the area right of the toolbar strip and its gap
-    const fit = fitTransform(bbox, { width: svg.clientWidth, height: svg.clientHeight }, { insetLeft: toolbarInset(), padding: 40 });
+    // Centered in the area the toolbar leaves, and its gap
+    const insets = toolbarInsets();
+    const fit = fitTransform(bbox, { width: svg.clientWidth, height: svg.clientHeight }, { insetLeft: insets.left, insetRight: insets.right, padding: 40 });
     svgSelection.interrupt();
     svgSelection.transition().duration(700).ease(appleEase).call(zoomBehavior.transform, toZoomTransform(fit));
   };
@@ -2690,6 +2751,7 @@ export default function N2Diagram() {
         onModeChange={changeToolMode}
         compact={compact}
         wrapped={toolbarWrapped}
+        strip={strip}
         onSave={() => handleSave(false)}
         dirty={dirty}
         onHome={handleHome}
@@ -2707,7 +2769,8 @@ export default function N2Diagram() {
         <ProblemsPanel
           panelRef={problemsPanelRef}
           anchorTop={toolbarTop}
-          anchorLeft={toolbarRight}
+          anchorLeft={strip ? (strip.side === "left" ? stripInset : undefined) : toolbarRight}
+          anchorRight={strip?.side === "right" ? stripInset : undefined}
           problems={problems}
           activeKey={activeProblemKey}
           onActivate={(problem, depth) => revealProblem(problem, depth)}
@@ -2722,6 +2785,7 @@ export default function N2Diagram() {
       {toolMode !== "export" && (
         <ViewControls
           rootRef={viewControlsRef}
+          pillLeft={strip?.side === "left" ? stripInset : undefined}
           flyoutLeft={toolbarRight !== undefined && viewControlsRef.current ? toolbarRight - viewControlsRef.current.getBoundingClientRect().left : undefined}
           open={viewsOpen}
           onOpenChange={(open) => {
@@ -2846,6 +2910,7 @@ export default function N2Diagram() {
           onClear={() => setSelectedIds([])}
           onSaveGroup={savableGroupId ? () => requestSaveGroup(savableGroupId) : undefined}
           avoidRef={viewControlsRef}
+          lanes={barLanes}
         />
       )}
       <SaveGroupModal
@@ -2922,6 +2987,7 @@ export default function N2Diagram() {
           onCommit={commitDraft}
           onCancel={() => setDraftSteps([])}
           avoidRef={viewControlsRef}
+          lanes={barLanes}
         />
       )}
       {toolMode === "export" && (
@@ -2947,13 +3013,13 @@ export default function N2Diagram() {
       )}
       {compact && toolMode === "pan" && (
         // At the top: the zoom controls own the bottom edge of a narrow screen
-        <div className="safe-t pointer-events-none absolute left-1/2 top-4 -translate-x-1/2 whitespace-nowrap rounded-full border border-chrome-700 bg-chrome-900/90 px-4 py-2 text-xs text-chrome-200 shadow-lg shadow-black/30 backdrop-blur" data-testid="compact-hint">
+        <div style={topLaneCenter} className="safe-t pointer-events-none absolute left-1/2 top-4 -translate-x-1/2 whitespace-nowrap rounded-full border border-chrome-700 bg-chrome-900/90 px-4 py-2 text-xs text-chrome-200 shadow-lg shadow-black/30 backdrop-blur" data-testid="compact-hint">
           {/* Not "unfold": an iPhone that does not fold, or Slide Over, is compact too */}
           View only — <span className="font-semibold text-accent-400">edit on a larger screen</span>
         </div>
       )}
       {toolMode === "connections" && (
-        <div ref={connectionsHintRef} className={`pointer-events-none absolute ${connectionsHintAtTop ? "safe-t top-4" : "safe-b bottom-6"} left-1/2 -translate-x-1/2 rounded-full border border-chrome-700 bg-chrome-900/90 px-4 py-2 text-xs text-chrome-200 shadow-lg shadow-black/30 backdrop-blur`}>
+        <div ref={connectionsHintRef} style={connectionsHint.style} className={`pointer-events-none absolute ${connectionsHint.atTop ? "safe-t top-4" : "safe-b bottom-6"} left-1/2 w-max max-w-[90vw] -translate-x-1/2 rounded-full border border-chrome-700 bg-chrome-900/90 px-4 py-2 text-xs text-chrome-200 shadow-lg shadow-black/30 backdrop-blur`}>
           Click a cell to connect <span className="font-semibold text-accent-400">row → column</span>
         </div>
       )}

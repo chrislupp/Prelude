@@ -80,6 +80,16 @@ export interface NativeMenuGroup {
   sections: NativeMenuEntry[][];
 }
 
+/**
+ * Where the system keeps its vertical bar: the strip along one edge that
+ * iPhone Duo moves toolbars into, beneath its own status bar. `top` is how far
+ * down the system's own items reach in that strip, in CSS pixels.
+ */
+export interface VerticalBar {
+  side: "left" | "right" | "none";
+  top: number;
+}
+
 export interface MenuState {
   enabled: string[];
   checked: string[];
@@ -172,4 +182,11 @@ export interface PlatformBridge {
   setAppMenuState(state: MenuState): void;
   /** A command chosen from the menu or by its key equivalent. Returns an unsubscribe. */
   onAppMenuCommand(listener: (id: string) => void): () => void;
+
+  /**
+   * The system's vertical bar, now and whenever it moves. Called at once with
+   * the current one where the host knows it; never called where there is none.
+   * Returns an unsubscribe.
+   */
+  onVerticalBar(listener: (bar: VerticalBar) => void): () => void;
 }

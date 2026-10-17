@@ -15,6 +15,7 @@ import type {
   SaveDialogOptions,
   UpdateSettings,
   UpdateState,
+  VerticalBar,
 } from "../platform";
 
 export type {
@@ -32,6 +33,7 @@ export type {
   UpdateState,
   UpdateStatus,
   UpdateTrigger,
+  VerticalBar,
 } from "../platform";
 export { PlatformUnsupportedError } from "../platform";
 import { PlatformUnsupportedError } from "../platform";
@@ -121,3 +123,7 @@ export const setAppMenu = (menu: NativeMenuGroup[]): void => getPlatform().setAp
 export const setAppMenuState = (state: MenuState): void => getPlatform().setAppMenuState(state);
 export const onAppMenuCommand = (listener: (id: string) => void): (() => void) =>
   getPlatform().onAppMenuCommand(listener);
+
+/** See `PlatformBridge.onVerticalBar`. */
+export const onVerticalBar = (listener: (bar: VerticalBar) => void): (() => void) =>
+  getPlatform().onVerticalBar(listener);

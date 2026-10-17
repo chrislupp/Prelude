@@ -18,6 +18,7 @@ import WebKit
 class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
 
     private let menuPlugin = PreludeMenuPlugin()
+    private let barsPlugin = PreludeBarsPlugin()
 
     /// Capacitor only auto-registers plugins named in the generated
     /// capacitor.config.json, which `cap sync` fills from installed npm
@@ -29,6 +30,45 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
         bridge?.registerPluginInstance(PreludeFilesPlugin())
         bridge?.registerPluginInstance(PreludeAppIconPlugin())
         bridge?.registerPluginInstance(menuPlugin)
+        bridge?.registerPluginInstance(barsPlugin)
+    }
+
+    // MARK: Vertical bar
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        reportVerticalBar()
+    }
+
+    /// The edge the system keeps its vertical bar on, and how far down its own
+    /// status items reach there, for the renderer's toolbar to follow.
+    ///
+    /// `statusBarFrame` says nothing useful once the status bar is vertical,
+    /// so the reach is read from the active occlusions that sit in the strip:
+    /// the status bar and the camera with its Dynamic Island, which grows down
+    /// the strip as Live Activities arrive. Measured on every layout pass,
+    /// since the region changes size without changing a trait.
+    private func reportVerticalBar() {
+        guard #available(iOS 27.1, *), let webView else { return }
+        let ltr = webView.effectiveUserInterfaceLayoutDirection == .leftToRight
+        let side: String
+        switch traitCollection.verticalBarEdge {
+        case .leading: side = ltr ? "left" : "right"
+        case .trailing: side = ltr ? "right" : "left"
+        default: side = "none"
+        }
+        var top: CGFloat = 0
+        if side != "none" {
+            let bounds = webView.bounds
+            let insets = webView.safeAreaInsets
+            let strip = side == "right"
+                ? CGRect(x: bounds.maxX - insets.right, y: 0, width: insets.right, height: bounds.height)
+                : CGRect(x: 0, y: 0, width: insets.left, height: bounds.height)
+            for region in webView.reservedRegions(kind: .occlusion) where region.isActive && region.frame.intersects(strip) {
+                top = max(top, region.frame.maxY)
+            }
+        }
+        barsPlugin.update(edge: side, top: Double(top))
     }
 
     // MARK: Menu bar
@@ -75,6 +115,12 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
             NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)
         ]
         webView?.addGestureRecognizer(pinch)
+
+        if #available(iOS 27.1, *) {
+            registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (self: Self, _) in
+                self.reportVerticalBar()
+            }
+        }
     }
 
     func gestureRecognizer(

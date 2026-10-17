@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router";
 import Toolbar from "./Toolbar";
@@ -114,5 +114,96 @@ describe("Toolbar problems button", () => {
   it("shows as pressed while the panel is open", () => {
     renderWith({ onProblems: () => {}, problemsOpen: true });
     expect(screen.getByRole("button", { name: "Problems" })).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("Toolbar in a strip", () => {
+  const right = { side: "right" as const, systemTop: 124 };
+  const renderStrip = (props: Parameters<typeof Toolbar>[0] = {}) =>
+    render(
+      <MemoryRouter>
+        <Toolbar strip={right} onProblems={() => {}} {...props} />
+      </MemoryRouter>,
+    );
+  const names = (el: HTMLElement) => Array.from(el.querySelectorAll("button")).map((b) => b.getAttribute("aria-label"));
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("puts navigation and actions at the top and the tools at the bottom", () => {
+    renderStrip();
+    expect(names(screen.getByTestId("toolbar-strip-top"))).toEqual(["Home", "Undo", "Redo", "Save", "More"]);
+    expect(names(screen.getByTestId("toolbar-strip-bottom"))).toEqual(["Pan", "Select", "Edit connections", "Edit processes", "Problems"]);
+    expect(screen.queryByTestId("toolbar")).toBeNull();
+  });
+
+  it("stands in the system's strip, beneath its status items", () => {
+    renderStrip();
+    const top = screen.getByTestId("toolbar-strip-top").parentElement!;
+    expect(top.style.right).toBe("0px");
+    expect(top.style.top).toBe("132px");
+    expect(top).toHaveAttribute("data-tooltip-side", "left");
+  });
+
+  it("keeps to the same edge where the app draws the strip", () => {
+    renderStrip({ strip: { side: "left", systemTop: null } });
+    const bottom = screen.getByTestId("toolbar-strip-bottom").parentElement!;
+    expect(bottom.style.left).toContain("--safe-left");
+    expect(bottom).toHaveAttribute("data-tooltip-side", "right");
+  });
+
+  it("holds the rest in More, as named rows that close it once chosen", async () => {
+    const onSettings = vi.fn();
+    renderStrip({ onSettings });
+    expect(screen.queryByTestId("toolbar-more-menu")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    const menu = screen.getByRole("menu");
+    expect(Array.from(menu.querySelectorAll('[role="menuitem"]')).map((b) => b.textContent)).toEqual(["Export", "Element Types", "Settings"]);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+    expect(onSettings).toHaveBeenCalled();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("closes More on Escape and on a tap elsewhere", async () => {
+    renderStrip();
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("leaves the editing tools out on a screen too small to edit on", async () => {
+    renderStrip({ compact: true });
+    expect(names(screen.getByTestId("toolbar-strip-top"))).toEqual(["Home", "Save", "More"]);
+    expect(names(screen.getByTestId("toolbar-strip-bottom"))).toEqual(["Pan", "Problems"]);
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.queryByRole("menuitem", { name: "Types" })).toBeNull();
+  });
+
+  it("moves tools into More, Redo first, when the groups would meet", async () => {
+    // A strip 300 pt tall: the groups touch until two tools have moved out
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const id = this.dataset.testid;
+      const count = this.querySelectorAll(":scope > button").length;
+      const height = count * 48;
+      const top = id === "toolbar-strip-top" ? 0 : id === "toolbar-strip-bottom" ? 300 - height : 0;
+      const box = id?.startsWith("toolbar-strip") ? { top, height } : { top: 0, height: 0 };
+      return { ...box, left: 0, width: 50, right: 50, bottom: box.top + box.height, x: 0, y: box.top, toJSON: () => ({}) } as DOMRect;
+    });
+    renderStrip();
+    // 5 + 5 buttons need 480 pt; Redo and Undo leave, then 3 + 5 need 384, then 3 + 4 = 336, then 3 + 3 = 288 still meets the 16 pt gap
+    expect(names(screen.getByTestId("toolbar-strip-top"))).toEqual(["Home", "Save", "More"]);
+    expect(names(screen.getByTestId("toolbar-strip-bottom"))).toEqual(["Pan", "Select", "Problems"]);
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(Array.from(screen.getByRole("menu").querySelectorAll('[role="menuitem"]')).map((b) => b.textContent)).toEqual([
+      "Undo",
+      "Redo",
+      "Edit Connections",
+      "Edit Processes",
+      "Export",
+      "Element Types",
+      "Settings",
+    ]);
   });
 });

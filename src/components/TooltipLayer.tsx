@@ -22,7 +22,7 @@ const EDGE = 8;
  * the tip is up, so the host doesn't show a second one on top.
  */
 export default function TooltipLayer() {
-  const [tip, setTip] = useState<{ text: string; anchor: DOMRect; side: "below" | "right" } | null>(null);
+  const [tip, setTip] = useState<{ text: string; anchor: DOMRect; side: "below" | "right" | "left" } | null>(null);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   const tipRef = useRef<HTMLDivElement>(null);
 
@@ -54,7 +54,8 @@ export default function TooltipLayer() {
       el.removeAttribute("title");
       // A vertical strip of buttons, like the toolbar, asks for its tips to
       // the side, so a tip never covers the next button down
-      const side = el.closest("[data-tooltip-side]")?.getAttribute("data-tooltip-side") === "right" ? "right" : "below";
+      const asked = el.closest("[data-tooltip-side]")?.getAttribute("data-tooltip-side");
+      const side = asked === "right" || asked === "left" ? asked : "below";
       timer = setTimeout(() => {
         if (current === el && el.isConnected) setTip({ text, anchor: el.getBoundingClientRect(), side });
       }, delay);
@@ -117,6 +118,12 @@ export default function TooltipLayer() {
     if (tip.side === "right" && anchor.right + GAP + width <= window.innerWidth - EDGE) {
       const middle = anchor.top + anchor.height / 2 - height / 2;
       setPosition({ left: anchor.right + GAP, top: Math.min(Math.max(middle, EDGE), window.innerHeight - EDGE - height) });
+      return;
+    }
+    // A strip on the right-hand edge, as on iPhone Duo, asks for the left
+    if (tip.side === "left" && anchor.left - GAP - width >= EDGE) {
+      const middle = anchor.top + anchor.height / 2 - height / 2;
+      setPosition({ left: anchor.left - GAP - width, top: Math.min(Math.max(middle, EDGE), window.innerHeight - EDGE - height) });
       return;
     }
     const below = anchor.bottom + GAP;

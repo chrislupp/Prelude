@@ -6,9 +6,10 @@ import { parseAppIcon } from "../../electron/appIcon";
 import { DEFAULT_UPDATE_SETTINGS, createInitialUpdateState } from "../../electron/updateTypes";
 import { PreludeAppIcon } from "./preludeAppIcon";
 import { PreludeMenu } from "./preludeMenu";
+import { PreludeBars } from "./preludeBars";
 import { PreludeFiles, decodeBookmark, encodeBookmark, isBookmark } from "./preludeFiles";
 import { PlatformUnsupportedError } from "./types";
-import type { PlatformBridge } from "./types";
+import type { PlatformBridge, VerticalBar } from "./types";
 
 /**
  * iOS/iPadOS bridge over the Capacitor Filesystem plugin.
@@ -236,6 +237,31 @@ export function createCapacitorBridge(): PlatformBridge {
         if (removed) void h.remove();
         else handle = h;
       });
+      return () => {
+        removed = true;
+        void handle?.remove();
+      };
+    },
+
+    // Asked once, then followed. A host without the plugin (an older native
+    // shell) rejects, which leaves the toolbar where it has always been.
+    onVerticalBar: (listener) => {
+      let removed = false;
+      let handle: { remove: () => Promise<void> } | null = null;
+      const deliver = (bar: { side?: string; top?: unknown }) => {
+        if (removed) return;
+        const side = bar.side === "left" || bar.side === "right" ? bar.side : "none";
+        listener({ side, top: typeof bar.top === "number" ? bar.top : 0 } satisfies VerticalBar);
+      };
+      void PreludeBars.addListener("layout", ({ edge, top }) => deliver({ side: edge, top }))
+        .then((h) => {
+          if (removed) void h.remove();
+          else handle = h;
+        })
+        .catch(() => {});
+      void PreludeBars.getLayout()
+        .then(({ edge, top }) => deliver({ side: edge, top }))
+        .catch(() => {});
       return () => {
         removed = true;
         void handle?.remove();
