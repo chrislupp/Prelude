@@ -142,6 +142,32 @@ describe("GroupLibraryPanel", () => {
     expect(await screen.findByTestId("group-card-loop")).toHaveTextContent("Coupled Loop");
   });
 
+  it("goes back to the list, which a narrow screen shows one pane at a time", async () => {
+    renderPanel();
+    await screen.findByTestId("group-card-loop");
+    expect(screen.queryByTestId("group-library-back-btn")).toBeNull();
+    expect(screen.getByTestId("group-editor-pane")).toHaveClass("max-md:hidden");
+
+    await openFirst();
+    expect(screen.getByTestId("group-library-list")).toHaveClass("max-md:hidden");
+
+    await userEvent.click(screen.getByTestId("group-library-back-btn"));
+    expect(screen.getByTestId("group-library-list")).not.toHaveClass("max-md:hidden");
+    expect(screen.queryByTestId("group-members")).toBeNull();
+  });
+
+  it("asks before going back over unsaved edits", async () => {
+    renderPanel();
+    await openFirst();
+    await userEvent.type(screen.getByTestId("group-description-input"), "!");
+
+    await userEvent.click(screen.getByTestId("group-library-back-btn"));
+    expect(screen.getByTestId("group-members")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("confirm-discard-group-back-btn"));
+    expect(screen.queryByTestId("group-members")).toBeNull();
+    expect(updateSavedGroupMeta).not.toHaveBeenCalled();
+  });
+
   it("reports unsaved edits upward, and stops once saved", async () => {
     const { onDirtyChange } = renderPanel();
     await openFirst();

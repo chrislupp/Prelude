@@ -187,7 +187,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
         aria-label={`${label} color`}
         onPointerDown={(e) => e.stopPropagation()}
         data-testid="color-picker"
-        className="flex w-[38rem] max-w-full flex-col rounded-xl border border-chrome-700 bg-chrome-900 shadow-2xl shadow-black/40"
+        className="modal-fit flex w-[38rem] flex-col rounded-xl border border-chrome-700 bg-chrome-900 shadow-2xl shadow-black/40"
       >
         <div className="border-b border-chrome-800 px-5 py-3.5">
           <h2 className="text-sm font-semibold text-chrome-100">{label}</h2>

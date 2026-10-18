@@ -86,6 +86,11 @@ export interface BarLanes {
  * overlap the zoom bar (`corner`). With them, centered in the bottom lane if
  * it fits there and in the top one otherwise — decided by width alone, which
  * the move does not change, so the answer cannot flip back and forth.
+ *
+ * With lanes the bar is also kept no wider than the top lane, the wider of the
+ * two, so on a narrow screen it shrinks beside the strip rather than running
+ * under it or off the far edge. A bar held to that width is still too wide for
+ * the bottom lane, so the cap cannot change the answer either.
  */
 export function useBarPlacement(
   bar: RefObject<HTMLElement | null>,
@@ -103,5 +108,11 @@ export function useBarPlacement(
   });
   if (!lanes) return { atTop: collides };
   const lane = fits ? lanes.bottom : lanes.top;
-  return { atTop: !fits, style: { left: lane.left + (window.innerWidth - lane.left - lane.right) / 2 } };
+  return {
+    atTop: !fits,
+    style: {
+      left: lane.left + (window.innerWidth - lane.left - lane.right) / 2,
+      maxWidth: window.innerWidth - lanes.top.left - lanes.top.right - 2 * CHROME_GAP,
+    },
+  };
 }

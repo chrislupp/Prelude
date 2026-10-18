@@ -59,6 +59,7 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
   const [draft, setDraft] = useState({ name: "", description: "" });
   const [baseline, setBaseline] = useState({ name: "", description: "" });
   const [confirmDelete, setConfirmDelete] = useState<SavedGroup | null>(null);
+  const [confirmBack, setConfirmBack] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const editable = hasFileStorage();
 
@@ -90,6 +91,19 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
     setBaseline(values);
     setError(null);
   };
+
+  /** Back to the list, below md where the editor has the whole width. */
+  const close = () => {
+    setSelectedId(null);
+    setDraft({ name: "", description: "" });
+    setBaseline({ name: "", description: "" });
+    setError(null);
+  };
+  const back = () => (dirty ? setConfirmBack(true) : close());
+
+  // Below md the two panes take turns at full width, as Home stacks its own
+  const listHidden = selected ? "max-md:hidden" : "";
+  const editorHidden = selected ? "" : "max-md:hidden";
 
   const handleSave = async () => {
     if (!canSave || !selected) return;
@@ -247,7 +261,7 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 border-b border-chrome-700 bg-chrome-900">
         <div
-          className="flex w-1/2 flex-wrap items-start gap-x-3 gap-y-1.5 border-r border-chrome-700 px-5 py-2.5"
+          className={`flex w-full flex-wrap items-start gap-x-3 gap-y-1.5 border-chrome-700 px-5 py-2.5 md:w-1/2 md:border-r ${listHidden}`}
           data-testid="group-library-header"
         >
           <ColumnHeading title="Groups" count={visible.length} />
@@ -261,7 +275,20 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
           </div>
         </div>
 
-        <div className="flex w-1/2 items-start gap-2 px-5 py-2.5" data-testid="group-editor-header">
+        <div className={`flex w-full items-start gap-2 px-5 py-2.5 md:w-1/2 ${editorHidden}`} data-testid="group-editor-header">
+          {selected && (
+            <button
+              onClick={back}
+              title="Back to the list of groups"
+              className="touch-roomy -ml-2 flex h-7 items-center gap-1 rounded-md px-2 text-xs text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100 md:hidden"
+              data-testid="group-library-back-btn"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
+              Groups
+            </button>
+          )}
           <ColumnHeading title={selected ? "Group" : "Details"} />
           {dirty && (
             <span
@@ -277,7 +304,7 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
 
       <div className="flex min-h-0 flex-1">
         <div
-          className="w-1/2 overflow-y-auto border-r border-chrome-700 px-5 py-4"
+          className={`w-full overflow-y-auto border-chrome-700 px-5 py-4 md:w-1/2 md:border-r ${listHidden}`}
           data-testid="group-library-list"
         >
           {visible.length === 0 ? (
@@ -307,10 +334,25 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
           )}
         </div>
 
-        <div className="w-1/2 overflow-y-auto px-5 py-4" data-testid="group-editor-pane">
+        <div className={`w-full overflow-y-auto px-5 py-4 md:w-1/2 ${editorHidden}`} data-testid="group-editor-pane">
           {renderPane()}
         </div>
       </div>
+
+      {confirmBack && (
+        <ConfirmDialog
+          title="Discard changes?"
+          message="This group has edits that have not been saved. Leaving now loses them."
+          confirmLabel="Discard"
+          onCancel={() => setConfirmBack(false)}
+          onConfirm={() => {
+            setConfirmBack(false);
+            close();
+          }}
+          backdropTestId="discard-group-back-backdrop"
+          confirmTestId="confirm-discard-group-back-btn"
+        />
+      )}
 
       {confirmDelete && (
         <ConfirmDialog

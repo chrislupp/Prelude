@@ -40,11 +40,6 @@ interface ProblemsPanelProps {
    * opens beside it instead, this many pixels in from that edge.
    */
   anchorRight?: number;
-  /**
-   * A screen too small to edit on: rows still show the problem and what its
-   * fix would do, but nothing opens an editor or applies a fix.
-   */
-  readOnly?: boolean;
 }
 
 // The accent ring the app's inputs take on focus, instead of the platform's
@@ -175,7 +170,7 @@ function SectionHeading({ title, count, children }: { title: ReactNode; count: n
  * and outlines it, in whatever mode you are in. Arrowing through the list only
  * pans; clicking, or Enter, also expands a collapsed group in the way.
  */
-export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen, onFix, onDismissOpened, onEscape, onClose, panelRef, anchorTop, anchorLeft, anchorRight, readOnly = false }: ProblemsPanelProps) {
+export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen, onFix, onDismissOpened, onEscape, onClose, panelRef, anchorTop, anchorLeft, anchorRight }: ProblemsPanelProps) {
   const [notesOpen, setNotesOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -239,14 +234,14 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
       case "Enter":
         // preventDefault below also keeps a focused row from firing its click.
         // Opening reveals fully on the way, so it is one or the other.
-        if (current?.open && !readOnly) onOpen(current);
+        if (current?.open) onOpen(current);
         else if (current) onActivate(current, "full");
         break;
       // Only for fixes that take something away. The rest — Repair, Expand,
       // Add a solver, Renumber — are the row's buttons, reached with Tab.
       case "Delete":
       case "Backspace":
-        if (current?.fix && isRemoval(current.fix) && !readOnly) onFix(current);
+        if (current?.fix && isRemoval(current.fix)) onFix(current);
         break;
       case "Escape":
         onEscape();
@@ -266,12 +261,10 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
 
   const renderRow = (problem: Problem) => {
     const isActive = problem.key === activeKey;
-    const open = readOnly ? undefined : problem.open;
-    const fix = readOnly ? undefined : problem.fix;
+    const open = problem.open;
+    const fix = problem.fix;
     const destructive = fix !== undefined && isRemoval(fix);
-    // Described even where it cannot be applied, so the folded screen still
-    // says what unfolding would let you do
-    const fixText = problem.fix ? (problem.fixText ?? FIX_LABEL[problem.fix.kind]) : null;
+    const fixText = fix ? (problem.fixText ?? FIX_LABEL[fix.kind]) : null;
     const actionCount = (open ? 1 : 0) + (fix ? 1 : 0);
     // Hidden actions are also untouchable: on a touch screen an invisible
     // button would still take a tap meant for the row.

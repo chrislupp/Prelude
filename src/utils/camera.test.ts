@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect } from "vitest";
-import { fitTransform, unionBoxes } from "./camera";
+import { fitTransform, panIntoView, unionBoxes } from "./camera";
 
 const viewport = { width: 1000, height: 600 };
 
@@ -57,5 +57,32 @@ describe("unionBoxes", () => {
 
   it("is null for nothing", () => {
     expect(unionBoxes([])).toBeNull();
+  });
+});
+
+describe("panIntoView", () => {
+  const camera = { k: 2, x: 0, y: 0 };
+
+  it("leaves the camera alone while the box is in view", () => {
+    expect(panIntoView({ x: 100, y: 100, width: 50, height: 50 }, camera, viewport, { padding: 40 })).toBeNull();
+  });
+
+  it("pans just far enough to bring a box out from under a strip on the right", () => {
+    // Box spans 900..1000 on screen; the strip covers the last 100
+    const t = panIntoView({ x: 450, y: 100, width: 50, height: 50 }, camera, viewport, { insetRight: 100, padding: 40 })!;
+    expect(t.k).toBe(2);
+    expect(t.x + 500 * 2).toBe(1000 - 100 - 40);
+    expect(t.y).toBe(0);
+  });
+
+  it("pans down to a box above the top", () => {
+    const t = panIntoView({ x: 100, y: -100, width: 50, height: 50 }, camera, viewport, { padding: 40 })!;
+    expect(t.y - 100 * 2).toBe(40);
+    expect(t.x).toBe(0);
+  });
+
+  it("fits a box too big to show whole at this zoom, without zooming in", () => {
+    const t = panIntoView({ x: 0, y: 0, width: 1000, height: 100 }, camera, viewport, { padding: 0 })!;
+    expect(t.k).toBe(1);
   });
 });

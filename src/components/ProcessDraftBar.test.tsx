@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ProcessDraftBar from "./ProcessDraftBar";
+import { resetPointerKind } from "../hooks/usePointerKind";
 
 const noop = () => {};
 
@@ -27,6 +28,18 @@ const twoSteps = [
 ];
 
 describe("ProcessDraftBar", () => {
+  afterEach(() => resetPointerKind());
+
+  it("speaks to a finger without naming keys", () => {
+    const { rerender } = renderBar();
+    fireEvent.pointerDown(window, { pointerType: "touch" });
+    expect(screen.getByText(/Tap elements in order/)).toBeInTheDocument();
+    expect(screen.queryByText(/Esc to leave/)).toBeNull();
+    rerender(<ProcessDraftBar steps={twoSteps} arrow onArrowChange={noop} onRemoveStep={noop} onCommit={noop} onCancel={noop} />);
+    expect(screen.getByTestId("draft-commit-btn")).toHaveTextContent(/^Add process$/);
+    expect(screen.queryByText(/undo step/)).toBeNull();
+  });
+
   it("shows a hint when no steps are drafted", () => {
     renderBar();
     expect(screen.getByTestId("process-draft-bar")).toHaveTextContent("Click elements in order");

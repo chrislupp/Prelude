@@ -70,7 +70,7 @@ export default function TemplateModal({
       data-testid="template-modal-backdrop"
     >
       <div
-        className="w-96 rounded-xl border border-chrome-700 bg-chrome-900 p-6 shadow-2xl shadow-black/50"
+        className="modal-fit w-96 rounded-xl border border-chrome-700 bg-chrome-900 p-6 shadow-2xl shadow-black/50"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="mb-4 text-lg font-semibold text-chrome-100">

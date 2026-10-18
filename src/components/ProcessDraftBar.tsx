@@ -4,6 +4,7 @@
 import { useRef, type RefObject } from "react";
 import { formatActionShortcut, formatKey } from "../utils/shortcuts";
 import { useBarPlacement, type BarLanes } from "../hooks/useClearance";
+import { usePointerKind } from "../hooks/usePointerKind";
 
 export interface DraftStep {
   id: string;
@@ -26,6 +27,8 @@ interface ProcessDraftBarProps {
 export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveStep, onCommit, onCancel, avoidRef, lanes }: ProcessDraftBarProps) {
   const barRef = useRef<HTMLDivElement | null>(null);
   const { atTop, style } = useBarPlacement(barRef, avoidRef, lanes);
+  // Keys are named only to a mouse or trackpad user; a finger has the chips
+  const touch = usePointerKind() === "touch";
   return (
     <div
       ref={barRef}
@@ -35,8 +38,8 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
     >
       {steps.length === 0 ? (
         <p className="text-sm text-chrome-300">
-          Click elements in order to define a process
-          <span className="ml-2 text-xs text-chrome-400">· click a process line to edit · Esc to leave</span>
+          {touch ? "Tap" : "Click"} elements in order to define a process
+          <span className="ml-2 text-xs text-chrome-400">· {touch ? "tap a process line to edit" : "click a process line to edit · Esc to leave"}</span>
         </p>
       ) : (
         <>
@@ -73,7 +76,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
             className="shrink-0 rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-40"
             data-testid="draft-commit-btn"
           >
-            Add process {formatKey("Enter")}
+            Add process{!touch && ` ${formatKey("Enter")}`}
           </button>
           <button
             onClick={onCancel}
@@ -83,9 +86,11 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
           >
             Cancel
           </button>
-          <span className="shrink-0 text-[10px] text-chrome-400">
-            {formatKey("Backspace")} / {formatActionShortcut("z")} undo step
-          </span>
+          {!touch && (
+            <span className="shrink-0 text-[10px] text-chrome-400">
+              {formatKey("Backspace")} / {formatActionShortcut("z")} undo step
+            </span>
+          )}
         </>
       )}
     </div>

@@ -83,13 +83,13 @@ describe("useBarPlacement", () => {
     window.innerWidth = 951;
     const { result } = renderHook(() => useBarPlacement(boxed({ left: 0, top: 600, width: 300, height: 44 }), undefined, lanes));
     expect(result.current.atTop).toBe(false);
-    expect(result.current.style).toEqual({ left: 354 + (951 - 354 - 92) / 2 });
+    expect(result.current.style).toEqual({ left: 354 + (951 - 354 - 92) / 2, maxWidth: 951 - 92 - 16 });
   });
 
   it("centers in the top lane when the bottom one is too narrow", () => {
     window.innerWidth = 951;
     const { result } = renderHook(() => useBarPlacement(boxed({ left: 0, top: 600, width: 600, height: 44 }), undefined, lanes));
     expect(result.current.atTop).toBe(true);
-    expect(result.current.style).toEqual({ left: (951 - 92) / 2 });
+    expect(result.current.style).toEqual({ left: (951 - 92) / 2, maxWidth: 951 - 92 - 16 });
   });
 });

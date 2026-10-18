@@ -5,6 +5,8 @@ import { useState, useEffect, useRef, useLayoutEffect } from "react";
 import type { N2Element } from "mdo-n2";
 import { isDriverLike } from "../utils/elementTree";
 import { formatKey } from "../utils/shortcuts";
+import { placeInView } from "../utils/uncovered";
+import { usePointerKind } from "../hooks/usePointerKind";
 
 export { isDriverLike };
 
@@ -51,6 +53,7 @@ interface PortGeom {
  */
 export default function ConnectionPopover({ open, onClose, source, target, connections, onAdd, onRemove, anchorX, anchorY }: ConnectionPopoverProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
+  const tap = usePointerKind() === "touch" ? "tap" : "click";
   const bayRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLElement>());
   const [pos, setPos] = useState({ x: anchorX, y: anchorY });
@@ -72,11 +75,9 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
       setPos({ x: anchorX, y: anchorY });
       return;
     }
-    const margin = 8;
+    // Clear of the toolbar's strip as well as the window's edges
     const rect = el.getBoundingClientRect();
-    const x = Math.min(anchorX, window.innerWidth - rect.width - margin);
-    const y = Math.min(anchorY, window.innerHeight - rect.height - margin);
-    setPos({ x: Math.max(margin, x), y: Math.max(margin, y) });
+    setPos(placeInView(anchorX, anchorY, rect.width, rect.height));
   }, [open, anchorX, anchorY, connections.length]);
 
   // Wires attach to the row ports, so their endpoints come from the DOM.
@@ -258,7 +259,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
   return (
     <div
       ref={popoverRef}
-      className="fixed z-50 w-[26rem] rounded-xl border border-chrome-700 bg-chrome-900/95 p-3 shadow-2xl shadow-black/50 backdrop-blur"
+      className="fixed z-50 w-[26rem] max-w-[calc(100vw-var(--strip-left,0px)-var(--strip-right,0px)-1rem)] rounded-xl border border-chrome-700 bg-chrome-900/95 p-3 shadow-2xl shadow-black/50 backdrop-blur"
       style={{ left: pos.x, top: pos.y }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
@@ -366,15 +367,15 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
 
       {undeclaredNote.length > 0 && (
         <p className="mt-2 text-[11px] text-error-400" data-testid="undeclared-note">
-          {undeclaredNote.join("; ")}. Click its wire to remove it, or add it on the element.
+          {undeclaredNote.join("; ")}. {tap === "tap" ? "Tap" : "Click"} its wire to remove it, or add it on the element.
         </p>
       )}
       <p className="mt-2 text-[11px] text-chrome-400">
         {driverSide
-          ? `Click a variable to couple it with ${(driverSide === "out" ? source : target).name} · click a wire to remove it`
+          ? `${tap === "tap" ? "Tap" : "Click"} a variable to couple it with ${(driverSide === "out" ? source : target).name} · ${tap} a wire to remove it`
           : selected
-            ? `Wiring ${selected.name} — click an ${selected.side === "out" ? "input" : "output"} to connect · Esc to cancel`
-            : "Click an output, then an input to wire them · click a wire to remove it"}
+            ? `Wiring ${selected.name} — ${tap} an ${selected.side === "out" ? "input" : "output"} to connect${tap === "tap" ? "" : " · Esc to cancel"}`
+            : `${tap === "tap" ? "Tap" : "Click"} an output, then an input to wire them · ${tap} a wire to remove it`}
       </p>
     </div>
   );

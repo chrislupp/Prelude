@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import type { N2Template } from "mdo-n2";
 import { elementTypeLabel } from "../utils/elementTypeLabels";
 import type { ElementTypeChoice } from "../hooks/useTemplateLibrary";
 import type { SavedGroup } from "../utils/savedGroups";
+import { placeInView } from "../utils/uncovered";
 
 interface AddElementMenuProps {
   open: boolean;
@@ -108,6 +109,15 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
     return () => document.removeEventListener("pointerdown", handleClick);
   }, [open, onClose]);
 
+  // Opens at the "+", moved only as far as it takes to stay on screen and
+  // clear of the toolbar's strip; with no room below, it opens above instead
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const rect = menuRef.current?.getBoundingClientRect();
+    setPos(rect && rect.width > 0 ? placeInView(anchorX, anchorY, rect.width, rect.height, anchorY - 12) : null);
+  }, [open, anchorX, anchorY]);
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
       onClose();
@@ -129,7 +139,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
     <div
       ref={menuRef}
       className="fixed z-50 flex w-56 flex-col rounded-xl border border-chrome-700 bg-chrome-900/95 py-1 shadow-2xl shadow-black/50 backdrop-blur"
-      style={{ left: anchorX, top: anchorY, maxHeight: "min(400px, 60vh)" }}
+      style={{ left: pos?.x ?? anchorX, top: pos?.y ?? anchorY, maxHeight: "min(400px, 60vh)" }}
       data-testid="add-element-menu"
       onKeyDown={handleKeyDown}
     >

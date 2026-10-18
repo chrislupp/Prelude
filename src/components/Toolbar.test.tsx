@@ -150,14 +150,6 @@ describe("Toolbar in a strip", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
-  it("leaves the editing tools out on a screen too small to edit on", async () => {
-    renderStrip({ compact: true });
-    expect(names(screen.getByTestId("toolbar-strip-top"))).toEqual(["Home", "Save", "More"]);
-    expect(names(screen.getByTestId("toolbar-strip-bottom"))).toEqual(["Pan", "Problems"]);
-    await userEvent.click(screen.getByRole("button", { name: "More" }));
-    expect(screen.queryByRole("menuitem", { name: "Types" })).toBeNull();
-  });
-
   it("moves tools into More, Redo first, when the groups would meet", async () => {
     // A strip 300 pt tall: the groups touch until two tools have moved out
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {

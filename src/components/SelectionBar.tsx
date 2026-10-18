@@ -66,7 +66,7 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
             className="shrink-0 rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-chrome-950 hover:bg-accent-400"
             data-testid="wrap-group-btn"
           >
-            Group {formatActionShortcut("g")}
+            Group{!touch && ` ${formatActionShortcut("g")}`}
           </button>
           <button
             onClick={() => onWrap("partition")}
@@ -74,7 +74,7 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
             className="shrink-0 rounded-md bg-accent-500/20 px-3 py-1.5 text-sm font-medium text-accent-300 hover:bg-accent-500/30"
             data-testid="wrap-partition-btn"
           >
-            Partition {formatActionShortcut("g", { shift: true })}
+            Partition{!touch && ` ${formatActionShortcut("g", { shift: true })}`}
           </button>
           {onSaveGroup && (
             <button
@@ -83,7 +83,7 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
               className="shrink-0 rounded-md px-3 py-1.5 text-sm text-accent-300 hover:bg-accent-500/15"
               data-testid="save-group-btn"
             >
-              Save Group {formatActionShortcut("g", { alt: true })}
+              Save Group{!touch && ` ${formatActionShortcut("g", { alt: true })}`}
             </button>
           )}
           <button

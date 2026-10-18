@@ -101,8 +101,26 @@ describe("LibraryEditor", () => {
     expect(screen.getByTestId("editor-header")).toHaveTextContent(/^Editor$/);
 
     await selectCard("Aero");
-    expect(screen.getByTestId("editor-header")).toHaveTextContent(/^Editing/);
+    // The header also holds the narrow layout's way back; the heading is what is titled
+    expect(within(screen.getByTestId("editor-header")).getByRole("heading")).toHaveTextContent(/^Editing$/);
     expect(screen.getByTestId("editor-header").textContent).not.toMatch(/\d/);
+  });
+
+  it("goes back from the editor to the list, which a narrow screen shows one at a time", async () => {
+    saved = [makeSaved()];
+    renderPage();
+    await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
+    expect(screen.queryByTestId("library-back-btn")).toBeNull();
+    expect(screen.getByTestId("library-list")).not.toHaveClass("max-md:hidden");
+    expect(screen.getByTestId("editor-pane")).toHaveClass("max-md:hidden");
+
+    await selectCard("Aero");
+    expect(screen.getByTestId("library-list")).toHaveClass("max-md:hidden");
+    expect(screen.getByTestId("editor-pane")).not.toHaveClass("max-md:hidden");
+
+    await userEvent.click(screen.getByTestId("library-back-btn"));
+    expect(screen.getByTestId("library-list")).not.toHaveClass("max-md:hidden");
+    expect(within(screen.getByTestId("editor-header")).getByRole("heading")).toHaveTextContent(/^Editor$/);
   });
 
   it("goes back to Home", async () => {

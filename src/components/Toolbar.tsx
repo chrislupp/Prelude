@@ -29,8 +29,6 @@ interface ToolbarProps {
    * the upper of its two groups.
    */
   rootRef?: Ref<HTMLDivElement>;
-  /** A screen too small to edit on: only the view, save, and export tools are drawn. */
-  compact?: boolean;
   /**
    * The tools go in a strip along one edge instead, in two groups: where the
    * device keeps its own bars there (iPhone Duo), or where one column would
@@ -148,15 +146,12 @@ const OVERFLOW_ORDER: ToolId[] = ["redo", "undo", "processes", "connections"];
 /** The least space kept between the strip's groups. */
 const GROUP_GAP = 16;
 
-/** The editing tools, which a screen too small to edit on leaves out. */
-const EDITING: ReadonlySet<ToolId> = new Set(["types", "select", "connections", "processes", "undo", "redo"]);
-
-export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirty = false, onHome, onUndo, onRedo, canUndo = false, canRedo = false, onSettings, onProblems, problemsOpen = false, problemCounts, rootRef, compact = false, strip = null }: ToolbarProps) {
+export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirty = false, onHome, onUndo, onRedo, canUndo = false, canRedo = false, onSettings, onProblems, problemsOpen = false, problemCounts, rootRef, strip = null }: ToolbarProps) {
   const errorCount = problemCounts?.error ?? 0;
   const badgeCount = errorCount + (problemCounts?.warning ?? 0);
   const navigate = useNavigate();
 
-  const shown = (id: ToolId) => !(compact && EDITING.has(id)) && (id !== "problems" || onProblems !== undefined);
+  const shown = (id: ToolId) => id !== "problems" || onProblems !== undefined;
 
   /** One tool, as a toolbar button or, in More, as a row with its name. */
   const tool = (id: ToolId, inMenu = false, afterChoose?: () => void): ReactNode => {
@@ -282,7 +277,6 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
     <div ref={rootRef} data-tooltip-side="right" className="touch-roomy safe-l absolute left-4 top-1/2 flex -translate-y-1/2 flex-col gap-1 rounded-2xl border border-chrome-700 bg-chrome-900/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur" data-testid="toolbar">
       {tool("home")}
       <hr className="mx-2 border-chrome-700" />
-      {/* Too small to edit on: the type library and the editing modes wait for a larger screen */}
       {(["types", "pan", "select", "connections", "processes"] as ToolId[]).filter(shown).map((id) => tool(id))}
       <hr className="mx-2 border-chrome-700" />
       {(["undo", "redo", "save", "export"] as ToolId[]).filter(shown).map((id) => tool(id))}

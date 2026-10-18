@@ -201,6 +201,16 @@ body {
   padding-left: var(--safe-left);
 }
 
+/* A dialog centered over the page: never taller or wider than the screen
+   leaves it, safe areas included, and scrolled inside where it would be. The
+   outer display of an iPhone Duo in landscape is 466 points tall, shorter
+   than the element editor. */
+@utility modal-fit {
+  max-height: calc(100dvh - 2rem - var(--safe-top) - var(--safe-bottom));
+  max-width: calc(100vw - 2rem - var(--safe-left) - var(--safe-right));
+  overflow-y: auto;
+}
+
 /* The document itself never scrolls: every screen is a viewport-sized shell
    that scrolls its own inner panes. Pinning the height and clipping the
    overflow keeps a stray oversized child from turning the whole app into a

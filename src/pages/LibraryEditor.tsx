@@ -22,7 +22,6 @@ import { elementTypeLabel } from "../utils/elementTypeLabels";
 import { hasFileStorage } from "../utils/desktop";
 import { formatKey } from "../utils/shortcuts";
 import { N2Template } from "mdo-n2";
-import LargerScreenNotice from "../components/LargerScreenNotice";
 
 /** Which half of the library is open. */
 type LibraryTab = "types" | "groups";
@@ -337,12 +336,16 @@ export default function LibraryEditor() {
     );
   };
 
+  // Below md the two panes take turns at full width, as Home stacks its own:
+  // the list until a type is opened, then the editor with a way back
+  const listHidden = selection ? "max-md:hidden" : "";
+  const editorHidden = selection ? "" : "max-md:hidden";
+
   const paneTitle =
     selection === null ? "Editor" : selection.kind === "new" ? "New Type" : selection.kind === "builtin" ? "Built-in Type" : "Editing";
 
   return (
     <div className="flex h-full flex-col bg-chrome-950">
-      <LargerScreenNotice what="The library" />
       <div className="touch-roomy flex shrink-0 items-center justify-between border-b border-chrome-700 bg-chrome-900 px-6 py-4">
         <div className="flex items-center gap-4">
           <h1 className="text-xl font-semibold text-chrome-100">Library</h1>
@@ -381,7 +384,7 @@ export default function LibraryEditor() {
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex shrink-0 border-b border-chrome-700 bg-chrome-900">
           <div
-            className="flex w-1/2 flex-wrap items-start gap-x-3 gap-y-1.5 border-r border-chrome-700 px-5 py-2.5"
+            className={`flex w-full flex-wrap items-start gap-x-3 gap-y-1.5 border-chrome-700 px-5 py-2.5 md:w-1/2 md:border-r ${listHidden}`}
             data-testid="library-header"
           >
             <TypeFilterHeader
@@ -404,7 +407,20 @@ export default function LibraryEditor() {
             </button>
           </div>
 
-          <div className="flex w-1/2 items-start gap-2 px-5 py-2.5" data-testid="editor-header">
+          <div className={`flex w-full items-start gap-2 px-5 py-2.5 md:w-1/2 ${editorHidden}`} data-testid="editor-header">
+            {selection && (
+              <button
+                onClick={closePane}
+                title="Back to the list of types"
+                className="touch-roomy -ml-2 flex h-7 items-center gap-1 rounded-md px-2 text-xs text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100 md:hidden"
+                data-testid="library-back-btn"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+                  <path d="M15 18l-6-6 6-6" />
+                </svg>
+                Types
+              </button>
+            )}
             <ColumnHeading title={paneTitle} />
             {dirty && (
               <span
@@ -424,7 +440,7 @@ export default function LibraryEditor() {
             role="tabpanel"
             aria-labelledby={`type-tab-${typeTab}`}
             data-testid="library-list"
-            className="w-1/2 overflow-y-auto border-r border-chrome-700 px-5 py-4"
+            className={`w-full overflow-y-auto border-chrome-700 px-5 py-4 md:w-1/2 md:border-r ${listHidden}`}
           >
             {visible.length === 0 ? (
               <div className="px-4 py-16 text-center text-sm text-chrome-400" data-testid="no-matches">
@@ -458,7 +474,7 @@ export default function LibraryEditor() {
             )}
           </div>
 
-          <div className="w-1/2 overflow-y-auto px-5 py-4" data-testid="editor-pane">
+          <div className={`w-full overflow-y-auto px-5 py-4 md:w-1/2 ${editorHidden}`} data-testid="editor-pane">
             {renderPane()}
           </div>
         </div>

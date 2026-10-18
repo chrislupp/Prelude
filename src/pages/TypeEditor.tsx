@@ -15,7 +15,6 @@ import type { TypeTab } from "../components/TypeFilterHeader";
 import { useTemplateLibrary } from "../hooks/useTemplateLibrary";
 import { formatKey } from "../utils/shortcuts";
 import type { N2Template } from "mdo-n2";
-import LargerScreenNotice from "../components/LargerScreenNotice";
 
 /** How long a freshly added row keeps its highlight ring. */
 const FLASH_MS = 1800;
@@ -212,7 +211,6 @@ export default function TypeEditor() {
 
   return (
     <div className="flex h-full flex-col bg-chrome-950">
-      <LargerScreenNotice what="The type editor" />
       <div className="flex shrink-0 items-center justify-between border-b border-chrome-700 bg-chrome-900 px-6 py-4">
         <h1 className="text-xl font-semibold text-chrome-100">Element Types</h1>
         <div className="flex gap-2">

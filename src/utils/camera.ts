@@ -46,6 +46,29 @@ export function fitTransform(box: Box, viewport: { width: number; height: number
   return { k, x: offsetX - box.x * k, y: offsetY - box.y * k };
 }
 
+/**
+ * The least pan that brings `box` into the viewport's uncovered part, at the
+ * zoom it is being looked at with, or null where it is already in view. A box
+ * too big for that part at this zoom is fitted instead, never zooming in.
+ */
+export function panIntoView(box: Box, camera: CameraTransform, viewport: { width: number; height: number }, options: FitOptions = {}): CameraTransform | null {
+  const { insetLeft = 0, insetRight = 0, padding = 40 } = options;
+  const { k } = camera;
+  const left = insetLeft + padding;
+  const right = viewport.width - insetRight - padding;
+  const top = padding;
+  const bottom = viewport.height - padding;
+  if (box.width * k > right - left || box.height * k > bottom - top) {
+    return fitTransform(box, viewport, { ...options, maxScale: k });
+  }
+  const x0 = camera.x + box.x * k;
+  const y0 = camera.y + box.y * k;
+  const dx = x0 < left ? left - x0 : x0 + box.width * k > right ? right - (x0 + box.width * k) : 0;
+  const dy = y0 < top ? top - y0 : y0 + box.height * k > bottom ? bottom - (y0 + box.height * k) : 0;
+  if (dx === 0 && dy === 0) return null;
+  return { k, x: camera.x + dx, y: camera.y + dy };
+}
+
 /** The smallest box holding all of them, or null for none. */
 export function unionBoxes(boxes: Box[]): Box | null {
   if (boxes.length === 0) return null;
