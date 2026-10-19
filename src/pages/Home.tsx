@@ -94,7 +94,7 @@ function RailAction({ label, hint, shortcutKey, primary, onClick, delay, icon }:
       title={`${label} (${formatActionShortcut(shortcutKey)})`}
       aria-keyshortcuts={ariaKeyShortcut(shortcutKey)}
       style={{ animationDelay: `${delay}ms` }}
-      className={`rise-in group flex items-center gap-3 rounded-lg border px-3 py-3 text-left transition max-md:min-w-0 max-md:flex-1 max-md:justify-center max-md:gap-2 max-md:px-2 max-md:py-1.5 ${
+      className={`rise-in group flex items-center gap-3 rounded-lg border px-3 py-3 text-left transition max-md:min-w-0 max-md:flex-1 max-md:justify-center max-md:gap-2 max-md:py-2 max-md:pl-2 max-md:pr-3 ${
         primary
           ? "border-accent-500/40 bg-accent-500/10 hover:border-accent-500/70 hover:bg-accent-500/20"
           : "border-chrome-800 hover:border-chrome-600 hover:bg-chrome-800"
@@ -422,7 +422,9 @@ export default function Home() {
           band && beside
             ? ({
                 "--band-left": `max(var(--safe-left), ${band.left}px)`,
-                "--band-right": `max(var(--safe-right), ${band.right + 8}px)`,
+                // To the edge of the status items' area, whose own inset then
+                // spaces the row from the clock as the screen edge does the wifi
+                "--band-right": `max(var(--safe-right), ${band.right}px)`,
                 "--band-height": `${band.height}px`,
               } as CSSProperties)
             : undefined
@@ -434,11 +436,16 @@ export default function Home() {
             padding matches the shelf's, so the first action lines up with the
             heading beside it. */}
         <div
-          className={`touch-roomy flex h-full flex-col px-5 py-7 max-md:flex-row max-md:items-center max-md:gap-2 max-md:px-4 md:py-8 ${
-            beside ? "max-md:h-(--band-height) max-md:py-0" : "max-md:py-3"
+          className={`touch-roomy flex h-full flex-col px-5 py-7 max-md:flex-row max-md:gap-2 md:py-8 ${
+            // Beside the status items: low in their band, where the clock sits,
+            // rather than at its middle, which reads as riding above it; and no
+            // padding of the row's own between the gear and the clock
+            beside ? "max-md:h-(--band-height) max-md:items-end max-md:pb-3 max-md:pl-6 max-md:pr-0 max-md:pt-0" : "max-md:items-center max-md:px-6 max-md:py-3"
           }`}
         >
-          <nav className="grid grid-cols-1 gap-2 max-md:flex max-md:min-w-0 max-md:flex-1">
+          {/* Dense: the actions are already 44 points tall, and the rail's
+              padding for touch would make the slim row a third taller again */}
+          <nav className="touch-dense grid grid-cols-1 gap-2 max-md:flex max-md:min-w-0 max-md:flex-1">
             <RailAction
               label="New"
               hint="Start a blank diagram"
@@ -474,13 +481,13 @@ export default function Home() {
               put it, and the transparent border pays for the one the action
               rows draw, which is what keeps this icon and label on the same
               two axes as the column above. Below `md` it closes the row as a
-              gear alone. */}
+              square gear, framed like the actions. */}
           <button
             onClick={() => navigate("/settings")}
             aria-label="Settings"
             title={`Settings (${formatActionShortcut(",")})`}
             aria-keyshortcuts={ariaKeyShortcut(",")}
-            className="rise-in flex items-center gap-3 rounded-lg border border-transparent text-left text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100 max-md:shrink-0 max-md:p-2 md:-mb-4 md:mt-auto md:w-full md:px-3 md:py-1.5"
+            className="rise-in flex items-center gap-3 rounded-lg border border-transparent text-left text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100 max-md:h-11.5 max-md:w-11.5 max-md:shrink-0 max-md:justify-center max-md:border-chrome-800 max-md:px-0 md:-mb-4 md:mt-auto md:w-full md:px-3 md:py-1.5"
             style={{ animationDelay: "150ms" }}
           >
             {/* Only as tall as the gear, but the full 32px wide the action rows
