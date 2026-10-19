@@ -41,6 +41,11 @@ vi.mock("../utils/diagramFile", async (importOriginal) => {
   };
 });
 
+const bars = vi.hoisted(() => ({
+  strip: null as null | { side: "left" | "right"; systemTop: number | null; systemBottom: number | null },
+}));
+vi.mock("../hooks/useBarStrip", () => ({ useBarStrip: () => bars.strip }));
+
 import Home from "./Home";
 
 // Helper to capture the context value on the diagram page
@@ -477,5 +482,33 @@ describe("Home shortcuts", () => {
     expect(screen.getByRole("button", { name: "Open" })).toHaveAttribute("title", "Open (Ctrl+O)");
     expect(screen.getByRole("button", { name: "Library" })).toHaveAttribute("title", "Library (Ctrl+L)");
     setPlatform("");
+  });
+});
+
+// Folded, the iPhone Duo keeps a strip down one side for its bars
+describe("Home in the system's side strip", () => {
+  beforeEach(() => {
+    bars.strip = null;
+  });
+
+  it("stands the actions in the strip as icons", async () => {
+    bars.strip = { side: "right", systemTop: 150, systemBottom: 0 };
+    renderHome();
+    const top = screen.getByTestId("home-strip-top");
+    expect(top.style.right).toBe("0px");
+    expect(top.style.top).toBe("158px");
+    expect(Array.from(top.querySelectorAll("button")).map((b) => b.getAttribute("aria-label"))).toEqual(["New", "Open", "Library"]);
+    expect(top.textContent).toBe("");
+    // The rail gives way to it, at any width
+    expect(screen.getByRole("navigation").closest("aside")).toHaveClass("hidden");
+    await userEvent.click(screen.getByTestId("home-strip-bottom").querySelector("button")!);
+    expect(screen.getByTestId("settings-page")).toBeInTheDocument();
+  });
+
+  // The unfolded display in portrait has no strip of its own
+  it("keeps the row where the app would only be drawing the strip itself", () => {
+    bars.strip = { side: "right", systemTop: null, systemBottom: null };
+    renderHome();
+    expect(screen.queryByTestId("home-strip-top")).toBeNull();
   });
 });

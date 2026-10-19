@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { validateInput, convert, N2Data } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
@@ -21,6 +21,7 @@ import { droppedConnections } from "../utils/diagnostics";
 import { hasFileStorage } from "../utils/desktop";
 import { ariaKeyShortcut, formatActionShortcut, isActionChord } from "../utils/shortcuts";
 import { useStatusBand } from "../hooks/useStatusBand";
+import { useBarStrip, type BarStrip } from "../hooks/useBarStrip";
 import ErrorDialog from "../components/ErrorDialog";
 import RecentFiles from "../components/RecentFiles";
 import RecoveredDiagrams, { recoveryName } from "../components/RecoveredDiagrams";
@@ -33,6 +34,35 @@ interface FileError {
   message: string;
   detail?: string;
 }
+
+/** The four actions' icons, shared by the rail and the side strip. */
+const ICONS = {
+  new: (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-4.5 w-4.5">
+      <line x1="12" y1="5" x2="12" y2="19" />
+      <line x1="5" y1="12" x2="19" y2="12" />
+    </svg>
+  ),
+  open: (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
+      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+    </svg>
+  ),
+  library: (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
+      <rect x="3" y="3" width="7" height="7" />
+      <rect x="14" y="3" width="7" height="7" />
+      <rect x="3" y="14" width="7" height="7" />
+      <rect x="14" y="14" width="7" height="7" />
+    </svg>
+  ),
+  settings: (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    </svg>
+  ),
+};
 
 interface RailActionProps {
   label: string;
@@ -87,6 +117,65 @@ function RailAction({ label, hint, shortcutKey, primary, onClick, delay, icon }:
   );
 }
 
+interface HomeStripProps {
+  strip: BarStrip;
+  onNew: () => void;
+  onOpen: () => void;
+  onLibrary: () => void;
+  onSettings: () => void;
+}
+
+/**
+ * The actions as icons in the system's side strip, as the editor's toolbar
+ * stands there: New, Open, and Library beneath the status items, Settings at
+ * the foot, in place of the rail at any width.
+ */
+function HomeStrip({ strip, onNew, onOpen, onLibrary, onSettings }: HomeStripProps) {
+  const edge = strip.side;
+  const column: CSSProperties = { [edge]: 0, width: `var(--safe-${edge})` };
+  const group = "flex flex-col gap-0.5 rounded-2xl border border-chrome-700 bg-chrome-900/95 p-1 shadow-2xl shadow-black/40 backdrop-blur";
+  const base = "rounded-lg p-2 transition-colors [&>svg]:h-5 [&>svg]:w-5";
+  const btn = `${base} text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100`;
+  // New keeps the accent it has in the rail, as the one thing most often wanted
+  const primary = `${base} bg-accent-500/20 text-accent-300 hover:bg-accent-500/30`;
+  const tipSide = edge === "right" ? "left" : "right";
+  const action = (label: string, shortcutKey: string, onClick: () => void, icon: ReactNode, className = btn) => (
+    <button
+      onClick={onClick}
+      aria-label={label}
+      title={`${label} (${formatActionShortcut(shortcutKey)})`}
+      aria-keyshortcuts={ariaKeyShortcut(shortcutKey)}
+      className={className}
+    >
+      {icon}
+    </button>
+  );
+  return (
+    <>
+      <div
+        className="touch-roomy absolute z-10 flex justify-center"
+        style={{ ...column, top: (strip.systemTop ?? 0) + 8 }}
+        data-tooltip-side={tipSide}
+        data-testid="home-strip-top"
+      >
+        <div className={group}>
+          {action("New", "n", onNew, ICONS.new, primary)}
+          {action("Open", "o", onOpen, ICONS.open)}
+          {action("Library", "l", onLibrary, ICONS.library)}
+        </div>
+      </div>
+      <div
+        className="touch-roomy absolute z-10 flex justify-center"
+        style={{ ...column, bottom: (strip.systemBottom ?? 0) + 12 }}
+        data-tooltip-side={tipSide}
+        data-testid="home-strip-bottom"
+      >
+        <div className={group}>{action("Settings", ",", onSettings, ICONS.settings)}</div>
+      </div>
+    </>
+  );
+}
+
 export default function Home() {
   const navigate = useNavigate();
   const { setN2Data, setFilePath, markUnsaved } = useDiagram();
@@ -98,6 +187,14 @@ export default function Home() {
   // items stand in when they leave it room: the row goes beside them there
   // rather than beneath, and the band is all the header there is
   const band = useStatusBand();
+  // Where the system keeps a strip down one side for its bars — the folded
+  // display, and the unfolded one in landscape — the actions stand in it as
+  // icons the way the editor's tools do, leaving the whole screen to the
+  // diagrams instead of spending a rail on the other side as well. Only where
+  // the system shows the strip: the unfolded display in portrait has none, so
+  // there the row stays.
+  const barStrip = useBarStrip();
+  const strip = barStrip && barStrip.systemTop !== null ? barStrip : null;
   const beside = band !== null && band.height >= 44 && window.innerWidth - band.left - band.right >= 320;
   const fileErrorRef = useRef(fileError);
   fileErrorRef.current = fileError;
@@ -307,7 +404,7 @@ export default function Home() {
     // gear — so on a phone it takes a strip beside the status items rather
     // than a third of the screen. The screen edges each pane meets change with
     // it, so the insets do too.
-    <div className="flex h-full w-full flex-col overflow-hidden bg-chrome-950 md:flex-row">
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-chrome-950 md:flex-row">
       {fileError && (
         <ErrorDialog
           title={fileError.title}
@@ -320,7 +417,7 @@ export default function Home() {
       <aside
         className={`${
           beside ? "md:safe-pt md:safe-pl max-md:pl-(--band-left) max-md:pr-(--band-right)" : "safe-pt safe-pl max-md:safe-pr"
-        } md:safe-pb shrink-0 overflow-y-auto border-b border-chrome-800 bg-chrome-900 md:w-72 md:border-b-0 md:border-r`}
+        } ${strip ? "hidden" : ""} md:safe-pb shrink-0 overflow-y-auto border-b border-chrome-800 bg-chrome-900 md:w-72 md:border-b-0 md:border-r`}
         style={
           band && beside
             ? ({
@@ -349,12 +446,7 @@ export default function Home() {
               primary
               onClick={handleNew}
               delay={0}
-              icon={
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-4.5 w-4.5">
-                  <line x1="12" y1="5" x2="12" y2="19" />
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                </svg>
-              }
+              icon={ICONS.new}
             />
             <RailAction
               label="Open"
@@ -362,11 +454,7 @@ export default function Home() {
               shortcutKey="o"
               onClick={handleOpen}
               delay={50}
-              icon={
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
-                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-                </svg>
-              }
+              icon={ICONS.open}
             />
             <RailAction
               label="Library"
@@ -374,14 +462,7 @@ export default function Home() {
               shortcutKey="l"
               onClick={() => navigate("/library")}
               delay={100}
-              icon={
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
-                  <rect x="3" y="3" width="7" height="7" />
-                  <rect x="14" y="3" width="7" height="7" />
-                  <rect x="3" y="14" width="7" height="7" />
-                  <rect x="14" y="14" width="7" height="7" />
-                </svg>
-              }
+              icon={ICONS.library}
             />
           </nav>
 
@@ -406,18 +487,25 @@ export default function Home() {
                 give their icon plates, which is what holds the column's icon
                 axis while keeping this row shorter than they are. */}
             <span className="flex h-5 w-8 shrink-0 items-center justify-center">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
-                <circle cx="12" cy="12" r="3" />
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-              </svg>
+              {ICONS.settings}
             </span>
             <span className="text-sm max-md:hidden">Settings</span>
           </button>
         </div>
       </aside>
 
+      {strip && (
+        <HomeStrip
+          strip={strip}
+          onNew={handleNew}
+          onOpen={handleOpen}
+          onLibrary={() => navigate("/library")}
+          onSettings={() => navigate("/settings")}
+        />
+      )}
+
       <main className="min-h-0 flex-1">
-        <div className="safe-pb safe-pr max-md:safe-pl md:safe-pt h-full overflow-y-auto">
+        <div className={`safe-pb safe-pr h-full overflow-y-auto ${strip ? "safe-pt safe-pl" : "max-md:safe-pl md:safe-pt"}`}>
           <div className="px-6 py-7 md:px-8 md:py-8">
             <RecoveredDiagrams entries={recoveries} onRestore={handleRestore} onDiscard={handleDiscardRecovery} />
             <p
@@ -433,9 +521,11 @@ export default function Home() {
               // An empty shelf is drawn as the thing that would fill it: a
               // matrix with its diagonal laid out and nothing connected yet.
               // It occupies the space a first tile would, so the pane reads as
-              // waiting rather than as broken.
+              // waiting rather than as broken. Below `md` it spans the pane, as
+              // the unsaved-changes rows above it do, rather than stopping
+              // short of their right edge.
               <div
-                className="rise-in flex max-w-lg items-center gap-6 rounded-xl border border-dashed border-chrome-700 px-6 py-8"
+                className="rise-in flex items-center gap-6 rounded-xl border border-dashed border-chrome-700 px-6 py-8 md:max-w-lg"
                 style={{ animationDelay: "180ms" }}
                 data-testid="recent-empty"
               >
