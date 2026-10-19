@@ -29,6 +29,7 @@ export type {
   OpenDialogOptions,
   PlatformCapabilities,
   SaveDialogOptions,
+  ScreenRect,
   UpdateSettings,
   UpdateState,
   UpdateStatus,

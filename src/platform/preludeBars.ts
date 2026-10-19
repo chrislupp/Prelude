@@ -10,6 +10,8 @@ interface NativeLayout {
   top: number;
   /** Absent from a native shell built before it was reported. */
   bottom?: number;
+  /** Likewise absent from an older shell. */
+  statusItems?: { x: number; y: number; width: number; height: number }[];
 }
 
 /** iPhone Duo's vertical bar, as `PreludeViewController` reads it from UIKit. */

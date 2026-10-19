@@ -91,6 +91,19 @@ export interface VerticalBar {
   side: "left" | "right" | "none";
   top: number;
   bottom: number;
+  /**
+   * The system's items in the band across the top of the screen, wherever
+   * they stand in it — the status bar's, on a display without a side strip —
+   * for a page that sits in that band beside them.
+   */
+  statusItems: ScreenRect[];
+}
+
+export interface ScreenRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export interface MenuState {

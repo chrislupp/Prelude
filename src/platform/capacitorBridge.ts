@@ -9,7 +9,7 @@ import { PreludeMenu } from "./preludeMenu";
 import { PreludeBars } from "./preludeBars";
 import { PreludeFiles, decodeBookmark, encodeBookmark, isBookmark } from "./preludeFiles";
 import { PlatformUnsupportedError } from "./types";
-import type { PlatformBridge, VerticalBar } from "./types";
+import type { PlatformBridge, ScreenRect, VerticalBar } from "./types";
 
 /**
  * iOS/iPadOS bridge over the Capacitor Filesystem plugin.
@@ -251,19 +251,23 @@ export function createCapacitorBridge(): PlatformBridge {
       let removed = false;
       let handle: { remove: () => Promise<void> } | null = null;
       const reach = (value: unknown) => (typeof value === "number" ? value : 0);
-      const deliver = (bar: { side?: string; top?: unknown; bottom?: unknown }) => {
+      const rects = (value: unknown): ScreenRect[] =>
+        Array.isArray(value)
+          ? value.filter((r): r is ScreenRect => ["x", "y", "width", "height"].every((k) => typeof r?.[k] === "number"))
+          : [];
+      const deliver = (bar: { side?: string; top?: unknown; bottom?: unknown; statusItems?: unknown }) => {
         if (removed) return;
         const side = bar.side === "left" || bar.side === "right" ? bar.side : "none";
-        listener({ side, top: reach(bar.top), bottom: reach(bar.bottom) } satisfies VerticalBar);
+        listener({ side, top: reach(bar.top), bottom: reach(bar.bottom), statusItems: rects(bar.statusItems) } satisfies VerticalBar);
       };
-      void PreludeBars.addListener("layout", ({ edge, top, bottom }) => deliver({ side: edge, top, bottom }))
+      void PreludeBars.addListener("layout", ({ edge, top, bottom, statusItems }) => deliver({ side: edge, top, bottom, statusItems }))
         .then((h) => {
           if (removed) void h.remove();
           else handle = h;
         })
         .catch(() => {});
       void PreludeBars.getLayout()
-        .then(({ edge, top, bottom }) => deliver({ side: edge, top, bottom }))
+        .then(({ edge, top, bottom, statusItems }) => deliver({ side: edge, top, bottom, statusItems }))
         .catch(() => {});
       return () => {
         removed = true;

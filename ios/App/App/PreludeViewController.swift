@@ -60,11 +60,16 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
         case .trailing: side = ltr ? "right" : "left"
         default: side = "none"
         }
+        let bounds = webView.bounds
+        let insets = webView.safeAreaInsets
+        // The status items in the band across the top, wherever that band
+        // holds them, so a page can sit beside them rather than beneath
+        let statusItems: [[String: Double]] = webView.reservedRegions(kind: .occlusion)
+            .filter { $0.isActive && $0.frame.minY < insets.top }
+            .map { ["x": $0.frame.minX, "y": $0.frame.minY, "width": $0.frame.width, "height": $0.frame.height] }
         var top: CGFloat = 0
         var bottom: CGFloat = 0
         if side != "none" {
-            let bounds = webView.bounds
-            let insets = webView.safeAreaInsets
             let strip = side == "right"
                 ? CGRect(x: bounds.maxX - insets.right, y: 0, width: insets.right, height: bounds.height)
                 : CGRect(x: 0, y: 0, width: insets.left, height: bounds.height)
@@ -76,7 +81,7 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
                 }
             }
         }
-        barsPlugin.update(edge: side, top: Double(top), bottom: Double(bottom))
+        barsPlugin.update(edge: side, top: Double(top), bottom: Double(bottom), statusItems: statusItems)
     }
 
     // MARK: Menu bar

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router";
 import { validateInput, convert, N2Data } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
@@ -20,6 +20,7 @@ import type { RecoveryEntry } from "../utils/recovery";
 import { droppedConnections } from "../utils/diagnostics";
 import { hasFileStorage } from "../utils/desktop";
 import { ariaKeyShortcut, formatActionShortcut, isActionChord } from "../utils/shortcuts";
+import { useStatusBand } from "../hooks/useStatusBand";
 import ErrorDialog from "../components/ErrorDialog";
 import RecentFiles from "../components/RecentFiles";
 import RecoveredDiagrams, { recoveryName } from "../components/RecoveredDiagrams";
@@ -63,14 +64,14 @@ function RailAction({ label, hint, shortcutKey, primary, onClick, delay, icon }:
       title={`${label} (${formatActionShortcut(shortcutKey)})`}
       aria-keyshortcuts={ariaKeyShortcut(shortcutKey)}
       style={{ animationDelay: `${delay}ms` }}
-      className={`rise-in group flex items-center gap-3 rounded-lg border px-3 py-3 text-left transition ${
+      className={`rise-in group flex items-center gap-3 rounded-lg border px-3 py-3 text-left transition max-md:min-w-0 max-md:flex-1 max-md:justify-center max-md:gap-2 max-md:px-2 max-md:py-1.5 ${
         primary
           ? "border-accent-500/40 bg-accent-500/10 hover:border-accent-500/70 hover:bg-accent-500/20"
           : "border-chrome-800 hover:border-chrome-600 hover:bg-chrome-800"
       }`}
     >
       <span
-        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition ${
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition max-md:h-7 max-md:w-7 ${
           primary
             ? "bg-accent-500/25 text-accent-300 group-hover:bg-accent-500/35"
             : "bg-chrome-800 text-chrome-300 group-hover:bg-chrome-700 group-hover:text-accent-400"
@@ -79,8 +80,8 @@ function RailAction({ label, hint, shortcutKey, primary, onClick, delay, icon }:
         {icon}
       </span>
       <span className="flex min-w-0 flex-col">
-        <span className="text-sm font-semibold text-chrome-100">{label}</span>
-        <span className="text-xs leading-snug text-chrome-400">{hint}</span>
+        <span className="truncate text-sm font-semibold text-chrome-100">{label}</span>
+        <span className="text-xs leading-snug text-chrome-400 max-md:hidden">{hint}</span>
       </span>
     </button>
   );
@@ -93,6 +94,11 @@ export default function Home() {
   const [recentFiles, setRecentFiles] = useState<string[]>([]);
   const [recoveries, setRecoveries] = useState<RecoveryEntry[]>([]);
   const [fileError, setFileError] = useState<FileError | null>(null);
+  // Below `md` the actions are one slim row, which fits in the band the status
+  // items stand in when they leave it room: the row goes beside them there
+  // rather than beneath, and the band is all the header there is
+  const band = useStatusBand();
+  const beside = band !== null && band.height >= 44 && window.innerWidth - band.left - band.right >= 320;
   const fileErrorRef = useRef(fileError);
   fileErrorRef.current = fileError;
 
@@ -296,9 +302,11 @@ export default function Home() {
 
   return (
     // Two panes, each scrolling itself: the rail holds what you can do, the
-    // shelf holds what you have already done. Below `md` the rail stacks on top,
-    // where its actions spread across the width instead of down it — and the
-    // screen edges each pane meets change with it, so the insets do too.
+    // shelf holds what you have already done. Below `md` the rail stacks on top
+    // as a single slim row — the actions without their hints, Settings as a
+    // gear — so on a phone it takes a strip beside the status items rather
+    // than a third of the screen. The screen edges each pane meets change with
+    // it, so the insets do too.
     <div className="flex h-full w-full flex-col overflow-hidden bg-chrome-950 md:flex-row">
       {fileError && (
         <ErrorDialog
@@ -309,14 +317,31 @@ export default function Home() {
         />
       )}
 
-      <aside className="safe-pt safe-pl max-md:safe-pr md:safe-pb shrink-0 overflow-y-auto border-b border-chrome-800 bg-chrome-900 md:w-72 md:border-b-0 md:border-r">
+      <aside
+        className={`${
+          beside ? "md:safe-pt md:safe-pl max-md:pl-(--band-left) max-md:pr-(--band-right)" : "safe-pt safe-pl max-md:safe-pr"
+        } md:safe-pb shrink-0 overflow-y-auto border-b border-chrome-800 bg-chrome-900 md:w-72 md:border-b-0 md:border-r`}
+        style={
+          band && beside
+            ? ({
+                "--band-left": `max(var(--safe-left), ${band.left}px)`,
+                "--band-right": `max(var(--safe-right), ${band.right + 8}px)`,
+                "--band-height": `${band.height}px`,
+              } as CSSProperties)
+            : undefined
+        }
+      >
         {/* No wordmark at the head of the rail: the window title bar already
             carries the app's name, and repeating it here would spend the top of
             the screen saying what the screen is rather than what it offers. The
             padding matches the shelf's, so the first action lines up with the
             heading beside it. */}
-        <div className="touch-roomy flex h-full flex-col px-5 py-7 md:py-8">
-          <nav className="grid grid-cols-1 gap-2 sm:grid-cols-3 md:grid-cols-1">
+        <div
+          className={`touch-roomy flex h-full flex-col px-5 py-7 max-md:flex-row max-md:items-center max-md:gap-2 max-md:px-4 md:py-8 ${
+            beside ? "max-md:h-(--band-height) max-md:py-0" : "max-md:py-3"
+          }`}
+        >
+          <nav className="grid grid-cols-1 gap-2 max-md:flex max-md:min-w-0 max-md:flex-1">
             <RailAction
               label="New"
               hint="Start a blank diagram"
@@ -367,14 +392,14 @@ export default function Home() {
               own bottom padding to sit lower than the rhythm would otherwise
               put it, and the transparent border pays for the one the action
               rows draw, which is what keeps this icon and label on the same
-              two axes as the column above. Below `md` the rail is only as tall
-              as its contents, so it simply follows the actions. */}
+              two axes as the column above. Below `md` it closes the row as a
+              gear alone. */}
           <button
             onClick={() => navigate("/settings")}
             aria-label="Settings"
             title={`Settings (${formatActionShortcut(",")})`}
             aria-keyshortcuts={ariaKeyShortcut(",")}
-            className="rise-in -mb-4 mt-8 flex w-full items-center gap-3 rounded-lg border border-transparent px-3 py-1.5 text-left text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100 md:mt-auto"
+            className="rise-in flex items-center gap-3 rounded-lg border border-transparent text-left text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100 max-md:shrink-0 max-md:p-2 md:-mb-4 md:mt-auto md:w-full md:px-3 md:py-1.5"
             style={{ animationDelay: "150ms" }}
           >
             {/* Only as tall as the gear, but the full 32px wide the action rows
@@ -386,7 +411,7 @@ export default function Home() {
                 <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
               </svg>
             </span>
-            <span className="text-sm">Settings</span>
+            <span className="text-sm max-md:hidden">Settings</span>
           </button>
         </div>
       </aside>
