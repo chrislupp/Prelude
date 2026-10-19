@@ -161,7 +161,7 @@ const LONG_PRESS_MS = 500;
 /** The toolbar strip plus its gap: what a fit leaves clear on the left. */
 const TOOLBAR_INSET = 60;
 /** The strip a window too short for the toolbar's one column puts it in. */
-const SHORT_WINDOW_STRIP: BarStrip = { side: "left", systemTop: null };
+const SHORT_WINDOW_STRIP: BarStrip = { side: "left", systemTop: null, systemBottom: null };
 
 const toZoomTransform = (t: CameraTransform) => d3.zoomIdentity.translate(t.x, t.y).scale(t.k);
 

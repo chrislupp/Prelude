@@ -7,6 +7,7 @@ import { elementTypeLabel } from "../utils/elementTypeLabels";
 import type { ElementTypeChoice } from "../hooks/useTemplateLibrary";
 import type { SavedGroup } from "../utils/savedGroups";
 import { placeInView } from "../utils/uncovered";
+import { usePointerKind } from "../hooks/usePointerKind";
 
 interface AddElementMenuProps {
   open: boolean;
@@ -49,6 +50,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
   const listRef = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const touch = usePointerKind() === "touch";
 
   const query = search.toLowerCase();
   const filtered = choices.filter(
@@ -72,13 +74,17 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
     items.push({ type: "choice", choice });
   }
 
-  // Reset active index when search or open changes
+  // Reset active index when search or open changes. A tap leaves the search
+  // unfocused: focusing it raises the on-screen keyboard over the very list it
+  // filters, which on a phone is most of the menu.
   useEffect(() => {
     if (open) {
       setSearch("");
       setActiveIndex(0);
-      requestAnimationFrame(() => searchRef.current?.focus());
+      if (!touch) requestAnimationFrame(() => searchRef.current?.focus());
     }
+    // Only opening decides; a change of input while open must not steal focus
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   useEffect(() => {

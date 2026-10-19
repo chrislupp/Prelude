@@ -33,7 +33,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
     <div
       ref={barRef}
       style={style}
-      className={`touch-roomy fixed ${atTop ? "safe-t top-4" : "safe-b bottom-6"} left-1/2 z-40 flex w-max max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-xl border border-chrome-700 bg-chrome-900/95 px-4 py-2.5 shadow-2xl shadow-black/50 backdrop-blur`}
+      className={`touch-roomy fixed ${atTop ? "safe-t top-4" : "safe-b bottom-6"} left-1/2 z-40 flex w-max max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-xl border border-chrome-700 bg-chrome-900/95 px-4 py-2.5 shadow-2xl shadow-black/50 backdrop-blur max-sm:gap-2 max-sm:px-3`}
       data-testid="process-draft-bar"
     >
       {steps.length === 0 ? (
@@ -43,7 +43,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
         </p>
       ) : (
         <>
-          <div className="touch-dense flex max-w-[50vw] items-center gap-1.5 overflow-x-auto" data-testid="process-draft-steps">
+          <div className="touch-dense flex min-w-14 max-w-[50vw] items-center gap-1.5 overflow-x-auto" data-testid="process-draft-steps">
             {steps.map((step, i) => (
               <span key={`${step.id}-${i}`} className="flex shrink-0 items-center gap-1.5">
                 {i > 0 && <span className="text-accent-400">→</span>}

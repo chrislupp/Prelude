@@ -40,8 +40,11 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
         reportVerticalBar()
     }
 
-    /// The edge the system keeps its vertical bar on, and how far down its own
-    /// status items reach there, for the renderer's toolbar to follow.
+    /// The edge the system keeps its vertical bar on, and how far its own
+    /// items reach into it from the top and from the bottom, for the
+    /// renderer's toolbar to follow. Which end they hold depends on the pose:
+    /// the outer display in landscape keeps the camera and its status items at
+    /// the foot of the strip, not the head.
     ///
     /// `statusBarFrame` says nothing useful once the status bar is vertical,
     /// so the reach is read from the active occlusions that sit in the strip:
@@ -58,6 +61,7 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
         default: side = "none"
         }
         var top: CGFloat = 0
+        var bottom: CGFloat = 0
         if side != "none" {
             let bounds = webView.bounds
             let insets = webView.safeAreaInsets
@@ -65,10 +69,14 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
                 ? CGRect(x: bounds.maxX - insets.right, y: 0, width: insets.right, height: bounds.height)
                 : CGRect(x: 0, y: 0, width: insets.left, height: bounds.height)
             for region in webView.reservedRegions(kind: .occlusion) where region.isActive && region.frame.intersects(strip) {
-                top = max(top, region.frame.maxY)
+                if region.frame.midY < bounds.midY {
+                    top = max(top, region.frame.maxY)
+                } else {
+                    bottom = max(bottom, bounds.height - region.frame.minY)
+                }
             }
         }
-        barsPlugin.update(edge: side, top: Double(top))
+        barsPlugin.update(edge: side, top: Double(top), bottom: Double(bottom))
     }
 
     // MARK: Menu bar

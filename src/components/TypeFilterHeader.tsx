@@ -48,7 +48,9 @@ export function ColumnHeading({ title, count }: { title: string; count?: number 
 /**
  * Heading, element type chips, and a name filter on one line. The chip group
  * takes the squeeze as the window narrows, so the heading and the search field
- * keep the first line and the chips wrap beneath them.
+ * keep the first line and the chips wrap beneath them. On a phone there is no
+ * squeeze left to take — the chips would stand one to a line — so there they
+ * get a line of their own, under everything else in the header.
  */
 export default function TypeFilterHeader({
   title,
@@ -76,7 +78,7 @@ export default function TypeFilterHeader({
         role="tablist"
         aria-label="Element type"
         onKeyDown={handleTabKeys}
-        className="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-0.5"
+        className="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-0.5 max-sm:order-last max-sm:basis-full"
       >
         {TYPE_TABS.map((t) => (
           <button

@@ -95,7 +95,7 @@ describe("Toolbar problems button", () => {
 });
 
 describe("Toolbar in a strip", () => {
-  const right = { side: "right" as const, systemTop: 124 };
+  const right = { side: "right" as const, systemTop: 124, systemBottom: 0 };
   const renderStrip = (props: Parameters<typeof Toolbar>[0] = {}) =>
     render(
       <MemoryRouter>
@@ -121,8 +121,14 @@ describe("Toolbar in a strip", () => {
     expect(top).toHaveAttribute("data-tooltip-side", "left");
   });
 
+  it("stands clear of items at the foot of the strip", () => {
+    renderStrip({ strip: { side: "right", systemTop: 0, systemBottom: 82 } });
+    expect(screen.getByTestId("toolbar-strip-top").parentElement!.style.top).toBe("8px");
+    expect(screen.getByTestId("toolbar-strip-bottom").parentElement!.style.bottom).toBe("94px");
+  });
+
   it("keeps to the same edge where the app draws the strip", () => {
-    renderStrip({ strip: { side: "left", systemTop: null } });
+    renderStrip({ strip: { side: "left", systemTop: null, systemBottom: null } });
     const bottom = screen.getByTestId("toolbar-strip-bottom").parentElement!;
     expect(bottom.style.left).toContain("--safe-left");
     expect(bottom).toHaveAttribute("data-tooltip-side", "right");
@@ -174,5 +180,22 @@ describe("Toolbar in a strip", () => {
       "Element Types",
       "Settings",
     ]);
+  });
+
+  // Otherwise nothing in the strip would say which mode is on
+  it("lights More, and the row inside, when the current mode has moved there", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const id = this.dataset.testid;
+      const height = this.querySelectorAll(":scope > button").length * 48;
+      const top = id === "toolbar-strip-bottom" ? 300 - height : 0;
+      const box = id?.startsWith("toolbar-strip") ? { top, height } : { top: 0, height: 0 };
+      return { ...box, left: 0, width: 50, right: 50, bottom: box.top + box.height, x: 0, y: box.top, toJSON: () => ({}) } as DOMRect;
+    });
+    renderStrip({ activeMode: "processes" });
+    const more = screen.getByRole("button", { name: "More" });
+    expect(more.className).toContain("text-accent");
+    fireEvent.click(more);
+    expect(screen.getByRole("menuitem", { name: "Edit processes" }).className).toContain("text-accent-300");
+    expect(screen.getByRole("menuitem", { name: "Export" }).className).not.toContain("text-accent-300");
   });
 });

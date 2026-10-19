@@ -125,7 +125,7 @@ describe("LibraryEditor", () => {
 
   it("goes back to Home", async () => {
     renderPage();
-    await userEvent.click(screen.getByText("Back to Home"));
+    await userEvent.click(screen.getByRole("button", { name: "Back to Home" }));
     expect(screen.getByText("home screen")).toBeInTheDocument();
   });
 
@@ -292,7 +292,7 @@ describe("LibraryEditor", () => {
       await selectCard("Aero");
       await userEvent.type(screen.getByTestId("template-name-input"), "!");
 
-      await userEvent.click(screen.getByText("Back to Home"));
+      await userEvent.click(screen.getByRole("button", { name: "Back to Home" }));
       expect(screen.getByTestId("discard-changes-backdrop")).toBeInTheDocument();
       expect(screen.queryByText("home screen")).toBeNull();
 

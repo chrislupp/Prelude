@@ -8,15 +8,18 @@ import { onVerticalBar, type VerticalBar } from "../utils/desktop";
  * Where the editor's toolbar goes on a device that keeps toolbars in a strip
  * along one edge (iPhone Duo).
  *
- * `systemTop` is set while the system is showing that strip: the toolbar sits
- * in it, beneath the status items, which reach that far down. It is null where
- * the device has the strip but this pose doesn't — the inner display in
- * portrait — and the toolbar keeps to the same edge anyway, drawn by the app,
- * so nothing moves to a new place as the device turns.
+ * `systemTop` and `systemBottom` are set while the system is showing that
+ * strip: the toolbar sits in it, clear of the system's own items, which reach
+ * that far in from the top and from the foot — the folded display keeps them
+ * at the top in portrait and at the foot in landscape. Both are null where the
+ * device has the strip but this pose doesn't — the inner display in portrait —
+ * and the toolbar keeps to the same edge anyway, drawn by the app, so nothing
+ * moves to a new place as the device turns.
  */
 export interface BarStrip {
   side: "left" | "right";
   systemTop: number | null;
+  systemBottom: number | null;
 }
 
 const STORAGE_KEY = "prelude.barStripSide";
@@ -45,12 +48,13 @@ function remember(side: "left" | "right") {
 }
 
 function derive(): BarStrip | null {
-  if (live && live.side !== "none") return { side: live.side, systemTop: live.top };
+  if (live && live.side !== "none") return { side: live.side, systemTop: live.top, systemBottom: live.bottom };
   const side = remembered();
-  return side ? { side, systemTop: null } : null;
+  return side ? { side, systemTop: null, systemBottom: null } : null;
 }
 
-const same = (a: BarStrip | null, b: BarStrip | null) => a?.side === b?.side && a?.systemTop === b?.systemTop;
+const same = (a: BarStrip | null, b: BarStrip | null) =>
+  a?.side === b?.side && a?.systemTop === b?.systemTop && a?.systemBottom === b?.systemBottom;
 
 /** Replaces the snapshot only when it changed, so React sees a stable value. */
 function refresh(): boolean {

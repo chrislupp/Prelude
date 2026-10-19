@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ViewControls from "./ViewControls";
+import { resetPointerKind } from "../hooks/usePointerKind";
 import type { SavedView } from "../utils/diagramFile";
 
 const twoViews: SavedView[] = [
@@ -80,6 +81,22 @@ describe("ViewControls zoom", () => {
 });
 
 describe("ViewControls views", () => {
+  afterEach(() => resetPointerKind());
+
+  it("hides a view's actions until hovered with a mouse", async () => {
+    renderControls();
+    await openPanel();
+    expect(screen.getByLabelText("Rename Overview").parentElement).toHaveClass("opacity-0");
+  });
+
+  // A finger has no hover to reveal them with
+  it("keeps a view's actions shown on touch", () => {
+    renderControls();
+    fireEvent.pointerDown(window, { pointerType: "touch" });
+    fireEvent.click(screen.getByTestId("views-pill"));
+    expect(screen.getByLabelText("Rename Overview").parentElement).not.toHaveClass("opacity-0");
+  });
+
   it("renders the pill; the panel opens on click", async () => {
     renderControls();
     expect(screen.queryByTestId("views-panel")).not.toBeInTheDocument();

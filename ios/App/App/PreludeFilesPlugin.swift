@@ -58,7 +58,17 @@ public class PreludeFilesPlugin: CAPPlugin, CAPBridgedPlugin {
         // the container first and let the user choose where it lands.
         let staged = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         do {
-            try contents.write(to: staged, atomically: true, encoding: .utf8)
+            // A figure exported as PDF is bytes, which arrive base64-encoded
+            if call.getString("encoding") == "base64" {
+                guard let data = Data(base64Encoded: contents) else {
+                    release()
+                    call.reject("saveDocument was given invalid base64")
+                    return
+                }
+                try data.write(to: staged, options: .atomic)
+            } else {
+                try contents.write(to: staged, atomically: true, encoding: .utf8)
+            }
         } catch {
             release()
             call.reject("Could not stage the file for export: \(error.localizedDescription)")

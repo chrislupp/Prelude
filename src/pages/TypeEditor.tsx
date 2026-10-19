@@ -210,21 +210,24 @@ export default function TypeEditor() {
   );
 
   return (
-    <div className="flex h-full flex-col bg-chrome-950">
-      <div className="flex shrink-0 items-center justify-between border-b border-chrome-700 bg-chrome-900 px-6 py-4">
-        <h1 className="text-xl font-semibold text-chrome-100">Element Types</h1>
-        <div className="flex gap-2">
+    <div className="safe-pt safe-pr safe-pb safe-pl flex h-full flex-col bg-chrome-950">
+      {/* Inset by the safe areas on every edge: the iPhone Duo keeps its
+          status items in a strip along one side, over whatever is drawn there */}
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-chrome-700 bg-chrome-900 px-6 py-4 max-sm:px-4">
+        <h1 className="truncate text-xl font-semibold text-chrome-100">Element Types</h1>
+        <div className="flex shrink-0 gap-2">
           <button
             onClick={() => navigate("/diagram")}
             title={`Return to the diagram (${formatKey("escape")})`}
-            className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
+            className="whitespace-nowrap rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100 max-sm:px-3"
           >
-            Back to Diagram
+            {/* The title says where; a phone has room for the word, not the place */}
+            Back <span className="max-sm:hidden">to Diagram</span>
           </button>
           <button
             onClick={() => setShowAddModal(true)}
             title="Define a new element type (N)"
-            className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400"
+            className="whitespace-nowrap rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 max-sm:px-3"
             data-testid="add-type-btn"
           >
             Add Type

@@ -70,7 +70,7 @@ export const saveDialog = (options: SaveDialogOptions): Promise<string | null> =
 export const canExportDocuments = (): boolean => typeof getPlatform().exportDocument === "function";
 
 /** Resolves to the saved file's identifier, or null if the user cancelled. */
-export const exportDocument = (name: string, contents: string): Promise<string | null> => {
+export const exportDocument = (name: string, contents: string | Uint8Array): Promise<string | null> => {
   const platform = getPlatform();
   if (!platform.exportDocument) throw new PlatformUnsupportedError("exportDocument");
   return platform.exportDocument(name, contents);

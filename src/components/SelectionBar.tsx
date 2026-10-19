@@ -37,7 +37,7 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
     <div
       ref={barRef}
       style={style}
-      className={`touch-roomy fixed ${atTop ? "safe-t top-4" : "safe-b bottom-6"} left-1/2 z-40 flex w-max max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-xl border border-chrome-700 bg-chrome-900/95 px-4 py-2.5 shadow-2xl shadow-black/50 backdrop-blur`}
+      className={`touch-roomy fixed ${atTop ? "safe-t top-4" : "safe-b bottom-6"} left-1/2 z-40 flex w-max max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-xl border border-chrome-700 bg-chrome-900/95 px-4 py-2.5 max-sm:gap-2 max-sm:px-3 shadow-2xl shadow-black/50 backdrop-blur`}
       data-testid="selection-bar"
     >
       {selected.length === 0 ? (
@@ -47,7 +47,9 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
         </p>
       ) : (
         <>
-          <div className="touch-dense flex max-w-[45vw] items-center gap-1.5 overflow-x-auto" data-testid="selection-chips">
+          {/* Never squeezed to nothing by the buttons beside it: on a phone they
+              fill the bar, and a selection the user cannot see is a guess */}
+          <div className="touch-dense flex min-w-14 max-w-[45vw] items-center gap-1.5 overflow-x-auto" data-testid="selection-chips">
             {selected.map((el) => (
               <button
                 key={el.id}
@@ -92,7 +94,12 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
             className="shrink-0 rounded-md px-2 py-1.5 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
             data-testid="selection-clear-btn"
           >
-            Clear
+            <span className="max-sm:hidden">Clear</span>
+            {/* A narrow screen has room for the word or the selection, not both */}
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-4 w-4 sm:hidden" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
           </button>
         </>
       )}

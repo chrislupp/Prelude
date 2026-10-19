@@ -116,6 +116,13 @@ describe("capacitor bridge", () => {
       );
       expect(native.saveDocument).toHaveBeenCalledWith({ name: "wing.json", contents: "{}" });
     });
+
+    // A PDF is bytes, which the bridge can only pass as text once encoded
+    it("exports bytes base64-encoded", async () => {
+      native.saveDocument.mockResolvedValue({ cancelled: false, name: "n2.pdf", bookmark: "Ym9vaw==" });
+      await createCapacitorBridge().exportDocument?.("n2.pdf", new Uint8Array([37, 80, 68, 70]));
+      expect(native.saveDocument).toHaveBeenCalledWith({ name: "n2.pdf", contents: "JVBERg==", encoding: "base64" });
+    });
   });
 
   // A path is meaningless for a file outside the container, so those are

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { N2Template } from "mdo-n2";
 import AddElementMenu from "./AddElementMenu";
+import { resetPointerKind } from "../hooks/usePointerKind";
 import type { ElementTypeChoice } from "../hooks/useTemplateLibrary";
 import type { SavedGroup } from "../utils/savedGroups";
 
@@ -64,6 +65,32 @@ const rowNames = () =>
   screen.queryAllByTestId("add-from-template").map((b) => within(b).getAllByText(/.+/)[0]!.textContent);
 
 describe("AddElementMenu", () => {
+  afterEach(() => resetPointerKind());
+
+  it("focuses the search for a keyboard and mouse", async () => {
+    renderMenu();
+    await waitFor(() => expect(screen.getByTestId("template-search")).toHaveFocus());
+  });
+
+  // Focus raises the on-screen keyboard, which on a phone covers the list
+  it("leaves the search unfocused when opened by a tap", async () => {
+    const props = {
+      onClose: vi.fn(),
+      onSelectCustom: vi.fn(),
+      onSelectTemplate: vi.fn(),
+      onSelectGroup: vi.fn(),
+      choices: CHOICES,
+      groups: [],
+      anchorX: 10,
+      anchorY: 20,
+    };
+    const { rerender } = render(<AddElementMenu open={false} {...props} />);
+    fireEvent.pointerDown(window, { pointerType: "touch" });
+    rerender(<AddElementMenu open {...props} />);
+    await new Promise((r) => requestAnimationFrame(r));
+    expect(screen.getByTestId("template-search")).not.toHaveFocus();
+  });
+
   it("renders nothing when closed", () => {
     render(
       <AddElementMenu

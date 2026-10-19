@@ -3,6 +3,7 @@
 
 import { useState, useEffect, type Ref } from "react";
 import type { SavedView } from "../utils/diagramFile";
+import { usePointerKind } from "../hooks/usePointerKind";
 
 interface ViewControlsProps {
   views: SavedView[];
@@ -49,6 +50,9 @@ const pillBtn = "rounded-md p-1.5 text-chrome-300 transition-colors hover:bg-chr
  */
 export default function ViewControls({ views, activeViewId, onSave, onLoad, onUpdate, onRename, onDelete, zoomLevel = 1, onZoomChange, onResetView, onFitToScreen, open: openProp, onOpenChange, rootRef, pillLeft }: ViewControlsProps) {
   const [openState, setOpenState] = useState(false);
+  // A finger has no hover to reveal a row's actions with, and no reliable
+  // double tap to rename by, so on touch the actions stay in view
+  const touch = usePointerKind() === "touch";
   const open = openProp ?? openState;
   const setOpen = (next: boolean | ((o: boolean) => boolean)) => {
     const value = typeof next === "function" ? next(open) : next;
@@ -152,7 +156,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
                           {i < 9 ? i + 1 : ""}
                         </span>
                         <span className={`min-w-0 flex-1 truncate text-sm ${active ? "text-accent-300" : "text-chrome-100"}`}>{view.name}</span>
-                        <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                        <span className={`flex shrink-0 items-center gap-0.5 transition-opacity ${touch ? "" : "opacity-0 group-hover:opacity-100"}`}>
                           <span
                             role="button"
                             aria-label={`Update ${view.name}`}

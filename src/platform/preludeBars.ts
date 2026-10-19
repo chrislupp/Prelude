@@ -8,6 +8,8 @@ import type { PluginListenerHandle } from "@capacitor/core";
 interface NativeLayout {
   edge: string;
   top: number;
+  /** Absent from a native shell built before it was reported. */
+  bottom?: number;
 }
 
 /** iPhone Duo's vertical bar, as `PreludeViewController` reads it from UIKit. */

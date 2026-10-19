@@ -107,7 +107,9 @@ export function createCapacitorBridge(): PlatformBridge {
     },
 
     exportDocument: async (name, contents) => {
-      const result = await PreludeFiles.saveDocument({ name, contents });
+      const result = await PreludeFiles.saveDocument(
+        typeof contents === "string" ? { name, contents } : { name, contents: toBase64(contents), encoding: "base64" },
+      );
       if (result.cancelled || !result.bookmark) return null;
       return encodeBookmark(result.bookmark, result.name ?? name);
     },
@@ -248,19 +250,20 @@ export function createCapacitorBridge(): PlatformBridge {
     onVerticalBar: (listener) => {
       let removed = false;
       let handle: { remove: () => Promise<void> } | null = null;
-      const deliver = (bar: { side?: string; top?: unknown }) => {
+      const reach = (value: unknown) => (typeof value === "number" ? value : 0);
+      const deliver = (bar: { side?: string; top?: unknown; bottom?: unknown }) => {
         if (removed) return;
         const side = bar.side === "left" || bar.side === "right" ? bar.side : "none";
-        listener({ side, top: typeof bar.top === "number" ? bar.top : 0 } satisfies VerticalBar);
+        listener({ side, top: reach(bar.top), bottom: reach(bar.bottom) } satisfies VerticalBar);
       };
-      void PreludeBars.addListener("layout", ({ edge, top }) => deliver({ side: edge, top }))
+      void PreludeBars.addListener("layout", ({ edge, top, bottom }) => deliver({ side: edge, top, bottom }))
         .then((h) => {
           if (removed) void h.remove();
           else handle = h;
         })
         .catch(() => {});
       void PreludeBars.getLayout()
-        .then(({ edge, top }) => deliver({ side: edge, top }))
+        .then(({ edge, top, bottom }) => deliver({ side: edge, top, bottom }))
         .catch(() => {});
       return () => {
         removed = true;

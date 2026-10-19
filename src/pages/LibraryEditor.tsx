@@ -345,9 +345,11 @@ export default function LibraryEditor() {
     selection === null ? "Editor" : selection.kind === "new" ? "New Type" : selection.kind === "builtin" ? "Built-in Type" : "Editing";
 
   return (
-    <div className="flex h-full flex-col bg-chrome-950">
-      <div className="touch-roomy flex shrink-0 items-center justify-between border-b border-chrome-700 bg-chrome-900 px-6 py-4">
-        <div className="flex items-center gap-4">
+    <div className="safe-pt safe-pr safe-pb safe-pl flex h-full flex-col bg-chrome-950">
+      {/* Inset by the safe areas on every edge: the iPhone Duo keeps its
+          status items in a strip along one side, over whatever is drawn there */}
+      <div className="touch-roomy flex shrink-0 items-center justify-between gap-3 border-b border-chrome-700 bg-chrome-900 px-6 py-4 max-sm:px-4">
+        <div className="flex min-w-0 items-center gap-4 max-sm:gap-3">
           <h1 className="text-xl font-semibold text-chrome-100">Library</h1>
           <div role="tablist" aria-label="Library section" className="flex items-center gap-0.5 rounded-lg bg-chrome-950 p-0.5">
             {TABS.map((t) => (
@@ -357,7 +359,7 @@ export default function LibraryEditor() {
                 aria-selected={tab === t.id}
                 onClick={() => guard(() => setTab(t.id))}
                 title={`Show your saved ${t.label.toLowerCase()}`}
-                className={`rounded-md px-3 py-1 text-xs transition-colors ${
+                className={`whitespace-nowrap rounded-md px-3 py-1 text-xs transition-colors ${
                   tab === t.id
                     ? "bg-chrome-800 font-medium text-chrome-100"
                     : "text-chrome-400 hover:text-chrome-100"
@@ -372,9 +374,9 @@ export default function LibraryEditor() {
         <button
           onClick={() => guard(() => navigate("/"))}
           title={dirty && tab === "types" ? "Return to Home" : `Return to Home (${formatKey("escape")})`}
-          className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
+          className="shrink-0 whitespace-nowrap rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100 max-sm:px-3"
         >
-          Back to Home
+          Back <span className="max-sm:hidden">to Home</span>
         </button>
       </div>
 

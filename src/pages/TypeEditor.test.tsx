@@ -223,7 +223,7 @@ describe("TypeEditor", () => {
   it("has a Back to Diagram button", () => {
     mockN2Data = new N2Data();
     renderPage();
-    expect(screen.getByText("Back to Diagram")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back to Diagram" })).toBeInTheDocument();
   });
 
   it("leaves for the diagram on Escape", async () => {

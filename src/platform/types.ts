@@ -82,12 +82,15 @@ export interface NativeMenuGroup {
 
 /**
  * Where the system keeps its vertical bar: the strip along one edge that
- * iPhone Duo moves toolbars into, beneath its own status bar. `top` is how far
- * down the system's own items reach in that strip, in CSS pixels.
+ * iPhone Duo moves toolbars into, beside its own status items. `top` is how far
+ * down from the top the system's own items reach in that strip, and `bottom`
+ * how far up from the foot, in CSS pixels: the folded Duo in landscape keeps
+ * them at the foot.
  */
 export interface VerticalBar {
   side: "left" | "right" | "none";
   top: number;
+  bottom: number;
 }
 
 export interface MenuState {
@@ -123,9 +126,10 @@ export interface PlatformBridge {
    * Choose a location and write in one step, for hosts that export rather than
    * save in place — an export picker needs the file to exist before it can be
    * placed, so it cannot be split into a dialog then a write. Absent where
-   * `saveDialog` followed by `writeTextFile` is the right shape.
+   * `saveDialog` followed by `writeTextFile` is the right shape. Bytes are
+   * written as they are; a string is written as UTF-8 text.
    */
-  exportDocument?(name: string, contents: string): Promise<string | null>;
+  exportDocument?(name: string, contents: string | Uint8Array): Promise<string | null>;
   openDialog(options: OpenDialogOptions): Promise<string | null>;
   openRecent(path: string): Promise<{ path: string; content: string } | null>;
   readTextFile(path: string): Promise<string>;

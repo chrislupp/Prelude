@@ -204,10 +204,16 @@ body {
 /* A dialog centered over the page: never taller or wider than the screen
    leaves it, safe areas included, and scrolled inside where it would be. The
    outer display of an iPhone Duo in landscape is 466 points tall, shorter
-   than the element editor. */
+   than the element editor. The margins center it in what the safe areas and
+   the toolbar's strip leave, so its corner never sits under the status items
+   an iPhone Duo draws along one side. */
 @utility modal-fit {
+  --modal-left: max(var(--safe-left), var(--strip-left, 0px));
+  --modal-right: max(var(--safe-right), var(--strip-right, 0px));
   max-height: calc(100dvh - 2rem - var(--safe-top) - var(--safe-bottom));
-  max-width: calc(100vw - 2rem - var(--safe-left) - var(--safe-right));
+  max-width: calc(100vw - 2rem - var(--modal-left) - var(--modal-right));
+  margin-left: var(--modal-left);
+  margin-right: var(--modal-right);
   overflow-y: auto;
 }
 

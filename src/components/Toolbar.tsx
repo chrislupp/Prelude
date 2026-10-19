@@ -159,8 +159,11 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       run?.();
       afterChoose?.();
     };
-    const row = "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-chrome-200 transition-colors hover:bg-chrome-800 hover:text-chrome-100";
-    const look = (active: boolean, extra = "") => (inMenu ? `${row} ${extra}` : `${extra} ${active ? btnActive : btn}`.trim());
+    const row = (active: boolean) =>
+      `flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors ${
+        active ? "bg-accent-500/15 text-accent-300" : "text-chrome-200 hover:bg-chrome-800 hover:text-chrome-100"
+      }`;
+    const look = (active: boolean, extra = "") => (inMenu ? `${row(active)} ${extra}`.trim() : `${extra} ${active ? btnActive : btn}`.trim());
     const name = (text: string) => (inMenu ? <span>{text}</span> : null);
     switch (id) {
       case "home":
@@ -271,7 +274,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
     }
   };
 
-  if (strip) return <StripToolbar strip={strip} rootRef={rootRef} tool={tool} shown={shown} />;
+  if (strip) return <StripToolbar strip={strip} rootRef={rootRef} tool={tool} shown={shown} active={(id) => id === activeMode} />;
 
   return (
     <div ref={rootRef} data-tooltip-side="right" className="touch-roomy safe-l absolute left-4 top-1/2 flex -translate-y-1/2 flex-col gap-1 rounded-2xl border border-chrome-700 bg-chrome-900/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur" data-testid="toolbar">
@@ -291,6 +294,8 @@ interface StripToolbarProps {
   rootRef?: Ref<HTMLDivElement>;
   tool: (id: ToolId, inMenu?: boolean, afterChoose?: () => void) => ReactNode;
   shown: (id: ToolId) => boolean;
+  /** Whether a tool is the current mode, which lights More when it is inside. */
+  active: (id: ToolId) => boolean;
 }
 
 /**
@@ -306,7 +311,7 @@ interface StripToolbarProps {
  * `OVERFLOW_ORDER` up, as the system overflows its own bars. Never a second
  * column.
  */
-function StripToolbar({ strip, rootRef, tool, shown }: StripToolbarProps) {
+function StripToolbar({ strip, rootRef, tool, shown, active }: StripToolbarProps) {
   const topRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const moreRef = useRef<HTMLButtonElement | null>(null);
@@ -327,7 +332,7 @@ function StripToolbar({ strip, rootRef, tool, shown }: StripToolbarProps) {
     return () => window.removeEventListener("resize", onResize);
   }, []);
   // A resize, or the status items growing, may have made room: start over
-  useLayoutEffect(() => setOverflowed(0), [resizes, strip.systemTop, strip.side]);
+  useLayoutEffect(() => setOverflowed(0), [resizes, strip.systemTop, strip.systemBottom, strip.side]);
   useLayoutEffect(() => {
     const a = topRef.current?.getBoundingClientRect();
     const b = bottomRef.current?.getBoundingClientRect();
@@ -372,9 +377,10 @@ function StripToolbar({ strip, rootRef, tool, shown }: StripToolbarProps) {
   const column: CSSProperties = system
     ? { [edge]: 0, width: `var(--safe-${edge})` }
     : { [edge]: `calc(var(--safe-${edge}) + 1rem)` };
+  // Clear of the system's items at whichever end of the strip holds them. The
+  // home indicator sits mid-edge, clear of a side strip.
   const topStyle: CSSProperties = { ...column, top: system ? strip.systemTop! + 8 : "calc(var(--safe-top) + 1rem)" };
-  // The home indicator sits mid-edge, clear of a side strip
-  const bottomStyle: CSSProperties = { ...column, bottom: system ? "0.75rem" : "calc(var(--safe-bottom) + 1rem)" };
+  const bottomStyle: CSSProperties = { ...column, bottom: system ? (strip.systemBottom ?? 0) + 12 : "calc(var(--safe-bottom) + 1rem)" };
   // Touch-sized buttons packed as the system packs its own strip: the targets
   // keep their 44 points, the space between them doesn't
   const group = "flex flex-col gap-0.5 rounded-2xl border border-chrome-700 bg-chrome-900/95 p-1 shadow-2xl shadow-black/40 backdrop-blur";
@@ -400,7 +406,8 @@ function StripToolbar({ strip, rootRef, tool, shown }: StripToolbarProps) {
             aria-expanded={menuOpen}
             title="More"
             onClick={() => setMenuOpen((open) => !open)}
-            className={menuOpen ? btnActive : btn}
+            // A mode chosen from More would otherwise show nowhere in the strip
+            className={menuOpen || more.some(active) ? btnActive : btn}
           >
             {ICONS.more}
           </button>

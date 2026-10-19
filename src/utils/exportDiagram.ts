@@ -4,31 +4,38 @@
 import { exportSVG } from "mdo-n2";
 import type { N2Data } from "mdo-n2";
 import { create } from "d3";
-import { saveDialog, writeTextFile, writeBinaryFile } from "./desktop";
+import { canExportDocuments, exportDocument, saveDialog, writeTextFile, writeBinaryFile } from "./desktop";
 import { svgToPdfBytes } from "./svgToPdf";
 
-export async function downloadSVG(data: N2Data) {
-  const filePath = await saveDialog({
-    title: "Export SVG",
-    defaultPath: "n2-diagram.svg",
-    filters: [{ name: "SVG Image", extensions: ["svg"] }],
-  });
-  if (!filePath) return;
+const FORMATS = {
+  svg: { title: "Export SVG", name: "n2-diagram.svg", filter: { name: "SVG Image", extensions: ["svg"] } },
+  pdf: { title: "Export PDF", name: "n2-diagram.pdf", filter: { name: "PDF Document", extensions: ["pdf"] } },
+};
 
-  const svgString = exportSVG(data, { padding: 50, background: "#ffffff" });
-  await writeTextFile(filePath, svgString);
+/**
+ * Asks where the figure goes, then writes it. A host that exports rather than
+ * saves in place (iPadOS, iOS) can only offer the file once it exists, so there
+ * the figure is made first and handed over whole.
+ */
+async function saveFigure(format: keyof typeof FORMATS, make: () => string | Promise<Uint8Array>) {
+  const { title, name, filter } = FORMATS[format];
+  if (canExportDocuments()) {
+    await exportDocument(name, await make());
+    return;
+  }
+  const filePath = await saveDialog({ title, defaultPath: name, filters: [filter] });
+  if (!filePath) return;
+  const contents = await make();
+  if (typeof contents === "string") await writeTextFile(filePath, contents);
+  else await writeBinaryFile(filePath, contents);
+}
+
+export async function downloadSVG(data: N2Data) {
+  await saveFigure("svg", () => exportSVG(data, { padding: 50, background: "#ffffff" }));
 }
 
 export async function downloadPDF(data: N2Data) {
-  const filePath = await saveDialog({
-    title: "Export PDF",
-    defaultPath: "n2-diagram.pdf",
-    filters: [{ name: "PDF Document", extensions: ["pdf"] }],
-  });
-  if (!filePath) return;
-
-  const svgString = exportSVG(data, { padding: 50, background: "#ffffff" });
-  await writeBinaryFile(filePath, await svgToPdfBytes(svgString));
+  await saveFigure("pdf", () => svgToPdfBytes(exportSVG(data, { padding: 50, background: "#ffffff" })));
 }
 
 interface ExportFrame {
@@ -109,15 +116,7 @@ export async function downloadFrameSVG(
   diagramScale = 1,
   linkFontToScale = true,
 ): Promise<void> {
-  const filePath = await saveDialog({
-    title: "Export SVG",
-    defaultPath: "n2-diagram.svg",
-    filters: [{ name: "SVG Image", extensions: ["svg"] }],
-  });
-  if (!filePath) return;
-
-  const svgString = renderFrameSVG(data, frame, figureSizePt, diagramScale, linkFontToScale);
-  await writeTextFile(filePath, svgString);
+  await saveFigure("svg", () => renderFrameSVG(data, frame, figureSizePt, diagramScale, linkFontToScale));
 }
 
 export async function downloadFramePDF(
@@ -127,13 +126,5 @@ export async function downloadFramePDF(
   diagramScale = 1,
   linkFontToScale = true,
 ): Promise<void> {
-  const filePath = await saveDialog({
-    title: "Export PDF",
-    defaultPath: "n2-diagram.pdf",
-    filters: [{ name: "PDF Document", extensions: ["pdf"] }],
-  });
-  if (!filePath) return;
-
-  const svgString = renderFrameSVG(data, frame, figureSizePt, diagramScale, linkFontToScale);
-  await writeBinaryFile(filePath, await svgToPdfBytes(svgString));
+  await saveFigure("pdf", () => svgToPdfBytes(renderFrameSVG(data, frame, figureSizePt, diagramScale, linkFontToScale)));
 }
