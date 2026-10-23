@@ -1,0 +1,481 @@
+# Native iOS and iPadOS controls: implementation handoff
+
+Status: implementation plan; no native-control migration has been implemented.
+Baseline: `423473a` on `feature/iphone-duo`.
+
+## Decision and scope
+
+The agreed end state is a **native application interface throughout iOS and
+iPadOS**, with React/D3 retained for the diagram canvas and shared TypeScript
+application logic. All app buttons, navigation, toolbars, menus, panels, dialogs,
+forms, and non-canvas screens become native. This includes Home, Settings,
+Library, element/type/connection/process editing, Problems, and export controls.
+Do not migrate to React Native to accomplish this; build native presentation
+through the existing Swift/Capacitor shell.
+
+The diagram drawing, layout, pan/zoom, selection, and direct manipulation remain
+in the web canvas. Action buttons and popovers associated with the canvas are
+also part of the native UI migration, even when they visually float over it.
+Canvas hit regions may report selections and anchors to native presentation;
+they are not an exception allowing HTML forms or toolbars to remain permanently.
+
+Preserve one authoritative document model, validation path, undo history, and
+navigation decision path. Native presentation sends typed intentions to that
+shared application layer and receives state snapshots. Do not copy business
+logic into Swift. Desktop and browser retain their React UI.
+
+The first deliverable is **Home's New, Open, Library, and Settings actions** on
+iPhone and iPad. The native system decides their layout in each orientation and
+window size. The recent-diagram shelf and recovery UI stay in React temporarily.
+The diagram editor and other pages keep their current controls during this
+milestone. These are migration stages, not exceptions to the final native scope.
+
+Success means replacing Home's manually positioned side strip with real
+system-managed controls, not reproducing its CSS coordinates in Swift. The
+system's presentation may differ from the current circular Settings button.
+Retain the existing web controls as the fallback and for desktop/browser use.
+
+## Repository facts to preserve
+
+- `ios/App/App/SceneDelegate.swift` creates `PreludeViewController` directly.
+  Changing `Main.storyboard` does not change the running controller hierarchy.
+- `PreludeViewController` registers app-local Capacitor plugins in
+  `capacitorDidLoad`, forwards trackpad pinch, reports reserved regions, and
+  participates in the native keyboard-menu responder chain.
+- `PreludeMenuPlugin.swift` implements the keyboard menu. Its commands reach
+  `AppMenuBridge.tsx`, then `runMenuCommand` replays the corresponding key into
+  the active page. Preserve this existing behavior.
+- `Home.tsx` owns `handleNew`, `handleOpen`, recovery, and route changes. Its
+  keyboard handler already refuses commands while a file-error dialog is open.
+- `src/utils/desktop.ts` is the renderer's only entry point to platform APIs.
+  Keep Capacitor imports and plugin calls inside `src/platform/`.
+- Home currently uses `useBarStrip`, `useStatusBand`, a custom `HomeStrip`, and
+  safe-area utilities. Its 4-point horizontal inset and 32-point bottom minimum
+  remain fallback styling; native mode must not reuse those measurements.
+- `capacitor.config.ts` sets `contentInset: "never"`. The web UI is full-screen
+  and already manages its safe-area spacing. Do not globally turn automatic
+  scroll-view insets on to solve the new bars.
+- `App.tsx` uses `HashRouter`. React remains the routing authority; do not
+  introduce an independently navigable UIKit stack for the web routes.
+- The Xcode project explicitly lists Swift source files. New native files need
+  file references and membership in the Sources build phase.
+- The project deployment target is iOS 15. Gate newer APIs with availability
+  checks; do not raise the deployment target as part of this change.
+
+## Architecture
+
+The detailed contracts and Tasks 0–4 below implement the first Home-controls
+milestone. They do not by themselves complete the full native UI. Later
+milestones must receive equally concrete contracts and file ownership before
+their implementation agents start.
+
+### Native container and ownership
+
+Create a `PreludeNavigationController` containing the existing
+`PreludeViewController` as its only content controller. Instantiate this hierarchy
+in `SceneDelegate`. Use navigation/toolbar items owned by that navigation
+controller. Do not create a free-floating `UIToolbar` or position `UIButton`
+instances over the web view.
+
+For the first milestone, keep the navigation controller in place for the session. Show its Home items
+only while a live renderer-owned Home session is active. On other routes, hide
+and clear the native bars so the existing renderer UI keeps working. Do not push
+or pop native controllers in response to React route changes. Disable any native
+back behavior that could bypass React's document guard.
+
+Preserve status-bar appearance forwarding, menu validation, scene URL delivery,
+native file-picker presentation, plugin registration, and pinch forwarding.
+Check these explicitly after changing the root controller.
+
+Use system items with accessible titles and SF Symbols, initially:
+
+| Command | Title | Symbol candidate |
+| --- | --- | --- |
+| `new` | New Diagram | `plus` |
+| `open` | Open | `folder` |
+| `library` | Library | `square.grid.2x2` |
+| `settings` | Settings | `gearshape` |
+
+New/Open/Library form the main group; Settings is a separate group. Confirm the
+actual navigation-item/toolbar placements in the prototype before freezing
+them. Use system grouping, spacing, and overflow priorities. Do not promise a
+specific bottom-corner location or implement one with offsets. Check symbol and
+API availability against the installed SDK and deployment target.
+
+### Typed bridge contract
+
+Put the following public types in `src/platform/types.ts`. These are the
+contract for the implementation tasks; changes require updating this plan before
+dependent tasks start.
+
+```ts
+type HomeControlCommand = "new" | "open" | "library" | "settings";
+
+interface NativeHomeControlsState {
+  enabled: HomeControlCommand[];
+  appearance: "light" | "dark" | "system";
+}
+
+interface NativeContentInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+interface NativeHomePresentation {
+  active: boolean;
+  insets: NativeContentInsets;
+}
+
+interface NativeHomeControlsSession {
+  presentation: NativeHomePresentation; // initial acknowledged snapshot
+  update(state: NativeHomeControlsState): Promise<NativeHomePresentation>;
+  dispose(): Promise<void>;
+}
+
+interface NativeHomeControlsCallbacks {
+  onCommand(command: HomeControlCommand): void;
+  onPresentation(presentation: NativeHomePresentation): void;
+}
+
+// Optional PlatformBridge method, following the exportDocument capability pattern:
+mountHomeControls?(
+  state: NativeHomeControlsState,
+  callbacks: NativeHomeControlsCallbacks,
+): Promise<NativeHomeControlsSession | null>;
+```
+
+Expose capability and operation wrappers from `src/utils/desktop.ts`. Missing
+support returns `null`; no renderer code checks a platform name or user agent.
+The method's presence permits an attempt, but **only an acknowledged `active`
+presentation permits hiding the web controls**. A renderer running in an older
+native shell must fall back normally when the plugin is unavailable.
+
+Add `src/platform/preludeHomeControls.ts` and
+`ios/App/App/PreludeHomeControlsPlugin.swift`. Native wire methods:
+
+- `activate({ ownerId, revision, state })` returns the applied presentation.
+- `update({ ownerId, revision, state })` returns the applied presentation.
+- `deactivate({ ownerId })` is idempotent and only removes that owner's controls.
+- `command` event carries `{ ownerId, id }`.
+- `presentation` event carries `{ ownerId, revision, active, insets }`.
+
+Use a new opaque owner ID per mounted Home session. Keep revisions monotonically
+increasing within that session. The bridge owns these details, subscription
+ordering, and cleanup; React consumers only see the public session interface.
+
+Register listeners before activation. Serialize mutations, apply UIKit changes
+on the main thread, ignore stale revisions, and ignore cleanup from an owner
+that no longer owns the bars. If a pending activation completes after Home has
+unmounted, dispose that session immediately. React StrictMode's setup/cleanup
+cycle must not leak bars or duplicate commands. On web-content reload or
+termination, clear native ownership and items; the next renderer must reacquire.
+Ensure the existing Capacitor web-view navigation delegate is not replaced just
+to add lifecycle observation.
+
+Validate command IDs, appearance, ownership, revisions, and finite nonnegative
+insets at the boundaries. Never accept arbitrary selectors, JavaScript, paths,
+or URLs through this API. A disabled command must be rejected both by native
+presentation and by the renderer action handler.
+
+### One implementation of each action
+
+Add `useNativeHomeControls` to manage the session and return the current native
+presentation. Home supplies the callback and current enabled state. Refactor
+Home's action wiring into a local dispatcher so DOM buttons, native taps, and
+keyboard shortcuts invoke the same existing functions.
+
+The keyboard menu can keep using its existing key replay: the Home keyboard
+handler reaches that same dispatcher. Native toolbar taps use the typed callback
+directly; do not add another key replay or a second file-opening implementation.
+No changes to the global menu model are needed for this milestone.
+
+Block commands while a Home error modal is open or a document-open operation is
+pending. Use a synchronous ref guard as well as presentation state so fast taps
+cannot start two document pickers before React renders. Restore availability
+after cancellation/failure. Do not retain a queued command for a later route.
+
+### One owner of spacing
+
+Keep the web view extended to the content controller's full bounds. The native
+session reports **total excluded edge distances in web-view CSS pixels**,
+including safe areas and visible bars. These are not deltas to add to existing
+safe areas. Use public UIKit layout guides and coordinate conversion; verify
+the web-view point/CSS-pixel relationship rather than assuming a screen pixel
+scale. Do not read status-symbol pixels or add device-specific constants.
+
+The native prototype must demonstrate that the reported content rectangle clears
+the system-managed bars in both horizontal and vertical layouts. The stock
+safe-area guide may already include those bars; measure before adding anything.
+If necessary, combine public container geometry with safe-area exclusions once.
+Do not inspect private status-bar subviews.
+
+While native Home is active, scope `--safe-top`, `--safe-right`, `--safe-bottom`,
+and `--safe-left` to its root using the reported totals. Apply the existing
+`safe-p*` utilities once to the shelf's scrolling wrapper; do not also pad the
+root or add these values to `env(safe-area-inset-*)`. Preserve the inner ordinary
+content padding. Home's modal layout should inherit these same scoped values.
+
+Hide both the DOM rail and `HomeStrip` while native Home is acknowledged active.
+Do not let `useStatusBand` reserve an additional band in that mode. Keep the
+existing fallback layout intact when native mode is absent. Never change the
+global safe-area variables or editor strip behavior for this Home-only feature.
+
+Native layout events must update the presentation after rotation, folding,
+window resizing, status-region changes, and bar visibility changes. Report the
+settled layout after applying bars, and avoid emitting identical snapshots in
+a loop. Returning to web controls must remove Home's native spacing overrides.
+
+### Appearance and accessibility
+
+Pass `useTheme().appearanceMode`, mapping System to UIKit's unspecified override
+and Light/Dark to the corresponding explicit override. Apply it locally to the
+native container. Do not force the currently resolved color in System mode: a
+native override can feed back into the web view's `prefers-color-scheme` and
+prevent it from following the next system change. Start with
+system semantic materials and tint; custom palette matching is a separate
+follow-up. Do not flatten system backgrounds or rebuild their shadows to copy
+the current CSS look.
+
+Give all native items titles, VoiceOver labels, identifiers, and accurate enabled
+states. Verify keyboard navigation, Full Keyboard Access, large text, reduced
+transparency, and increased contrast. Existing web tooltips and shortcut strings
+remain available on the fallback; native bars use platform affordances.
+
+## Sol subagent task sequence
+
+Do not start implementation agents merely to produce this plan. When execution
+is requested, resolve the intended Sol model from the live orchestration catalog
+and use the requested model/options explicitly. Do not silently substitute a
+different Sol generation. Give each task this document plus `AGENTS.md` and
+`CLAUDE.md`.
+
+Use isolated worktrees for implementation agents. A worktree starts from committed
+parent state, so commit the approved plan and contract before launching dependent
+tasks. Preserve `423473a`; do not rebuild from `develop` and lose the existing
+Duo work. Feature PRs target `develop`.
+
+### Task 0 — native feasibility and geometry, sequential
+
+Brief: Prove a navigation-controller-owned Home bar works around the existing
+Capacitor controller, using the installed SDK and a Duo simulator or device.
+
+Owned files: native container prototype, `SceneDelegate.swift`, and relevant
+native controller/project changes in an isolated prototype worktree. No renderer
+redesign. Prototype items may use temporary test callbacks, but do not ship them.
+
+Return a short implementation note with the exact public APIs and availability,
+item placements, whether safe-area layout includes the bars, coordinate examples,
+screenshots of vertical/horizontal bars, and any impact on file pickers, keyboard
+menus, or pinch. Verify the shell can hide its bars and restore the old layout.
+Update this plan if the evidence requires changing its geometry contract.
+
+Gate: do not launch parallel native and renderer implementation until the parent
+accepts this technical result and freezes the contract. This is an internal
+engineering gate, not a requirement to ask the user for another approval.
+
+### Task 1 — platform contract and session transport, sequential
+
+Owned files: `src/platform/types.ts`, new `preludeHomeControls.ts`,
+`capacitorBridge.ts`, `src/utils/desktop.ts`, and platform bridge tests. Change
+Electron/web bridges only if needed for the optional capability; add no Electron
+IPC or privileges. This task owns the wire contract and subscription adapter.
+
+Implement the types and session lifecycle above, including unsupported-plugin
+fallback, command validation, monotonic revisions, listener-before-activation,
+and safe cleanup. Mock the native plugin for tests. No Home UI edits and no Swift
+UI implementation.
+
+Return commit SHA, exported API, tests, and known integration assumptions. Merge
+or cherry-pick this contract commit into the common implementation base before
+Tasks 2 and 3 begin.
+
+### Task 2 — UIKit presentation, parallel with Task 3
+
+Owned files: `SceneDelegate.swift`, `PreludeNavigationController.swift`,
+`PreludeHomeControlsPlugin.swift`, the required changes in
+`PreludeViewController.swift`, and `App.xcodeproj/project.pbxproj`. Own any native
+test files/target changes as well. Do not edit TypeScript platform files or Home.
+
+Implement Task 0's proven hierarchy, the agreed wire contract, grouping,
+appearance, state validation, lifecycle cleanup, and total-inset reporting.
+Register the plugin explicitly. Keep native state per controller/scene rather
+than adding another process-global singleton. Preserve all existing plugins and
+the keyboard-menu responder chain.
+
+Validate native compilation, activation/deactivation, disabled actions, changing
+owners/revisions, and geometry. Add focused native tests where practical; if
+there is no native test target, provide a small XCTest target for the isolated
+state/validation logic rather than claiming Vitest exercises Swift. Device
+layout and UIKit interactions still need the manual matrix below.
+
+### Task 3 — React Home integration, parallel with Task 2
+
+Owned files: `src/hooks/useNativeHomeControls.ts` and its tests,
+`src/pages/Home.tsx`, and `src/pages/Home.test.tsx`. Own any narrowly needed
+Home-local styling. Do not modify the editor, global menu, platform contract, or
+native files.
+
+Implement session acquisition, acknowledgement-driven fallback, the shared Home
+dispatcher, modal/busy guards, appearance updates, and scoped insets. Keep the
+existing corrected Home controls as fallback. Validate using a mocked session,
+including delayed activation, unmount/remount, StrictMode, failure, and layout
+updates. Ensure New/Open/Library/Settings still do what their current DOM buttons
+do. Do not hide recent files or recovery controls.
+
+### Task 4 — integration and device verification, sequential
+
+The parent integrates Tasks 2 and 3, resolves only integration conflicts, and
+runs the full checks. One designated integrator reconciles `CHANGELOG.md`, updates
+README developer instructions if needed, and owns the final evidence report. Each child
+commit that changes user-visible behavior must include its own concise changelog
+entry under the required section; isolated-worktree conflicts are reconciled by
+the integrator into a single nonduplicative final entry. Do not omit changelog
+entries from commits to avoid conflicts.
+
+Install and test only from the integrated checkout. Multiple agents must not
+install competing builds on the same phone. Keep generated build output outside
+version control. Record exact build SHA, device/OS/orientation, checks, and any
+untested matrix cells. A final independent Sol review should inspect the complete
+diff for lifecycle races, duplicate commands, spacing regressions, and security
+boundary violations before the parent reports completion.
+
+Every implementation handoff must include: commit SHA, owned files changed,
+contract deviations, checks run with results, unresolved issues, and whether
+physical-device testing was performed. Children return to the parent; they do
+not merge PRs, monitor CI, or start broader migrations.
+
+## Acceptance and verification
+
+Automated checks, narrow first:
+
+```sh
+bun run test -- src/platform/capacitorBridge.test.ts
+bun run test -- src/hooks/useNativeHomeControls.test.ts src/pages/Home.test.tsx
+bun run build
+bun run test
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer bun run sync:ios
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild \
+  -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+  -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath /tmp/prelude-native-home-build build
+git diff --check
+```
+
+Run the new Swift tests through `xcodebuild test` with their actual scheme and an
+available simulator destination. Discover physical devices before device builds;
+do not hard-code a user's device identifier in repository scripts or docs.
+
+Required automated cases:
+
+- No plugin, rejected activation, or `active: false` keeps the DOM controls.
+- An active native session removes both DOM action presentations and preserves
+  the recent/recovery shelf.
+- Exactly one handler runs per native tap; malformed, disabled, stale-owner,
+  stale-revision, and post-unmount events do not run actions.
+- Rapid Open taps present one picker; cancellation/errors restore availability.
+- Error modal visibility blocks native, DOM, and keyboard action dispatch.
+- Late acquisition after unmount disposes itself; cleanup of session A cannot
+  remove session B. Repeated updates do not accumulate listeners.
+- Layout changes replace total insets, do not add them repeatedly, and clear on
+  fallback/unmount. Theme changes update appearance without remounting the UI.
+- Native payload parsing and ownership state reject invalid inputs.
+
+Manual matrix:
+
+- Duo outer display: portrait and both landscape orientations.
+- Duo inner display: portrait and both landscape orientations, including live
+  fold/unfold transitions while Home is open.
+- Conventional iPhone: portrait and landscape; simulator is sufficient if no
+  physical device is available, and the evidence must say so.
+- iPad: portrait, landscape, compact/resized windows, and keyboard attached.
+- Light/dark/system appearance; large text, VoiceOver, increased contrast, and
+  reduced transparency.
+- Launch and reload; open/cancel/error; New; Library; Settings; return Home;
+  repeated navigation; background/foreground; open native picker then rotate.
+- Editor entry/exit preserves the existing toolbar, file export, dirty-document
+  guard/recovery, menu commands, and touch/trackpad pinch.
+- Desktop and browser still expose their existing controls.
+
+Confirm that all four actions are accessible, whether directly or through native
+overflow; controls do not overlap status items or clip at screen corners; content
+is not inset twice; no empty header/footer remains when native bars are hidden;
+and no stale Home command can act on a diagram. Compare with a genuine
+system-managed bar, not a hand-chosen pixel offset. Do not claim all poses work
+from one landscape screenshot.
+
+## Required milestones after Home controls
+
+These milestones complete the agreed native interface. They are required work,
+implemented incrementally rather than bundled into the first Home prototype.
+
+1. **Shared application services and screen state.** Inventory every interactive
+   React component and record its native replacement, commands, state, guards,
+   and acceptance checks. Extract page-local business operations needed by native
+   screens into shared TypeScript services/hooks. Define feature-specific,
+   versioned snapshots and commands with document/session IDs and revisions.
+   Keep validation and undo in one place. Establish one navigation coordinator:
+   native Back/Done requests a transition, the existing unsaved/draft guard
+   approves or cancels it, and native presentation follows the acknowledged
+   route. Do not let a UIKit stack and React Router advance independently.
+2. **Editor controls and panels.** Migrate Undo/Redo, Save, modes, selection and
+   process action bars, view/zoom controls, Problems, export controls, and
+   navigation. Reflect real enabled/checked/dirty state from the shared model.
+   Replace canvas action buttons and popovers with native controls anchored to
+   typed canvas geometry; include coordinate conversion, rotation, pan/zoom,
+   selection changes, and offscreen-anchor dismissal in their contract. Update
+   clearance calculations before hiding DOM equivalents.
+3. **Settings.** Replace the entire Settings presentation, including appearance,
+   palettes, diagram style, color selection, and relevant platform settings.
+   Use native controls bound to the existing persistence and theme services.
+   Preserve live preview, cancellation semantics, defaults, and accessibility.
+4. **Library and type editing.** Replace lists, search/filter controls, previews,
+   detail views, fields, and create/rename/delete actions for element types and
+   saved groups. Diagram previews may reuse the diagram renderer or exported
+   images; the containing screen and controls are native. Keep library storage,
+   validation, draft edits, and discard confirmation in shared services.
+5. **Diagram editing sheets and dialogs.** Replace element, connection, process,
+   template, group-save, and color dialogs; confirmations; error presentation;
+   and export options. Each feature needs a typed draft/commit/cancel contract,
+   validation feedback, and exactly one undo transaction per accepted operation.
+   Complex diagram-specific forms are included, not permanent React exceptions.
+6. **Complete Home and recovery.** Replace the remaining recent-diagram shelf,
+   empty states, recovery list, and related actions with native presentation.
+   Reuse existing diagram preview generation, bookmarks, and recovery services.
+   Verify restore/discard and missing-file behavior without duplicating storage
+   logic in Swift.
+7. **Full-app integration and fallback audit.** Verify every inventoried control
+   has its native replacement on supported Apple shells; no DOM toolbar, form,
+   dialog, or app button remains exposed in the normal native UI. Exercise
+   complete document workflows and transitions across all screens, including
+   failure/recovery and keyboard access. Keep web presentation available for
+   desktop/browser and explicitly unsupported native-shell versions. Remove
+   obsolete Apple-only positioning workarounds only after their replacement is
+   verified; do not remove the desktop/web controls.
+
+For each milestone, first freeze the TypeScript/Swift contract and shared-service
+changes, then assign separate Sol tasks for native presentation and renderer/model
+integration. The parent integrates and runs device verification plus independent
+review. Keep file ownership and dependencies explicit; do not launch agents that
+both rewrite the same context, router, or bridge. Screen implementations can run
+in parallel only after their shared services and navigation protocol are stable.
+
+The detailed Home tasks remain bounded to Home controls. Later agents receive a
+separate feature brief with concrete payloads, owned files, test cases, and
+completion criteria. Do not attempt to encode the whole application as a generic
+JSON-to-native-UI framework.
+
+## Sources and API verification
+
+- [Apple: Raise the bar with iPhone Duo](https://developer.apple.com/videos/play/tech-talks/111462/)
+  explains container-managed bars, grouping, overflow, and pose adaptation.
+- [Apple: Designing for iPhone Duo](https://developer.apple.com/design/human-interface-guidelines/designing-for-iphone-duo)
+  describes the system presentation and control placement.
+- [Capacitor: iOS Plugin Guide](https://capacitorjs.com/docs/plugins/ios)
+  documents Swift plugins, typed calls, and event listeners.
+- Check the installed UIKit headers under
+  `/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/`
+  for exact API spelling and availability. Do not invent APIs from descriptive
+  names in this plan. The native layout prototype is required because wrapping
+  the existing controller changes safe-area and responder-chain behavior.
