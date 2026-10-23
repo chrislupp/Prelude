@@ -3,6 +3,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { getPlatform, resetPlatform, PlatformUnsupportedError } from "./index";
+import { canMountHomeControls, mountHomeControls } from "../utils/desktop";
 
 /** The subset of the preload API these tests exercise. */
 function fakeElectronAPI() {
@@ -37,6 +38,15 @@ afterEach(() => {
 });
 
 describe("platform detection", () => {
+  it.each([false, true])("keeps native Home controls optional on the web and Electron (preload=%s)", async (preload) => {
+    if (preload) installElectronAPI(fakeElectronAPI());
+    expect(canMountHomeControls()).toBe(false);
+    const callbacks = { onCommand: vi.fn(), onPresentation: vi.fn() };
+    await expect(mountHomeControls({ enabled: [], appearance: "system" }, callbacks)).resolves.toBeNull();
+    expect(callbacks.onCommand).not.toHaveBeenCalled();
+    expect(callbacks.onPresentation).not.toHaveBeenCalled();
+  });
+
   it("resolves the web bridge when no native bridge is present", () => {
     expect(getPlatform().name).toBe("web");
   });

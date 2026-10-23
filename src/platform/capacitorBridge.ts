@@ -7,6 +7,7 @@ import { DEFAULT_UPDATE_SETTINGS, createInitialUpdateState } from "../../electro
 import { PreludeAppIcon } from "./preludeAppIcon";
 import { PreludeMenu } from "./preludeMenu";
 import { PreludeBars } from "./preludeBars";
+import { createHomeControlsTransport } from "./preludeHomeControls";
 import { PreludeFiles, decodeBookmark, encodeBookmark, isBookmark } from "./preludeFiles";
 import { PlatformUnsupportedError } from "./types";
 import type { PlatformBridge, ScreenRect, VerticalBar } from "./types";
@@ -225,6 +226,8 @@ export function createCapacitorBridge(): PlatformBridge {
     // warning; the recovery snapshot is what keeps unsaved changes there.
     setDocumentState: () => {},
     onCloseRequested: () => () => {},
+
+    mountHomeControls: createHomeControlsTransport(),
 
     // Drawn natively; a failure leaves the system's own menus, which is a
     // smaller menu bar rather than a broken app.

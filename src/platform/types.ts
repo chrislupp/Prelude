@@ -106,6 +106,40 @@ export interface ScreenRect {
   height: number;
 }
 
+export type HomeControlCommand = "new" | "open" | "library" | "settings";
+
+export interface NativeHomeControlsState {
+  enabled: HomeControlCommand[];
+  appearance: "light" | "dark" | "system";
+}
+
+/** Total excluded edges of the full web view in CSS pixels, not additive padding. */
+export interface NativeContentInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+export interface NativeHomePresentation {
+  active: boolean;
+  /** Every value must be finite and nonnegative, even when inactive. */
+  insets: NativeContentInsets;
+}
+
+export interface NativeHomeControlsSession {
+  /** Initial acknowledged snapshot; later snapshots arrive through update/events. */
+  presentation: NativeHomePresentation;
+  update(state: NativeHomeControlsState): Promise<NativeHomePresentation>;
+  /** Immediately stops callbacks; resolves once native ownership and listeners are removed. */
+  dispose(): Promise<void>;
+}
+
+export interface NativeHomeControlsCallbacks {
+  onCommand(command: HomeControlCommand): void;
+  onPresentation(presentation: NativeHomePresentation): void;
+}
+
 export interface MenuState {
   enabled: string[];
   checked: string[];
@@ -206,4 +240,10 @@ export interface PlatformBridge {
    * Returns an unsubscribe.
    */
   onVerticalBar(listener: (bar: VerticalBar) => void): () => void;
+
+  /** An attempt is supported; only an acknowledged active snapshot replaces web controls. */
+  mountHomeControls?(
+    state: NativeHomeControlsState,
+    callbacks: NativeHomeControlsCallbacks,
+  ): Promise<NativeHomeControlsSession | null>;
 }

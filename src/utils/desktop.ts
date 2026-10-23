@@ -9,6 +9,9 @@ import type {
   AppIcon,
   MenuState,
   NativeMenuGroup,
+  NativeHomeControlsCallbacks,
+  NativeHomeControlsSession,
+  NativeHomeControlsState,
   DirEntry,
   OpenDialogOptions,
   PlatformCapabilities,
@@ -25,6 +28,12 @@ export type {
   MenuState,
   NativeMenuEntry,
   NativeMenuGroup,
+  HomeControlCommand,
+  NativeContentInsets,
+  NativeHomeControlsCallbacks,
+  NativeHomeControlsSession,
+  NativeHomeControlsState,
+  NativeHomePresentation,
   FileFilter,
   OpenDialogOptions,
   PlatformCapabilities,
@@ -69,6 +78,15 @@ export const saveDialog = (options: SaveDialogOptions): Promise<string | null> =
 
 /** Whether this host picks a location and writes in one step. */
 export const canExportDocuments = (): boolean => typeof getPlatform().exportDocument === "function";
+
+/** Permits acquisition; the acknowledged presentation decides whether to hide web controls. */
+export const canMountHomeControls = (): boolean => typeof getPlatform().mountHomeControls === "function";
+
+/** Missing/older native support leaves Home's existing controls available. */
+export const mountHomeControls = (
+  state: NativeHomeControlsState,
+  callbacks: NativeHomeControlsCallbacks,
+): Promise<NativeHomeControlsSession | null> => getPlatform().mountHomeControls?.(state, callbacks) ?? Promise.resolve(null);
 
 /** Resolves to the saved file's identifier, or null if the user cancelled. */
 export const exportDocument = (name: string, contents: string | Uint8Array): Promise<string | null> => {

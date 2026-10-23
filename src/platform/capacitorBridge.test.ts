@@ -23,6 +23,10 @@ const native = vi.hoisted(() => ({
   writeBookmark: vi.fn(),
   getAppIcon: vi.fn(),
   setAppIcon: vi.fn(),
+  addListener: vi.fn(),
+  activate: vi.fn(),
+  update: vi.fn(),
+  deactivate: vi.fn(),
 }));
 
 vi.mock("@capacitor/core", () => ({ registerPlugin: () => native }));
@@ -57,6 +61,31 @@ describe("normalizePath", () => {
 });
 
 describe("capacitor bridge", () => {
+  it("wires native Home acquisition to the session transport", async () => {
+    const remove = vi.fn(async () => {});
+    native.addListener.mockResolvedValue({ remove });
+    native.activate.mockImplementation(async ({ ownerId, revision }) => ({
+      ownerId, revision, active: false, insets: { top: 0, right: 0, bottom: 0, left: 0 },
+    }));
+    native.deactivate.mockResolvedValue(undefined);
+    const session = await createCapacitorBridge().mountHomeControls?.(
+      { enabled: [], appearance: "system" }, { onCommand: vi.fn(), onPresentation: vi.fn() },
+    );
+    expect(session?.presentation.active).toBe(false);
+    expect(native.addListener.mock.calls.map(([event]) => event)).toEqual(["command", "presentation"]);
+    await session?.dispose();
+    expect(remove).toHaveBeenCalledTimes(2);
+    expect(native.deactivate).toHaveBeenCalledExactlyOnceWith({ ownerId: native.activate.mock.calls[0][0].ownerId });
+  });
+
+  it("falls back on a shell without the Home controls plugin", async () => {
+    native.addListener.mockRejectedValue({ code: "UNIMPLEMENTED" });
+    await expect(createCapacitorBridge().mountHomeControls?.(
+      { enabled: [], appearance: "system" }, { onCommand: vi.fn(), onPresentation: vi.fn() },
+    )).resolves.toBeNull();
+    expect(native.activate).not.toHaveBeenCalled();
+  });
+
   it("has storage, a document picker, and an installed app icon, but no updates", () => {
     expect(createCapacitorBridge().capabilities).toEqual({
       fileStorage: true,

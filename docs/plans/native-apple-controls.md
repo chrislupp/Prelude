@@ -1,6 +1,7 @@
 # Native iOS and iPadOS controls: implementation handoff
 
-Status: implementation plan; no native-control migration has been implemented.
+Status: Task 0 geometry accepted; Task 1 platform contract/session transport
+implemented. Swift presentation and React Home integration remain Tasks 2 and 3.
 Baseline: `423473a` on `feature/iphone-duo`.
 
 Task 0 evidence: [native Home feasibility proof](native-home-feasibility.md).
@@ -186,6 +187,155 @@ Validate command IDs, appearance, ownership, revisions, and finite nonnegative
 insets at the boundaries. Never accept arbitrary selectors, JavaScript, paths,
 or URLs through this API. A disabled command must be rejected both by native
 presentation and by the renderer action handler.
+
+### Task 1 frozen wire and lifecycle details
+
+The public Home types above are unchanged. Their renderer exports, plus
+`canMountHomeControls()` and `mountHomeControls(state, callbacks)`, are available
+through `src/utils/desktop.ts`. The predicate checks method presence, allowing
+an acquisition attempt; it does not promise active native presentation. No new
+capability-record field, host-name branch, Electron IPC, or CSP change is needed.
+
+The exact wire interfaces are exported from
+`src/platform/preludeHomeControls.ts`: `HomeControlsMutation`,
+`HomeControlsDeactivation`, `HomeControlsPresentation`, `HomeControlsCommand`,
+and `PreludeHomeControlsPlugin`. Register the app-local Swift plugin as
+**`PreludeHomeControls`**. All methods are promise methods; listener names are
+exactly **`command`** and **`presentation`**. A native deactivation resolves with
+no payload. No wire fields are optional, and payloads have no extra keys:
+
+```ts
+interface HomeControlsMutation {
+  ownerId: string;
+  revision: number;
+  state: NativeHomeControlsState;
+}
+interface HomeControlsDeactivation { ownerId: string }
+interface HomeControlsPresentation {
+  ownerId: string;
+  revision: number;
+  active: boolean;
+  insets: { top: number; right: number; bottom: number; left: number };
+}
+interface HomeControlsCommand { ownerId: string; id: HomeControlCommand }
+
+// activate and update both return HomeControlsPresentation (not a wrapper).
+// presentation events use the same envelope; command events have no revision.
+```
+
+[Shared JSON fixtures](fixtures/native-home-controls.json) exercise these exact
+payloads through the TypeScript adapter and can be loaded by native tests. The
+sample insets come from the accepted proof; they are not layout constants. JSON
+does not represent NaN or infinity; boundary tests also cover these raw JS values.
+
+Validation on both sides is strict: owner IDs are UUID v4 strings (case
+insensitive), revisions are positive integers no larger than
+`9007199254740991`, enabled is an array of zero to four **distinct** command IDs,
+and appearance is exactly `light`, `dark`, or `system`. Enabled order has no
+presentation meaning; native uses the fixed New/Open/Library grouping and
+Settings placement. Insets must contain exactly four finite, nonnegative
+numbers, including for an inactive snapshot. Fractional CSS values are valid.
+An inactive snapshot's insets are ignored by Home; the fixtures use zeros.
+Unknown commands and malformed events are dropped without invoking callbacks.
+Invalid caller state rejects before changing ownership or enqueueing mutations.
+
+Ownership and serialization rules for the Swift implementation:
+
+1. Validate the complete request before changing native state. `activate` has
+   revision **1** and establishes its owner on the main thread, replacing any
+   earlier owner. Each `update` must match the current owner and have a revision
+   strictly greater than the last applied revision; the adapter sends 2, 3, …
+   without gaps. Do not apply stale/equal revisions or updates from another
+   owner. Reject invalid requests with `INVALID_ARGUMENT`, obsolete owners with
+   `STALE_OWNER`, and obsolete revisions with `STALE_REVISION`; do not return a
+   successful snapshot for another owner/revision. Native promises rejecting
+   with `UNIMPLEMENTED` or `UNAVAILABLE` must not have acquired ownership or
+   applied bars. An unsupported native presentation may instead acknowledge
+   `active: false` with its matching owner/revision. An inactive presentation
+   keeps ownership available for updates/events but hides/clears Home items;
+   do not leave native buttons visible alongside the web fallback.
+2. Replies to both mutation methods echo the **requested** owner/revision and
+   contain the applied presentation. They are acknowledgements, not acceptance
+   of future work. Defer `active: true` until bars and the real web viewport have
+   settled. Reject/defer startup zero dimensions and the transient default
+   980-CSS-pixel viewport. Derive totals from
+   `content.view.safeAreaLayoutGuide` converted into the full WKWebView;
+   never add bar dimensions or divide by DPR. Use Task 0's viewport ratio checks
+   and a fixed native-owned measurement expression, with no renderer script input.
+3. Every asynchronous viewport/layout completion must recheck the current
+   owner, revision, and layout generation **before** publishing or resolving.
+   Discard an older layout probe. For a given revision, publish snapshots in
+   layout order and suppress duplicates. Resolve each mutation with its settled
+   snapshot **before** emitting presentation events for that revision. Such
+   events must be at least as new as the reply sample. If bridge delivery puts
+   an event ahead of the promise continuation, the adapter buffers it and lets
+   it supersede the reply. No duplicate event for the initial reply is required.
+   Presentation events always use the current applied revision, even when only
+   geometry changes. A state-only update must still return the new revision.
+4. `deactivate({ ownerId })` is idempotent and only hides/clears items, appearance
+   overrides, and ownership if that owner is still current. It must invalidate
+   that owner's pending layout work before resolving. A delayed cleanup for an
+   older owner cannot alter the new owner's bars. Native validates UUID syntax
+   even for deactivation. It does not retain or replay command events: emit only
+   an enabled command for the live owner at the time of a native tap.
+5. Serialize native state changes on the main thread without blocking it while
+   awaiting viewport measurement. If replacement, deactivation, web navigation/
+   reload/termination, or scene/controller teardown cancels pending work, reject
+   affected mutation promises with `STALE_OWNER` (or `STALE_REVISION` when
+   superseded by a newer update). Clear ownership/items on web reload or
+   termination without replacing Capacitor's navigation delegate. Invalidate
+   pending probes so they cannot resurrect bars. A still-live renderer must be
+   told about lost presentation with an `active: false` event carrying the last
+   owner/revision before ownership is cleared. Never leave acquisition pending
+   forever when its controller/viewport can no longer become ready.
+
+Adapter/session behavior for the React owner:
+
+- Each bridge instance owns one transport queue shared by all Home sessions.
+  Both listeners are awaited before activation. Every activation, update, and
+  deactivation runs in queue order. Starting a new valid acquisition immediately
+  retires the previous owner and queues its cleanup before the new activation.
+  Late replies/events cannot change a retired session. An invalid acquisition
+  does not retire the current session.
+- `session.presentation` is an isolated **initial** acknowledged snapshot.
+  `update` returns a new snapshot, and changed snapshots after acquisition also
+  call `onPresentation`. Identical snapshots are suppressed for callbacks.
+  Events during a mutation are buffered until that exact acknowledgement is
+  validated; latest buffered layout wins. Stale/future revisions are ignored in
+  events; a wrong owner/revision or malformed **reply** fails the mutation.
+  Queued updates each receive their own applied acknowledgement in order;
+  intermediate revisions are valid native states. Input/output objects are
+  copied so caller mutation cannot change queued or internal state.
+- A valid `active: false` acknowledgement returns a live session, keeps web
+  fallback, and can later receive a settled active event. Missing/unsupported
+  plugins, rejected activation, or invalid activation replies return `null`
+  **after cleanup**. Failed updates retire the session, signal inactive fallback
+  once (unless already disposed), attempt cleanup, and reject; the caller must
+  handle the rejection and retain/restore web controls.
+  A runtime without `crypto.randomUUID` also returns `null` before acquisition.
+- Commands are delivered only after acquisition, while acknowledged active,
+  enabled, and with no activation/update pending. Native taps never invoke key
+  replay. Home must additionally check its synchronous busy/modal ref at action
+  dispatch. Callback exceptions cannot interrupt transport cleanup.
+- `dispose()` suppresses callbacks synchronously, skips queued updates, waits
+  for any in-flight native mutation, then deactivates that owner and attempts
+  every listener removal. It is idempotent and returns the same promise even
+  after failure. All failed acquisitions remove any acquired handles and, if
+  activation was attempted, deactivate even when activation rejected. Native
+  cleanup failures reject after attempting every removal. Unsupported cleanup
+  is ignored only when activation itself rejected with `UNIMPLEMENTED` or
+  `UNAVAILABLE`, which guarantees no native acquisition; it is **not** ignored
+  after successful activation. A cleanup error blocks that immediate owner
+  replacement attempt; it must not be mistaken for supported inactive mode.
+- The frozen mount API has no cancellation handle until it resolves. If Home
+  unmounts during acquisition, its hook records cancellation, ignores callbacks,
+  and disposes the returned session immediately when the promise settles.
+  A replacement mount also retires a pending acquisition, which cleans up a late
+  activation before resolving `null`. There is deliberately **no activation
+  timeout**: abandoning the promise could leave bars orphaned after late success.
+  A broken plugin that never settles a call blocks subsequent transport work;
+  Task 2 must honor the pending-call lifecycle rules above. No device testing is
+  claimed by the platform unit tests.
 
 ### One implementation of each action
 
