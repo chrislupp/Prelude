@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useCallback, useEffect, useState } from "react";
-import { loadSavedGroups } from "../utils/savedGroups";
+import { useEffect, useSyncExternalStore } from "react";
+import { groupCatalog } from "../application/catalog";
 import type { SavedGroup } from "../utils/savedGroups";
+
+const refreshGroups = async () => (await groupCatalog.refresh()).groups;
 
 /**
  * The user's saved groups, alphabetical.
@@ -14,24 +16,13 @@ import type { SavedGroup } from "../utils/savedGroups";
  * storage the list is empty.
  */
 export function useGroupLibrary() {
-  const [groups, setGroups] = useState<SavedGroup[]>([]);
-
-  const refresh = useCallback(async () => {
-    try {
-      const saved = await loadSavedGroups();
-      setGroups(saved);
-      return saved;
-    } catch (e) {
-      console.error("Failed to load saved groups:", e);
-      return [];
-    }
-  }, []);
+  const { data } = useSyncExternalStore(groupCatalog.subscribe, groupCatalog.getSnapshot);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    void groupCatalog.load();
+  }, []);
 
-  return { groups, refresh };
+  return { groups: data.groups, refresh: refreshGroups };
 }
 
 /** Narrows the library to a name or description query. */
