@@ -4,7 +4,8 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useDiagram } from "../context/DiagramContext";
 import { onCloseRequested, setDocumentState } from "../utils/desktop";
-import { diagramFileLabel, saveDiagramFile, serializeN2Data } from "../utils/diagramFile";
+import { diagramFileLabel } from "../utils/diagramFile";
+import { saveDocumentSnapshot } from "../application/documentFiles";
 import { clearRecovery, writeRecovery } from "../utils/recovery";
 
 /** How long editing has to pause before the recovery snapshot is rewritten. */
@@ -25,9 +26,8 @@ export const RECOVERY_DELAY_MS = 1000;
  * Renders nothing.
  */
 export default function DocumentGuard() {
-  const { n2Data, dirty, filePath, setFilePath, markSaved } = useDiagram();
-  const latest = useRef({ n2Data, dirty, filePath });
-  latest.current = { n2Data, dirty, filePath };
+  const { n2Data, dirty, filePath, revision, getDocumentState, captureDocumentSnapshot, markSaved } = useDiagram();
+  const closePending = useRef(false);
 
   // Writes and removals run one after another, so a removal can never land
   // before a write that started earlier and leave a stale snapshot behind.
@@ -39,16 +39,23 @@ export default function DocumentGuard() {
   }, []);
 
   const flush = useCallback(() => {
-    const { n2Data, dirty, filePath } = latest.current;
-    if (dirty && n2Data) {
+    const state = getDocumentState();
+    const snapshot = state?.dirty ? captureDocumentSnapshot() : null;
+    if (snapshot) {
       written.current = true;
-      const diagram = serializeN2Data(n2Data);
-      return enqueue(() => writeRecovery(diagram, filePath));
+      return enqueue(() => writeRecovery(JSON.parse(snapshot.content), snapshot.filePath));
     }
     if (!written.current) return queue.current;
     written.current = false;
-    return enqueue(clearRecovery);
-  }, [enqueue]);
+    return enqueue(async () => {
+      // A queued removal must not erase edits committed since it was requested.
+      if (getDocumentState()?.dirty) {
+        written.current = true;
+        return;
+      }
+      await clearRecovery();
+    });
+  }, [enqueue, getDocumentState, captureDocumentSnapshot]);
 
   const edited = dirty && !!n2Data;
   const name = filePath ? diagramFileLabel(filePath).name : "Untitled";
@@ -62,7 +69,7 @@ export default function DocumentGuard() {
     }
     const timer = setTimeout(() => void flush(), RECOVERY_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [edited, n2Data, filePath, flush]);
+  }, [edited, n2Data, revision, filePath, flush]);
 
   useEffect(() => {
     const onHidden = () => {
@@ -80,23 +87,46 @@ export default function DocumentGuard() {
   useEffect(
     () =>
       onCloseRequested(async (choice) => {
-        const { n2Data, filePath } = latest.current;
-        if (choice === "save" && n2Data) {
-          try {
-            const saved = await saveDiagramFile(n2Data, filePath);
-            if (!saved) return false;
-            setFilePath(saved);
-            markSaved();
-          } catch (err) {
-            alert(`Failed to save: ${(err as Error).message ?? err}`);
-            return false;
+        if (closePending.current) return false;
+        closePending.current = true;
+        try {
+          if (choice === "save") {
+            const snapshot = captureDocumentSnapshot();
+            if (!snapshot) return !getDocumentState()?.dirty;
+            try {
+              const saved = await saveDocumentSnapshot(snapshot);
+              if (!saved) return false;
+              if (markSaved(snapshot, saved) !== "saved") {
+                await flush();
+                return false;
+              }
+            } catch (err) {
+              alert(`Failed to save: ${(err as Error).message ?? err}`);
+              return false;
+            }
+            await enqueue(async () => {
+              const state = getDocumentState();
+              if (state?.documentId !== snapshot.documentId || state.dirty) return;
+              written.current = false;
+              await clearRecovery();
+            });
+            // Recovery I/O is asynchronous too: an edit or replacement while it
+            // drains keeps the window open and gets a fresh recovery snapshot.
+            const state = getDocumentState();
+            if (state?.documentId !== snapshot.documentId || state.dirty) {
+              await flush();
+              return false;
+            }
+            return true;
           }
+          written.current = false;
+          await enqueue(clearRecovery);
+          return true;
+        } finally {
+          closePending.current = false;
         }
-        written.current = false;
-        await enqueue(clearRecovery);
-        return true;
       }),
-    [enqueue, setFilePath, markSaved],
+    [enqueue, getDocumentState, captureDocumentSnapshot, markSaved, flush],
   );
 
   return null;

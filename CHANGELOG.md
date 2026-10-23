@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Saving now acknowledges the captured document revision, preserving edits made during Save, Save As, or a close-save. A late save cannot rename a newly opened document, and closing waits when newer unsaved edits remain recoverable.
 - Adjusted the Home screen's buttons to visually align with the iPhone Duo's status symbols and made the standalone Settings button circular, with more space from the screen's rounded corner.
 - Exporting a figure as SVG or PDF works on iPadOS. It asked for a save location the way the desktop does, which iPadOS cannot do before the file exists, and so failed without a word; it now makes the figure first and hands it to the system's export sheet, as saving a diagram already did.
 - ⌘+, ⌘− and ⌘0 (Ctrl on Windows and Linux) now zoom the diagram in, out, and back to 100%. A check that keeps chords like ⌘C away from the single-key mode shortcuts was discarding them first. On the desktop the window's View menu still takes these chords to scale the whole window; Shift with + and − zooms the diagram there. (#39)

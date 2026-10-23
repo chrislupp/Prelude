@@ -93,7 +93,7 @@ describe("undo/redo", () => {
   it("marks the diagram dirty after undo", () => {
     const { result } = setup();
     act(() => result.current.addElement("A", "a", "explicit"));
-    act(() => result.current.markSaved());
+    act(() => result.current.markSaved(result.current.captureDocumentSnapshot()!, "/d/wing.json"));
     expect(result.current.dirty).toBe(false);
     act(() => result.current.undo());
     expect(result.current.dirty).toBe(true);
@@ -246,7 +246,7 @@ describe("toggleCollapsed", () => {
     const { result } = setup();
     act(() => result.current.addElement("Group", "grp", "group"));
     act(() => result.current.addElement("A", "a", "explicit", undefined, [], [], undefined, "grp"));
-    act(() => result.current.markSaved());
+    act(() => result.current.markSaved(result.current.captureDocumentSnapshot()!, "/d/wing.json"));
 
     act(() => result.current.toggleCollapsed("grp"));
     expect(result.current.n2Data?.disciplines[0].collapsed).toBe(true);
@@ -334,7 +334,7 @@ describe("saved views", () => {
   it("survives undo/redo and marks the diagram dirty", () => {
     const { result } = setup();
     act(() => result.current.addElement("A", "a", "explicit"));
-    act(() => result.current.markSaved());
+    act(() => result.current.markSaved(result.current.captureDocumentSnapshot()!, "/d/wing.json"));
     act(() => result.current.addView("Overview", t, []));
     expect(result.current.dirty).toBe(true);
 
@@ -363,7 +363,7 @@ describe("saved views", () => {
     act(() => result.current.addElement("G2", "g2", "group"));
     act(() => result.current.addElement("A", "a", "explicit", undefined, [], [], undefined, "g1"));
     act(() => result.current.toggleCollapsed("g2"));
-    act(() => result.current.markSaved());
+    act(() => result.current.markSaved(result.current.captureDocumentSnapshot()!, "/d/wing.json"));
 
     let changed = false;
     act(() => {
@@ -963,4 +963,173 @@ describe("solver fixes", () => {
     act(() => result.current.declareVariables("a", "output", ["drag", "lift"]));
     expect(result.current.n2Data!.findElement("a")!.outputs).toEqual(["x", "drag", "lift"]);
   });
+});
+
+describe("document versions and save acknowledgment", () => {
+  it("assigns a new identity on every replacement and invalidates old commands synchronously", () => {
+    const { result } = setup();
+    const api = result.current;
+    const first = api.getDocumentState()!;
+    expect(api.isDocumentCurrent(first)).toBe(true);
+    act(() => {
+      api.setN2Data(new N2Data());
+      expect(api.getDocumentState()!.documentId).not.toBe(first.documentId);
+      expect(api.getDocumentState()!.revision).toBeGreaterThan(first.revision);
+      expect(api.isDocumentCurrent(first)).toBe(false);
+      api.setN2Data(null);
+      expect(api.getDocumentState()).toBeNull();
+      expect(api.captureDocumentSnapshot()).toBeNull();
+      expect(api.isDocumentCurrent(first)).toBe(false);
+    });
+  });
+
+  it("keeps rapid operations after replacement, undo and redo in the one current history", () => {
+    const { result } = setup();
+    const api = result.current; // Deliberately retain callbacks from one render.
+    const initial = api.getDocumentState()!;
+    act(() => {
+      api.setN2Data(new N2Data());
+      api.addElement("A", "a", "explicit");
+      api.addElement("B", "b", "explicit");
+      api.undo();
+      api.redo();
+      api.undo();
+      api.addElement("C", "c", "explicit");
+      api.addView("First", { k: 1, x: 0, y: 0 }, []);
+      api.addView("Second", { k: 1, x: 1, y: 1 }, []);
+      expect(api.getDocumentState()!.revision).toBe(initial.revision + 9);
+      expect(JSON.parse(api.captureDocumentSnapshot()!.content).disciplines.map((d: { id: string }) => d.id)).toEqual(["a", "c"]);
+    });
+    expect(result.current.n2Data!.disciplines.map((d) => d.id)).toEqual(["a", "c"]);
+    expect(result.current.views.map((v) => v.id)).toEqual(["view_1", "view_2"]);
+    expect(result.current.canRedo).toBe(false);
+    act(() => { api.undo(); api.undo(); api.undo(); });
+    expect(result.current.n2Data!.disciplines.map((d) => d.id)).toEqual(["a"]);
+  });
+
+  it("detaches captured nested elements, variables, templates, processes, style and views", () => {
+    const { result } = setup();
+    const api = result.current;
+    act(() => {
+      api.addElement("Group", "g", "group");
+      api.addElement("A", "a", "explicit", undefined, ["x"], ["y"], undefined, "g");
+      api.addTemplate("Type", "explicit", ["x"], ["y"]);
+      api.addProcess(["a", "a"], true);
+      api.addView("View", { k: 1, x: 2, y: 3 }, ["g"]);
+    });
+    result.current.n2Data!.style = { font: { size: 12 } } as N2Data["style"];
+    const snapshot = api.captureDocumentSnapshot()!;
+    const before = JSON.parse(snapshot.content);
+    act(() => {
+      api.updateElementById("a", "Changed", "a", "explicit", ["new"], ["new"]);
+      api.renameView("view_1", "Changed");
+      api.updateProcess(0, ["a", "g"], false);
+      api.updateTemplate(result.current.n2Data!.templates[0].id, "Changed", "implicit", [], []);
+    });
+    (result.current.n2Data!.style as unknown as { font: { size: number } }).font.size = 20;
+    expect(JSON.parse(snapshot.content)).toEqual(before);
+    expect(Object.isFrozen(snapshot)).toBe(true);
+  });
+
+  it("acknowledges only the captured revision when edits occur during a save", () => {
+    const { result } = setup();
+    const api = result.current;
+    act(() => api.addElement("A", "a", "explicit"));
+    const snapshot = api.captureDocumentSnapshot()!;
+    act(() => {
+      api.addElement("B", "b", "explicit");
+      expect(api.markSaved(snapshot, "/d/copy.json")).toBe("newer-changes");
+      expect(api.getDocumentState()!.dirty).toBe(true);
+    });
+    expect(result.current.savedRevision).toBe(snapshot.revision);
+    expect(result.current.filePath).toBe("/d/copy.json");
+    expect(result.current.dirty).toBe(true);
+    expect(JSON.parse(snapshot.content).disciplines).toHaveLength(1);
+    act(() => expect(api.markSaved(api.captureDocumentSnapshot()!, "/d/copy.json")).toBe("saved"));
+    expect(result.current.dirty).toBe(false);
+  });
+
+  it("ignores a successful save belonging to a replaced document, even at the same path", () => {
+    const { result } = setup();
+    const api = result.current;
+    act(() => api.setFilePath("/d/reopened.json"));
+    const snapshot = api.captureDocumentSnapshot()!;
+    act(() => {
+      api.setN2Data(new N2Data());
+      api.setFilePath("/d/reopened.json");
+      api.addElement("New", "new", "explicit");
+      expect(api.markSaved(snapshot, "/d/stale.json")).toBe("document-replaced");
+    });
+    expect(result.current.filePath).toBe("/d/reopened.json");
+    expect(result.current.dirty).toBe(true);
+    expect(result.current.savedRevision).not.toBe(snapshot.revision);
+  });
+
+  it("advances on collapse and undo/redo without making collapse itself dirty", () => {
+    const { result } = setup();
+    const api = result.current;
+    act(() => api.addElement("Group", "g", "group"));
+    const saved = api.captureDocumentSnapshot()!;
+    act(() => {
+      api.toggleCollapsed("g");
+      expect(api.isDocumentCurrent(saved)).toBe(false);
+      expect(api.markSaved(saved, "/d/wing.json")).toBe("saved");
+    });
+    expect(result.current.revision).toBe(saved.revision + 1);
+    expect(result.current.dirty).toBe(false);
+    act(() => api.applyViewCollapse([]));
+    expect(result.current.revision).toBe(saved.revision + 2);
+    expect(result.current.dirty).toBe(false);
+    act(() => {
+      api.undo();
+      expect(api.getDocumentState()!.revision).toBe(saved.revision + 3);
+      expect(api.getDocumentState()!.dirty).toBe(true);
+      api.redo();
+      expect(api.getDocumentState()!.revision).toBe(saved.revision + 4);
+      expect(api.markSaved(saved, "/d/wing.json")).toBe("newer-changes");
+    });
+    expect(result.current.dirty).toBe(true);
+  });
+
+  it("does not move the saved revision or path backwards after a newer save succeeded", () => {
+    const { result } = setup();
+    const api = result.current;
+    const old = api.captureDocumentSnapshot()!;
+    act(() => {
+      api.addElement("A", "a", "explicit");
+      const current = api.captureDocumentSnapshot()!;
+      expect(api.markSaved(current, "/d/latest.json")).toBe("saved");
+      expect(api.markSaved(old, "/d/old.json")).toBe("obsolete-save");
+    });
+    expect(result.current.filePath).toBe("/d/latest.json");
+    expect(result.current.dirty).toBe(false);
+  });
+
+  it("keeps a recovered document dirty if an earlier snapshot is acknowledged", () => {
+    const { result } = setup();
+    const api = result.current;
+    const old = api.captureDocumentSnapshot()!;
+    act(() => {
+      api.markUnsaved();
+      expect(api.markSaved(old, "/d/wing.json")).toBe("newer-changes");
+    });
+    expect(result.current.dirty).toBe(true);
+  });
+});
+
+it("demands a fresh save if an overlapping older write overwrites the current saved target", () => {
+  const { result } = setup();
+  const api = result.current;
+  const old = api.captureDocumentSnapshot()!;
+  act(() => {
+    api.addElement("A", "a", "explicit");
+    const current = api.captureDocumentSnapshot()!;
+    expect(api.markSaved(current, "/d/target.json")).toBe("saved");
+    expect(api.markSaved(old, "/d/target.json")).toBe("obsolete-save");
+    expect(api.getDocumentState()!.dirty).toBe(true);
+  });
+  expect(result.current.filePath).toBe("/d/target.json");
+  expect(result.current.dirty).toBe(true);
+  act(() => expect(api.markSaved(api.captureDocumentSnapshot()!, "/d/target.json")).toBe("saved"));
+  expect(result.current.dirty).toBe(false);
 });

@@ -14,6 +14,7 @@ import { CONTAINER_TYPES } from "../utils/elementTree";
 import { numberedElementId } from "../utils/elementNaming";
 import type { GroupFileJSON } from "../utils/groupSnapshot";
 import { loopFeedback } from "../utils/diagnostics";
+import type { DocumentVersion, DocumentState, DocumentSnapshot, SaveAcknowledgment } from "../application/document";
 import type { DroppedConnection } from "../utils/diagnostics";
 
 function cloneN2Data(original: N2Data): N2Data {
@@ -22,7 +23,10 @@ function cloneN2Data(original: N2Data): N2Data {
 
 const MAX_HISTORY = 100;
 
-interface DiagramContextValue {
+// History uses the existing serializer, detached even for nested style fields.
+const serializeSnapshot = (data: N2Data): DiagramJSON => JSON.parse(JSON.stringify(serializeN2Data(data)));
+
+export interface DiagramContextValue {
   n2Data: N2Data | null;
   /**
    * Replaces the diagram and resets the dirty flag (use for new/open).
@@ -44,7 +48,15 @@ interface DiagramContextValue {
   filePath: string | null;
   setFilePath: (path: string | null) => void;
   dirty: boolean;
-  markSaved: () => void;
+  documentId: string | null;
+  revision: number;
+  savedRevision: number | null;
+  getDocumentState: () => DocumentState | null;
+  /** Check immediately before a synchronous command; never across an await. */
+  isDocumentCurrent: (version: DocumentVersion) => boolean;
+  captureDocumentSnapshot: () => DocumentSnapshot | null;
+  /** Call only after writing this snapshot successfully. Never clears newer dirty edits. */
+  markSaved: (snapshot: DocumentSnapshot, path: string) => SaveAcknowledgment;
   /** Marks the diagram as having unsaved changes: one restored from a recovery snapshot, whose changes never were saved. */
   markUnsaved: () => void;
   /**
@@ -251,8 +263,27 @@ function dropReferences(data: N2Data, removed: Set<string>) {
 
 export function DiagramProvider({ children }: { children: ReactNode }) {
   const [n2Data, _setN2Data] = useState<N2Data | null>(null);
-  const [filePath, setFilePath] = useState<string | null>(null);
-  const [dirty, setDirty] = useState(false);
+  const [filePath, _setFilePath] = useState<string | null>(null);
+  const [dirty, _setDirty] = useState(false);
+  const [documentId, setDocumentId] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [savedRevision, setSavedRevision] = useState<number | null>(null);
+  const currentRef = useRef<N2Data | null>(null);
+  const stateRef = useRef({ documentId: null as string | null, revision: 0, savedRevision: null as number | null, filePath: null as string | null, dirty: false });
+  const lastDirtyRevision = useRef(0);
+
+  const advanceRevision = useCallback(() => {
+    stateRef.current.revision++;
+    setRevision(stateRef.current.revision);
+  }, []);
+  const setDirty = useCallback((value: boolean) => {
+    stateRef.current.dirty = value;
+    _setDirty(value);
+  }, []);
+  const setFilePath = useCallback((path: string | null) => {
+    stateRef.current.filePath = path;
+    _setFilePath(path);
+  }, []);
   const [openWarnings, setOpenWarnings] = useState<string[]>([]);
   const [openDropped, setOpenDropped] = useState<DroppedConnection[]>([]);
   const [dismissedOpenWarnings, setDismissedOpenWarnings] = useState<number[]>([]);
@@ -276,6 +307,14 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setN2Data = useCallback((data: N2Data | null, warnings: string[] = [], dropped: DroppedConnection[] = []) => {
+    currentRef.current = data;
+    const id = data ? crypto.randomUUID() : null;
+    stateRef.current.documentId = id;
+    setDocumentId(id);
+    advanceRevision();
+    stateRef.current.savedRevision = data ? stateRef.current.revision : null;
+    setSavedRevision(stateRef.current.savedRevision);
+    lastDirtyRevision.current = stateRef.current.revision;
     _setN2Data(data);
     setOpenWarnings(warnings);
     setOpenDropped(dropped);
@@ -283,11 +322,51 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     setDirty(false);
     pastRef.current = [];
     futureRef.current = [];
-    snapshotRef.current = data ? serializeN2Data(data) : null;
+    snapshotRef.current = data ? serializeSnapshot(data) : null;
+  }, [advanceRevision, setDirty]);
+
+  const getDocumentState = useCallback((): DocumentState | null => {
+    const state = stateRef.current;
+    return state.documentId ? { ...state, documentId: state.documentId } : null;
   }, []);
 
-  const markSaved = useCallback(() => setDirty(false), []);
-  const markUnsaved = useCallback(() => setDirty(true), []);
+  const isDocumentCurrent = useCallback((version: DocumentVersion) => {
+    const state = stateRef.current;
+    return state.documentId !== null && version.documentId === state.documentId && version.revision === state.revision;
+  }, []);
+
+  const captureDocumentSnapshot = useCallback((): DocumentSnapshot | null => {
+    const state = getDocumentState();
+    const data = currentRef.current;
+    if (!state || !data) return null;
+    return Object.freeze({ documentId: state.documentId, revision: state.revision, filePath: state.filePath, content: JSON.stringify(serializeN2Data(data), null, 2) });
+  }, [getDocumentState]);
+
+  const markSaved = useCallback((snapshot: DocumentSnapshot, path: string): SaveAcknowledgment => {
+    const state = stateRef.current;
+    if (snapshot.documentId !== state.documentId) return "document-replaced";
+    if (snapshot.revision > state.revision) return "obsolete-save";
+    if (state.savedRevision !== null && snapshot.revision < state.savedRevision) {
+      // An overlapping older write may have overwritten the current file.
+      // Keep the latest path/revision, but demand another save to that target.
+      if (path === state.filePath) setDirty(true);
+      return "obsolete-save";
+    }
+    state.savedRevision = snapshot.revision;
+    setSavedRevision(snapshot.revision);
+    setFilePath(path);
+    // Collapse-only commits still advance revision, but do not demand a save.
+    const newerChanges = lastDirtyRevision.current > snapshot.revision;
+    setDirty(newerChanges);
+    return newerChanges ? "newer-changes" : "saved";
+  }, [setDirty, setFilePath]);
+
+  const markUnsaved = useCallback(() => {
+    if (!currentRef.current) return;
+    advanceRevision();
+    lastDirtyRevision.current = stateRef.current.revision;
+    setDirty(true);
+  }, [advanceRevision, setDirty]);
 
   // markDirty=false is for view manipulation (collapse/expand, applying a
   // view): like code folding in an editor, it's undoable and written on the
@@ -298,18 +377,33 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       if (pastRef.current.length > MAX_HISTORY) pastRef.current.shift();
     }
     futureRef.current = [];
-    snapshotRef.current = serializeN2Data(data);
-    _setN2Data(cloneN2Data(data));
-    if (markDirty) setDirty(true);
-  }, []);
+    snapshotRef.current = serializeSnapshot(data);
+    if (!stateRef.current.documentId) {
+      const id = crypto.randomUUID();
+      stateRef.current.documentId = id;
+      setDocumentId(id);
+    }
+    advanceRevision();
+    currentRef.current = cloneN2Data(data);
+    _setN2Data(currentRef.current);
+    if (markDirty) {
+      lastDirtyRevision.current = stateRef.current.revision;
+      setDirty(true);
+    }
+  }, [advanceRevision, setDirty]);
 
   const restore = useCallback((json: DiagramJSON) => {
-    const { data } = convert(json as N2Input);
-    applyExtraFields(data, json);
+    // Conversion can retain nested input references; history must remain detached.
+    const input = JSON.parse(JSON.stringify(json)) as DiagramJSON;
+    const { data } = convert(input as N2Input);
+    applyExtraFields(data, input);
     snapshotRef.current = json;
+    currentRef.current = data;
+    advanceRevision();
+    lastDirtyRevision.current = stateRef.current.revision;
     _setN2Data(data);
     setDirty(true);
-  }, []);
+  }, [advanceRevision, setDirty]);
 
   const undo = useCallback(() => {
     const prev = pastRef.current.pop();
@@ -331,6 +425,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
 
   const addElement = useCallback(
     (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], template?: N2Template, parentId?: string) => {
+      const n2Data = currentRef.current;
       const current = n2Data ?? new N2Data();
       const elem = new N2Element(name, id, type);
       if (template) elem.templateId = linkTemplate(current, template);
@@ -345,11 +440,12 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       }
       commit(current);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const removeElementById = useCallback(
     (elementId: string) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const arr = findContainingArray(n2Data.disciplines, elementId);
       if (!arr) return;
@@ -357,11 +453,12 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       dropReferences(n2Data, new Set(findAllElements([removedEl]).map((e) => e.id)));
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const updateElementById = useCallback(
     (elementId: string, name: string, id: string, type: string, inputs?: string[], outputs?: string[], newParentId?: string | null) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const elem = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
       if (!elem) return;
@@ -389,11 +486,12 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       }
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const moveElement = useCallback(
     (elementId: string, newParentId: string | null) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const elem = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
       if (!elem) return;
@@ -408,11 +506,12 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       targetArr.push(elem);
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const wrapInContainer = useCallback(
     (elementIds: string[], type: "group" | "partition", name: string, id: string) => {
+      const n2Data = currentRef.current;
       if (!n2Data || elementIds.length === 0) return;
       const ids = new Set(elementIds);
       // Collect selected elements in document order, skipping descendants of
@@ -438,11 +537,12 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       anchorArr.splice(Math.min(insertAt, anchorArr.length), 0, container);
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const unwrapContainer = useCallback(
     (elementId: string) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const elem = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
       if (!elem) return;
@@ -458,11 +558,12 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       dropReferences(n2Data, new Set([elementId]));
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const insertGroup = useCallback(
     (json: GroupFileJSON, index?: number, parentId?: string | null) => {
+      const n2Data = currentRef.current;
       const current = n2Data ?? new N2Data();
       // Types the group's members use are brought in as part of this same
       // commit, so one undo takes the whole import back — element tree,
@@ -479,22 +580,24 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       commit(current);
       return root.id;
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const toggleCollapsed = useCallback(
     (elementId: string) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const elem = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
       if (!elem || (elem.type !== "group" && elem.type !== "partition")) return;
       elem.collapsed = !elem.collapsed;
       commit(n2Data, false);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const setGroupTabAnchor = useCallback(
     (elementId: string, anchor: GroupTabAnchor) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const el = findAllElements(n2Data.disciplines).find((e) => e.id === elementId) as N2ElementWithTab | undefined;
       if (!el || (el.type !== "group" && el.type !== "partition")) return;
@@ -502,13 +605,14 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       else el.tabAnchor = anchor;
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const views = (n2Data as N2DataWithViews | null)?.views ?? [];
 
   const addView = useCallback(
     (name: string, transform: { k: number; x: number; y: number }, collapsedIds: string[]) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return null;
       const data = n2Data as N2DataWithViews;
       const existing = data.views ?? [];
@@ -520,44 +624,48 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       commit(n2Data);
       return id;
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const updateView = useCallback(
     (viewId: string, transform: { k: number; x: number; y: number }, collapsedIds: string[]) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const data = n2Data as N2DataWithViews;
       if (!data.views?.some((v) => v.id === viewId)) return;
       data.views = data.views.map((v) => (v.id === viewId ? { ...v, transform: { ...transform }, collapsedIds: [...collapsedIds] } : v));
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const renameView = useCallback(
     (viewId: string, name: string) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const data = n2Data as N2DataWithViews;
       if (!data.views?.some((v) => v.id === viewId)) return;
       data.views = data.views.map((v) => (v.id === viewId ? { ...v, name } : v));
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const removeView = useCallback(
     (viewId: string) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const data = n2Data as N2DataWithViews;
       if (!data.views?.some((v) => v.id === viewId)) return;
       data.views = data.views.filter((v) => v.id !== viewId);
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const applyViewCollapse = useCallback(
     (collapsedIds: string[]) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return false;
       const wanted = new Set(collapsedIds);
       let changed = false;
@@ -572,11 +680,12 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       if (changed) commit(n2Data, false);
       return changed;
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const addConnection = useCallback(
     (sourceId: string, targetId: string, outputName: string, inputName: string) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const allElems = findAllElements(n2Data.disciplines);
       const source = allElems.find((e) => e.id === sourceId);
@@ -584,11 +693,12 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       source.addConnection(targetId, outputName, inputName);
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const addConnectionAutoVars = useCallback(
     (sourceId: string, targetId: string, outputName: string, inputName: string) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const allElems = findAllElements(n2Data.disciplines);
       const source = allElems.find((e) => e.id === sourceId);
@@ -599,11 +709,12 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       source.addConnection(targetId, outputName, inputName);
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const removeConnection = useCallback(
     (sourceId: string, targetId: string, outputName: string, inputName: string) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const allElems = findAllElements(n2Data.disciplines);
       const source = allElems.find((e) => e.id === sourceId);
@@ -611,33 +722,36 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       source.removeConnection(targetId, outputName, inputName);
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const removeConnections = useCallback(
     (sourceId: string, connections: { targetId: string; outputName: string; inputName: string }[]) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const source = findAllElements(n2Data.disciplines).find((e) => e.id === sourceId);
       if (!source) return;
       for (const c of connections) source.removeConnection(c.targetId, c.outputName, c.inputName);
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const repairConnectionSources = useCallback(
     (elementId: string) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const el = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
       if (!el || el.conn.every((c) => c.sourceElementId === el.id)) return;
       for (const c of el.conn) c.sourceElementId = el.id;
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const removeProcessStep = useCallback(
     (processIndex: number, stepIndex: number) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const process = n2Data.processes[processIndex];
       if (!process || stepIndex < 0 || stepIndex >= process.steps.length) return;
@@ -646,11 +760,12 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       else n2Data.processes[processIndex] = { ...process, steps };
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const expandProcessStep = useCallback(
     (processIndex: number, stepIndex: number) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const process = n2Data.processes[processIndex];
       const container = process ? findAllElements(n2Data.disciplines).find((e) => e.id === process.steps[stepIndex]) : undefined;
@@ -660,11 +775,12 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       else n2Data.processes[processIndex] = { ...process, steps };
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const addSolver = useCallback(
     (containerId: string | null) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return null;
       const all = findAllElements(n2Data.disciplines);
       const parent = containerId === null ? null : all.find((e) => e.id === containerId);
@@ -680,22 +796,24 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       commit(n2Data);
       return id;
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const routeThroughSolverFix = useCallback(
     (solverId: string, containerId: string | null) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const solver = findAllElements(n2Data.disciplines).find((e) => e.id === solverId);
       if (!solver) return;
       routeThroughSolver(n2Data, solver, containerId);
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const loopThroughSolver = useCallback(
     (processIndex: number, solverId: string, containerId: string | null) => {
+      const n2Data = currentRef.current;
       const process = n2Data?.processes[processIndex];
       if (!n2Data || !process) return;
       const steps = withSolverLoop(process.steps, solverId, solverScope(n2Data.disciplines, containerId));
@@ -703,11 +821,12 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       n2Data.processes[processIndex] = { ...process, steps };
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const declareVariables = useCallback(
     (elementId: string, side: "output" | "input", names: string[]) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const el = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
       if (!el) return;
@@ -717,11 +836,12 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       }
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const renumberDuplicates = useCallback(
     (id: string) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const all = findAllElements(n2Data.disciplines);
       const same = all.filter((e) => e.id === id);
@@ -737,11 +857,12 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       }
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const updateConnection = useCallback(
     (oldSourceId: string, oldTargetId: string, oldOutput: string, oldInput: string, newSourceId: string, newTargetId: string, newOutput: string, newInput: string) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const allElems = findAllElements(n2Data.disciplines);
       const oldSource = allElems.find((e) => e.id === oldSourceId);
@@ -750,38 +871,42 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       if (newSource) newSource.addConnection(newTargetId, newOutput, newInput);
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const addProcess = useCallback(
     (steps: string[], arrow?: boolean) => {
+      const n2Data = currentRef.current;
       const current = n2Data ?? new N2Data();
       current.addProcess(steps, arrow);
       commit(current);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const removeProcess = useCallback(
     (index: number) => {
+      const n2Data = currentRef.current;
       if (!n2Data || index < 0 || index >= n2Data.processes.length) return;
       n2Data.processes.splice(index, 1);
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const updateProcess = useCallback(
     (index: number, steps: string[], arrow?: boolean) => {
+      const n2Data = currentRef.current;
       if (!n2Data || index < 0 || index >= n2Data.processes.length) return;
       n2Data.processes[index] = { steps, arrow };
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const addTemplate = useCallback(
     (name: string, type: string, inputs: string[], outputs: string[]) => {
+      const n2Data = currentRef.current;
       const current = n2Data ?? new N2Data();
       const id = generateTemplateId(name, current.templates);
       const tmpl = new N2Template(id, name, type);
@@ -791,11 +916,12 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       commit(current);
       return id;
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const updateTemplate = useCallback(
     (templateId: string, name: string, type: string, inputs: string[], outputs: string[]) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const tmpl = n2Data.templates.find((t) => t.id === templateId);
       if (!tmpl) return;
@@ -814,11 +940,12 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       }
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const removeTemplate = useCallback(
     (templateId: string) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       // Unlink all elements that reference this template
       const allElems = findAllElements(n2Data.disciplines);
@@ -830,11 +957,12 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       n2Data.templates = n2Data.templates.filter((t) => t.id !== templateId);
       commit(n2Data);
     },
-    [n2Data, commit],
+    [commit],
   );
 
   const unlinkElement = useCallback(
     (elementId: string) => {
+      const n2Data = currentRef.current;
       if (!n2Data) return;
       const allElems = findAllElements(n2Data.disciplines);
       const el = allElems.find((e) => e.id === elementId);
@@ -843,11 +971,11 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
         commit(n2Data);
       }
     },
-    [n2Data, commit],
+    [commit],
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, markSaved, markUnsaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, loopThroughSolver, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, documentId, revision, savedRevision, getDocumentState, isDocumentCurrent, captureDocumentSnapshot, markSaved, markUnsaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, loopThroughSolver, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
       {children}
     </DiagramContext.Provider>
   );
