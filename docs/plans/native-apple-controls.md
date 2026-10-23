@@ -3,6 +3,12 @@
 Status: implementation plan; no native-control migration has been implemented.
 Baseline: `423473a` on `feature/iphone-duo`.
 
+Task 0 evidence: [native Home feasibility proof](native-home-feasibility.md).
+The disposable public-API prototype compiled and measured Duo outer-display
+vertical controls and conventional horizontal controls. No native migration code
+is shipped by that proof; inner-display/fold and the remaining integration matrix
+still need verification.
+
 ## Decision and scope
 
 The agreed end state is a **native application interface throughout iOS and
@@ -96,9 +102,11 @@ Use system items with accessible titles and SF Symbols, initially:
 | `library` | Library | `square.grid.2x2` |
 | `settings` | Settings | `gearshape` |
 
-New/Open/Library form the main group; Settings is a separate group. Confirm the
-actual navigation-item/toolbar placements in the prototype before freezing
-them. Use system grouping, spacing, and overflow priorities. Do not promise a
+New/Open/Library form the main group; Settings is a separate group. Task 0 proved
+New/Open/Library in the content controller’s `toolbarItems` and
+Settings alone in `navigationItem.trailingItemGroups` (iOS 16+, with
+`rightBarButtonItem` on iOS 15). These are the recommended placements to
+freeze. Use system grouping, spacing, and overflow priorities. Do not promise a
 specific bottom-corner location or implement one with offsets. Check symbol and
 API availability against the installed SDK and deployment target.
 
@@ -208,7 +216,13 @@ scale. Do not read status-symbol pixels or add device-specific constants.
 The native prototype must demonstrate that the reported content rectangle clears
 the system-managed bars in both horizontal and vertical layouts. The stock
 safe-area guide may already include those bars; measure before adding anything.
-If necessary, combine public container geometry with safe-area exclusions once.
+Task 0 found the content controller’s `safeAreaLayoutGuide`, converted to the
+full web view, already excludes managed bars. Do not add bar-frame dimensions:
+the public toolbar bounds can span the whole window while its items float at an
+edge. Wait for valid, settled web viewport dimensions before acknowledging an
+active presentation; startup `about:blank` reports zero CSS dimensions. Derive
+point-to-CSS ratios from the measured viewport, never `UIScreen.scale` or DPR.
+See the evidence note for examples and unverified configurations.
 Do not inspect private status-bar subviews.
 
 While native Home is active, scope `--safe-top`, `--safe-right`, `--safe-bottom`,
