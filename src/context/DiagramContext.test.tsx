@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { N2Data, N2Element, N2Template } from "mdo-n2";
@@ -15,6 +15,28 @@ function setup() {
   act(() => hook.result.current.setN2Data(new N2Data()));
   return hook;
 }
+
+it("opens, replaces and creates documents with getRandomValues-only browser crypto", () => {
+  const getRandomValues = vi.fn(crypto.getRandomValues.bind(crypto));
+  vi.stubGlobal("crypto", { getRandomValues });
+  try {
+    const { result } = setup();
+    const opened = result.current.getDocumentState()!;
+    act(() => result.current.setN2Data(new N2Data()));
+    const replaced = result.current.getDocumentState()!;
+    expect(result.current.isDocumentCurrent(opened)).toBe(false);
+    act(() => {
+      result.current.setN2Data(null);
+      result.current.addElement("New", "new", "explicit");
+    });
+    const created = result.current.getDocumentState()!;
+    expect(new Set([opened.documentId, replaced.documentId, created.documentId]).size).toBe(3);
+    expect(created.dirty).toBe(true);
+    expect(getRandomValues).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 describe("undo/redo", () => {
   it("starts with no history", () => {

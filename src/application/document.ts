@@ -21,3 +21,10 @@ export interface DocumentSnapshot extends DocumentVersion {
 }
 
 export type SaveAcknowledgment = "saved" | "newer-changes" | "document-replaced" | "obsolete-save";
+
+/** A completed write and acknowledgment; cancellation returns null instead. */
+export interface DocumentSaveResult {
+  readonly snapshot: DocumentSnapshot;
+  readonly path: string;
+  readonly acknowledgment: SaveAcknowledgment;
+}

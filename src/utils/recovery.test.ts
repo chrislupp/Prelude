@@ -96,4 +96,26 @@ describe("recovery snapshots", () => {
     expect(fs.size).toBe(0);
     await expect(listRecoveries()).resolves.toEqual([]);
   });
+
+  it("keeps recovery sessions isolated with getRandomValues-only browser crypto", async () => {
+    const getRandomValues = vi.fn(crypto.getRandomValues.bind(crypto));
+    vi.stubGlobal("crypto", { getRandomValues });
+    try {
+      vi.resetModules();
+      const firstSession = await import("./recovery");
+      await firstSession.writeRecovery(diagram, "/d/first.json");
+      vi.resetModules();
+      const nextSession = await import("./recovery");
+      await nextSession.writeRecovery(diagram, "/d/next.json");
+      expect(nextSession.recoverySessionId()).not.toBe(firstSession.recoverySessionId());
+      expect(await nextSession.listRecoveries()).toEqual([
+        expect.objectContaining({ id: firstSession.recoverySessionId(), filePath: "/d/first.json" }),
+      ]);
+      await nextSession.clearRecovery();
+      expect(fs.has(`${DIR}/${firstSession.recoverySessionId()}.json`)).toBe(true);
+      expect(getRandomValues).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

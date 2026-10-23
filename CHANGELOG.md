@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Bug Fixes
 
 - Library consumers now share refreshed type and group catalogs, ignore stale loads, and retain the last successful catalog when a refresh fails. Revisioned status and detached snapshots prepare the shared state for native presentation.
+- Overlapping editor and close saves now complete in order, preventing older writes from replacing newer saved changes or allowing close before pending saves finish.
+- Document and recovery identities now work in HTTP LAN builds where `crypto.randomUUID` is unavailable.
 - Saving now acknowledges the captured document revision, preserving edits made during Save, Save As, or a close-save. A late save cannot rename a newly opened document, and closing waits when newer unsaved edits remain recoverable.
 - Adjusted the Home screen's buttons to visually align with the iPhone Duo's status symbols and made the standalone Settings button circular, with more space from the screen's rounded corner.
 - Exporting a figure as SVG or PDF works on iPadOS. It asked for a save location the way the desktop does, which iPadOS cannot do before the file exists, and so failed without a word; it now makes the figure first and hands it to the system's export sheet, as saving a diagram already did.

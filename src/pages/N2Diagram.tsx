@@ -40,7 +40,6 @@ import type { GroupSnapshot } from "../utils/groupSnapshot";
 import { createSavedGroup } from "../utils/savedGroups";
 import type { SavedGroup } from "../utils/savedGroups";
 import { hasFileStorage } from "../utils/desktop";
-import { saveDocumentSnapshot } from "../application/documentFiles";
 import { setMenuChecked } from "../utils/appMenu";
 import { CONTAINER_TYPES, ancestorIds, walkElements, walkVisibleElements } from "../utils/elementTree";
 import { numberedElementId } from "../utils/elementNaming";
@@ -258,7 +257,7 @@ export default function N2Diagram() {
   // included). When unlinked, text is counter-scaled to hold its point size.
   const [linkFontToScale, setLinkFontToScale] = useState(true);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
-  const { n2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, dirty, captureDocumentSnapshot, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver, loopThroughSolver, declareVariables, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
+  const { n2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, dirty, saveDocument, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver, loopThroughSolver, declareVariables, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
   const { theme, tokens } = useTheme();
   const { styleInput: diagramStyleInput, boundary: styleBoundary } = useDiagramStyle();
   const { library } = useTemplateLibrary();
@@ -371,12 +370,9 @@ export default function N2Diagram() {
   const savePending = useRef(false);
   const handleSave = async (saveAs = false) => {
     if (savePending.current) return;
-    const snapshot = captureDocumentSnapshot();
-    if (!snapshot) return;
     savePending.current = true;
     try {
-      const saved = await saveDocumentSnapshot(snapshot, saveAs ? null : snapshot.filePath);
-      if (saved) markSaved(snapshot, saved);
+      await saveDocument(saveAs);
     } catch (err) {
       alert(`Failed to save: ${(err as Error).message ?? err}`);
     } finally {

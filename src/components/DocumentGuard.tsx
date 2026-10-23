@@ -5,7 +5,6 @@ import { useCallback, useEffect, useRef } from "react";
 import { useDiagram } from "../context/DiagramContext";
 import { onCloseRequested, setDocumentState } from "../utils/desktop";
 import { diagramFileLabel } from "../utils/diagramFile";
-import { saveDocumentSnapshot } from "../application/documentFiles";
 import { clearRecovery, writeRecovery } from "../utils/recovery";
 
 /** How long editing has to pause before the recovery snapshot is rewritten. */
@@ -26,7 +25,7 @@ export const RECOVERY_DELAY_MS = 1000;
  * Renders nothing.
  */
 export default function DocumentGuard() {
-  const { n2Data, dirty, filePath, revision, getDocumentState, captureDocumentSnapshot, markSaved } = useDiagram();
+  const { n2Data, dirty, filePath, revision, getDocumentState, captureDocumentSnapshot, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves } = useDiagram();
   const closePending = useRef(false);
 
   // Writes and removals run one after another, so a removal can never land
@@ -90,13 +89,21 @@ export default function DocumentGuard() {
         if (closePending.current) return false;
         closePending.current = true;
         try {
-          if (choice === "save") {
-            const snapshot = captureDocumentSnapshot();
-            if (!snapshot) return !getDocumentState()?.dirty;
+          const version = getDocumentState();
+          // Check both identity and revision, even for Don't Save: the choice
+          // never authorizes discarding edits made while asynchronous work runs.
+          const canClose = () => {
+            const state = getDocumentState();
+            return state?.documentId === version?.documentId
+              && state?.revision === version?.revision
+              && (choice === "discard" || !state?.dirty)
+              && !hasPendingDocumentSaves();
+          };
+          if (choice === "save" && version) {
             try {
-              const saved = await saveDocumentSnapshot(snapshot);
-              if (!saved) return false;
-              if (markSaved(snapshot, saved) !== "saved") {
+              const result = await saveDocument();
+              if (!result) return false;
+              if (result.acknowledgment !== "saved") {
                 await flush();
                 return false;
               }
@@ -104,29 +111,30 @@ export default function DocumentGuard() {
               alert(`Failed to save: ${(err as Error).message ?? err}`);
               return false;
             }
-            await enqueue(async () => {
-              const state = getDocumentState();
-              if (state?.documentId !== snapshot.documentId || state.dirty) return;
-              written.current = false;
-              await clearRecovery();
-            });
-            // Recovery I/O is asynchronous too: an edit or replacement while it
-            // drains keeps the window open and gets a fresh recovery snapshot.
-            const state = getDocumentState();
-            if (state?.documentId !== snapshot.documentId || state.dirty) {
-              await flush();
-              return false;
-            }
-            return true;
           }
-          written.current = false;
-          await enqueue(clearRecovery);
+          await waitForDocumentSaves();
+          if (!canClose()) {
+            await flush();
+            return false;
+          }
+          await enqueue(async () => {
+            if (!canClose()) return;
+            written.current = false;
+            await clearRecovery();
+          });
+          // Editor saves may also start while recovery I/O is in flight.
+          // Drain them before the final synchronous version/dirty/queue check.
+          await waitForDocumentSaves();
+          if (!canClose()) {
+            await flush();
+            return false;
+          }
           return true;
         } finally {
           closePending.current = false;
         }
       }),
-    [enqueue, getDocumentState, captureDocumentSnapshot, markSaved, flush],
+    [enqueue, getDocumentState, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves, flush],
   );
 
   return null;

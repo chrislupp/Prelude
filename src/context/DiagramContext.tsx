@@ -14,7 +14,9 @@ import { CONTAINER_TYPES } from "../utils/elementTree";
 import { numberedElementId } from "../utils/elementNaming";
 import type { GroupFileJSON } from "../utils/groupSnapshot";
 import { loopFeedback } from "../utils/diagnostics";
-import type { DocumentVersion, DocumentState, DocumentSnapshot, SaveAcknowledgment } from "../application/document";
+import type { DocumentVersion, DocumentState, DocumentSnapshot, DocumentSaveResult, SaveAcknowledgment } from "../application/document";
+import { createDocumentSaveQueue } from "../application/documentSaves";
+import { createIdentity } from "../utils/identity";
 import type { DroppedConnection } from "../utils/diagnostics";
 
 function cloneN2Data(original: N2Data): N2Data {
@@ -55,7 +57,12 @@ export interface DiagramContextValue {
   /** Check immediately before a synchronous command; never across an await. */
   isDocumentCurrent: (version: DocumentVersion) => boolean;
   captureDocumentSnapshot: () => DocumentSnapshot | null;
-  /** Call only after writing this snapshot successfully. Never clears newer dirty edits. */
+  /** Capture bytes and target now, then queue write/recents/acknowledgment. Null means no document or cancellation; I/O errors reject. */
+  saveDocument: (saveAs?: boolean) => Promise<DocumentSaveResult | null>;
+  /** Drains all editor/guard saves, including requests added while waiting; never rejects. */
+  waitForDocumentSaves: () => Promise<void>;
+  hasPendingDocumentSaves: () => boolean;
+  /** Acknowledgment primitive. Save callers use saveDocument so writes and acknowledgments stay ordered. Never clears newer dirty edits. */
   markSaved: (snapshot: DocumentSnapshot, path: string) => SaveAcknowledgment;
   /** Marks the diagram as having unsaved changes: one restored from a recovery snapshot, whose changes never were saved. */
   markUnsaved: () => void;
@@ -308,7 +315,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
 
   const setN2Data = useCallback((data: N2Data | null, warnings: string[] = [], dropped: DroppedConnection[] = []) => {
     currentRef.current = data;
-    const id = data ? crypto.randomUUID() : null;
+    const id = data ? createIdentity() : null;
     stateRef.current.documentId = id;
     setDocumentId(id);
     advanceRevision();
@@ -361,6 +368,15 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     return newerChanges ? "newer-changes" : "saved";
   }, [setDirty, setFilePath]);
 
+  const saves = useRef<ReturnType<typeof createDocumentSaveQueue> | null>(null);
+  if (!saves.current) saves.current = createDocumentSaveQueue(markSaved);
+  const saveDocument = useCallback((saveAs = false): Promise<DocumentSaveResult | null> => {
+    const snapshot = captureDocumentSnapshot();
+    return snapshot ? saves.current!.save(snapshot, saveAs ? null : snapshot.filePath) : Promise.resolve(null);
+  }, [captureDocumentSnapshot]);
+  const waitForDocumentSaves = useCallback(() => saves.current!.drain(), []);
+  const hasPendingDocumentSaves = useCallback(() => saves.current!.hasPending(), []);
+
   const markUnsaved = useCallback(() => {
     if (!currentRef.current) return;
     advanceRevision();
@@ -379,7 +395,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     futureRef.current = [];
     snapshotRef.current = serializeSnapshot(data);
     if (!stateRef.current.documentId) {
-      const id = crypto.randomUUID();
+      const id = createIdentity();
       stateRef.current.documentId = id;
       setDocumentId(id);
     }
@@ -975,7 +991,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, documentId, revision, savedRevision, getDocumentState, isDocumentCurrent, captureDocumentSnapshot, markSaved, markUnsaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, loopThroughSolver, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, documentId, revision, savedRevision, getDocumentState, isDocumentCurrent, captureDocumentSnapshot, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves, markSaved, markUnsaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, loopThroughSolver, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
       {children}
     </DiagramContext.Provider>
   );

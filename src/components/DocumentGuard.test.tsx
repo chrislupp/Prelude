@@ -104,7 +104,7 @@ describe("DocumentGuard", () => {
       proceed = await host.closeHandler!("save");
     });
     expect(proceed).toBe(true);
-    expect(host.saveDocumentSnapshot).toHaveBeenCalledWith(expect.objectContaining({ filePath: "/d/wing.json", content: expect.any(String) }));
+    expect(host.saveDocumentSnapshot).toHaveBeenCalledWith(expect.objectContaining({ filePath: "/d/wing.json", content: expect.any(String) }), "/d/wing.json");
     expect(diagram.dirty).toBe(false);
     expect(host.clearRecovery).toHaveBeenCalled();
   });
