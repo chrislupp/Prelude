@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- Added a complete native iOS/iPadOS UI inventory, with shared-service prerequisites, feature bridge boundaries, migration checks, and file ownership for implementation tasks.
 - Added a phased plan for a native iOS/iPadOS interface, with detailed Home-control bridge contracts, Sol subagent tasks, and device verification.
 - Pinned `source-map-js` to 1.2.2, clearing a high-severity denial-of-service advisory (GHSA-68fv-2mgg-jv7q) in the build and test toolchain. The dependency audit in CI now ignores GHSA-hp3w-g68c-fv3c in `sprintf-js`, which has no patched release and is reached only through Electron's dev-only download tooling, which never ships.
 - `bun run brand` regenerates every icon, favicon, launch image, and banner from two masters in `assets/brand/`: `mark.svg`, and `type.svg`, the wordmark lettering already converted to outlines so that no font has to be installed to render it. It needs `rsvg-convert` (`brew install librsvg`) and macOS's `iconutil`. The designer's variant sheet is kept beside them as `nested-corners.svg`.
