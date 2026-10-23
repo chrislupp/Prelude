@@ -495,7 +495,7 @@ describe("Home in the system's side strip", () => {
     bars.strip = { side: "right", systemTop: 150, systemBottom: 0 };
     renderHome();
     const top = screen.getByTestId("home-strip-top");
-    expect(top.style.right).toBe("0px");
+    expect(top.style.right).toBe("4px");
     expect(top.style.top).toBe("158px");
     expect(Array.from(top.querySelectorAll("button")).map((b) => b.getAttribute("aria-label"))).toEqual(["New", "Open", "Library"]);
     expect(top.textContent).toBe("");

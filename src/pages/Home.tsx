@@ -132,8 +132,10 @@ interface HomeStripProps {
  */
 function HomeStrip({ strip, onNew, onOpen, onLibrary, onSettings }: HomeStripProps) {
   const edge = strip.side;
-  const column: CSSProperties = { [edge]: 0, width: `var(--safe-${edge})` };
-  const group = "flex flex-col gap-0.5 rounded-2xl border border-chrome-700 bg-chrome-900/95 p-1 shadow-2xl shadow-black/40 backdrop-blur";
+  // The Duo's status centerline sits 6pt inward from the strip's midpoint.
+  // Move the wider Home controls 2pt toward the edge for optical alignment.
+  const column: CSSProperties = { [edge]: 4, width: `var(--safe-${edge})` };
+  const group = "flex flex-col gap-0.5 border border-chrome-700 bg-chrome-900/95 p-1 shadow-2xl shadow-black/40 backdrop-blur";
   const base = "rounded-lg p-2 transition-colors [&>svg]:h-5 [&>svg]:w-5";
   const btn = `${base} text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100`;
   // New keeps the accent it has in the rail, as the one thing most often wanted
@@ -158,7 +160,7 @@ function HomeStrip({ strip, onNew, onOpen, onLibrary, onSettings }: HomeStripPro
         data-tooltip-side={tipSide}
         data-testid="home-strip-top"
       >
-        <div className={group}>
+        <div className={`${group} rounded-2xl`}>
           {action("New", "n", onNew, ICONS.new, primary)}
           {action("Open", "o", onOpen, ICONS.open)}
           {action("Library", "l", onLibrary, ICONS.library)}
@@ -166,11 +168,13 @@ function HomeStrip({ strip, onNew, onOpen, onLibrary, onSettings }: HomeStripPro
       </div>
       <div
         className="touch-roomy absolute z-10 flex justify-center"
-        style={{ ...column, bottom: (strip.systemBottom ?? 0) + 12 }}
+        // The circular button can sit closer to the screen's rounded corner;
+        // still clear any system items at this end of the strip.
+        style={{ ...column, bottom: Math.max(32, (strip.systemBottom ?? 0) + 12) }}
         data-tooltip-side={tipSide}
         data-testid="home-strip-bottom"
       >
-        <div className={group}>{action("Settings", ",", onSettings, ICONS.settings)}</div>
+        <div className={`${group} rounded-full [&>button]:rounded-full`}>{action("Settings", ",", onSettings, ICONS.settings)}</div>
       </div>
     </>
   );

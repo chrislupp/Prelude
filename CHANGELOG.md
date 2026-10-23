@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Adjusted the Home screen's buttons to visually align with the iPhone Duo's status symbols and made the standalone Settings button circular, with more space from the screen's rounded corner.
 - Exporting a figure as SVG or PDF works on iPadOS. It asked for a save location the way the desktop does, which iPadOS cannot do before the file exists, and so failed without a word; it now makes the figure first and hands it to the system's export sheet, as saving a diagram already did.
 - ⌘+, ⌘− and ⌘0 (Ctrl on Windows and Linux) now zoom the diagram in, out, and back to 100%. A check that keeps chords like ⌘C away from the single-key mode shortcuts was discarding them first. On the desktop the window's View menu still takes these chords to scale the whole window; Shift with + and − zooms the diagram there. (#39)
 - On a touchscreen, the controls that stand on their own are now at least 44 points square, with the gaps between them widened to match: the zoom bar, the selection and process bars, the export panel, the Problems panel's close button, the home screen's Settings row, the Library's header, and the buttons along the foot of each dialog. Rows in dense lists are left as they were, since a larger target there overlaps its neighbour. Mouse and trackpad sizes are unchanged.
