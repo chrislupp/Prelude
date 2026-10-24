@@ -27,9 +27,9 @@ that service must already have the intended NavigationService dependency.
 Native adapters receive this same service through root ownership (the factory
 can also be used without React). `connect()` returns its owned cleanup and must
 have exactly one active owner. `load()` reads both shared catalogs. Reading or
-subscribing alone performs no I/O. Until root wiring lands, the React page uses
-a route-owned fallback and passes that instance to its group panel. Standalone
-GroupLibraryPanel also has a fallback. Remove neither service nor guard when
+subscribing alone performs no I/O. Isolated React consumers without a root
+provider use a route-owned fallback and pass that instance to their group panel.
+Standalone GroupLibraryPanel also has a fallback. Remove neither service nor guard when
 replacing Library DOM with native presentation.
 
 `getSnapshot()` has stable identity until publication and is recursively frozen.
@@ -61,6 +61,8 @@ return a Promise of one. All shapes are discriminated by `kind`:
   synchronously invalidate older draft intents/questions.
 - `save | revert | delete | duplicate { section, draftId, expectedRevision }`:
   operate only on that section's active draft. Duplicate applies to types;
+  a dirty source draft returns `blocked` without writing or replacing it.
+  Clean saved types and built-ins duplicate persisted values and select the copy;
   built-ins support only selection and duplicate. Delete opens a typed
   confirmation, and executes only after its still-current approval.
 - `filterTypes { filter, search }` and `searchGroups { search }`: queries trim
@@ -79,6 +81,12 @@ Group draft identity/revision and pending operations are synchronous guard
 inputs, including edits that remain dirty and selection changes between groups.
 Stale approval never discards a newer draft. Disconnect settles questions,
 invalidates operation ownership, and suppresses late UI errors/selection changes.
+Route-exit questions capture the actual router visit (location key, route, and
+Settings origin). An observed visit change clears and settles the old question
+without discarding the draft or disconnecting the root service; the original
+navigation request returns `stale`. Busy-only publications do not invalidate a
+question, and stale cleanup cannot clear a newer question on a revisited Library.
+This cleanup does not preflight raw history changes.
 
 Validation is shared in `templateValues.ts`: nonempty trimmed unique saved-type
 names, the five supported kinds, and nonempty unique port strings. TemplateFields

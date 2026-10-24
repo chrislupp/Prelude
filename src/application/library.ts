@@ -3,7 +3,7 @@
 
 import { templateCatalog, groupCatalog } from "./catalog";
 import type { TemplateDTO, GroupDTO, CatalogSnapshot, TemplateCatalogDTO, LibrarySource } from "./catalog";
-import type { NavigationService } from "./navigation";
+import type { NavigationLocation, NavigationService } from "./navigation";
 import { BUILTIN_ELEMENT_TYPES } from "../utils/builtinTemplates";
 import { hasFileStorage } from "../utils/desktop";
 import { isDuplicateGroupName } from "../utils/savedGroups";
@@ -116,7 +116,7 @@ export function createLibraryService(deps: {
   let revision = 0, intentRevision = 0, sequence = 0, lifetime = 0;
   let connected = false;
   let decision: LibraryDecision | null = null;
-  let decisionOwner: { revision: number; current: () => boolean; settle?: (approved: boolean) => void } | null = null;
+  let decisionOwner: { revision: number; current: () => boolean; settle?: (approved: boolean) => void; visit?: NavigationLocation } | null = null;
   let operations: LibrarySnapshot["pendingOperations"][number][] = [];
   let error: string | null = null;
   let lastWrite: LibraryWriteOutcome | null = null;
@@ -182,7 +182,7 @@ export function createLibraryService(deps: {
   const ask = (kind: LibraryDecision["kind"], intent: LibraryDecision["intent"], current: () => boolean = () => true, settle?: (approved: boolean) => void) => {
     const d = activeDraft();
     decision = { id: id(), kind, section, name: d?.baseline.name ?? "", draftId: d?.id ?? null, draftRevision: d?.revision ?? null, intent };
-    decisionOwner = { revision: intentRevision, current, settle };
+    decisionOwner = { revision: intentRevision, current, settle, visit: intent.kind === "routeExit" ? deps.navigation?.getSnapshot() : undefined };
     publish();
     return { status: "decision" } as const;
   };
@@ -251,7 +251,18 @@ export function createLibraryService(deps: {
         publish();
       };
       const cleanup = [catalogs.templateCatalog.subscribe(catalogChanged), catalogs.groupCatalog.subscribe(catalogChanged)];
-      if (deps.navigation) cleanup.push(deps.navigation.subscribe(publish), deps.navigation.registerGuard("library", {
+      const navigationChanged = () => {
+        const location = deps.navigation!.getSnapshot();
+        const owner = decisionOwner, visit = owner?.visit;
+        // Only actual visit changes cancel a route question; busy publications are not exits.
+        if (visit && (location.key !== visit.key || location.route !== visit.route || location.settingsOrigin !== visit.settingsOrigin)) {
+          // Release ownership before publication: a subscriber may create a newer decision.
+          decision = null; decisionOwner = null;
+          owner.settle?.(false);
+        }
+        publish();
+      };
+      if (deps.navigation) cleanup.push(deps.navigation.subscribe(navigationChanged), deps.navigation.registerGuard("library", {
         revision: () => intentRevision,
         blocked: () => deps.navigation!.getSnapshot().route === "/library" && (operations.length > 0 || decision !== null),
         decide: ({ from, isCurrent }) => {
@@ -315,7 +326,10 @@ export function createLibraryService(deps: {
         return run({ kind: "saveGroup", target, values: groupDraft!.values }, which);
       }
       if (!target) return { status: "invalid" };
-      if (command.kind === "duplicate") return which === "types" ? run({ kind: "duplicateType", target }, which) : { status: "invalid" };
+      if (command.kind === "duplicate") {
+        if (which !== "types") return { status: "invalid" };
+        return d.dirty ? { status: "blocked" } : run({ kind: "duplicateType", target }, which);
+      }
       if (target.source !== "saved") return { status: "invalid" };
       return ask("delete", { kind: which === "types" ? "deleteType" : "deleteGroup", target });
     },

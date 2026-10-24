@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Library duplication now blocks dirty source drafts without losing edits, and route-exit questions settle when the router changes visits so returning to Library keeps drafts and Back working.
 - Editor command adapters can read Undo and Redo availability immediately after a change, before React renders, preventing stale native command states.
 - Library editing now uses shared type and group controllers with guarded draft transitions, serialized writes, and explicit refresh failures. Save errors remain visible after newer edits to the same entry, while late completions preserve newer drafts and cannot affect an unmounted editor.
 

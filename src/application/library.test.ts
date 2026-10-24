@@ -234,6 +234,82 @@ describe("Library controller", () => {
     expect(await exit).toBe("cancelled"); expect(f.service.getSnapshot().canSaveType).toBe(true); f.disconnect();
   });
 
+  it.each(["types", "groups"] as const)("settles an invalidated %s route question and guards a same-turn root revisit", async (section) => {
+    const f = await fixture(); await open(f, section); edit(f.service, section, "Keep these edits");
+    const before = f.service.getSnapshot();
+    const exit = f.navigation.request({ kind: "back" });
+    const oldDecision = f.service.getSnapshot().decision!;
+    f.navigation.observe({ route: "/", settingsOrigin: null, key: "raw-home" });
+    expect(f.service.getSnapshot()).toMatchObject({ decision: null, typeDraft: before.typeDraft, groupDraft: before.groupDraft });
+    // Return before the invalidated request resumes: its completion must not clear a new question.
+    const returning = f.navigation.request({ kind: "route", to: "/library" });
+    f.navigation.observe({ route: "/library", settingsOrigin: null, key: "library-revisit" });
+    const nextExit = f.navigation.request({ kind: "back" });
+    const nextDecision = f.service.getSnapshot().decision!;
+    expect(nextDecision).toMatchObject({ intent: { kind: "routeExit" } });
+    expect(nextDecision.id).not.toBe(oldDecision.id);
+    expect(f.service.command({ kind: "resolveDecision", decisionId: oldDecision.id, approve: true })).toEqual({ status: "stale" });
+    expect(await exit).toBe("stale"); expect(await returning).toBe("committed");
+    expect(f.service.getSnapshot().decision).toEqual(nextDecision);
+    expect(answer(f.service, false)).toEqual({ status: "cancelled" });
+    expect(await nextExit).toBe("cancelled");
+    expect(f.service.getSnapshot()).toMatchObject({ typeDraft: before.typeDraft, groupDraft: before.groupDraft });
+    const finalExit = f.navigation.request({ kind: "back" }); answer(f.service, true);
+    expect(await finalExit).toBe("committed");
+    expect(f.commit.mock.calls.map(([route]) => route)).toEqual(["/library", "/"]);
+    f.disconnect();
+  });
+
+  it.each([true, false])("keeps a same-visit route question valid through publications (approve=%s)", async (approve) => {
+    const f = await fixture(); await open(f, "types"); edit(f.service, "types", "Dirty");
+    const exit = f.navigation.request({ kind: "back" });
+    const question = f.service.getSnapshot().decision!;
+    expect(f.navigation.getSnapshot().busy).toBe(true);
+    f.navigation.observe({ route: "/library", settingsOrigin: null, key: "library" });
+    f.service.command({ kind: "filterTypes", filter: "all", search: "Alpha" });
+    await f.catalogs.templateCatalog.refresh();
+    expect(f.service.getSnapshot().decision).toEqual(question);
+    expect(answer(f.service, approve)).toEqual({ status: approve ? "applied" : "cancelled" });
+    expect(await exit).toBe(approve ? "committed" : "cancelled");
+    expect(f.service.getSnapshot().typeDraft?.dirty).toBe(!approve); f.disconnect();
+  });
+
+  it("cancels a route question when its first publication reentrantly changes only the location key", async () => {
+    const f = await fixture(); await open(f, "types"); edit(f.service, "types", "Keep me");
+    const unsubscribe = f.service.subscribe(() => {
+      if (!f.service.getSnapshot().decision) return;
+      f.navigation.observe({ route: "/library", settingsOrigin: null, key: "replaced-visit" });
+    });
+    expect(await f.navigation.request({ kind: "back" })).toBe("stale");
+    expect(f.service.getSnapshot()).toMatchObject({ decision: null, canSaveType: true, typeDraft: { values: { name: "Keep me" }, dirty: true } });
+    expect(f.commit).not.toHaveBeenCalled(); unsubscribe(); f.disconnect();
+  });
+
+  it("retains a newer route decision created reentrantly while publishing an invalidated question", async () => {
+    const f = await fixture(); await open(f, "types"); edit(f.service, "types", "Keep me");
+    const exit = f.navigation.request({ kind: "back" });
+    const oldDecision = f.service.getSnapshot().decision!;
+    let nextExit: ReturnType<typeof f.navigation.request> | undefined;
+    const unsubscribe = f.service.subscribe(() => {
+      if (f.service.getSnapshot().decision || nextExit) return;
+      // Unsubscribe before asking so the subscriber only drives this one revisit.
+      unsubscribe();
+      f.navigation.observe({ route: "/library", settingsOrigin: null, key: "reentrant-library" });
+      nextExit = f.navigation.request({ kind: "back" });
+    });
+    f.navigation.observe({ route: "/", settingsOrigin: null, key: "raw-home" });
+    expect(nextExit).toBeDefined();
+    const nextDecision = f.service.getSnapshot().decision!;
+    expect(nextDecision.id).not.toBe(oldDecision.id);
+    expect(await exit).toBe("stale");
+    expect(f.service.getSnapshot().decision).toEqual(nextDecision);
+    expect(f.service.getSnapshot().typeDraft).toMatchObject({ values: { name: "Keep me" }, dirty: true });
+    f.disconnect();
+    expect(await nextExit).toBe("stale");
+    expect(f.service.getSnapshot().decision).toBeNull();
+    expect(f.commit).not.toHaveBeenCalled();
+  });
+
   it("rejects queued save when its draft changes before execution", async () => {
     const f = await fixture(); await open(f, "types"); const gate = deferred();
     const original = f.storage.createSavedTemplate.getMockImplementation()!;
@@ -253,6 +329,31 @@ describe("Library controller", () => {
     expect(f.service.getSnapshot().typeDraft?.id).not.toBe(old.id);
     expect(f.service.command({ kind: "delete", section: "types", draftId: old.id, expectedRevision: old.revision })).toEqual({ status: "stale" });
     expect(f.service.getSnapshot().decision).toBeNull(); f.disconnect();
+  });
+
+  it("blocks duplicating a dirty saved type without writing or replacing its draft", async () => {
+    const f = await fixture(); await open(f, "types"); edit(f.service, "types", "Unsaved Alpha");
+    const before = f.service.getSnapshot();
+    expect(await action(f.service, "types", "duplicate")).toEqual({ status: "blocked" });
+    expect(f.service.getSnapshot()).toBe(before);
+    expect(f.storage.createSavedTemplate).not.toHaveBeenCalled();
+    expect(f.storage.updateSavedTemplate).not.toHaveBeenCalled();
+    expect(before).toMatchObject({ selection: { kind: "saved", id: "a" }, typeDraft: { values: { name: "Unsaved Alpha" }, baseline: { name: "Alpha" }, dirty: true }, decision: null });
+    f.disconnect();
+  });
+
+  it.each(["a", "builtin"])("duplicates a clean source (%s) and selects its persisted copy", async (id) => {
+    const f = await fixture(); transition(f.service, { kind: "selectType", target: f.target("types", id) });
+    const before = f.service.getSnapshot().typeDraft!;
+    const name = id === "builtin" ? before.values.name : `${before.values.name} (2)`;
+    expect(await action(f.service, "types", "duplicate")).toMatchObject({ status: "written", entity: { name } });
+    const after = f.service.getSnapshot();
+    expect(after.selection).toMatchObject({ kind: "saved" });
+    expect(after.selection).not.toEqual({ kind: "saved", id });
+    expect(after.typeDraft).toMatchObject({ values: { ...before.values, name }, dirty: false });
+    expect(after.typeDraft?.id).not.toBe(before.id);
+    expect(f.storage.createSavedTemplate).toHaveBeenCalledOnce();
+    expect(f.storage.updateSavedTemplate).not.toHaveBeenCalled(); f.disconnect();
   });
 
   it("rechecks the selection target when approving discard and cancels pending decisions on teardown", async () => {
