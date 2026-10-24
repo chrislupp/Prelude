@@ -44,6 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Use a recognizable floppy-disk Save icon in the native diagram toolbar and menus, with a dot for unsaved changes.
+
 - Show Saving and Saved feedback for the native diagram Save button, including saves to an existing file that do not open a picker.
 
 - Preserve the original diagram interface on iOS/iPadOS: floating tool and zoom palettes, diagram-anchored native insertion/element buttons, draggable connection cards, a two-column connection patch bay, compact selection/process bars, and inline export controls. Keep the canvas full-size and prevent compact tool groups from overlapping.

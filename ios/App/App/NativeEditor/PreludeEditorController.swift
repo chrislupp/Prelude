@@ -210,7 +210,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         perform(["kind": "editor", "intent": ["document": state.editor.document?.wire as Any? ?? NSNull(), "stateRevision": state.editor.stateRevision, "command": command]])
     }
     private func action(_ title: String, symbol: String? = nil, enabled: Bool = true, destructive: Bool = false, handler: @escaping () -> Void) -> UIAction {
-        UIAction(title: title, image: symbol.flatMap(UIImage.init(systemName:)), attributes: enabled ? (destructive ? [.destructive] : []) : [.disabled]) { _ in handler() }
+        UIAction(title: title, image: toolbarImage(title) ?? symbol.flatMap(UIImage.init(systemName:)), attributes: enabled ? (destructive ? [.destructive] : []) : [.disabled]) { _ in handler() }
     }
     private func bar(_ title: String, _ symbol: String, enabled: Bool = true, handler: @escaping () -> Void) -> UIBarButtonItem {
         let item = UIBarButtonItem(primaryAction: action(title, symbol: symbol, enabled: enabled, handler: handler))
@@ -223,18 +223,27 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         // Geometry/camera publications move controls without rebuilding input views.
         "\(value.revision):\(value.editor.canvas.zoom.map { Int(($0 * 100).rounded()) } ?? 100):\(value.tools.group?.preview?.hashValue ?? 0)"
     }
-    private func diagramModeImage(_ title: String) -> UIImage? {
-        guard ["Edit Mode", "Edit Connections", "Edit Processes"].contains(title) else { return nil }
+    private func toolbarImage(_ title: String) -> UIImage? {
+        guard ["Edit Mode", "Edit Connections", "Edit Processes", "Save", "Save changes", "Save As…"].contains(title) else { return nil }
         return UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { _ in
             UIColor.label.setStroke(); UIColor.label.setFill()
             let path = UIBezierPath(); path.lineWidth = 2; path.lineJoinStyle = .round; path.lineCapStyle = .round
-            if title == "Edit Mode" { path.move(to: CGPoint(x: 3, y: 3)); for p in [CGPoint(x: 10.07, y: 19.97), CGPoint(x: 12.58, y: 12.58), CGPoint(x: 19.97, y: 10.07)] { path.addLine(to: p) }; path.close(); path.move(to: CGPoint(x: 13, y: 13)); path.addLine(to: CGPoint(x: 19, y: 19)) }
+            if title.hasPrefix("Save") {
+                // Match the familiar floppy-disk Save pictogram used by the React toolbar.
+                path.move(to: CGPoint(x: 5, y: 3)); path.addLine(to: CGPoint(x: 17, y: 3)); path.addLine(to: CGPoint(x: 21, y: 7)); path.addLine(to: CGPoint(x: 21, y: 19))
+                path.addQuadCurve(to: CGPoint(x: 19, y: 21), controlPoint: CGPoint(x: 21, y: 21)); path.addLine(to: CGPoint(x: 5, y: 21))
+                path.addQuadCurve(to: CGPoint(x: 3, y: 19), controlPoint: CGPoint(x: 3, y: 21)); path.addLine(to: CGPoint(x: 3, y: 5))
+                path.addQuadCurve(to: CGPoint(x: 5, y: 3), controlPoint: CGPoint(x: 3, y: 3)); path.close()
+                path.move(to: CGPoint(x: 7, y: 3)); path.addLine(to: CGPoint(x: 7, y: 9)); path.addLine(to: CGPoint(x: 16, y: 9)); path.addLine(to: CGPoint(x: 16, y: 3))
+                path.move(to: CGPoint(x: 7, y: 21)); path.addLine(to: CGPoint(x: 7, y: 14)); path.addLine(to: CGPoint(x: 17, y: 14)); path.addLine(to: CGPoint(x: 17, y: 21))
+            }
+            else if title == "Edit Mode" { path.move(to: CGPoint(x: 3, y: 3)); for p in [CGPoint(x: 10.07, y: 19.97), CGPoint(x: 12.58, y: 12.58), CGPoint(x: 19.97, y: 10.07)] { path.addLine(to: p) }; path.close(); path.move(to: CGPoint(x: 13, y: 13)); path.addLine(to: CGPoint(x: 19, y: 19)) }
             else { path.move(to: CGPoint(x: 4, y: 8)); path.addLine(to: CGPoint(x: 14, y: 8)); path.addLine(to: CGPoint(x: 14, y: 20)); if title == "Edit Connections" { UIBezierPath(ovalIn: CGRect(x: 11.5, y: 5.5, width: 5, height: 5)).fill() } else { path.move(to: CGPoint(x: 11, y: 17)); path.addLine(to: CGPoint(x: 14, y: 20)); path.addLine(to: CGPoint(x: 17, y: 17)) } }
             path.stroke()
         }.withRenderingMode(.alwaysTemplate)
     }
     private func icon(_ title: String, _ symbol: String, enabled: Bool = true, selected: Bool = false, run: @escaping () -> Void) -> UIButton {
-        let b = UIButton(type: .system); var config = UIButton.Configuration.plain(); config.image = diagramModeImage(title) ?? UIImage(systemName: symbol); config.baseForegroundColor = selected ? .systemBlue : .label
+        let b = UIButton(type: .system); var config = UIButton.Configuration.plain(); config.image = toolbarImage(title) ?? UIImage(systemName: symbol); config.baseForegroundColor = selected ? .systemBlue : .label
         config.background.backgroundColor = selected ? UIColor.systemBlue.withAlphaComponent(0.14) : .clear; config.background.cornerRadius = 10
         b.configuration = config; b.accessibilityLabel = title; b.accessibilityIdentifier = "native-editor-" + title; b.isEnabled = enabled
         if selected { b.accessibilityTraits.insert(.selected) }
@@ -258,7 +267,10 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             case "settings": return icon("Settings", "gearshape", enabled: ready && e.canNavigate) { [weak self] in self?.editor(["kind": "navigate", "to": "settings"]) }
             case "undo", "redo": return icon(id.capitalized, id == "undo" ? "arrow.uturn.backward" : "arrow.uturn.forward", enabled: ready && (id == "undo" ? e.canUndo : e.canRedo)) { [weak self] in self?.editor(["kind": id]) }
             case "save":
-                let b = icon(e.document?.dirty == true ? "Save changes" : "Save", e.document?.dirty == true ? "square.and.arrow.down.fill" : "square.and.arrow.down", enabled: ready && e.canSave) { [weak self] in self?.editor(["kind": "save"]) }
+                let b = icon(e.document?.dirty == true ? "Save changes" : "Save", "save", enabled: ready && e.canSave) { [weak self] in self?.editor(["kind": "save"]) }
+                if e.document?.dirty == true {
+                    let dot = UIView(frame: CGRect(x: 33, y: 3, width: 7, height: 7)); dot.backgroundColor = .systemTeal; dot.layer.cornerRadius = 3.5; dot.isUserInteractionEnabled = false; b.addSubview(dot)
+                }
                 b.menu = UIMenu(children: [action("Save As…", enabled: ready && e.canSaveAs) { [weak self] in self?.editor(["kind": "saveAs"]) }]); return b
             case "problems":
                 let count = state.problems.filter { $0.severity != "note" }.count
