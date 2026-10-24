@@ -673,7 +673,10 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             viewsCamera.addArrangedSubview(tagged(icon("Fit to screen", "arrow.up.left.and.arrow.down.right", enabled: ready) { [weak self] in self?.perform(["kind": "fitView"]) }, "fit"))
         }
         let title = UILabel(); title.text = "Views"; title.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15, weight: .semibold)); title.adjustsFontForContentSizeCategory = true
-        let close = UIButton(type: .system); close.configuration = EditorAppearance.closeConfiguration(); close.accessibilityLabel = "Close Views"; close.accessibilityIdentifier = "native-editor-views-close"
+        // A 30 pt circle, as the system's sheet close buttons, inside the full 44 pt target:
+        // a 44 pt circle reaches into the panel's corner
+        var closeLook = EditorAppearance.closeConfiguration(); closeLook.background.backgroundInsets = NSDirectionalEdgeInsets(top: 7, leading: 7, bottom: 7, trailing: 7)
+        let close = UIButton(type: .system); close.configuration = closeLook; close.accessibilityLabel = "Close Views"; close.accessibilityIdentifier = "native-editor-views-close"
         close.addAction(UIAction { [weak self] _ in self?.editor(["kind": "toggleViews"]) }, for: .touchUpInside)
         close.widthAnchor.constraint(equalToConstant: 44).isActive = true; close.heightAnchor.constraint(equalToConstant: 44).isActive = true
         viewsHeader.addArrangedSubview(title); viewsHeader.addArrangedSubview(UIView()); viewsHeader.addArrangedSubview(close)
@@ -706,7 +709,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             let rename = action("Rename", "pencil") { [weak self] in self?.textPrompt("View name", text: v.name) { [weak self] name in self?.envelope(["kind": "renameView", "id": v.id, "name": name]) } }
             let delete = action("Delete", "xmark") { [weak self] in self?.perform(["kind": "deleteView", "id": v.id]) }
             let row = UIStackView(arrangedSubviews: [number, name, update, rename, delete]); row.axis = .horizontal; row.alignment = .center; row.spacing = 0
-            row.isLayoutMarginsRelativeArrangement = true; row.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 0)
+            row.isLayoutMarginsRelativeArrangement = true; row.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 5)
             row.heightAnchor.constraint(equalToConstant: 44).isActive = true; row.layer.cornerRadius = 10; row.layer.cornerCurve = .continuous
             row.backgroundColor = active ? EditorAppearance.accentFill.withAlphaComponent(0.15) : .clear
             viewsList.addArrangedSubview(row)

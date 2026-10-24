@@ -294,6 +294,14 @@ import WebKit
         let xs = row.compactMap { $0.map { $0.convert($0.bounds, to: panel).midX } }
         XCTAssertEqual(xs, xs.sorted())
         XCTAssertEqual((row[1] as? UIButton)?.configuration?.title, "100%")
+        // The close button keeps its 44 pt target but draws a 30 pt circle, 15 pt from the panel's
+        // top and right edges, in the same column as the rows' Delete buttons
+        let close = try XCTUnwrap(find(panel, "native-editor-views-close") as? UIButton), closeFrame = close.convert(close.bounds, to: panel)
+        XCTAssertEqual(closeFrame.size, CGSize(width: 44, height: 44))
+        XCTAssertEqual(close.configuration?.background.backgroundInsets, NSDirectionalEdgeInsets(top: 7, leading: 7, bottom: 7, trailing: 7))
+        XCTAssertEqual(closeFrame.minY + 7, 15, accuracy: 0.5); XCTAssertEqual(panel.bounds.maxX - (closeFrame.maxX - 7), 15, accuracy: 0.5)
+        let delete = try XCTUnwrap(find(panel, "native-editor-view-0")?.superview?.subviews.first { $0.accessibilityLabel == "Delete Overview" })
+        XCTAssertEqual(delete.convert(delete.bounds, to: panel).midX, closeFrame.midX, accuracy: 0.5)
     }
     func testSaveNoticeAndCameraMarginsStandClearOfTheExportPanel() throws {
         var raw = try raw(), editor = raw["editor"] as! [String: Any]; editor["mode"] = "export"; raw["editor"] = editor
