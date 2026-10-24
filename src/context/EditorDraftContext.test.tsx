@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { StrictMode } from "react";
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import { N2Data, N2Element, N2Template } from "mdo-n2";
@@ -17,6 +17,7 @@ import { createElementDraft, isElementDraftCommand } from "../application/elemen
 
 import { isConnectionDraftCommand } from "../application/connectionDraft";
 import { isProcessDraftCommand } from "../application/processDraft";
+import ConnectionPopover from "../components/ConnectionPopover";
 import fixtures from "../../docs/plans/fixtures/native-editor-drafts.json";
 
 let diagram: ReturnType<typeof useDiagram>;
@@ -24,13 +25,14 @@ let drafts: EditorDrafts;
 let navigation: ReturnType<typeof useNavigation>;
 let editor: ReturnType<typeof useEditor>;
 function Capture() { diagram = useDiagram(); drafts = useEditorDrafts(); navigation = useNavigation(); editor = useEditor(); return null; }
-function Scene() {
-  // Root authority deliberately has no form DOM or canvas registration.
-  return null;
+function Scene({ form = false }: { form?: boolean }) {
+  const { connection } = useEditorDrafts();
+  // Most tests keep root authority independent of form DOM/canvas registration.
+  return form ? <ConnectionPopover controller={connection} onClose={() => {}} anchorX={100} anchorY={100} /> : null;
 }
-function Tree({ scene = true }: { scene?: boolean }) {
+function Tree({ scene = true, form = false }: { scene?: boolean; form?: boolean }) {
   return <StrictMode><DiagramProvider><MemoryRouter initialEntries={["/diagram"]}><NavigationProvider><EditorProvider><EditorDraftProvider>
-    <Capture />{scene && <Scene />}
+    <Capture />{scene && <Scene form={form} />}
   </EditorDraftProvider></EditorProvider></NavigationProvider></MemoryRouter></DiagramProvider></StrictMode>;
 }
 function model() {
@@ -41,7 +43,7 @@ function model() {
   g.children = [c]; data.disciplines = [a, b, g]; data.processes = [{ steps: ["a", "b"], arrow: true }, { steps: ["b", "a"], arrow: false }];
   return data;
 }
-function setup(data = model()) { const view = render(<Tree />); act(() => { diagram.setN2Data(data); }); return view; }
+function setup(data = model(), form = false) { const view = render(<Tree form={form} />); act(() => { diagram.setN2Data(data); }); return view; }
 function send<S extends DraftMeta, C>(controller: DraftController<S, C>, command: C) {
   let result!: ReturnType<typeof controller.dispatch>;
   act(() => { result = controller.dispatch(controller.intent(command)); }); return result;
@@ -162,6 +164,78 @@ describe("shared editor form authority", () => {
 });
 
 describe("live connection draft", () => {
+  it.each([
+    { change: "external revision", removed: null, selected: true },
+    { change: "external revision", removed: null, selected: false },
+    { change: "removed source", removed: "a", selected: true },
+    { change: "removed source", removed: "a", selected: false },
+    { change: "removed target", removed: "b", selected: true },
+    { change: "removed target", removed: "b", selected: false },
+  ])("React Escape releases navigation after $change (selected: $selected)", async ({ removed, selected }) => {
+    setup(model(), true); const c = connection();
+    // Keep a live accepted connection: dismissal must leave it and history alone.
+    send(c, { kind: "selectPort", side: "out", name: "x" });
+    send(c, { kind: "selectPort", side: "in", name: "p" });
+    if (!selected) send(c, { kind: "escape" });
+    act(() => {
+      if (removed) diagram.removeElementById(removed);
+      else diagram.updateElementById("a", "Externally renamed", "a", "explicit");
+    });
+    expect(c.getSnapshot()).toMatchObject({ open: true, stale: true });
+    if (removed) expect(c.getSnapshot().fieldErrors.target).toBeTruthy();
+    const before = diagram.getDocumentState(); const history = diagram.getHistoryState();
+    const connections = diagram.getCurrentModel()!.findElement("a")?.conn.map(p => ({ ...p }));
+    expect(send(c, { kind: "selectPort", side: "in", name: "q" }).status).toBe("stale");
+    expect(send(c, { kind: "removePair", outputName: "x", inputName: "p" }).status).toBe("stale");
+    await act(async () => { expect(await navigation.request({ kind: "route", to: "/settings" })).toBe("blocked"); });
+    if (selected) {
+      fireEvent.keyDown(screen.getByTestId("connection-popover"), { key: "Escape" });
+      expect(c.getSnapshot()).toMatchObject({ open: true, stale: true, selected: null });
+      expect([...c.getSnapshot().outputs, ...c.getSnapshot().inputs].every(p => !p.armed)).toBe(true);
+      expect(drafts.isOpen()).toBe(true);
+    }
+    fireEvent.keyDown(screen.getByTestId("connection-popover"), { key: "Escape" });
+    expect(screen.queryByTestId("connection-popover")).not.toBeInTheDocument();
+    expect(drafts.isOpen()).toBe(false);
+    expect(diagram.getDocumentState()).toEqual(before); expect(diagram.getHistoryState()).toEqual(history);
+    expect(diagram.getCurrentModel()!.findElement("a")?.conn.map(p => ({ ...p }))).toEqual(connections);
+    await act(async () => { expect(await navigation.request({ kind: "route", to: "/settings" })).toBe("committed"); });
+  });
+
+  it.each([false, true])("accepts same-turn local Escape before refresh (removed endpoint: %s)", removed => {
+    setup(); const c = connection(); send(c, { kind: "selectPort", side: "in", name: "p" });
+    const escape = c.intent({ kind: "escape" });
+    act(() => {
+      if (removed) diagram.removeElementById("b");
+      else diagram.updateElementById("a", "Externally renamed", "a", "explicit");
+      const before = diagram.getDocumentState();
+      expect(c.dispatch(escape).status).toBe("applied");
+      expect(c.getSnapshot()).toMatchObject({ open: true, stale: true, selected: null });
+      expect(c.dispatch(escape).status).toBe("stale");
+      expect(c.dispatch(c.intent({ kind: "escape" })).status).toBe("cancelled");
+      expect(diagram.getDocumentState()).toEqual(before);
+    });
+  });
+
+  it("rejects obsolete Escape sessions/revisions and malformed payloads without closing a replacement", () => {
+    setup(); const c = connection(); const previousSession = c.intent({ kind: "escape" });
+    connection(); const previousRevision = c.intent({ kind: "escape" });
+    send(c, { kind: "selectPort", side: "out", name: "x" });
+    expect(c.dispatch(previousSession).status).toBe("stale");
+    expect(c.dispatch(previousRevision).status).toBe("stale");
+    act(() => diagram.updateElementById("a", "Externally renamed", "a", "explicit"));
+    const intent = c.intent({ kind: "escape" }); const snapshot = c.getSnapshot();
+    for (const malformed of [
+      { ...intent, extra: true },
+      { ...intent, draftRevision: -1 },
+      { ...intent, command: { kind: "escape", extra: true } },
+      { ...intent, document: { ...intent.document, revision: "bad" } },
+    ]) expect(c.dispatch(malformed as never).status).toBe("invalid");
+    expect(c.dispatch({ ...intent, document: version(diagram) }).status).toBe("stale");
+    expect(c.getSnapshot()).toBe(snapshot);
+    expect(snapshot).toMatchObject({ open: true, selected: { side: "out", name: "x" } });
+  });
+
   it("selects either side first, keeps fan-out armed, toggles existing pairs, and escapes before closing", () => {
     setup(); const c = connection(); const before = diagram.getDocumentState()!.revision;
     act(() => {

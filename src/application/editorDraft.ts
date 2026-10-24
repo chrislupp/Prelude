@@ -71,6 +71,7 @@ export function draftSession<S extends DraftMeta, C>(
   initial: S, deps: DraftDependencies, derive: (state: S) => void,
   validate: (command: unknown) => boolean,
   apply: (state: S, command: C) => { status: DraftStatus; live?: boolean },
+  applyLocal?: (state: S, command: C) => { status: DraftStatus } | null,
 ) {
   let state = frozen(initial);
   let disposed = false;
@@ -102,8 +103,14 @@ export function draftSession<S extends DraftMeta, C>(
       if ((intent.command as { kind: string }).kind === "cancel") {
         const next = clone(); next.open = false; publish(next); return result("cancelled");
       }
-      if (state.stale || !current(deps, state.document)) { refresh(); return result("stale"); }
+      // Local dismissal still validates the presented session, but needs no live target.
       const next = clone();
+      const local = applyLocal?.(next, intent.command);
+      if (local) {
+        next.stale ||= !current(deps, state.document);
+        publish(next); return result(local.status);
+      }
+      if (state.stale || !current(deps, state.document)) { refresh(); return result("stale"); }
       const outcome = apply(next, intent.command);
       if (outcome.live) next.document = version(deps);
       publish(next);

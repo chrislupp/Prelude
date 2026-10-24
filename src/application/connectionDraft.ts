@@ -54,7 +54,6 @@ export function createConnectionDraft(deps: DraftDependencies): ConnectionDraftC
     if (!s.source || !s.target || !resolveElement(deps, s.source.id) || !resolveElement(deps, s.target.id)) return { status: "stale" };
     const remove = (pairs: PairConnection[]) => deps.removeConnections(s.source!.id, pairs.map(p => ({ ...p, targetId: s.target!.id })));
     switch (c.kind) {
-      case "escape": if (s.selected) s.selected = null; else s.open = false; return { status: s.open ? "applied" : "cancelled" };
       case "removePair": {
         const matches = s.connections.filter(p => p.outputName === c.outputName && p.inputName === c.inputName);
         if (!matches.length) return { status: "unchanged" };
@@ -82,6 +81,14 @@ export function createConnectionDraft(deps: DraftDependencies): ConnectionDraftC
       }
     }
     return { status: "invalid" };
+  }, (s, c) => {
+    if (c.kind !== "escape") return null;
+    if (s.selected) {
+      s.selected = null;
+      // Derivation cannot rebuild ports once an endpoint has been removed.
+      [...s.outputs, ...s.inputs].forEach(port => { port.armed = false; });
+    } else s.open = false;
+    return { status: s.open ? "applied" : "cancelled" };
   });
   return { ...session, begin: (sourceId, targetId) => {
     const source = resolveElement(deps, sourceId)?.el, target = resolveElement(deps, targetId)?.el;

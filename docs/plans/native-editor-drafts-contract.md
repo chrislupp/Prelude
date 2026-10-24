@@ -123,7 +123,12 @@ A same-document stale form remains visible with explicit document field error;
 close and reopen to revalidate. Document replacement/clear closes the old
 session, including when IDs or process positions are reused. Cancel may close
 a stale session, but still requires the matching draft identity/revision; an
-old Cancel cannot close a newly opened draft. No cancellation restores a model.
+old Cancel cannot close a newly opened draft. Connection Escape has the same
+local dismissal exception: a structurally valid intent with the matching
+draft identity/revision and accepted document envelope may disarm, then close,
+despite an external document revision or missing endpoint. Obsolete Escape
+intents cannot disarm or close a replacement form. Neither dismissal restores
+a model or bypasses current-document checks for document mutations.
 
 `begin` is an in-process adapter operation, not a wire command. Element begin
 accepts `{elementId}` or `{index?, parentId?}`; connection begin accepts source
@@ -193,7 +198,9 @@ driver/solver side becomes a static single port; clicking the other side
 couples by name. Legacy mismatched pairs for that variable are collected and
 removed with **one `removeConnections` call and one history transaction**.
 Direct wire removal uses the same batch boundary. Escape first disarms, then
-closes. Cancel/Close never reverses accepted live connections.
+closes, including in stale forms or after either endpoint disappears; disarming
+also clears the published ports' armed flags. Cancel/Close never reverses
+accepted live connections.
 
 ## Existing process form
 

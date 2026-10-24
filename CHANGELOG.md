@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Bug Fixes
 
 - Native Library keeps its list readable beside long detail text and gives a single pane the full width on compact screens.
+- Escape now disarms and closes the connection editor after external document changes or removed endpoints, releasing navigation without changing accepted connections.
 
 - Settings color editing accepts fractional hues near red, and failed update-preference changes during startup restore saved preferences instead of defaults.
 
