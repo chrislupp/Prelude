@@ -67,6 +67,104 @@ import WebKit
         controller.perform(["kind": "captureView"]); XCTAssertEqual(count, 2)
         controller.invalidate(); controller.perform(["kind": "captureView"]); XCTAssertEqual(count, 2)
     }
+    func testPaletteKeepsControlsAndSlidesHighlightAcrossAcknowledgedModes() async throws {
+        var value = try raw()
+        let controller = PreludeEditorController(state: try EditorFormsWire.decode(EditorState.self, value))
+        let host = UIViewController(), window = try show(host)
+        defer { controller.invalidate(); window.isHidden = true; window.rootViewController = nil }
+        host.addChild(controller); host.view.addSubview(controller.view); controller.didMove(toParent: host)
+        controller.view.frame = CGRect(x: 0, y: 0, width: 1024, height: 800); controller.view.layoutIfNeeded()
+        let pan = try XCTUnwrap(find(controller.view, "native-editor-Pan") as? UIButton)
+        let edit = try XCTUnwrap(find(controller.view, "native-editor-Edit Mode") as? UIButton)
+        let connections = try XCTUnwrap(find(controller.view, "native-editor-Edit Connections") as? UIButton)
+        let save = try XCTUnwrap(find(controller.view, "native-editor-Save"))
+        let zoom = try XCTUnwrap(find(controller.view, "native-editor-Zoom in") as? UIButton)
+        let percent = try XCTUnwrap(find(controller.view, "native-editor-action-100%"))
+        let palette = try XCTUnwrap(find(controller.view, "native-editor-palette"))
+        let marker = try XCTUnwrap(find(palette, "native-editor-mode-highlight"))
+        XCTAssertEqual(marker.frame, pan.convert(pan.bounds, to: marker.superview))
+        var sent: [[String: Any]] = []
+        controller.send = { sent.append($0); return "request-\(sent.count)" }
+        edit.sendActions(for: .touchUpInside)
+        XCTAssertTrue(edit === find(controller.view, "native-editor-Edit Mode"))
+        XCTAssertTrue(edit.isEnabled); XCTAssertTrue((save as! UIButton).isEnabled)
+        connections.sendActions(for: .touchUpInside)
+        XCTAssertEqual(sent.count, 1, "Rapid mode taps must not send overlapping requests")
+        func state(_ mode: String, _ revision: Int) throws -> EditorState {
+            var editor = value["editor"] as! [String: Any]
+            editor["mode"] = mode; editor["stateRevision"] = revision + 10
+            value["revision"] = revision; value["editor"] = editor
+            return try EditorFormsWire.decode(EditorState.self, value)
+        }
+        // Let Core Animation commit the initial placement before changing the selection.
+        try await Task.sleep(nanoseconds: 50_000_000)
+        controller.complete("request-1", EditorResult(status: "applied", error: nil, state: try state("select", 2)))
+        controller.view.layoutIfNeeded()
+        XCTAssertEqual(sent.count, 2)
+        XCTAssertEqual(sent[1]["revision"] as? Double, 2)
+        let action = sent[1]["action"] as! [String: Any], intent = action["intent"] as! [String: Any]
+        XCTAssertEqual(intent["stateRevision"] as? Double, 12)
+        XCTAssertEqual((intent["command"] as! [String: Any])["mode"] as? String, "connections")
+        XCTAssertTrue(save === find(controller.view, "native-editor-Save")); XCTAssertTrue(zoom === find(controller.view, "native-editor-Zoom in"))
+        XCTAssertEqual(marker.frame, edit.convert(edit.bounds, to: marker.superview))
+        if !UIAccessibility.isReduceMotionEnabled {
+            try await Task.sleep(nanoseconds: 70_000_000)
+            let moving = try XCTUnwrap(marker.layer.presentation()).convert(marker.bounds, to: marker.superview?.layer.presentation())
+            XCTAssertGreaterThan(moving.minY, pan.convert(pan.bounds, to: marker.superview).minY)
+            XCTAssertLessThan(moving.minY, marker.frame.minY)
+        }
+        // Retarget the in-flight highlight instead of replacing it or the buttons.
+        controller.complete("request-2", EditorResult(status: "applied", error: nil, state: try state("connections", 3)))
+        controller.view.layoutIfNeeded()
+        XCTAssertTrue(marker === find(palette, "native-editor-mode-highlight"))
+        XCTAssertTrue(connections === find(controller.view, "native-editor-Edit Connections"))
+        XCTAssertFalse(pan.accessibilityTraits.contains(.selected)); XCTAssertTrue(connections.accessibilityTraits.contains(.selected))
+        try await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(marker.layer.presentation()?.convert(marker.bounds, to: marker.superview?.layer.presentation()) ?? marker.frame, connections.convert(connections.bounds, to: marker.superview))
+        // Reused controls must also get fresh values and closures after camera/document changes.
+        var updatedEditor = value["editor"] as! [String: Any]
+        var camera = updatedEditor["canvas"] as! [String: Any], document = updatedEditor["document"] as! [String: Any]
+        camera["zoom"] = 2; document["dirty"] = true
+        updatedEditor["canvas"] = camera; updatedEditor["document"] = document; value["editor"] = updatedEditor; value["revision"] = 4
+        controller.apply(try EditorFormsWire.decode(EditorState.self, value)); controller.view.layoutIfNeeded()
+        XCTAssertTrue(save === find(controller.view, "native-editor-Save changes"))
+        XCTAssertTrue(percent === find(controller.view, "native-editor-action-200%"))
+        zoom.sendActions(for: .touchUpInside)
+        XCTAssertEqual(sent.count, 3)
+        XCTAssertEqual((sent[2]["action"] as! [String: Any])["value"] as? Double, 2.4)
+        controller.complete("request-3", EditorResult(status: "applied", error: nil, state: controller.state))
+        controller.view.layoutIfNeeded()
+        capture(controller.view, "Persistent palette after sliding selection")
+        // Resize during another transition: no animation may carry the old rail geometry forward.
+        controller.apply(try state("select", 5)); controller.view.layoutIfNeeded()
+        try await Task.sleep(nanoseconds: 30_000_000)
+        controller.view.frame.size.height = 600; controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
+        let secondary = try XCTUnwrap(find(controller.view, "native-editor-secondary-palette"))
+        let secondMarker = try XCTUnwrap(find(secondary, "native-editor-mode-highlight"))
+        XCTAssertTrue(connections === find(controller.view, "native-editor-Edit Connections"))
+        XCTAssertEqual(secondMarker.frame, edit.convert(edit.bounds, to: secondMarker.superview))
+        try await Task.sleep(nanoseconds: 30_000_000)
+        XCTAssertEqual(secondMarker.layer.presentation()?.convert(secondMarker.bounds, to: secondMarker.superview?.layer.presentation()), secondMarker.frame)
+        XCTAssertTrue(marker.isHidden); XCTAssertFalse(secondMarker.isHidden)
+    }
+    func testRejectedModeDiscardsQueuedSelectionAndHandlersDoNotAccumulate() throws {
+        let state = try EditorFormsWire.decode(EditorState.self, raw())
+        let controller = PreludeEditorController(state: state)
+        controller.loadViewIfNeeded(); controller.view.frame = CGRect(x: 0, y: 0, width: 1024, height: 800); controller.view.layoutIfNeeded()
+        defer { controller.invalidate() }
+        var count = 0; controller.send = { _ in count += 1; return "request" }
+        let edit = try XCTUnwrap(find(controller.view, "native-editor-Edit Mode") as? UIButton)
+        let pan = try XCTUnwrap(find(controller.view, "native-editor-Pan") as? UIButton)
+        for _ in 0..<4 {
+            edit.sendActions(for: .touchUpInside); pan.sendActions(for: .touchUpInside)
+            let before = count
+            controller.complete("request", EditorResult(status: "blocked", error: nil, state: state))
+            XCTAssertEqual(count, before); XCTAssertTrue(controller.acceptsCommand)
+            XCTAssertTrue(edit === find(controller.view, "native-editor-Edit Mode"))
+        }
+        XCTAssertEqual(count, 4)
+        controller.invalidate(); edit.sendActions(for: .touchUpInside); XCTAssertEqual(count, 4)
+    }
     func testShortDuoRailDoesNotOverlapAndProcessActionsStayVisible() throws {
         var raw = try raw(), editor = raw["editor"] as! [String: Any], canvas = raw["canvas"] as! [String: Any]
         editor["mode"] = "processes"; editor["processDraft"] = ["steps": [["id": "a", "name": "A long first element name", "occurrence": 0], ["id": "b", "name": "Another long element name", "occurrence": 1]], "arrowheads": true, "canCommit": true]; raw["editor"] = editor

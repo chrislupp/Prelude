@@ -44,6 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Native diagram palettes keep their buttons in place and smoothly slide the mode highlight between selections, respecting Reduce Motion.
+
 - Refine existing native diagram controls with Apple glass materials, consistent symbols and rounded buttons, semantic colors, and clearer primary actions; preserve their types, placement, and behavior.
 
 - Use a recognizable floppy-disk Save icon in the native diagram toolbar and menus, with a dot for unsaved changes.

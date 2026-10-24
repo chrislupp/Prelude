@@ -44,7 +44,12 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     private var inspectionCards: [String: EditorInspectionCard] = [:]
     private let leaders = CAShapeLayer()
     var canvasFrame: (() -> CGRect)?
-    private var controlSignature = ""
+    private var paletteButtons: [String: UIButton] = [:]
+    private let selection = UIView(), secondarySelection = UIView()
+    private var selectionAnimations: [UIViewPropertyAnimator?] = [nil, nil]
+    private var selectionMode: String?
+    private var selectionLayout = ""
+    private var pendingMode: String?, queuedMode: String?
     private var layoutClass = ""
     private var panelKind = ""
     private var notesOpen = false
@@ -71,6 +76,12 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             background.layer.cornerRadius = 26; background.layer.cornerCurve = .continuous; background.clipsToBounds = true
             view.addSubview(background); background.contentView.addSubview(stack)
             stack.axis = background === zoomBar ? .horizontal : .vertical; stack.spacing = 2
+        }
+        for (background, stack, marker) in [(palette, paletteStack, selection), (secondaryPalette, secondaryStack, secondarySelection)] {
+            marker.backgroundColor = .tertiarySystemFill; marker.layer.cornerRadius = 22
+            marker.layer.cornerCurve = .continuous; marker.isUserInteractionEnabled = false; marker.isHidden = true
+            marker.accessibilityIdentifier = "native-editor-mode-highlight"
+            background.contentView.insertSubview(marker, belowSubview: stack)
         }
         palette.accessibilityIdentifier = "native-editor-palette"
         secondaryPalette.accessibilityIdentifier = "native-editor-secondary-palette"
@@ -178,7 +189,49 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             saveNotice.frame = CGRect(x: available.midX - width / 2, y: bottom - height, width: width, height: height)
             saveNoticeLabel.frame = saveNotice.bounds.insetBy(dx: 12, dy: 10)
         }
+        layoutModeHighlight()
         layoutCanvasControls()
+    }
+    private func layoutModeHighlight() {
+        guard valid else { return }
+        paletteStack.layoutIfNeeded(); secondaryStack.layoutIfNeeded()
+        let modeButton = paletteButtons["tool." + state.editor.mode]
+        let target = modeButton?.superview != nil ? modeButton : paletteButtons["tool.more"]
+        let animate = selectionMode != nil && selectionMode != state.editor.mode && selectionLayout == layoutClass && !UIAccessibility.isReduceMotionEnabled
+        for (index, pair) in [(paletteStack, selection), (secondaryStack, secondarySelection)].enumerated() {
+            let (stack, marker) = pair
+            guard let target, target.superview === stack else {
+                stopSelectionAnimation(index); marker.isHidden = true; continue
+            }
+            let frame = target.convert(target.bounds, to: marker.superview)
+            let wasVisible = !marker.isHidden
+            marker.isHidden = false
+            if animate && wasVisible && marker.frame != frame {
+                stopSelectionAnimation(index, atCurrentPosition: true)
+                let animator = UIViewPropertyAnimator(duration: 0.3, dampingRatio: 0.88) { marker.frame = frame }
+                selectionAnimations[index] = animator; animator.startAnimation()
+            } else if marker.frame != frame || !wasVisible || selectionLayout != layoutClass || UIAccessibility.isReduceMotionEnabled {
+                stopSelectionAnimation(index); marker.frame = frame
+            }
+        }
+        selectionMode = state.editor.mode; selectionLayout = layoutClass
+    }
+    private func stopSelectionAnimation(_ index: Int, atCurrentPosition: Bool = false) {
+        if let animator = selectionAnimations[index], animator.state == .active {
+            animator.stopAnimation(!atCurrentPosition)
+            if atCurrentPosition { animator.finishAnimation(at: .current) }
+        }
+        selectionAnimations[index] = nil
+    }
+    /// Preserve controls and touch tracking across state publications; only layout changes move them.
+    private func reconcile(_ stack: UIStackView, _ views: [UIView]) {
+        if stack.arrangedSubviews.count == views.count && zip(stack.arrangedSubviews, views).allSatisfy({ $0 === $1 }) { return }
+        for old in stack.arrangedSubviews where !views.contains(where: { $0 === old }) { stack.removeArrangedSubview(old); old.removeFromSuperview() }
+        for (index, item) in views.enumerated() {
+            if let oldStack = item.superview as? UIStackView, oldStack !== stack { oldStack.removeArrangedSubview(item); item.removeFromSuperview() }
+            if index < stack.arrangedSubviews.count && stack.arrangedSubviews[index] === item { continue }
+            stack.removeArrangedSubview(item); stack.insertArrangedSubview(item, at: index)
+        }
     }
     func apply(_ next: EditorState) {
         guard valid, next.sameSession(state), next.revision >= state.revision else { return }
@@ -190,19 +243,24 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     }
     func invalidate() {
         saveNoticeDismissal?.cancel(); saveNoticeDismissal = nil; pendingSave = false
-        valid = false; send = nil; geometryChanged = nil; pending = nil
+        valid = false; send = nil; geometryChanged = nil; pending = nil; pendingMode = nil; queuedMode = nil
+        for (index, marker) in [selection, secondarySelection].enumerated() { stopSelectionAnimation(index); marker.isHidden = true }
         presentedViewController?.dismiss(animated: false)
     }
     func complete(_ id: String, _ result: EditorResult) {
         guard valid, id == pending else { return }
         let saved = pendingSave; pendingSave = false
         lastResultStatus = result.status; lastResultError = result.error
-        apply(result.state); pending = nil
+        let nextMode = queuedMode; queuedMode = nil
+        apply(result.state); pending = nil; pendingMode = nil
         message = result.error ?? (["stale", "blocked", "invalid"].contains(result.status) ? "The diagram changed before that action finished. Please try again." : nil)
         if saved {
             showSaveStatus(result.status == "applied" ? (state.editor.document?.dirty == true ? "Saved; newer edits remain unsaved" : "Saved") : nil, dismiss: result.status == "applied")
         }
         rebuild()
+        if ["applied", "unchanged"].contains(result.status), let nextMode, nextMode != state.editor.mode, enabled, state.editor.canSetMode {
+            editor(["kind": "setMode", "mode": nextMode])
+        }
     }
     var acceptsCommand: Bool { valid && pending == nil }
     private var enabled: Bool { valid && pending == nil && state.editor.enabled && !state.exporting.busy }
@@ -214,13 +272,17 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         guard valid, pending == nil, let command = captured ?? envelope(action) else { return }
         message = nil
         let action = command["action"] as? [String: Any], intent = action?["intent"] as? [String: Any], operation = intent?["command"] as? [String: Any]
+        pendingMode = action?["kind"] as? String == "editor" && operation?["kind"] as? String == "setMode" ? operation?["mode"] as? String : nil
         pendingSave = action?["kind"] as? String == "editor" && ["save", "saveAs"].contains(operation?["kind"] as? String ?? "")
         if pendingSave { showSaveStatus("Saving…") }
         pending = send?(command)
-        if pending == nil { pendingSave = false; showSaveStatus(nil); message = "This action could not be sent. Please try again." }
+        if pending == nil { pendingMode = nil; pendingSave = false; showSaveStatus(nil); message = "This action could not be sent. Please try again." }
         rebuild()
     }
     private func editor(_ command: [String: Any]) {
+        if pendingMode != nil, pending != nil, command["kind"] as? String == "setMode" {
+            queuedMode = command["mode"] as? String; return
+        }
         perform(["kind": "editor", "intent": ["document": state.editor.document?.wire as Any? ?? NSNull(), "stateRevision": state.editor.stateRevision, "command": command]])
     }
     private func action(_ title: String, symbol: String? = nil, enabled: Bool = true, destructive: Bool = false, handler: @escaping () -> Void) -> UIAction {
@@ -256,41 +318,61 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             path.stroke()
         }.withRenderingMode(.alwaysTemplate)
     }
-    private func icon(_ title: String, _ symbol: String, enabled: Bool = true, selected: Bool = false, run: @escaping () -> Void) -> UIButton {
-        let b = UIButton(type: .system); var config = UIButton.Configuration.plain(); config.image = toolbarImage(title) ?? UIImage(systemName: symbol); config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular); config.baseForegroundColor = selected ? .tintColor : .label
-        config.background.backgroundColor = selected ? .tertiarySystemFill : .clear; config.cornerStyle = .capsule; config.background.cornerRadius = 22
-        b.configuration = config; b.accessibilityLabel = title; b.accessibilityIdentifier = "native-editor-" + title; b.isEnabled = enabled
-        if selected { b.accessibilityTraits.insert(.selected) }
-        b.widthAnchor.constraint(equalToConstant: 44).isActive = true; b.heightAnchor.constraint(equalToConstant: 44).isActive = true
-        b.addAction(UIAction { _ in run() }, for: .touchUpInside); return b
+    private func button(_ key: String?) -> (UIButton, Bool) {
+        if let key, let existing = paletteButtons[key] { return (existing, false) }
+        let b = UIButton(type: .system)
+        if let key { paletteButtons[key] = b }
+        return (b, true)
     }
-    private func chip(_ title: String, enabled: Bool = true, prominent: Bool = false, run: @escaping () -> Void) -> UIButton {
-        let b = UIButton(type: .system); var c = prominent ? UIButton.Configuration.filled() : UIButton.Configuration.gray(); c.title = title; c.cornerStyle = .capsule; if !prominent { c.baseForegroundColor = .label }; c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in var result = incoming; result.font = UIFont.preferredFont(forTextStyle: .subheadline); return result }; c.titleLineBreakMode = .byTruncatingTail; c.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8); b.configuration = c; b.isEnabled = enabled; b.accessibilityLabel = title; b.accessibilityIdentifier = "native-editor-action-" + title; b.widthAnchor.constraint(lessThanOrEqualToConstant: 180).isActive = true; b.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        b.addAction(UIAction { _ in run() }, for: .touchUpInside); return b
+    private func bind(_ button: UIButton, _ run: @escaping () -> Void) {
+        let id = UIAction.Identifier("editor.control")
+        button.removeAction(identifiedBy: id, for: .touchUpInside)
+        button.addAction(UIAction(identifier: id) { _ in run() }, for: .touchUpInside)
+    }
+    private func icon(_ title: String, _ symbol: String, key: String? = nil, enabled: Bool = true, selected: Bool = false, movingSelection: Bool = false, run: @escaping () -> Void) -> UIButton {
+        let (b, created) = button(key)
+        var config = UIButton.Configuration.plain(); config.image = toolbarImage(title) ?? UIImage(systemName: symbol); config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular); config.baseForegroundColor = selected ? .tintColor : .label
+        config.background.backgroundColor = selected && !movingSelection ? .tertiarySystemFill : .clear; config.cornerStyle = .capsule; config.background.cornerRadius = 22
+        b.configuration = config; b.accessibilityLabel = title; b.accessibilityIdentifier = "native-editor-" + title; b.isEnabled = enabled
+        if selected { b.accessibilityTraits.insert(.selected) } else { b.accessibilityTraits.remove(.selected) }
+        if created { b.widthAnchor.constraint(equalToConstant: 44).isActive = true; b.heightAnchor.constraint(equalToConstant: 44).isActive = true }
+        bind(b, run); return b
+    }
+    private func chip(_ title: String, key: String? = nil, enabled: Bool = true, prominent: Bool = false, run: @escaping () -> Void) -> UIButton {
+        let (b, created) = button(key)
+        var c = prominent ? UIButton.Configuration.filled() : UIButton.Configuration.gray(); c.title = title; c.cornerStyle = .capsule; if !prominent { c.baseForegroundColor = .label }; c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in var result = incoming; result.font = UIFont.preferredFont(forTextStyle: .subheadline); return result }; c.titleLineBreakMode = .byTruncatingTail; c.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8); b.configuration = c; b.isEnabled = enabled; b.accessibilityLabel = title; b.accessibilityIdentifier = "native-editor-action-" + title
+        if created {
+            b.widthAnchor.constraint(lessThanOrEqualToConstant: 180).isActive = true; b.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+            if key == "zoom.percent" { b.widthAnchor.constraint(equalToConstant: 64).isActive = true }
+        }
+        bind(b, run); return b
     }
     private func rebuild() {
         guard isViewLoaded else { return }
-        let e = state.editor, ready = enabled
-        clear(paletteStack); clear(secondaryStack); clear(zoomStack); clear(contextStack); clear(contextActions)
+        // A brief mode acknowledgement must not dim and relight the entire palette.
+        // perform still serializes commands; only subsequent mode taps are coalesced.
+        let e = state.editor, ready = enabled || valid && pendingMode != nil && state.editor.enabled && !state.exporting.busy
+        clear(contextStack); clear(contextActions)
+        var topButtons: [UIView] = [], bottomButtons: [UIView] = [], zoomButtons: [UIView] = []
         let definitions: [(String, String, String)] = [("pan", "Pan", "cursorarrow"), ("select", "Edit Mode", "cursorarrow.click"), ("connections", "Edit Connections", "point.3.connected.trianglepath.dotted"), ("processes", "Edit Processes", "arrow.triangle.branch"), ("export", "Export", "square.and.arrow.up")]
         func tool(_ id: String) -> UIButton {
-            if let d = definitions.first(where: { $0.0 == id }) { return icon(d.1, d.2, enabled: ready && e.canSetMode, selected: e.mode == id) { [weak self] in self?.editor(["kind": "setMode", "mode": id]) } }
+            if let d = definitions.first(where: { $0.0 == id }) { return icon(d.1, d.2, key: "tool." + id, enabled: ready && e.canSetMode, selected: e.mode == id, movingSelection: true) { [weak self] in self?.editor(["kind": "setMode", "mode": id]) } }
             switch id {
-            case "home": return icon("Home", "house", enabled: ready && e.canNavigate) { [weak self] in self?.editor(["kind": "navigate", "to": "home"]) }
-            case "types": return icon("Element Types", "square.grid.2x2", enabled: ready && e.canNavigate) { [weak self] in self?.editor(["kind": "navigate", "to": "types"]) }
-            case "settings": return icon("Settings", "gearshape", enabled: ready && e.canNavigate) { [weak self] in self?.editor(["kind": "navigate", "to": "settings"]) }
-            case "undo", "redo": return icon(id.capitalized, id == "undo" ? "arrow.uturn.backward" : "arrow.uturn.forward", enabled: ready && (id == "undo" ? e.canUndo : e.canRedo)) { [weak self] in self?.editor(["kind": id]) }
+            case "home": return icon("Home", "house", key: "tool.home", enabled: ready && e.canNavigate) { [weak self] in self?.editor(["kind": "navigate", "to": "home"]) }
+            case "types": return icon("Element Types", "square.grid.2x2", key: "tool.types", enabled: ready && e.canNavigate) { [weak self] in self?.editor(["kind": "navigate", "to": "types"]) }
+            case "settings": return icon("Settings", "gearshape", key: "tool.settings", enabled: ready && e.canNavigate) { [weak self] in self?.editor(["kind": "navigate", "to": "settings"]) }
+            case "undo", "redo": return icon(id.capitalized, id == "undo" ? "arrow.uturn.backward" : "arrow.uturn.forward", key: "tool." + id, enabled: ready && (id == "undo" ? e.canUndo : e.canRedo)) { [weak self] in self?.editor(["kind": id]) }
             case "save":
-                let b = icon(e.document?.dirty == true ? "Save changes" : "Save", "save", enabled: ready && e.canSave) { [weak self] in self?.editor(["kind": "save"]) }
-                if e.document?.dirty == true {
-                    let dot = UIView(frame: CGRect(x: 33, y: 3, width: 7, height: 7)); dot.backgroundColor = .systemTeal; dot.layer.cornerRadius = 3.5; dot.isUserInteractionEnabled = false; b.addSubview(dot)
-                }
+                let b = icon(e.document?.dirty == true ? "Save changes" : "Save", "save", key: "tool.save", enabled: ready && e.canSave) { [weak self] in self?.editor(["kind": "save"]) }
+                let dot = b.viewWithTag(7101) ?? UIView(frame: CGRect(x: 33, y: 3, width: 7, height: 7))
+                if dot.superview == nil { dot.tag = 7101; dot.backgroundColor = .systemTeal; dot.layer.cornerRadius = 3.5; dot.isUserInteractionEnabled = false; b.addSubview(dot) }
+                dot.isHidden = e.document?.dirty != true
                 b.menu = UIMenu(children: [action("Save As…", enabled: ready && e.canSaveAs) { [weak self] in self?.editor(["kind": "saveAs"]) }]); return b
             case "problems":
                 let count = state.problems.filter { $0.severity != "note" }.count
-                let b = icon("Problems (\(count))", "exclamationmark.triangle", enabled: ready && e.problems.canToggle, selected: e.problems.open) { [weak self] in self?.editor(["kind": "toggleProblems"]) }
-                if count > 0 { let badge = UILabel(frame: CGRect(x: 27, y: 0, width: 20, height: 18)); badge.text = count > 99 ? "99+" : String(count); badge.font = .systemFont(ofSize: 10, weight: .semibold); badge.textAlignment = .center; badge.textColor = .white; badge.backgroundColor = state.problems.contains { $0.severity == "error" } ? .systemRed : .systemOrange; badge.layer.cornerRadius = 9; badge.clipsToBounds = true; b.addSubview(badge) }; return b
-            default: return icon("More", "ellipsis") {}
+                let b = icon("Problems (\(count))", "exclamationmark.triangle", key: "tool.problems", enabled: ready && e.problems.canToggle, selected: e.problems.open) { [weak self] in self?.editor(["kind": "toggleProblems"]) }
+                let badge = (b.viewWithTag(7102) as? UILabel) ?? UILabel(frame: CGRect(x: 27, y: 0, width: 20, height: 18)); badge.isHidden = count == 0; badge.tag = 7102; badge.text = count > 99 ? "99+" : String(count); badge.font = .systemFont(ofSize: 10, weight: .semibold); badge.textAlignment = .center; badge.textColor = .white; badge.backgroundColor = state.problems.contains { $0.severity == "error" } ? .systemRed : .systemOrange; badge.layer.cornerRadius = 9; badge.clipsToBounds = true; if badge.superview == nil { b.addSubview(badge) }; return b
+            default: return icon("More", "ellipsis", key: "tool.more") {}
             }
         }
         if splitPalette {
@@ -299,27 +381,27 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
                 if CGFloat(top.count + bottom.count + 1) * 46 + 40 <= railBounds.height { break }
                 top.removeAll { $0 == id }; bottom.removeAll { $0 == id }; overflow.append(id)
             }
-            for id in top { paletteStack.addArrangedSubview(tool(id)) }
-            let more = tool("more")
+            for id in top { topButtons.append(tool(id)) }
+            let more = icon("More", "ellipsis", key: "tool.more", enabled: ready, selected: e.mode == "export" || overflow.contains(e.mode), movingSelection: true) {}
             var menu: [UIAction] = [action("Element Types", symbol: "square.grid.2x2", enabled: ready) { [weak self] in self?.editor(["kind": "navigate", "to": "types"]) }, action("Export", symbol: "square.and.arrow.up", enabled: ready) { [weak self] in self?.editor(["kind": "setMode", "mode": "export"]) }, action("Settings", symbol: "gearshape", enabled: ready) { [weak self] in self?.editor(["kind": "navigate", "to": "settings"]) }, action("Save As…", enabled: ready && e.canSaveAs) { [weak self] in self?.editor(["kind": "saveAs"]) }]
             for id in overflow {
                 if let d = definitions.first(where: { $0.0 == id }) { menu.append(action(d.1, symbol: d.2, enabled: ready) { [weak self] in self?.editor(["kind": "setMode", "mode": id]) }) }
                 else { menu.append(action(id.capitalized, enabled: ready && (id == "undo" ? e.canUndo : id == "redo" ? e.canRedo : e.canSave)) { [weak self] in self?.editor(["kind": id]) }) }
             }
-            more.menu = UIMenu(children: menu); more.showsMenuAsPrimaryAction = true; paletteStack.addArrangedSubview(more)
-            for id in bottom { secondaryStack.addArrangedSubview(tool(id)) }
+            more.menu = UIMenu(children: menu); more.showsMenuAsPrimaryAction = true; topButtons.append(more)
+            for id in bottom { bottomButtons.append(tool(id)) }
         } else {
-            for id in ["home", "types", "pan", "select", "connections", "processes", "undo", "redo", "save", "export", "problems", "settings"] { paletteStack.addArrangedSubview(tool(id)) }
+            for id in ["home", "types", "pan", "select", "connections", "processes", "undo", "redo", "save", "export", "problems", "settings"] { topButtons.append(tool(id)) }
         }
         let zoom = e.canvas.zoom ?? 1
-        zoomStack.addArrangedSubview(icon("Zoom out", "minus.magnifyingglass", enabled: ready) { [weak self] in self?.perform(["kind": "zoom", "value": max(0.3, zoom / 1.2)]) })
-        let percent = chip("\(Int((zoom * 100).rounded()))%", enabled: ready) { [weak self] in self?.numberPrompt("Zoom percentage", value: zoom * 100, min: 30, max: 500) { [weak self] value in self?.envelope(["kind": "zoom", "value": value / 100]) } }
-        percent.widthAnchor.constraint(equalToConstant: 64).isActive = true
-        zoomStack.addArrangedSubview(percent)
-        zoomStack.addArrangedSubview(icon("Zoom in", "plus.magnifyingglass", enabled: ready) { [weak self] in self?.perform(["kind": "zoom", "value": min(5, zoom * 1.2)]) })
-        zoomStack.addArrangedSubview(icon("Home view", "arrow.counterclockwise", enabled: ready) { [weak self] in self?.perform(["kind": "homeView"]) })
-        zoomStack.addArrangedSubview(icon("Fit to screen", "arrow.up.left.and.arrow.down.right", enabled: ready) { [weak self] in self?.perform(["kind": "fitView"]) })
-        zoomStack.addArrangedSubview(icon("Views", "rectangle.on.rectangle", enabled: ready && e.views.canToggle, selected: e.views.open) { [weak self] in self?.editor(["kind": "toggleViews"]) })
+        zoomButtons.append(icon("Zoom out", "minus.magnifyingglass", key: "zoom.out", enabled: ready) { [weak self] in self?.perform(["kind": "zoom", "value": max(0.3, zoom / 1.2)]) })
+        let percent = chip("\(Int((zoom * 100).rounded()))%", key: "zoom.percent", enabled: ready) { [weak self] in self?.numberPrompt("Zoom percentage", value: zoom * 100, min: 30, max: 500) { [weak self] value in self?.envelope(["kind": "zoom", "value": value / 100]) } }
+        zoomButtons.append(percent)
+        zoomButtons.append(icon("Zoom in", "plus.magnifyingglass", key: "zoom.in", enabled: ready) { [weak self] in self?.perform(["kind": "zoom", "value": min(5, zoom * 1.2)]) })
+        zoomButtons.append(icon("Home view", "arrow.counterclockwise", key: "zoom.home", enabled: ready) { [weak self] in self?.perform(["kind": "homeView"]) })
+        zoomButtons.append(icon("Fit to screen", "arrow.up.left.and.arrow.down.right", key: "zoom.fit", enabled: ready) { [weak self] in self?.perform(["kind": "fitView"]) })
+        zoomButtons.append(icon("Views", "rectangle.on.rectangle", key: "zoom.views", enabled: ready && e.views.canToggle, selected: e.views.open) { [weak self] in self?.editor(["kind": "toggleViews"]) })
+        reconcile(paletteStack, topButtons); reconcile(secondaryStack, bottomButtons); reconcile(zoomStack, zoomButtons)
         rebuildContext()
         if e.mode == "export" { rebuildExport() }
         rows = []; problemRowsByIndex = [:]
