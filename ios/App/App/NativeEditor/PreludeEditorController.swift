@@ -18,11 +18,14 @@ import UIKit
     }
     /// A selection lens: a piece of glass over the bar, as the system's tab bar
     /// marks its selected item, rather than a fill.
+    /// The lens's tint: a neutral grey strong enough that the selection, and its
+    /// slide between tools, show on white glass over a white canvas.
+    static let lensTint = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.28) : UIColor(white: 0, alpha: 0.22) }
     static func lens() -> UIView {
         if #available(iOS 26.0, *) {
             // A faint neutral tint, as the tab bar's selected platter has: untinted clear glass
             // on white glass over a white canvas cannot be seen, nor its slide between tools
-            let glass = UIGlassEffect(style: .clear); glass.tintColor = .tertiarySystemFill
+            let glass = UIGlassEffect(style: .clear); glass.tintColor = lensTint
             let lens = UIVisualEffectView(effect: glass); lens.cornerConfiguration = .capsule(); lens.isUserInteractionEnabled = false; return lens
         }
         let fill = UIView(); fill.backgroundColor = selection; fill.layer.cornerRadius = 22; fill.layer.cornerCurve = .continuous; fill.isUserInteractionEnabled = false; return fill
