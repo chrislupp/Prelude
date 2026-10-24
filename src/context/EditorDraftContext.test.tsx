@@ -53,6 +53,18 @@ const connection = () => { act(() => { expect(drafts.connection.begin("a", "b"))
 const process = (index = 0) => { act(() => { expect(drafts.process.begin({ document: version(diagram)!, index })).toBe(true); }); return drafts.process; };
 
 describe("shared editor form authority", () => {
+  it("reorders process occurrences in the draft and commits as one undoable change", () => {
+    setup(); const c = process(); const before = diagram.getDocumentState()!.revision;
+    expect(send(c, { kind: "moveStep", occurrence: 0, to: 2 }).status).toBe("invalid");
+    expect(send(c, { kind: "moveStep", occurrence: 0, to: 1 }).status).toBe("applied");
+    expect(c.getSnapshot().steps).toEqual(["b", "a"]);
+    expect(diagram.getCurrentModel()!.processes[0].steps).toEqual(["a", "b"]);
+    send(c, { kind: "commit" });
+    expect(diagram.getDocumentState()!.revision).toBe(before + 1);
+    expect(diagram.getCurrentModel()!.processes[0].steps).toEqual(["b", "a"]);
+    act(() => diagram.undo()); expect(diagram.getCurrentModel()!.processes[0].steps).toEqual(["a", "b"]);
+  });
+
   it("keeps detached frozen snapshots stable and accepts same-turn field commands and a single save", () => {
     setup(); const c = element("a"); const snapshot = c.getSnapshot(); const listener = vi.fn(); c.subscribe(listener);
     expect(c.getSnapshot()).toBe(snapshot); expect(Object.isFrozen(snapshot.values.outputs)).toBe(true);

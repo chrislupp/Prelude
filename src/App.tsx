@@ -2,6 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { HashRouter, Routes, Route } from "react-router";
+import { NativeEditorFormsProvider } from "./hooks/useNativeEditorForms";
 import { NativeSettingsProvider } from "./hooks/useNativeSettings";
 import { SettingsProvider } from "./context/SettingsContext";
 import { NativeLibraryProvider } from "./hooks/useNativeLibrary";
@@ -39,21 +40,23 @@ function App() {
                       <LibraryProvider>
                         <NativeLibraryProvider>
                           <NativeSettingsProvider>
-                            <main className="h-screen w-screen">
-                              <ErrorBoundary>
-                                <Routes>
-                                  <Route path="/" element={<Home />} />
-                                  <Route path="/diagram" element={<N2Diagram />} />
-                                  <Route path="/types" element={<TypeEditor />} />
-                                  <Route path="/library" element={<LibraryEditor />} />
-                                  <Route path="/settings" element={<Settings />} />
-                                </Routes>
-                              </ErrorBoundary>
-                              <DocumentGuard />
-                              <AppMenuBridge />
-                              <UpdateNotice />
-                              <TooltipLayer />
-                            </main>
+                            <NativeEditorFormsProvider>
+                              <main className="h-screen w-screen">
+                                <ErrorBoundary>
+                                  <Routes>
+                                    <Route path="/" element={<Home />} />
+                                    <Route path="/diagram" element={<N2Diagram />} />
+                                    <Route path="/types" element={<TypeEditor />} />
+                                    <Route path="/library" element={<LibraryEditor />} />
+                                    <Route path="/settings" element={<Settings />} />
+                                  </Routes>
+                                </ErrorBoundary>
+                                <DocumentGuard />
+                                <AppMenuBridge />
+                                <UpdateNotice />
+                                <TooltipLayer />
+                              </main>
+                            </NativeEditorFormsProvider>
                           </NativeSettingsProvider>
                         </NativeLibraryProvider>
                       </LibraryProvider>

@@ -252,3 +252,51 @@ Verified in this worktree: focused form/controller/canvas tests (**8 files,
 1,459 tests passed**). `git diff --check` passed. The worktree reused the parent
 checkout's installed dependencies through an ignored node_modules symlink;
 no dependency install or lockfile change was needed.
+
+## Native element, connection and process presentation
+
+`NativeEditorFormsProvider` is mounted inside the root `EditorDraftProvider`,
+outside the routes. It acquires one `PreludeEditorForms` owner for the displayed
+form/document/draft identity. Matching active acknowledgment alone hides that
+form's React controls; acquisition failure or a lost native owner restores the
+same shared draft in React. Existing canvas close/focus and committed-element
+camera callbacks still run through the form adapter.
+
+The optional `mountEditorForms` capability uses `activate`, `update`, `complete`,
+and `deactivate`, and `command`/`presentation` events. Exact JSON types and bounds
+are in `preludeEditorFormsContract.ts` with matching Swift validators. Each
+intent retains the presented draft ID, draft revision and document version.
+The transport filters foreign forms/drafts/documents, duplicate requests and
+retired owners; it never rebases incoming domain commands. Snapshots are bounded
+at 4 MB with at most 10,000 array items or UTF-16 units per string. Unsupported
+states retain React fallback. The plugin is explicitly registered and included
+in reload, scene-disconnect and container-teardown cleanup.
+
+Native forms provide element identity/kind/parent/ports and live membership or
+Unlink, the connection patch bay including fan-out/driver/undeclared-variable
+states, and existing-process occurrence choices, reordering, legacy expansion,
+arrowheads, Save and Delete. `moveStep {occurrence,to}` is now a shared process
+draft command: reorder changes only the draft, validates both indices, and is
+committed in one document transaction. Live connection and membership changes
+retain the existing Cancel semantics. Escape disarms a connection before closing,
+including stale documents; obsolete mutations remain rejected.
+
+Native composing text stays local until its matching outcome and snapshot are
+acknowledged. Outcomes are applied while the previous request is still pending
+to avoid resending its text. Rejected input is retained with visible recovery;
+retry is explicit, navigation/Save cannot commit old values underneath it, and
+Cancel remains usable. Replacement drafts never receive retained input. Sheets
+fit the safe area's compact width, cap at 640 points, scroll above the keyboard,
+and use Dynamic Type and native accessible controls.
+
+This milestone does not replace the editor toolbar, Add Element choice menu,
+Views/Problems/export controls, template/group save sheets, or D3 action buttons.
+Those surfaces remain on the full migration inventory.
+
+Verification: 40 focused TypeScript tests, the production build and all 1,545
+JavaScript tests passed. Five form simulator tests cover exact wire identities,
+coalesced/rejected text, stale Escape, compact/wide sizing and the production
+root. The real-app workflow creates two elements, verifies Save and one-step
+Undo/Redo, connects their ports, disarms/closes with Escape, creates a process,
+reorders and saves it, reopens the persisted order and deletes it. Physical
+hardware and a complete assistive-technology pass remain for later fine tuning.

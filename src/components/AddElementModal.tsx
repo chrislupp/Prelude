@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { ELEMENT_TYPES } from "../application/elementDraft";
 import type { ElementDraftController, ElementDraftCommand } from "../application/elementDraft";
 import { useDraftSnapshot } from "../context/EditorDraftContext";
+import { useNativeEditorForm } from "../hooks/useNativeEditorForms";
 import { formatKey } from "../utils/shortcuts";
 
 interface AddElementModalProps {
@@ -14,6 +15,7 @@ interface AddElementModalProps {
 }
 export default function AddElementModal({ controller, onClose, onCommitted }: AddElementModalProps) {
   const state = useDraftSnapshot(controller);
+  const nativeActive = useNativeEditorForm("element", state, onClose, onCommitted);
   const { open, mode, values, inputText, outputText, memberToAdd, supportsIO, parents: containers, canCommit: canSubmit } = state;
   const { name, id, type, inputs, outputs } = values;
   const parentId = values.parentId ?? "";
@@ -41,7 +43,7 @@ export default function AddElementModal({ controller, onClose, onCommitted }: Ad
     onAdd: (memberId: string) => send({ kind: "moveMember", memberId, intoContainer: true }),
     onRemove: (memberId: string) => send({ kind: "moveMember", memberId, intoContainer: false }),
   } : null;
-  useEffect(() => { if (open) requestAnimationFrame(() => nameInputRef.current?.focus()); }, [open, state.draftId]);
+  useEffect(() => { if (open && !nativeActive) requestAnimationFrame(() => nameInputRef.current?.focus()); }, [open, nativeActive, state.draftId]);
   const handleSubmit = () => {
     const result = send({ kind: "commit" });
     if (result.status === "applied") { onCommitted?.(id.trim()); onClose(); }
@@ -50,7 +52,7 @@ export default function AddElementModal({ controller, onClose, onCommitted }: Ad
     if (e.key === "Escape") close();
     else if (e.key === "Enter" && canSubmit) handleSubmit();
   };
-  if (!open) return null;
+  if (!open || nativeActive) return null;
 
   return (
     <div

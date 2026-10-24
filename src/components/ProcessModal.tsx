@@ -4,15 +4,17 @@
 import { useEffect, useRef } from "react";
 import type { ProcessDraftController, ProcessDraftCommand } from "../application/processDraft";
 import { useDraftSnapshot } from "../context/EditorDraftContext";
+import { useNativeEditorForm } from "../hooks/useNativeEditorForms";
 import { formatKey } from "../utils/shortcuts";
 interface ProcessModalProps { controller: ProcessDraftController; onClose: () => void }
 export default function ProcessModal({ controller, onClose }: ProcessModalProps) {
   const state = useDraftSnapshot(controller);
+  const nativeActive = useNativeEditorForm("process", state, onClose);
   const { open, steps, arrow, choices, canCommit: canSubmit } = state;
   const firstSelectRef = useRef<HTMLSelectElement>(null);
   const send = (command: ProcessDraftCommand) => controller.dispatch(controller.intent(command));
   const close = () => { send({ kind: "cancel" }); onClose(); };
-  useEffect(() => { if (open) requestAnimationFrame(() => firstSelectRef.current?.focus()); }, [open, state.draftId]);
+  useEffect(() => { if (open && !nativeActive) requestAnimationFrame(() => firstSelectRef.current?.focus()); }, [open, nativeActive, state.draftId]);
   const expandStep = (occurrence: number) => send({ kind: "expandStep", occurrence });
   const handleStepChange = (occurrence: number, elementId: string) => send({ kind: "setStep", occurrence, elementId });
   const handleAddStep = () => send({ kind: "addStep" });
@@ -23,7 +25,7 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
     if (e.key === "Escape") close();
     else if (e.key === "Enter" && canSubmit) handleSubmit();
   };
-  if (!open) return null;
+  if (!open || nativeActive) return null;
 
   return (
     <div

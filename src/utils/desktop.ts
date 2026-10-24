@@ -154,3 +154,7 @@ export const mountLibrary: import("../platform/preludeLibraryContract").MountNat
 
 export const canMountSettings = (): boolean => typeof getPlatform().mountSettings === "function";
 export const mountSettings: import("../platform/preludeSettingsContract").MountNativeSettings = (state, callbacks) => getPlatform().mountSettings?.(state, callbacks) ?? Promise.resolve(null);
+
+export const canMountEditorForms = (): boolean => typeof getPlatform().mountEditorForms === "function";
+export const mountEditorForms: import("../platform/preludeEditorFormsContract").MountNativeEditorForms =
+  (state, callbacks) => getPlatform().mountEditorForms?.(state, callbacks) ?? Promise.resolve(null);

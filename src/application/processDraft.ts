@@ -22,6 +22,7 @@ export interface ProcessDraftSnapshot extends DraftMeta {
 }
 export type ProcessDraftCommand =
   | { kind: "setStep"; occurrence: number; elementId: string }
+  | { kind: "moveStep"; occurrence: number; to: number }
   | { kind: "removeStep" | "expandStep"; occurrence: number }
   | { kind: "setArrow"; value: boolean }
   | { kind: "addStep" | "commit" | "delete" | "cancel" };
@@ -32,6 +33,7 @@ const empty = (): ProcessDraftSnapshot => ({ ...initialMeta(), processId: null, 
 export const isProcessDraftCommand = (c: unknown) => {
   const k = (c as { kind?: string } | null)?.kind;
   if (["addStep", "commit", "delete", "cancel"].includes(k ?? "")) return exact(c, { kind: kind(k!) });
+  if (k === "moveStep") return exact(c, { kind: kind(k), occurrence: index, to: index });
   if (k === "setArrow") return exact(c, { kind: kind(k), value: bool });
   if (k === "setStep") return exact(c, { kind: kind(k), occurrence: index, elementId: string });
   return (k === "removeStep" || k === "expandStep") && exact(c, { kind: kind(k), occurrence: index });
@@ -58,6 +60,9 @@ export function createProcessDraft(deps: DraftDependencies): ProcessDraftControl
       case "setStep":
         if (c.occurrence >= s.steps.length || (c.elementId !== "" && !s.choices.some(e => e.id === c.elementId))) return { status: "invalid" };
         s.steps[c.occurrence] = c.elementId; break;
+      case "moveStep":
+        if (c.occurrence >= s.steps.length || c.to >= s.steps.length) return { status: "invalid" };
+        s.steps.splice(c.to, 0, s.steps.splice(c.occurrence, 1)[0]); break;
       case "removeStep":
         if (s.steps.length <= 2 || c.occurrence >= s.steps.length) return { status: "invalid" };
         s.steps.splice(c.occurrence, 1); break;

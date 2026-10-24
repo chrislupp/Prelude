@@ -7,6 +7,7 @@ import { DRIVER_PORT } from "../application/connectionDraft";
 import { useDraftSnapshot } from "../context/EditorDraftContext";
 export type { PairConnection } from "../application/connectionDraft";
 import { isDriverLike } from "../utils/elementTree";
+import { useNativeEditorForm } from "../hooks/useNativeEditorForms";
 import { formatKey } from "../utils/shortcuts";
 import { placeInView } from "../utils/uncovered";
 import { usePointerKind } from "../hooks/usePointerKind";
@@ -37,6 +38,7 @@ interface PortGeom {
  */
 export default function ConnectionPopover({ controller, onClose, anchorX, anchorY }: ConnectionPopoverProps) {
   const state = useDraftSnapshot(controller);
+  const nativeActive = useNativeEditorForm("connection", state, onClose);
   const { open, source, target, connections, selected, driverSide } = state;
   const send = (command: ConnectionDraftCommand) => controller.dispatch(controller.intent(command));
   const close = () => { send({ kind: "cancel" }); onClose(); };
@@ -50,7 +52,7 @@ export default function ConnectionPopover({ controller, onClose, anchorX, anchor
 
   // Keep the popover inside the viewport
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open || nativeActive) return;
     const el = popoverRef.current;
     if (!el) {
       setPos({ x: anchorX, y: anchorY });
@@ -59,7 +61,7 @@ export default function ConnectionPopover({ controller, onClose, anchorX, anchor
     // Clear of the toolbar's strip as well as the window's edges
     const rect = el.getBoundingClientRect();
     setPos(placeInView(anchorX, anchorY, rect.width, rect.height));
-  }, [open, anchorX, anchorY, connections.length]);
+  }, [open, nativeActive, anchorX, anchorY, connections.length]);
 
   // Wires attach to the row ports, so their endpoints come from the DOM.
   // Runs every render; the equality guard keeps it from looping.
@@ -88,7 +90,7 @@ export default function ConnectionPopover({ controller, onClose, anchorX, anchor
 
   // Close on outside click
   useEffect(() => {
-    if (!open) return;
+    if (!open || nativeActive) return;
     const handleClick = (e: PointerEvent) => {
       const target = e.target as Node;
       // Ignore clicks on nodes React already unmounted — they'd misreport as
@@ -100,9 +102,9 @@ export default function ConnectionPopover({ controller, onClose, anchorX, anchor
     };
     document.addEventListener("pointerdown", handleClick);
     return () => document.removeEventListener("pointerdown", handleClick);
-  }, [open, onClose, controller]);
+  }, [open, nativeActive, onClose, controller]);
 
-  if (!open || !source || !target) return null;
+  if (nativeActive || !open || !source || !target) return null;
 
   const outputs = state.outputs.map(p => p.name);
   const inputs = state.inputs.map(p => p.name);
