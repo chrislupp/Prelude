@@ -8,7 +8,7 @@ group capture, deletion-choice, or AddElementMenu migrations.
 
 ## Root integration
 
-The parent must mount exactly one `EditorDraftProvider` from
+The application root mounts exactly one `EditorDraftProvider` from
 `src/context/EditorDraftContext.tsx`, inside DiagramProvider, NavigationProvider
 and EditorProvider, **outside Routes and the presentation/error boundary**:
 
@@ -26,10 +26,10 @@ and EditorProvider, **outside Routes and the presentation/error boundary**:
 </DiagramProvider>
 ```
 
-App.tsx is intentionally unchanged in this commit. Until the parent installs
-this root wiring, N2Diagram mounts a compatibility DraftProvider when one is
-absent, reusing the existing EditorProvider. The fallback ends with the canvas
-route. Adding the root provider does not create duplicate controllers.
+App.tsx now installs this root wiring. N2Diagram retains a compatibility
+DraftProvider for isolated rendering when a root provider is absent, reusing
+the existing EditorProvider. The fallback ends with the canvas route; the
+application root instance survives route presentation changes.
 
 `useEditorDrafts()` returns `{element, connection, process, isOpen, refresh}`;
 `useDraftSnapshot(controller)` uses `useSyncExternalStore`. The provider reads

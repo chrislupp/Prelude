@@ -5,6 +5,7 @@ import { HashRouter, Routes, Route } from "react-router";
 import { SettingsProvider } from "./context/SettingsContext";
 import { NativeLibraryProvider } from "./hooks/useNativeLibrary";
 import { LibraryProvider } from "./application/libraryReact";
+import { EditorDraftProvider } from "./context/EditorDraftContext";
 import { EditorProvider } from "./context/EditorContext";
 import { DiagramProvider } from "./context/DiagramContext";
 import { DiagramStyleProvider } from "./context/DiagramStyleContext";
@@ -32,26 +33,28 @@ function App() {
               <NavigationProvider>
                 <SettingsProvider>
                   <EditorProvider>
-                    <NavigationDocumentGuard />
-                    <LibraryProvider>
-                      <NativeLibraryProvider>
-                        <main className="h-screen w-screen">
-                          <ErrorBoundary>
-                            <Routes>
-                              <Route path="/" element={<Home />} />
-                              <Route path="/diagram" element={<N2Diagram />} />
-                              <Route path="/types" element={<TypeEditor />} />
-                              <Route path="/library" element={<LibraryEditor />} />
-                              <Route path="/settings" element={<Settings />} />
-                            </Routes>
-                          </ErrorBoundary>
-                          <DocumentGuard />
-                          <AppMenuBridge />
-                          <UpdateNotice />
-                          <TooltipLayer />
-                        </main>
-                      </NativeLibraryProvider>
-                    </LibraryProvider>
+                    <EditorDraftProvider>
+                      <NavigationDocumentGuard />
+                      <LibraryProvider>
+                        <NativeLibraryProvider>
+                          <main className="h-screen w-screen">
+                            <ErrorBoundary>
+                              <Routes>
+                                <Route path="/" element={<Home />} />
+                                <Route path="/diagram" element={<N2Diagram />} />
+                                <Route path="/types" element={<TypeEditor />} />
+                                <Route path="/library" element={<LibraryEditor />} />
+                                <Route path="/settings" element={<Settings />} />
+                              </Routes>
+                            </ErrorBoundary>
+                            <DocumentGuard />
+                            <AppMenuBridge />
+                            <UpdateNotice />
+                            <TooltipLayer />
+                          </main>
+                        </NativeLibraryProvider>
+                      </LibraryProvider>
+                    </EditorDraftProvider>
                   </EditorProvider>
                 </SettingsProvider>
               </NavigationProvider>
