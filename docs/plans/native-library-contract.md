@@ -274,6 +274,22 @@ locally until both the previous edit outcome and newer draft snapshot arrive;
 Save/selection/Back wait for those fields to be acknowledged. Native never
 optimistically mutates a domain selection, saved baseline, catalog or route.
 
+Unacknowledged form input remains local to its section and draft ID across
+stale, invalid, blocked, or unsent edits and unrelated publications. A stale
+edit waits for a newer same-draft revision, then retries the latest coalesced
+values once. Repeated rejection stops automatic retries. Save and transitions
+remain disabled until the local values are acknowledged or explicitly
+discarded. Draft replacement clears the local buffer and ignores late edit
+outcomes; retained input is never replayed into another selection.
+
+Oversized input stays in the fields for correction, with the unchanged wire
+validators preventing transmission. Validation and nil-request errors appear
+immediately in the native form without waiting for a TypeScript publication.
+Retry edit resends retained values against the current same-draft state;
+Discard pending input restores the shared draft values, releasing navigation
+and the shared Save/Revert controls. It does not discard the shared dirty draft
+or bypass its existing exit decision.
+
 Events/replies are copied and checked for exact owner/revision. A presentation
 event during its mutation is buffered until the matching reply; stale/future
 or retired-owner events are ignored. Initial renderer preview requests may be
@@ -346,7 +362,11 @@ the root, preserving their shared ownership when presentation changes.
 - Independent reviews found two Library edit-recovery issues (stale edit
   completions and oversized input) and one connection-form Escape issue.
   Connection Escape is corrected in `75985be`; all 53 focused integration
-  tests passed. Library edit-recovery corrections remain in progress. The
+  tests passed. Library edit recovery now preserves local input, waits for a
+  fresh same-draft revision before one bounded retry, and exposes immediate
+  Retry/Discard recovery for rejected or oversized edits. All 17 Library
+  simulator tests passed on the integrated build, including the production
+  root, focused text input, PNG previews, guarded navigation and resizing. The
   reviews found no other actionable issues in their scoped checks.
 
 This handoff does not complete native Settings or native editor presentation.

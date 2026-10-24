@@ -31,12 +31,19 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
     private let duplicate = UIButton(type: .system)
     private let delete = UIButton(type: .system)
     private let close = UIButton(type: .system)
+    private let retryEdit = UIButton(type: .system)
+    private let discardEdit = UIButton(type: .system)
     private var identity = ""
     private var localType: LibraryTypeValues?
     private var localGroup: LibraryGroupValues?
     private var editRequest: String?
     private var sentRevision: Double = 0
     private var editResult: LibraryResult?
+    // Unacknowledged input belongs to this draft, even when a command is rejected.
+    private var hasLocalEdits = false
+    private var editError: String?
+    private var canRetryStaleEdit = true
+    private var retiredEditRequests = Set<String>()
     private var backRequest: String?
     private var actionPending = false
     private var questionID: String?
@@ -100,6 +107,7 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
         }
         inputs.accessibilityIdentifier = "prelude.library.inputs"; outputs.accessibilityIdentifier = "prelude.library.outputs"; descriptionField.accessibilityIdentifier = "prelude.library.description"
         formStatus.numberOfLines = 0; formStatus.font = .preferredFont(forTextStyle: .footnote); formStatus.textColor = .systemRed
+        formStatus.accessibilityIdentifier = "prelude.library.editstatus"
         preview.contentMode = .scaleAspectFit; preview.heightAnchor.constraint(equalToConstant: 220).isActive = true
         preview.isAccessibilityElement = true; preview.accessibilityLabel = "Group diagram preview"; preview.accessibilityIdentifier = "prelude.library.preview"
         previewStatus.numberOfLines = 0; previewStatus.textColor = .secondaryLabel; previewStatus.font = .preferredFont(forTextStyle: .footnote)
@@ -108,6 +116,8 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
         button(revert, "Revert", "arrow.uturn.backward") { [weak self] in self?.act("revert") }
         button(duplicate, "Duplicate", "plus.square.on.square") { [weak self] in self?.act("duplicate") }
         button(delete, "Delete", "trash") { [weak self] in self?.act("delete") }; delete.tintColor = .systemRed
+        button(retryEdit, "Retry edit", "arrow.clockwise") { [weak self] in self?.retryPendingEdit() }
+        button(discardEdit, "Discard pending input", "xmark") { [weak self] in self?.discardPendingEdit() }
         kind.showsMenuAsPrimaryAction = true
         apply(state)
     }
@@ -124,8 +134,9 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
     private var draftID: String { state.section == "types" ? state.typeDraft?.id ?? "" : state.groupDraft?.id ?? "" }
     private var hasDetail: Bool { !draftID.isEmpty }
     private var cleanTransport: Bool {
-        editRequest == nil && (state.section == "types" ? localType == state.typeDraft?.values : localGroup == state.groupDraft?.values)
+        editRequest == nil && !hasLocalEdits && localMatchesState
     }
+    private var localMatchesState: Bool { state.section == "types" ? localType == state.typeDraft?.values : localGroup == state.groupDraft?.values }
     func apply(_ next: LibraryState) {
         guard valid else { return }
         state = next
@@ -138,11 +149,14 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
             let changedIdentity = identity != newIdentity
             identity = newIdentity; renderedMembers = membersKey
             if changedIdentity {
+                if let editRequest, editResult == nil { retiredEditRequests.insert(editRequest) }
                 editRequest = nil; editResult = nil; localType = state.typeDraft?.values; localGroup = state.groupDraft?.values; lastResult = ""
+                hasLocalEdits = false; editError = nil; canRetryStaleEdit = true
+                view.endEditing(true); updateFields(force: true)
             }
             rebuildDetail()
         }
-        if editRequest == nil {
+        if editRequest == nil && !hasLocalEdits {
             localType = state.typeDraft?.values; localGroup = state.groupDraft?.values
             updateFields()
         }
@@ -181,18 +195,19 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
             detail.addArrangedSubview(label("Edit group structure after placing it in a diagram."))
         }
         detail.addArrangedSubview(formStatus)
+        [retryEdit, discardEdit].forEach(detail.addArrangedSubview)
         // Vertical actions keep full native hit targets at compact widths and large text sizes.
         [save, revert, duplicate, delete].forEach(detail.addArrangedSubview)
     }
-    private func updateFields() {
+    private func updateFields(force: Bool = false) {
         let type = localType, group = localGroup
-        if !name.isFirstResponder { name.text = state.section == "types" ? type?.name : group?.name }
-        if !inputs.isFirstResponder { inputs.text = type?.inputs.joined(separator: "\n") }
-        if !outputs.isFirstResponder { outputs.text = type?.outputs.joined(separator: "\n") }
-        if !descriptionField.isFirstResponder { descriptionField.text = group?.description }
+        if force || !name.isFirstResponder { name.text = state.section == "types" ? type?.name : group?.name }
+        if force || !inputs.isFirstResponder { inputs.text = type?.inputs.joined(separator: "\n") }
+        if force || !outputs.isFirstResponder { outputs.text = type?.outputs.joined(separator: "\n") }
+        if force || !descriptionField.isFirstResponder { descriptionField.text = group?.description }
         kind.setTitle(kindLabel(type?.type ?? "explicit"), for: .normal)
         kind.menu = UIMenu(children: LibraryWire.kinds.map { value in UIAction(title: kindLabel(value), state: value == type?.type ? .on : .off) { [weak self] _ in
-            guard let self else { return }; self.localType?.type = value; self.kind.setTitle(self.kindLabel(value), for: .normal); self.flushEdits()
+            guard let self else { return }; self.localType?.type = value; self.kind.setTitle(self.kindLabel(value), for: .normal); self.localInputChanged()
         } })
     }
     private func updateControls() {
@@ -209,7 +224,10 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
         item.rightBarButtonItem?.isEnabled = enabled && state.section == "types" && state.writable
         let errors = state.section == "types" ? type?.errors ?? [] : group?.errors ?? []
         let dirty = state.section == "types" ? type?.dirty ?? false : group?.dirty ?? false
-        formStatus.text = (errors + [dirty ? "Unsaved changes" : "", editable ? "" : "Read-only. Duplicate a built-in type to edit a copy."]).filter { !$0.isEmpty }.joined(separator: "\n")
+        formStatus.text = ([editError ?? ""] + errors + [dirty ? "Unsaved changes" : "", editable ? "" : "Read-only. Duplicate a built-in type to edit a copy."]).filter { !$0.isEmpty }.joined(separator: "\n")
+        retryEdit.isHidden = editError == nil; discardEdit.isHidden = editError == nil
+        retryEdit.isEnabled = editRequest == nil && editable
+        discardEdit.isEnabled = editRequest == nil || editResult?.status == "stale"
         sections.isEnabled = enabled
     }
     private func kindLabel(_ value: String) -> String { value == "all" ? "All" : value.prefix(1).uppercased() + value.dropFirst() }
@@ -236,31 +254,66 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
         if state.section == "types" {
             localType?.name = name.text ?? ""; localType?.inputs = ports(inputs.text); localType?.outputs = ports(outputs.text)
         } else { localGroup?.name = name.text ?? ""; localGroup?.description = descriptionField.text ?? "" }
-        flushEdits()
+        localInputChanged()
     }
     func textViewDidChange(_ textView: UITextView) { fieldsChanged() }
     private func ports(_ text: String) -> [String] { text.isEmpty ? [] : text.components(separatedBy: "\n") }
+    private func localInputChanged() {
+        hasLocalEdits = true; canRetryStaleEdit = true
+        if editRequest == nil { editError = nil }
+        flushEdits()
+    }
+    private func retryPendingEdit() {
+        guard valid, editRequest == nil, hasLocalEdits else { return }
+        canRetryStaleEdit = true; flushEdits()
+    }
+    private func discardPendingEdit() {
+        guard valid, editRequest == nil || editResult?.status == "stale" else { return }
+        // Only discard local input: the shared draft still owns Save/Revert/exit decisions.
+        editRequest = nil; editResult = nil; hasLocalEdits = false; editError = nil; canRetryStaleEdit = true
+        localType = state.typeDraft?.values; localGroup = state.groupDraft?.values
+        view.endEditing(true); updateFields(force: true); updateControls()
+    }
     private func flushEdits() {
         guard valid, editRequest == nil else { updateControls(); return }
         let values: [String: Any], revision: Double
         if state.section == "types", let d = state.typeDraft, let localType, localType != d.values { values = localType.wire; revision = d.revision }
         else if state.section == "groups", let d = state.groupDraft, let localGroup, localGroup != d.values { values = localGroup.wire; revision = d.revision }
-        else { updateControls(); return }
+        else { hasLocalEdits = false; editError = nil; updateControls(); return }
         sentRevision = revision; editResult = nil
-        editRequest = send?(["kind": state.section == "types" ? "editType" : "editGroup", "draftId": draftID, "expectedRevision": revision, "values": values])
-        if editRequest == nil { lastResult = "This edit exceeds the native transport limits." }
+        let command: [String: Any] = ["kind": state.section == "types" ? "editType" : "editGroup", "draftId": draftID, "expectedRevision": revision, "values": values]
+        if !LibraryWire.command(command) {
+            editError = "This edit exceeds the native transport limits. Shorten the text or discard pending input."
+        } else {
+            editRequest = send?(command)
+            editError = editRequest == nil ? "This edit could not be sent. Retry or discard pending input." : nil
+        }
         updateControls()
     }
     private func finishEditIfReady() {
         guard editRequest != nil, let result = editResult else { return }
         let revision = state.section == "types" ? state.typeDraft?.revision ?? 0 : state.groupDraft?.revision ?? 0
-        if result.status == "applied" && revision <= sentRevision { return }
+        if (result.status == "applied" || result.status == "stale") && revision <= sentRevision {
+            if result.status == "stale" { editError = "The draft changed. Waiting for its latest state; you can discard pending input." }
+            return
+        }
         editRequest = nil; editResult = nil
-        if result.status != "applied" { localType = state.typeDraft?.values; localGroup = state.groupDraft?.values; updateFields() }
-        updateFields(); flushEdits()
+        if result.status == "applied" {
+            updateFields(); flushEdits()
+        } else if result.status == "stale" && canRetryStaleEdit {
+            // Rebase once, only after a newer snapshot of the same draft. A second
+            // rejection requires user recovery, never an unbounded command loop.
+            canRetryStaleEdit = false; flushEdits()
+        } else {
+            editError = (result.error ?? "This edit was not accepted (\(result.status)).") + " Your input is kept. Retry, edit the fields, or discard pending input."
+        }
     }
     func complete(_ requestID: String, _ result: LibraryResult) {
         guard valid else { return }
+        if retiredEditRequests.remove(requestID) != nil { return }
+        if requestID == editRequest {
+            editResult = result; finishEditIfReady(); updateControls(); return
+        }
         let previewKey = previewRequests.removeValue(forKey: requestID)
         if let asset = result.preview {
             if let png = asset.png, let data = Data(base64Encoded: png), let image = UIImage(data: data) { images[asset.key] = image; imageOrder.removeAll { $0 == asset.key }; imageOrder.append(asset.key) }
@@ -274,7 +327,6 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
         if result.status != "preview" && result.status != "applied" && result.status != "decision" && result.status != "committed" && result.status != "unchanged" {
             lastResult = result.error ?? "Library request: \(result.status)."
         } else if result.status == "written" { lastResult = "Changes saved." }
-        if requestID == editRequest { editResult = result; finishEditIfReady() }
         if requestID == backRequest { backRequest = nil }
         actionPending = false
         messages.text = (state.messages + [lastResult]).filter { !$0.isEmpty }.joined(separator: "\n"); messages.isHidden = messages.text?.isEmpty ?? true

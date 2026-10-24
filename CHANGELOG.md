@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Native Library editing preserves typed input when Save changes the draft revision or an edit is rejected. Oversized or unsent edits now show an immediate error with Retry and Discard recovery controls.
 - Native Library keeps its list readable beside long detail text and gives a single pane the full width on compact screens.
 - Escape now disarms and closes the connection editor after external document changes or removed endpoints, releasing navigation without changing accepted connections.
 
