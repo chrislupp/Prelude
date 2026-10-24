@@ -654,17 +654,34 @@ implemented incrementally rather than bundled into the first Home prototype.
    obsolete Apple-only positioning workarounds only after their replacement is
    verified; do not remove the desktop/web controls.
 
-For each milestone, first freeze the TypeScript/Swift contract and shared-service
-changes, then assign separate Sol tasks for native presentation and renderer/model
-integration. The parent integrates and runs device verification plus independent
-review. Keep file ownership and dependencies explicit; do not launch agents that
-both rewrite the same context, router, or bridge. Screen implementations can run
-in parallel only after their shared services and navigation protocol are stable.
+The user requested direct implementation without subagents. Continue each
+milestone in the parent checkout, freezing the TypeScript/Swift contract and
+shared-service changes before native presentation. Use the simulator for routine
+interaction and layout verification; reserve physical devices for final tuning.
+Do not encode the whole application as a generic JSON-to-native-UI framework.
 
-The detailed Home tasks remain bounded to Home controls. Later agents receive a
-separate feature brief with concrete payloads, owned files, test cases, and
-completion criteria. Do not attempt to encode the whole application as a generic
-JSON-to-native-UI framework.
+### Direct implementation recovery milestone
+
+The three interrupted tasks have been recovered and completed:
+
+- `4266102`: Library preserves pending input after stale/rejected edits and
+  exposes Retry/Discard recovery for oversized or unsent input.
+- `65ff4e0`: native Settings sections, renderer PNG previews, color and preset
+  sheets, with validated input and safe presentation/dismissal sequencing.
+- `ac759eb`: native element, connection and process forms, including live
+  connections, pending-text recovery, stale Escape, and process reordering.
+
+The integrated build passed all 54 native simulator tests, the production build,
+and all 1,545 JavaScript tests. The production simulator workflow creates and
+undoes/redoes an element, connects two elements, then creates, reorders, saves,
+reopens and deletes a process. Settings verification includes nested color
+Cancel returning to its preset, preset Save/removal and navigation back Home.
+Only one shared Xcode build cache is used; no physical-device work was required.
+
+Full native UI migration remains incomplete. Next surfaces are editor toolbars,
+selection/process bars, Views/Problems/export panels, type/template/group sheets,
+Home recent/recovery/error presentation, and canvas-attached action buttons.
+Keep the full inventory and fallback/accessibility audit as completion criteria.
 
 ## Sources and API verification
 

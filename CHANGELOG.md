@@ -79,7 +79,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
-- Updated native migration progress and adopted simulator-first interaction and layout verification, reserving physical devices for final tuning.
+- Updated native migration progress with recovered Library, Settings and editor-form implementations, direct implementation without subagents, and simulator-first verification that reserves physical devices for final tuning.
 
 - Recorded native Library integration checks, Duo installation, and portrait/landscape list-width verification, including the remaining device checks.
 
