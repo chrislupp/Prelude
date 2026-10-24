@@ -20,6 +20,7 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
     private let menuPlugin = PreludeMenuPlugin()
     private let barsPlugin = PreludeBarsPlugin()
     let homeControlsPlugin = PreludeHomeControlsPlugin()
+    let libraryPlugin = PreludeLibraryPlugin()
 
     /// Capacitor only auto-registers plugins named in the generated
     /// capacitor.config.json, which `cap sync` fills from installed npm
@@ -34,11 +35,16 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
         bridge?.registerPluginInstance(barsPlugin)
         homeControlsPlugin.attach(to: self)
         bridge?.registerPluginInstance(homeControlsPlugin)
+        libraryPlugin.attach(to: self)
+        bridge?.registerPluginInstance(libraryPlugin)
     }
 
     override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
         let webView = PreludeHomeWebView(frame: frame, configuration: configuration)
-        webView.onReload = { [weak self] in self?.homeControlsPlugin.rendererWillReload() }
+        webView.onReload = { [weak self] in
+            self?.homeControlsPlugin.rendererWillReload()
+            self?.libraryPlugin.rendererWillReload()
+        }
         return webView
     }
 
@@ -63,11 +69,11 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
 
     override func willMove(toParent parent: UIViewController?) {
         // Clear the old container while it is still reachable through parent.
-        if parent == nil { homeControlsPlugin.controllerDidTearDown() }
+        if parent == nil { homeControlsPlugin.controllerDidTearDown(); libraryPlugin.controllerDidTearDown() }
         super.willMove(toParent: parent)
     }
 
-    deinit { homeControlsPlugin.controllerDidTearDown() }
+    deinit { homeControlsPlugin.controllerDidTearDown(); libraryPlugin.controllerDidTearDown() }
 
     // MARK: Vertical bar
 

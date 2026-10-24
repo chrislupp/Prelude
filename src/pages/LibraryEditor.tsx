@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { useNativeLibraryActive } from "../hooks/useNativeLibrary";
 import { useEffect } from "react";
 import { useNavigation } from "../context/NavigationContext";
 import TemplateCard from "../components/TemplateCard";
@@ -22,6 +23,7 @@ const TABS: { id: LibrarySection; label: string }[] = [
 ];
 
 export default function LibraryEditor() {
+  const nativeActive = useNativeLibraryActive();
   const navigation = useNavigation();
   const { service, state } = useLibraryController(undefined, navigation);
   const { section: tab, selection, typeFilter: typeTab, typeSearch: search, visibleTypes: visible, writable: editable, error } = state;
@@ -55,6 +57,7 @@ export default function LibraryEditor() {
 
   // Escape leaves for Home, unless a dialog is open or there are edits to lose.
   useEffect(() => {
+    if (nativeActive) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
         e.target instanceof HTMLInputElement ||
@@ -192,6 +195,8 @@ export default function LibraryEditor() {
       </div>
     );
   };
+
+  if (nativeActive) return null;
 
   // Below md the two panes take turns at full width, as Home stacks its own:
   // the list until a type is opened, then the editor with a way back

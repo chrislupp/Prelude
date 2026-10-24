@@ -146,3 +146,8 @@ export const onAppMenuCommand = (listener: (id: string) => void): (() => void) =
 /** See `PlatformBridge.onVerticalBar`. */
 export const onVerticalBar = (listener: (bar: VerticalBar) => void): (() => void) =>
   getPlatform().onVerticalBar(listener);
+
+/** Native Library is optional; browser/desktop and older shells retain the DOM. */
+export const canMountLibrary = (): boolean => typeof getPlatform().mountLibrary === "function";
+export const mountLibrary: import("../platform/preludeLibraryContract").MountNativeLibrary =
+  (state, callbacks) => getPlatform().mountLibrary?.(state, callbacks) ?? Promise.resolve(null);

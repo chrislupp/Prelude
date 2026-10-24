@@ -3,8 +3,8 @@
 Implemented from `b1593ce`. This freezes the TypeScript Library application
 contract for the next native presenter task. The representative JSON fixture is
 [fixtures/native-library.json](fixtures/native-library.json); controller tests
-execute its type and group flows. No Swift screen, transport, device install,
-or simulator work is included.
+execute its type and group flows. Native UIKit presentation and transport now
+extend this service contract as documented in “Native Library v1” below.
 
 ## Ownership and parent root wiring
 
@@ -24,7 +24,7 @@ and any DOM/native presentation switch in `App.tsx`. It creates one service,
 connects its catalog subscriptions and NavigationService guard, loads both
 catalogs, and disconnects at root teardown. It accepts an injected `service`;
 that service must already have the intended NavigationService dependency.
-Native adapters receive this same service through root ownership (the factory
+The native root adapter receives this same service through root ownership (the factory
 can also be used without React). `connect()` returns its owned cleanup and must
 have exactly one active owner. `load()` reads both shared catalogs. Reading or
 subscribing alone performs no I/O. Isolated React consumers without a root
@@ -148,14 +148,12 @@ retain last good data and error state. Hooks expose status/error/revision too.
 
 - LibraryProvider is mounted at the root. Native presentation must receive
   this same service; route-owned fallbacks remain for isolated consumers.
-- Native screens and transport must validate untrusted payload shapes, map
-  outcomes/decisions to native UI, and request TS navigation acknowledgment
-  before native pop/dismissal. Raw HashRouter history remains the foundation's
-  documented limitation.
-- Existing GroupPreview remains renderer/D3. Native group list/detail needs a
-  renderer-owned preview asset/readiness pipeline (style, theme, size, fonts,
-  invalid content, cache lifetime) beyond this service. Group DTO includes
-  content, nested disciplines, connections and elementCount; it is not an image.
+- Native screens and transport validate untrusted payloads, map outcomes and
+  decisions to UIKit, and wait for TS route acknowledgment before removal, as
+  documented below. Raw HashRouter history remains the foundation's limitation.
+- GroupPreview remains renderer/D3. The native pipeline below reuses its
+  renderer and handles style/theme/size/fonts/content and cache lifetime. The
+  Group DTO remains private to TS; native receives display rows and PNG assets.
 - TypeEditor and editor template-save callers still write storage directly.
   Editor group capture/SaveGroupModal also still uses direct group creation.
   They **bypass this serialized mutation boundary** until parent adapts them.
@@ -165,3 +163,156 @@ retain last good data and error state. Hooks expose status/error/revision too.
   second structure editor/capture transaction. Existing hooks continue shared
   refresh compatibility for those callers. Do not claim universal write
   serialization until these integrations land.
+
+## Native Library v1 transport and root presentation
+
+Implemented by `src/platform/preludeLibrary{Contract,Adapter,Preview,}.ts`,
+`src/hooks/useNativeLibrary.tsx`, and `ios/App/App/NativeLibrary/`. The exact
+public TypeScript declarations and strict field validators are frozen in
+[preludeLibraryContract.ts](../../src/platform/preludeLibraryContract.ts).
+The executable [transport fixtures](fixtures/native-library-transport.json)
+cover activation, type editing, group detail, a pending discard question, and
+completion. The earlier `native-library.json` remains the service contract.
+Home's public and wire contracts are unchanged.
+
+The optional `PlatformBridge.mountLibrary` capability is exposed through
+`canMountLibrary()` and `mountLibrary(state, callbacks)` in `utils/desktop`.
+Only the Capacitor bridge supplies it. The root `NativeLibraryProvider` mounts
+inside the permanent `LibraryProvider` and outside Routes/ErrorBoundary.
+`LibraryEditor` omits its DOM only while that root context has an explicit
+active acknowledgment. The root Library service, catalogs and navigation guard
+stay connected. Desktop, browser, missing/old plugin, invalid/oversized state,
+and native errors retain or restore the existing React presentation. Settings
+is mounted directly inside NavigationProvider; editor/library ordering remains.
+
+### Exact envelopes
+
+Register the app-local plugin as **PreludeLibrary**, with promise methods
+`activate`, `update`, `deactivate`, and `complete`. Events are **command** and
+**presentation**. Envelopes contain exactly these keys; no keys are optional:
+
+```ts
+activate/update({ ownerId, revision, state }): Promise<{ ownerId, revision, active }>
+deactivate({ ownerId }): Promise<void>
+complete({ ownerId, requestId, result }): Promise<void>
+// presentation event:
+{ ownerId, revision, active }
+// command event:
+{ ownerId, requestId, command }
+// result (returned by the root onCommand callback, then delivered by complete):
+{ status, error: string | null, preview: { rowId, key, png: string | null } | null }
+```
+
+`ownerId`, `requestId`, `rowId`, and preview keys are UUID v4 strings. Draft and
+decision IDs are opaque service tokens (`[A-Za-z0-9-]{1,80}`). **Row IDs are not
+file IDs or private storage paths.** The root keeps a private current mapping
+to `LibraryTarget`, including its full content revision. Swift never receives
+storage stems, file paths, group JSON/content, target content-revision strings,
+URLs, selectors, scripts, route names, or a generic UI schema. Type/group names,
+port names, member names and service error text are display data. No new
+Electron IPC, CSP allowance, file grant, or navigation delegate is introduced.
+
+The feature state has exact required fields: appearance; publication and intent
+revisions; section; writable/busy; typeFilter/typeSearch/groupSearch;
+typeStatus/groupStatus; messages; type/group rows; selectedType/selectedGroup;
+typeDraft/groupDraft; members; decision. Rows contain opaque identity, display
+name, source/kind or description, and port/element/connection counts. Group rows
+also carry a preview key. Drafts contain id/revision/values/dirty/errors and
+editable/canSave/canDelete/canDuplicate flags. A decision has
+id/kind/name/section. See the fixture for complete representative state JSON.
+
+Commands are the feature union in `NativeLibraryCommand`:
+
+- `back` (no destination): calls `NavigationService.request({kind:"back"})`.
+- `section {section,expectedRevision}`, `selectType|selectGroup
+  {rowId,expectedRevision}`, `newType|closeType|closeGroup {expectedRevision}`:
+  map to a service transition, with the exact current target for the row token.
+- `editType|editGroup {draftId,expectedRevision,values}`: complete typed values;
+  type values contain name/type/inputs/outputs; group values name/description.
+- `save|revert|duplicate|delete {section,draftId,expectedRevision}`.
+- `filterTypes {filter,search}`, `searchGroups {search}`.
+- `resolveDecision {decisionId,approve}`.
+- `preview {rowId,key}`: read-only renderer asset request.
+
+Transition revisions are intent revisions; draft commands use draft revisions.
+Swift checks current identities/revisions and enablement before emitting; TS
+validates again and calls the existing service command boundary. All domain
+validation, fresh-read naming, writes, discard/delete decisions and outcomes
+remain there. Result statuses are exactly the service statuses, navigation
+results, and `preview`; errors are carried rather than inferred as successful
+writes. Failed preview results carry a null PNG and explanatory error.
+
+### Lifetime, ordering and acknowledgments
+
+Each bridge has one mutation/result queue. A fresh UUID acquisition registers
+both listeners before activation, retires the previous acquisition synchronously,
+and waits for its cleanup. Activation revision is 1; transport update revisions
+are strictly increasing positive safe integers. Native also refuses a decreasing
+service publication revision. Swift owns this state per Capacitor controller,
+not globally across scenes, and rejects reused/retired owners. Invalid shapes
+reject with `INVALID_ARGUMENT`; wrong/retired owners with `STALE_OWNER`; stale
+revisions with `STALE_REVISION`. Invalid requests cannot replace a current owner.
+
+UIKit mutations and acknowledgments execute on the main queue. Active is true
+only after the child overlay is installed in the attached permanent navigation
+container and laid out in a window. It owns no independent UIKit route stack.
+Its safe-area and keyboard layout guides handle compact/regular window changes;
+compact or accessibility text sizes show list and detail individually. Back to
+list is a guarded service transition. Route Back waits for TS's acknowledged
+router observation before the root removes the overlay. There is no interactive
+UIKit pop/swipe that bypasses NavigationService. All fields, labels, errors,
+status, search/filter controls and confirmation alerts are UIKit.
+
+Commands run concurrently with respect to awaiting outcomes: a Back command can
+await a discard decision while `resolveDecision` remains usable. Every native
+request has a fresh request ID; transport suppresses duplicate IDs for the
+entire acquisition, including pending writes. After 100,000 requests the
+acquisition retires rather than evicting IDs and enabling replay. Native retains
+at most 1,024 pending requests and consumes each completion once. Snapshot
+updates and completions remain serialized. Rapid form edits are coalesced
+locally until both the previous edit outcome and newer draft snapshot arrive;
+Save/selection/Back wait for those fields to be acknowledged. Native never
+optimistically mutates a domain selection, saved baseline, catalog or route.
+
+Events/replies are copied and checked for exact owner/revision. A presentation
+event during its mutation is buffered until the matching reply; stale/future
+or retired-owner events are ignored. Initial renderer preview requests may be
+buffered until the active acquisition acknowledgment; user commands may not.
+Root publication updates coalesce to the latest snapshot. Late acquisitions are
+disposed; late command/preview completions cannot affect a retired owner or
+route visit. Cleanup is idempotent and owner-matched; all listener removals are
+attempted even after failure. Native reload/navigation/KVO, Capacitor's existing
+reload-on-termination path, scene disconnect and controller teardown invalidate
+the lifecycle generation, remove the child/alerts/appearance override, clear
+pending request state and notify a live renderer of inactive presentation.
+Queued calls from the old generation reject. Existing Capacitor delegates,
+plugin registration, Home, menu replay and pinch hooks remain intact.
+
+### Renderer-owned visible group previews
+
+Native list/detail requests are generated lazily for visible rows and selected
+detail. The root uses `renderDiagramPreview`, the exact D3/mdo-n2 pipeline used
+by `GroupPreview`, waits for fonts, then fits the SVG into a 640×480 canvas and
+returns **PNG base64 only**. Swift validates PNG signature, decoded dimensions
+(maximum 640×480), size and matching request/row/key before constructing UIImage.
+It never loads an arbitrary URL, HTML or SVG. Invalid/oversized content and
+rasterization failures show native “Preview unavailable” status.
+
+Private cache keys include full group content, style, boundary style, palette
+background, light/dark appearance, output size and pipeline version. Group row
+and preview tokens change with content/style/theme; both TS and Swift recheck
+current tokens after asynchronous completion. A stale render cannot overwrite
+new content. The root caches at most 64 preview promises per acquisition;
+native bounds retained images and clears them at disposal. Rendering stays in
+the web engine even while Library DOM is omitted. Group structure is displayed
+as nested member labels, never edited here.
+
+Boundary limits use JS UTF-16 string lengths on both sides: 4,096 name/port/query
+characters; 65,536 description/error characters; 512 ports per direction; 10,000
+rows/members; 1,024 messages/errors; PNG base64 at most 2,000,000 characters.
+Counts/revisions must be nonnegative safe integers (transport revisions positive).
+An oversized service snapshot uses the functional web fallback rather than
+truncating a catalog or silently weakening validation. These are transport
+limits, not additional persistence rules. As in the existing foundation, raw
+HashRouter/history changes are observed rather than preflight-guarded; there is
+no new cross-scene filesystem locking or diagram structural editing.

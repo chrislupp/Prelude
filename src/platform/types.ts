@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import type { MountNativeLibrary } from "./preludeLibraryContract";
+
 import type { AppIcon } from "../../electron/appIcon";
 import type { UpdateSettings, UpdateState } from "../../electron/updateTypes";
 
@@ -240,6 +242,9 @@ export interface PlatformBridge {
    * Returns an unsubscribe.
    */
   onVerticalBar(listener: (bar: VerticalBar) => void): () => void;
+
+  /** Library root overlay capability; active acknowledgement alone replaces its DOM. */
+  mountLibrary?: MountNativeLibrary;
 
   /** An attempt is supported; only an acknowledged active snapshot replaces web controls. */
   mountHomeControls?(
