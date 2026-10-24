@@ -40,6 +40,7 @@ export interface TemplateCatalogDTO {
 
 export interface GroupCatalogData {
   groups: SavedGroup[];
+  diagnostics: string[];
 }
 
 /** SavedGroup contains JSON and text only; the DTO copies the nested JSON too. */
@@ -119,7 +120,7 @@ const templateDTO = (template: N2Template): TemplateDTO => ({
  */
 export function createLibraryCatalogs(loaders: {
   templates: () => Promise<N2Template[]>;
-  groups: () => Promise<SavedGroup[]>;
+  groups: () => Promise<SavedGroup[] | GroupCatalogData>;
   builtins: readonly N2Template[];
 }) {
   const templateData = (savedTemplates: N2Template[]): TemplateCatalogData => ({
@@ -135,8 +136,11 @@ export function createLibraryCatalogs(loaders: {
     async () => templateData(await loaders.templates()),
   );
   const groups = createCatalog<GroupCatalogData>(
-    () => ({ groups: [] }),
-    async () => ({ groups: await loaders.groups() }),
+    () => ({ groups: [], diagnostics: [] }),
+    async () => {
+      const result = await loaders.groups();
+      return Array.isArray(result) ? { groups: result, diagnostics: [] } : result;
+    },
   );
 
   return {
@@ -158,9 +162,9 @@ export function createLibraryCatalogs(loaders: {
     groupCatalog: {
       ...groups,
       /** Deep copy: mutating a native DTO cannot edit the cached group file. */
-      getDTOSnapshot(): CatalogSnapshot<{ groups: GroupDTO[] }> {
+      getDTOSnapshot(): CatalogSnapshot<{ groups: GroupDTO[]; diagnostics: string[] }> {
         const { data, ...state } = groups.getSnapshot();
-        return { ...state, data: { groups: data.groups.map((group) => ({
+        return { ...state, data: { diagnostics: [...data.diagnostics], groups: data.groups.map((group) => ({
           id: group.id,
           name: group.name,
           description: group.description,
@@ -174,17 +178,20 @@ export function createLibraryCatalogs(loaders: {
 }
 
 /**
- * Service owners must await their existing storage write, then await the matching
- * catalog.refresh(). All mounted React/native subscribers are notified. This
- * layer coordinates reads only: it does not serialize writes, validate mutation
- * revisions, lock other scenes, or watch external filesystem changes.
+ * Read cache only. Library mutations use libraryMutations.ts to serialize their
+ * write/refresh operations. Other store callers must still refresh after writes.
+ * Neither layer locks other scenes or watches external filesystem changes.
  *
  * Loader policy is unchanged: malformed saved types reject the load (observable
- * error with last-good data); saved groups skip invalid/unreadable entries, so
- * per-file partial-load diagnostics are not yet available here.
+ * error with last-good data); saved groups skip invalid/unreadable entries and
+ * expose partial-load diagnostics alongside the remaining entries.
  */
 export const { templateCatalog, groupCatalog } = createLibraryCatalogs({
   templates: loadSavedTemplates,
-  groups: loadSavedGroups,
+  groups: async () => {
+    const diagnostics: string[] = [];
+    const groups = await loadSavedGroups((issue) => diagnostics.push(issue));
+    return { groups, diagnostics };
+  },
   builtins: BUILTIN_ELEMENT_TEMPLATES,
 });

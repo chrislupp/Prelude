@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ThemeProvider } from "../context/ThemeContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
@@ -246,6 +246,34 @@ describe("GroupLibraryPanel", () => {
 
     expect(await screen.findByTestId("group-empty-pane")).toBeInTheDocument();
     expect(screen.getByText("Your group library needs the desktop app.")).toBeInTheDocument();
+  });
+
+  it("guards changing groups and keeps every field when discard is cancelled", async () => {
+    renderPanel(); await openFirst();
+    fireEvent.change(screen.getByTestId("group-name-input"), { target: { value: "Unsaved name" } });
+    fireEvent.change(screen.getByTestId("group-description-input"), { target: { value: "Unsaved description" } });
+    await openFirst("Trim");
+    expect(screen.getByTestId("discard-group-back-backdrop")).toBeInTheDocument();
+    await userEvent.click(screen.getByText("Cancel"));
+    expect(screen.getByTestId("group-name-input")).toHaveValue("Unsaved name");
+    expect(screen.getByTestId("group-description-input")).toHaveValue("Unsaved description");
+    await openFirst("Trim");
+    await userEvent.click(screen.getByTestId("confirm-discard-group-back-btn"));
+    expect(screen.getByTestId("group-name-input")).toHaveValue("Trim");
+  });
+
+  it("reports save rejection while preserving newer same-group edits (review P2)", async () => {
+    let reject!: (error: Error) => void;
+    updateSavedGroupMeta.mockImplementationOnce(() => new Promise<SavedGroup>((_resolve, no) => { reject = no; }));
+    renderPanel(); await openFirst();
+    fireEvent.change(screen.getByTestId("group-name-input"), { target: { value: "Captured" } });
+    fireEvent.click(screen.getByTestId("save-group-meta-btn"));
+    await waitFor(() => expect(updateSavedGroupMeta).toHaveBeenCalledOnce());
+    fireEvent.change(screen.getByTestId("group-name-input"), { target: { value: "Newer" } });
+    await act(async () => { reject(Error("disk full")); });
+    expect(screen.getByTestId("group-library-error")).toHaveTextContent("Could not write the group");
+    expect(screen.getByTestId("group-name-input")).toHaveValue("Newer");
+    expect(screen.getByTestId("group-unsaved-indicator")).toBeInTheDocument();
   });
 
   it("does not offer to edit an entry it cannot write", async () => {

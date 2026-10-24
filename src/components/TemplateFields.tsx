@@ -4,20 +4,10 @@
 import { useState } from "react";
 import { formatKey } from "../utils/shortcuts";
 
-export const TEMPLATE_TYPES = [
-  { value: "explicit", label: "Explicit Discipline" },
-  { value: "implicit", label: "Implicit Discipline" },
-  { value: "solver", label: "Solver" },
-  { value: "driver", label: "Driver" },
-  { value: "datablock", label: "Datablock" },
-];
-
-export interface TemplateValues {
-  name: string;
-  type: string;
-  inputs: string[];
-  outputs: string[];
-}
+import { TEMPLATE_TYPES } from "../application/templateValues";
+import type { TemplateValues } from "../application/templateValues";
+export { TEMPLATE_TYPES, isDuplicateTemplateName } from "../application/templateValues";
+export type { TemplateValues } from "../application/templateValues";
 
 interface TemplateFieldsProps {
   values: TemplateValues;
@@ -188,18 +178,5 @@ export default function TemplateFields({
         }}
       />
     </>
-  );
-}
-
-/** True when `name` collides with something in `taken`, ignoring `self`. */
-export function isDuplicateTemplateName(
-  name: string,
-  taken: readonly string[],
-  self?: string,
-): boolean {
-  const trimmed = name.trim().toLowerCase();
-  if (trimmed === "") return false;
-  return taken.some(
-    (existing) => existing.toLowerCase() === trimmed && existing.toLowerCase() !== self?.toLowerCase(),
   );
 }

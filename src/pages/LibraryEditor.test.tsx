@@ -193,7 +193,7 @@ describe("LibraryEditor", () => {
       expect(written.id).toBe("aero");
       expect(written.name).toBe("Aerodynamics");
       // The list is reloaded so the card reflects the new name.
-      expect(mockLoadSavedTemplates).toHaveBeenCalledTimes(2);
+      expect(mockLoadSavedTemplates).toHaveBeenCalledTimes(3);
     });
 
     it("clears the unsaved marker after saving", async () => {
@@ -374,6 +374,37 @@ describe("LibraryEditor", () => {
       expect(mockUpdateSavedTemplate).not.toHaveBeenCalled();
     });
 
+    it("reports a rejected save after newer edits to the same type (review P2)", async () => {
+      let reject!: (error: Error) => void;
+      mockUpdateSavedTemplate.mockImplementationOnce(() => new Promise<void>((_resolve, no) => { reject = no; }));
+      renderPage();
+      await selectCard("Aero");
+      fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Captured" } });
+      fireEvent.click(screen.getByTestId("save-library-type-btn"));
+      await waitFor(() => expect(mockUpdateSavedTemplate).toHaveBeenCalledOnce());
+      fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Newer" } });
+      await act(async () => { reject(Error("disk full")); });
+      expect(screen.getByTestId("library-error")).toHaveTextContent("Could not write the type");
+      expect(screen.getByTestId("template-name-input")).toHaveValue("Newer");
+      expect(screen.getByTestId("unsaved-indicator")).toBeInTheDocument();
+    });
+
+    it("keeps a late rejected save from publishing an error after unmount", async () => {
+      let reject!: (error: Error) => void;
+      mockUpdateSavedTemplate.mockImplementationOnce(() => new Promise<void>((_resolve, no) => { reject = no; }));
+      const view = renderPage();
+      await selectCard("Aero");
+      fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Captured" } });
+      fireEvent.click(screen.getByTestId("save-library-type-btn"));
+      await waitFor(() => expect(mockUpdateSavedTemplate).toHaveBeenCalledOnce());
+      view.unmount();
+      await act(async () => { reject(Error("late rejection")); });
+      renderPage();
+      await selectCard("Mass");
+      expect(screen.queryByTestId("library-error")).toBeNull();
+      expect(screen.getByTestId("template-name-input")).toHaveValue("Mass");
+    });
+
     it("Save blocks concurrent exits and repeated saves, and completion preserves edits made during I/O", async () => {
       let finish!: () => void;
       mockUpdateSavedTemplate.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
@@ -383,7 +414,7 @@ describe("LibraryEditor", () => {
       fireEvent.click(screen.getByTestId("save-library-type-btn"));
       fireEvent.click(screen.getByTestId("save-library-type-btn"));
       expect(await navigation.request({ kind: "back" })).toBe("blocked");
-      expect(mockUpdateSavedTemplate).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(mockUpdateSavedTemplate).toHaveBeenCalledTimes(1));
       fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Newer edit" } });
       await act(async () => { finish(); });
       expect(screen.getByTestId("template-name-input")).toHaveValue("Newer edit");
@@ -445,10 +476,10 @@ describe("LibraryEditor", () => {
     });
 
     it("duplicates into the library and selects the editable copy", async () => {
-      const copy = new N2Template("copy_id", `${builtin.name} (2)`, builtin.type);
+      const copy = new N2Template("copy_id", builtin.name, builtin.type);
       // The real helper writes the copy, so the next load must return it —
       // otherwise the pane rightly refuses to select an entry that isn't there.
-      mockDuplicateTemplateToLibrary.mockImplementation(async () => {
+      mockCreateSavedTemplate.mockImplementationOnce(async () => {
         saved = [copy];
         return copy;
       });
@@ -457,9 +488,9 @@ describe("LibraryEditor", () => {
 
       await userEvent.click(screen.getByTestId("duplicate-builtin-btn"));
 
-      expect(mockDuplicateTemplateToLibrary).toHaveBeenCalled();
+      expect(mockCreateSavedTemplate).toHaveBeenCalled();
       await waitFor(() => expect(screen.getByTestId("edit-pane")).toBeInTheDocument());
-      expect(screen.getByTestId("template-name-input")).toHaveValue(`${builtin.name} (2)`);
+      expect(screen.getByTestId("template-name-input")).toHaveValue(builtin.name);
     });
   });
 

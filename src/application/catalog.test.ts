@@ -256,3 +256,17 @@ it("exposes detached plain DTOs, including template ports, saved IDs and nested 
   expect(types.data.savedTemplates[0].inputs).toEqual(["in", "native edit"]);
   expect(groups.data.groups[0].json.disciplines[0].name).toBe("Good");
 });
+
+it("publishes detached partial group-load diagnostics and retains them after read failure", async () => {
+  let fail = false;
+  const catalogs = createLibraryCatalogs({
+    templates: async () => [], builtins: [],
+    groups: async () => { if (fail) throw Error("unavailable"); return { groups: [group("Good")], diagnostics: ["Skipped invalid saved group broken.json"] }; },
+  });
+  await catalogs.groupCatalog.load();
+  const dto = catalogs.groupCatalog.getDTOSnapshot();
+  expect(dto.data.diagnostics).toEqual(["Skipped invalid saved group broken.json"]);
+  dto.data.diagnostics.push("tampered");
+  fail = true; await catalogs.groupCatalog.refresh();
+  expect(catalogs.groupCatalog.getDTOSnapshot()).toMatchObject({ status: "error", error: "unavailable", data: { diagnostics: ["Skipped invalid saved group broken.json"] } });
+});

@@ -18,13 +18,13 @@ const refreshTemplates = async () => (await templateCatalog.refresh()).savedTemp
  * present the same catalog. Without host file storage the saved half is empty.
  */
 export function useTemplateLibrary() {
-  const { data } = useSyncExternalStore(templateCatalog.subscribe, templateCatalog.getSnapshot);
+  const { data, status, error, revision } = useSyncExternalStore(templateCatalog.subscribe, templateCatalog.getSnapshot);
 
   useEffect(() => {
     void templateCatalog.load();
   }, []);
 
-  return { ...data, refresh: refreshTemplates };
+  return { ...data, status, error, revision, refresh: refreshTemplates };
 }
 
 export type ElementTypeSource = "diagram" | LibrarySource;

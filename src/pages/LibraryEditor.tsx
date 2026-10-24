@@ -1,266 +1,57 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from "react";
-import type { Dispatch, SetStateAction } from "react";
-import { useNavigation, useNavigationGuard } from "../context/NavigationContext";
+import { useEffect } from "react";
+import { useNavigation } from "../context/NavigationContext";
 import TemplateCard from "../components/TemplateCard";
-import TemplateFields, { isDuplicateTemplateName } from "../components/TemplateFields";
+import TemplateFields from "../components/TemplateFields";
 import type { TemplateValues } from "../components/TemplateFields";
 import ConfirmDialog from "../components/ConfirmDialog";
 import TypeFilterHeader, { ColumnHeading } from "../components/TypeFilterHeader";
-import type { TypeTab } from "../components/TypeFilterHeader";
 import GroupLibraryPanel from "../components/GroupLibraryPanel";
-import { useTemplateLibrary, filterLibrary } from "../hooks/useTemplateLibrary";
-import type { LibraryEntry } from "../hooks/useTemplateLibrary";
-import {
-  updateSavedTemplate,
-  createSavedTemplate,
-  deleteSavedTemplate,
-  duplicateTemplateToLibrary,
-} from "../utils/savedTemplates";
+import { useLibraryController } from "../application/libraryReact";
+import { libraryTargetRevision } from "../application/library";
+import type { LibrarySection, LibraryTransition, LibraryTypeFilter } from "../application/library";
+import type { LibrarySource, TemplateDTO } from "../application/catalog";
 import { elementTypeLabel } from "../utils/elementTypeLabels";
-import { hasFileStorage } from "../utils/desktop";
 import { formatKey } from "../utils/shortcuts";
-import { N2Template } from "mdo-n2";
 
-/** Which half of the library is open. */
-type LibraryTab = "types" | "groups";
-
-const TABS: { id: LibraryTab; label: string }[] = [
+const TABS: { id: LibrarySection; label: string }[] = [
   { id: "types", label: "Element Types" },
   { id: "groups", label: "Groups" },
 ];
 
-/** What the right pane is showing. */
-type Selection =
-  | { kind: "saved"; id: string }
-  | { kind: "builtin"; id: string }
-  | { kind: "new" }
-  | null;
-
-const EMPTY: TemplateValues = { name: "", type: "explicit", inputs: [], outputs: [] };
-
-const toValues = (t: N2Template): TemplateValues => ({
-  name: t.name,
-  type: t.type,
-  inputs: [...t.inputs],
-  outputs: [...t.outputs],
-});
-
-function sameValues(a: TemplateValues, b: TemplateValues): boolean {
-  return (
-    a.name === b.name &&
-    a.type === b.type &&
-    a.inputs.length === b.inputs.length &&
-    a.outputs.length === b.outputs.length &&
-    a.inputs.every((v, i) => v === b.inputs[i]) &&
-    a.outputs.every((v, i) => v === b.outputs[i])
-  );
-}
-
-/** Advance draft identity synchronously, before React publishes the next render. */
-function useDraftState<T>(initial: T, revision: { current: number }): [T, Dispatch<SetStateAction<T>>, () => T] {
-  const [value, setValue] = useState(initial);
-  const latest = useRef(initial);
-  const set = useCallback<Dispatch<SetStateAction<T>>>((next) => {
-    revision.current++;
-    latest.current = typeof next === "function" ? (next as (previous: T) => T)(latest.current) : next;
-    setValue(latest.current);
-  }, [revision]);
-  const read = useCallback(() => latest.current, []);
-  return [value, set, read];
-}
-
-/**
- * Everything the user has saved for reuse, without a diagram open: the element
- * type catalog, and the groups saved out of diagrams.
- *
- * One screen with two halves rather than two screens, because "my library" is
- * one idea — and both halves are the same two columns, the catalog on the left
- * and the selected entry on the right.
- */
 export default function LibraryEditor() {
   const navigation = useNavigation();
-  const revisionRef = useRef(0);
-  const { savedTemplates, library, refresh } = useTemplateLibrary();
-  const [typeTab, setTypeTab] = useState<TypeTab>("all");
-  const [search, setSearch] = useState("");
-  const [selection, setSelection, readSelection] = useDraftState<Selection>(null, revisionRef);
-  const [draft, setDraft, readDraft] = useDraftState<TemplateValues>(EMPTY, revisionRef);
-  const [baseline, setBaseline, readBaseline] = useDraftState<TemplateValues>(EMPTY, revisionRef);
-  const [tab, setTab, readTab] = useDraftState<LibraryTab>("types", revisionRef);
-  const [groupsDirty, setGroupsDirty, readGroupsDirty] = useDraftState(false, revisionRef);
-  const [confirmDeleteId, setConfirmDeleteId, readConfirmDeleteId] = useDraftState<{ id: string; name: string } | null>(null, revisionRef);
-  const [pending, setPending] = useState<{ settle: (approved: boolean) => void; isCurrent: () => boolean } | null>(null);
-  const pendingRef = useRef(pending);
-  const savingRef = useRef(false);
-  const mountedRef = useRef(false);
-  const [error, setError] = useState<string | null>(null);
-  const editable = hasFileStorage();
-
-  const visible = useMemo(() => filterLibrary(library, typeTab, search), [library, typeTab, search]);
-
-  const selected = useMemo<LibraryEntry | null>(() => {
-    if (!selection || selection.kind === "new") return null;
-    return library.find((e) => e.source === selection.kind && e.template.id === selection.id) ?? null;
-  }, [selection, library]);
-
-  // A saved entry that vanished (deleted elsewhere) must not strand the pane.
-  useEffect(() => {
-    if (selection && selection.kind !== "new" && !selected) setSelection(null);
-  }, [selection, selected]);
-
-  const typesDirty = selection !== null && !sameValues(draft, baseline);
-  const dirty = tab === "types" ? typesDirty : groupsDirty;
-  const isDirty = () => readTab() === "types"
-    ? readSelection() !== null && !sameValues(readDraft(), readBaseline())
-    : readGroupsDirty();
-
-  const otherNames = useMemo(
-    () =>
-      savedTemplates
-        .filter((t) => !(selection?.kind === "saved" && t.id === selection.id))
-        .map((t) => t.name),
-    [savedTemplates, selection],
-  );
-  const duplicateName = isDuplicateTemplateName(draft.name, otherNames);
-  const canSave = editable && draft.name.trim() !== "" && !duplicateName && typesDirty;
-  const showPending = (next: typeof pending) => {
-    pendingRef.current = next;
-    setPending(next);
+  const { service, state } = useLibraryController(undefined, navigation);
+  const { section: tab, selection, typeFilter: typeTab, typeSearch: search, visibleTypes: visible, writable: editable, error } = state;
+  const draft = state.typeDraft?.values ?? { name: "", type: "explicit", inputs: [], outputs: [] };
+  const selected = state.types.data.library.find((e) => e.source === selection?.kind && e.template.id === (selection && "id" in selection ? selection.id : null)) ?? null;
+  const dirty = tab === "types" ? !!state.typeDraft?.dirty : !!state.groupDraft?.dirty;
+  const duplicateName = !!state.typeDraft?.duplicateName;
+  const canSave = state.canSaveType;
+  const pending = state.decision?.kind === "discard" ? state.decision : null;
+  const confirmDeleteId = state.decision?.kind === "delete" && state.decision.section === "types" ? state.decision : null;
+  const change = (intent: LibraryTransition) => service.command({ kind: "transition", expectedRevision: service.getSnapshot().intentRevision, intent });
+  const setSearch = (search: string) => service.command({ kind: "filterTypes", filter: service.getSnapshot().typeFilter, search });
+  const setTypeTab = (filter: LibraryTypeFilter) => service.command({ kind: "filterTypes", filter, search: service.getSnapshot().typeSearch });
+  const setDraft = (values: TemplateValues) => {
+    const d = service.getSnapshot().typeDraft;
+    if (d) service.command({ kind: "editType", draftId: d.id, expectedRevision: d.revision, values });
   };
-  useLayoutEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      pendingRef.current?.settle(false);
-      pendingRef.current = null;
-    };
-  }, []);
-
-  useNavigationGuard("library", {
-    revision: () => revisionRef.current,
-    blocked: () => savingRef.current || !!readConfirmDeleteId() || pendingRef.current !== null,
-    decide: ({ isCurrent }) => {
-      if (!isDirty()) return true;
-      return new Promise<boolean>((resolve) => {
-        showPending({ settle: resolve, isCurrent });
-      });
-    },
-  });
-
-  /** Selection changes are gated so a dirty draft is never silently dropped. */
-  const guard = (change: () => void) => {
-    if (savingRef.current || pendingRef.current || readConfirmDeleteId() || navigation.getSnapshot().busy) return;
-    if (isDirty()) {
-      const captured = revisionRef.current;
-      showPending({
-        isCurrent: () => mountedRef.current && revisionRef.current === captured,
-        settle: (approved) => {
-          if (!approved) return;
-          setBaseline(readDraft());
-          setGroupsDirty(false);
-          change();
-        },
-      });
-    }
-    else change();
+  const actOnDraft = (kind: "save" | "delete" | "duplicate" | "revert") => {
+    const d = service.getSnapshot().typeDraft;
+    if (d) void service.command({ kind, section: "types", draftId: d.id, expectedRevision: d.revision });
   };
-
-  const openEntry = (entry: LibraryEntry) =>
-    guard(() => {
-      const values = toValues(entry.template);
-      setSelection({ kind: entry.source, id: entry.template.id });
-      setDraft(values);
-      setBaseline(values);
-      setError(null);
-    });
-
-  const startNew = () =>
-    guard(() => {
-      setSelection({ kind: "new" });
-      setDraft(EMPTY);
-      setBaseline(EMPTY);
-      setError(null);
-    });
-
-  const closePane = () =>
-    guard(() => {
-      setSelection(null);
-      setDraft(EMPTY);
-      setBaseline(EMPTY);
-      setError(null);
-    });
-
-  const handleSave = async () => {
-    const selection = readSelection();
-    const draft = readDraft();
-    const names = savedTemplates.filter((t) => !(selection?.kind === "saved" && t.id === selection.id)).map((t) => t.name);
-    if (!editable || !selection || !draft.name.trim() || isDuplicateTemplateName(draft.name, names) || !isDirty() ||
-      savingRef.current || pendingRef.current || readConfirmDeleteId() || navigation.getSnapshot().busy) return;
-    savingRef.current = true;
-    const captured = revisionRef.current;
-    const isCurrent = () => mountedRef.current && revisionRef.current === captured;
-    const isSameSelection = () => mountedRef.current && readSelection() === selection;
-    const values = { ...draft, name: draft.name.trim() };
-    try {
-      if (selection.kind === "saved") {
-        const tmpl = new N2Template(selection.id, values.name, values.type);
-        tmpl.inputs = [...values.inputs];
-        tmpl.outputs = [...values.outputs];
-        await updateSavedTemplate(tmpl);
-        if (!isSameSelection()) return;
-        if (isCurrent()) setDraft(values);
-        setBaseline(values);
-      } else {
-        const created = await createSavedTemplate(values, savedTemplates);
-        if (!isSameSelection()) return;
-        if (isCurrent()) setDraft(values);
-        setSelection({ kind: "saved", id: created.id });
-        setBaseline(values);
-      }
-      setError(null);
-      await refresh();
-    } catch (e) {
-      if (!isCurrent()) return;
-      console.error("Failed to save the type:", e);
-      setError("Could not write the type to your library.");
-    } finally {
-      savingRef.current = false;
-    }
+  const resolve = (approve: boolean) => {
+    if (state.decision) void service.command({ kind: "resolveDecision", decisionId: state.decision.id, approve });
   };
-
-  const handleDelete = async () => {
-    if (!confirmDeleteId) return;
-    try {
-      await deleteSavedTemplate(confirmDeleteId.id);
-      setSelection(null);
-      setDraft(EMPTY);
-      setBaseline(EMPTY);
-      await refresh();
-    } catch (e) {
-      console.error("Failed to delete the type:", e);
-      setError("Could not remove the type from your library.");
-    }
-    setConfirmDeleteId(null);
-  };
-
-  const handleDuplicate = async (template: N2Template) => {
-    try {
-      const copy = await duplicateTemplateToLibrary(template, savedTemplates);
-      await refresh();
-      if (copy) {
-        const values = toValues(copy);
-        setSelection({ kind: "saved", id: copy.id });
-        setDraft(values);
-        setBaseline(values);
-      }
-    } catch (e) {
-      console.error("Failed to duplicate the type:", e);
-      setError("Could not copy the type into your library.");
-    }
-  };
+  const openEntry = (entry: { source: LibrarySource; template: TemplateDTO }) => change({ kind: "selectType", target: { id: entry.template.id, source: entry.source, revision: libraryTargetRevision(entry.template) } });
+  const startNew = () => change({ kind: "newType" });
+  const closePane = () => change({ kind: "closeType" });
+  const handleSave = () => actOnDraft("save");
+  const handleDuplicate = () => actOnDraft("duplicate");
+  const handleDelete = () => resolve(true);
 
   // Escape leaves for Home, unless a dialog is open or there are edits to lose.
   useEffect(() => {
@@ -345,7 +136,7 @@ export default function LibraryEditor() {
           })}
           <div className="mt-5 border-t border-chrome-700 pt-4">
             <button
-              onClick={() => handleDuplicate(tmpl)}
+              onClick={() => handleDuplicate()}
               disabled={!editable}
               title={editable ? "Make an editable copy of this built-in type" : "Available in the desktop app"}
               className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
@@ -379,10 +170,7 @@ export default function LibraryEditor() {
             {selection.kind === "new" ? "Create" : "Save"}
           </button>
           <button
-            onClick={() => {
-              setDraft(baseline);
-              setError(null);
-            }}
+            onClick={() => actOnDraft("revert")}
             disabled={!dirty}
             title="Discard unsaved changes to this type"
             className="rounded-md px-3 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100 disabled:cursor-not-allowed disabled:opacity-50"
@@ -392,7 +180,7 @@ export default function LibraryEditor() {
           </button>
           {selection.kind === "saved" && (
             <button
-              onClick={() => setConfirmDeleteId({ id: selection.id, name: baseline.name })}
+              onClick={() => actOnDraft("delete")}
               title="Delete this type from your library"
               className="ml-auto rounded-md px-3 py-2 text-sm text-red-400 hover:bg-red-500/15"
               data-testid="delete-library-type-btn"
@@ -426,7 +214,7 @@ export default function LibraryEditor() {
                 key={t.id}
                 role="tab"
                 aria-selected={tab === t.id}
-                onClick={() => guard(() => setTab(t.id))}
+                onClick={() => change({ kind: "section", section: t.id })}
                 title={`Show your saved ${t.label.toLowerCase()}`}
                 className={`whitespace-nowrap rounded-md px-3 py-1 text-xs transition-colors ${
                   tab === t.id
@@ -449,7 +237,10 @@ export default function LibraryEditor() {
         </button>
       </div>
 
-      {tab === "groups" && <GroupLibraryPanel onDirtyChange={setGroupsDirty} />}
+      {(error || state.types.error || state.groups.error) && (
+        <p role="alert" className="px-5 py-2 text-xs text-red-400">{error ?? state.types.error ?? state.groups.error}</p>
+      )}
+      {tab === "groups" && <GroupLibraryPanel service={service} sharedDecisions />}
 
       {tab === "types" && (
       <div className="flex min-h-0 flex-1 flex-col">
@@ -557,7 +348,7 @@ export default function LibraryEditor() {
           title="Delete Saved Type"
           message={`This will permanently remove "${confirmDeleteId.name}" from your library.`}
           confirmLabel="Delete"
-          onCancel={() => setConfirmDeleteId(null)}
+          onCancel={() => resolve(false)}
           onConfirm={handleDelete}
           backdropTestId="delete-library-confirm-backdrop"
           confirmTestId="confirm-delete-library-btn"
@@ -569,19 +360,8 @@ export default function LibraryEditor() {
           title="Discard changes?"
           message={`This ${tab === "types" ? "type" : "group"} has edits that have not been saved. Leaving now loses them.`}
           confirmLabel="Discard"
-          onCancel={() => {
-            if (pendingRef.current !== pending) return;
-            const decision = pending;
-            showPending(null);
-            decision?.settle(false);
-          }}
-          onConfirm={() => {
-            if (pendingRef.current !== pending) return;
-            const decision = pending;
-            const approved = decision?.isCurrent() ?? false;
-            showPending(null);
-            decision?.settle(approved);
-          }}
+          onCancel={() => resolve(false)}
+          onConfirm={() => resolve(true)}
           backdropTestId="discard-changes-backdrop"
           confirmTestId="confirm-discard-btn"
         />

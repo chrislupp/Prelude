@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect } from "react";
 import type { N2DisciplineInput } from "mdo-n2";
 import GroupCard from "./GroupCard";
 import GroupPreview from "./GroupPreview";
 import ConfirmDialog from "./ConfirmDialog";
 import FilterSearch from "./FilterSearch";
 import { ColumnHeading } from "./TypeFilterHeader";
-import { useGroupLibrary, filterGroups } from "../hooks/useGroupLibrary";
-import { deleteSavedGroup, isDuplicateGroupName, updateSavedGroupMeta } from "../utils/savedGroups";
+import { useLibraryController } from "../application/libraryReact";
+import { libraryTargetRevision } from "../application/library";
+import type { LibraryService, GroupValues } from "../application/library";
 import type { SavedGroup } from "../utils/savedGroups";
 import { elementTypeLabel } from "../utils/elementTypeLabels";
-import { hasFileStorage } from "../utils/desktop";
 
 interface GroupLibraryPanelProps {
-  /**
-   * Reports unsaved edits upward, so the screen around this panel can gate
-   * leaving it. The panel is unmounted when the user leaves, which is what
-   * discards the draft — there is nothing to reset here.
-   */
+  service?: LibraryService;
+  sharedDecisions?: boolean;
+  /** Compatibility only; guard authority synchronously reads the shared service. */
   onDirtyChange?: (dirty: boolean) => void;
 }
 
@@ -52,86 +50,40 @@ function MemberList({ discs, depth = 0 }: { discs: N2DisciplineInput[]; depth?: 
  * placing it in a diagram and saving it again — a structural editor here would
  * be a second, weaker N2 canvas, and the real one is one click away.
  */
-export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelProps) {
-  const { groups, refresh } = useGroupLibrary();
-  const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [draft, setDraft] = useState({ name: "", description: "" });
-  const [baseline, setBaseline] = useState({ name: "", description: "" });
-  const [confirmDelete, setConfirmDelete] = useState<SavedGroup | null>(null);
-  const [confirmBack, setConfirmBack] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const editable = hasFileStorage();
-
-  const visible = useMemo(() => filterGroups(groups, search), [groups, search]);
-  const selected = useMemo(
-    () => groups.find((g) => g.id === selectedId) ?? null,
-    [groups, selectedId],
-  );
-
-  // An entry that vanished (deleted elsewhere) must not strand the pane.
+export default function GroupLibraryPanel({ service: injected, onDirtyChange, sharedDecisions = false }: GroupLibraryPanelProps) {
+  const { service, state } = useLibraryController(injected);
+  const { groupSearch: search, groupSelection: selectedId, visibleGroups: visible, writable: editable, error } = state;
+  const groups = state.groups.data.groups;
+  const selected = state.selectedGroup;
+  const draft = state.groupDraft?.values ?? { name: "", description: "" };
+  const dirty = !!state.groupDraft?.dirty;
+  const duplicateName = !!state.groupDraft?.duplicateName;
+  const canSave = state.canSaveGroup;
+  const confirmDelete = state.decision?.kind === "delete" && state.decision.section === "groups" ? state.decision : null;
+  const confirmBack = !sharedDecisions && state.decision?.kind === "discard" && state.decision.section === "groups";
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+  // Standalone compatibility: the enclosing Library normally owns section changes.
   useEffect(() => {
-    if (selectedId && !selected) setSelectedId(null);
-  }, [selectedId, selected]);
-
-  const dirty =
-    selected !== null && (draft.name !== baseline.name || draft.description !== baseline.description);
-
-  useEffect(() => {
-    onDirtyChange?.(dirty);
-  }, [dirty, onDirtyChange]);
-
-  const duplicateName = isDuplicateGroupName(draft.name, groups, selectedId ?? undefined);
-  const canSave = editable && draft.name.trim() !== "" && !duplicateName && dirty;
-
-  const open = (group: SavedGroup) => {
-    const values = { name: group.name, description: group.description };
-    setSelectedId(group.id);
-    setDraft(values);
-    setBaseline(values);
-    setError(null);
+    if (!injected && state.section !== "groups") service.command({ kind: "transition", expectedRevision: service.getSnapshot().intentRevision, intent: { kind: "section", section: "groups" } });
+  }, [service, injected, state.section]);
+  const setSearch = (search: string) => service.command({ kind: "searchGroups", search });
+  const setDraft = (values: GroupValues) => {
+    const d = service.getSnapshot().groupDraft;
+    if (d) service.command({ kind: "editGroup", draftId: d.id, expectedRevision: d.revision, values });
   };
-
-  /** Back to the list, below md where the editor has the whole width. */
-  const close = () => {
-    setSelectedId(null);
-    setDraft({ name: "", description: "" });
-    setBaseline({ name: "", description: "" });
-    setError(null);
+  const actOnDraft = (kind: "save" | "delete" | "revert") => {
+    const d = service.getSnapshot().groupDraft;
+    if (d) void service.command({ kind, section: "groups", draftId: d.id, expectedRevision: d.revision });
   };
-  const back = () => (dirty ? setConfirmBack(true) : close());
-
-  // Below md the two panes take turns at full width, as Home stacks its own
+  const resolve = (approve: boolean) => {
+    if (state.decision) void service.command({ kind: "resolveDecision", decisionId: state.decision.id, approve });
+  };
+  const open = (group: SavedGroup) => service.command({ kind: "transition", expectedRevision: service.getSnapshot().intentRevision, intent: { kind: "selectGroup", target: { id: group.id, source: "saved", revision: libraryTargetRevision(group) } } });
+  const back = () => service.command({ kind: "transition", expectedRevision: service.getSnapshot().intentRevision, intent: { kind: "closeGroup" } });
+  const handleSave = () => actOnDraft("save");
+  const handleDelete = () => resolve(true);
   const listHidden = selected ? "max-md:hidden" : "";
   const editorHidden = selected ? "" : "max-md:hidden";
-
-  const handleSave = async () => {
-    if (!canSave || !selected) return;
-    const values = { name: draft.name.trim(), description: draft.description.trim() };
-    try {
-      await updateSavedGroupMeta(selected, values.name, values.description);
-      setDraft(values);
-      setBaseline(values);
-      setError(null);
-      await refresh();
-    } catch (e) {
-      console.error("Failed to save the group:", e);
-      setError("Could not write the group to your library.");
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!confirmDelete) return;
-    try {
-      await deleteSavedGroup(confirmDelete.id);
-      setSelectedId(null);
-      await refresh();
-    } catch (e) {
-      console.error("Failed to delete the group:", e);
-      setError("Could not remove the group from your library.");
-    }
-    setConfirmDelete(null);
-  };
 
   const renderPane = () => {
     if (!selected) {
@@ -174,7 +126,7 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
           id="group-name"
           type="text"
           value={draft.name}
-          onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+          onChange={(e) => setDraft({ ...draft, name: e.target.value })}
           disabled={!editable}
           className={`w-full rounded-md border bg-chrome-950 px-3 py-2 text-sm text-chrome-100 focus:outline-none focus:ring-1 disabled:opacity-60 ${
             duplicateName
@@ -196,7 +148,7 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
           id="group-description"
           type="text"
           value={draft.description}
-          onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
+          onChange={(e) => setDraft({ ...draft, description: e.target.value })}
           disabled={!editable}
           placeholder="e.g. Aero and structures, coupled"
           className="mb-4 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 disabled:opacity-60"
@@ -232,10 +184,7 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
             Save
           </button>
           <button
-            onClick={() => {
-              setDraft(baseline);
-              setError(null);
-            }}
+            onClick={() => actOnDraft("revert")}
             disabled={!dirty}
             title="Discard unsaved changes to this group"
             className="rounded-md px-3 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100 disabled:cursor-not-allowed disabled:opacity-50"
@@ -244,7 +193,7 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
             Revert
           </button>
           <button
-            onClick={() => setConfirmDelete(selected)}
+            onClick={() => actOnDraft("delete")}
             disabled={!editable}
             title={editable ? "Delete this group from your library" : "Available in the desktop app"}
             className="ml-auto rounded-md px-3 py-2 text-sm text-red-400 hover:bg-red-500/15 disabled:cursor-not-allowed disabled:opacity-50"
@@ -302,6 +251,8 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
         </div>
       </div>
 
+      {state.groups.data.diagnostics.map((issue) => <p key={issue} role="status" className="px-5 py-2 text-xs text-chrome-400">{issue}</p>)}
+      {state.groups.error && <p role="alert" className="px-5 py-2 text-xs text-red-400">{state.groups.error}</p>}
       <div className="flex min-h-0 flex-1">
         <div
           className={`w-full overflow-y-auto border-chrome-700 px-5 py-4 md:w-1/2 md:border-r ${listHidden}`}
@@ -344,11 +295,8 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
           title="Discard changes?"
           message="This group has edits that have not been saved. Leaving now loses them."
           confirmLabel="Discard"
-          onCancel={() => setConfirmBack(false)}
-          onConfirm={() => {
-            setConfirmBack(false);
-            close();
-          }}
+          onCancel={() => resolve(false)}
+          onConfirm={() => resolve(true)}
           backdropTestId="discard-group-back-backdrop"
           confirmTestId="confirm-discard-group-back-btn"
         />
@@ -359,7 +307,7 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
           title="Delete Saved Group"
           message={`This will permanently remove "${confirmDelete.name}" from your library. Diagrams it was placed in keep their copy.`}
           confirmLabel="Delete"
-          onCancel={() => setConfirmDelete(null)}
+          onCancel={() => resolve(false)}
           onConfirm={handleDelete}
           backdropTestId="delete-group-confirm-backdrop"
           confirmTestId="confirm-delete-group-btn"

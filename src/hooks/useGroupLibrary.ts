@@ -16,13 +16,13 @@ const refreshGroups = async () => (await groupCatalog.refresh()).groups;
  * storage the list is empty.
  */
 export function useGroupLibrary() {
-  const { data } = useSyncExternalStore(groupCatalog.subscribe, groupCatalog.getSnapshot);
+  const { data, status, error, revision } = useSyncExternalStore(groupCatalog.subscribe, groupCatalog.getSnapshot);
 
   useEffect(() => {
     void groupCatalog.load();
   }, []);
 
-  return { groups: data.groups, refresh: refreshGroups };
+  return { groups: data.groups, diagnostics: data.diagnostics, status, error, revision, refresh: refreshGroups };
 }
 
 /** Narrows the library to a name or description query. */

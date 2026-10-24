@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Bug Fixes
 
 - Editor command adapters can read Undo and Redo availability immediately after a change, before React renders, preventing stale native command states.
+- Library editing now uses shared type and group controllers with guarded draft transitions, serialized writes, and explicit refresh failures. Save errors remain visible after newer edits to the same entry, while late completions preserve newer drafts and cannot affect an unmounted editor.
 
 - Restoring unsaved changes now installs the recovered diagram before deleting its original snapshot, preventing route changes during cleanup from losing the recovery. Cancelled restores and failed backup copies retain the original snapshot.
 - Library consumers now share refreshed type and group catalogs, ignore stale loads, and retain the last successful catalog when a refresh fails. Revisioned status and detached snapshots prepare the shared state for native presentation.
