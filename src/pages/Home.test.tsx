@@ -9,6 +9,8 @@ import { MemoryRouter, Routes, Route, useNavigate } from "react-router";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
 import { ThemeProvider, useTheme } from "../context/ThemeContext";
+import type { DiagramJSON } from "../utils/diagramFile";
+import * as diagnostics from "../utils/diagnostics";
 
 // The recent list is host-backed and empty on the web bridge jsdom resolves to,
 // so it is stood in for here. Everything else in the module stays real.
@@ -22,8 +24,8 @@ const recent = vi.hoisted(() => ({
 
 const recovery = vi.hoisted(() => ({
   list: [] as unknown[],
-  write: vi.fn(async () => {}),
-  discard: vi.fn(async () => {}),
+  write: vi.fn<(diagram: DiagramJSON, path: string | null) => Promise<void>>(async () => {}),
+  discard: vi.fn<(id: string) => Promise<void>>(async () => {}),
 }));
 
 vi.mock("../utils/recovery", () => ({
@@ -113,8 +115,8 @@ beforeEach(() => {
   localStorage.clear();
   recent.list = [];
   recovery.list = [];
-  recovery.write.mockClear();
-  recovery.discard.mockClear();
+  recovery.write.mockReset().mockResolvedValue(undefined);
+  recovery.discard.mockReset().mockResolvedValue(undefined);
   recent.peek.mockReset();
   pageDiagram = null;
 });
@@ -163,6 +165,128 @@ describe("Home recovery", () => {
     await screen.findByTestId("diagram-page");
     expect(pageDiagram!.filePath).toBeNull();
     expect(pageDiagram!.dirty).toBe(true);
+  });
+
+  it("installs the recovered document before source deletion starts and never replaces a later document", async () => {
+    const entry = snapshot("/d/wing.json");
+    const copies = new Map<string, DiagramJSON>([[entry.id, entry.diagram]]);
+    const deletion = deferred<void>();
+    const atDeletion: ReturnType<typeof context.captureDocumentSnapshot>[] = [];
+    const dirtyAtDeletion: boolean[] = [];
+    recovery.list = [entry];
+    recent.peek.mockResolvedValue({ path: entry.filePath, content: "{}" });
+    recovery.write.mockImplementation(async (diagram) => { copies.set("current-session", diagram); });
+    recovery.discard.mockImplementation(async (id) => {
+      // Context exposes synchronous snapshots even before React rerenders.
+      atDeletion.push(context.captureDocumentSnapshot());
+      dirtyAtDeletion.push(context.getDocumentState()!.dirty);
+      await deletion.promise;
+      copies.delete(id);
+    });
+    renderHome();
+    fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    await waitFor(() => expect(recovery.discard).toHaveBeenCalledWith(entry.id));
+    expect(atDeletion[0]).not.toBeNull();
+    expect(JSON.parse(atDeletion[0]!.content).disciplines).toMatchObject(entry.diagram.disciplines);
+    expect(atDeletion[0]!.filePath).toBe(entry.filePath);
+    expect(dirtyAtDeletion).toEqual([true]);
+    // Navigation must not wait for removal. Leaving the route now retains the
+    // recovered document in context, even if another backup takes its slot.
+    expect(screen.getByTestId("diagram-page")).toBeInTheDocument();
+    act(() => go("/library"));
+    expect(context.n2Data!.disciplines.map((d) => d.id)).toEqual(["aero"]);
+    const accepted = context.captureDocumentSnapshot()!;
+    const newer = new N2Data();
+    act(() => {
+      context.setN2Data(newer);
+      context.markUnsaved();
+      context.setFilePath("/d/newer.json");
+    });
+    const current = context.captureDocumentSnapshot()!;
+    await recovery.write(JSON.parse(current.content), current.filePath);
+    await act(async () => deletion.resolve());
+    expect(copies.has(entry.id)).toBe(false);
+    expect(copies.get("current-session")!.disciplines).toEqual([]);
+    expect(JSON.parse(accepted.content).disciplines).toMatchObject(entry.diagram.disciplines);
+    expect(context.n2Data).toBe(newer);
+    expect(context.filePath).toBe("/d/newer.json");
+    expect(context.revision).toBe(current.revision);
+    expect(screen.getByTestId("library-page")).toBeInTheDocument();
+  });
+
+  it.each(["success", "failure"])("retains the source when Home leaves during a copy that ends in %s", async (outcome) => {
+    const entry = snapshot(null);
+    const copies = new Map<string, DiagramJSON>([[entry.id, entry.diagram]]);
+    const copy = deferred<void>();
+    recovery.list = [entry];
+    recovery.write.mockImplementation(async (diagram) => { copies.set("current-session", diagram); });
+    recovery.write.mockImplementationOnce(async (diagram) => {
+      await copy.promise;
+      copies.set("current-session", diagram);
+    });
+    renderHome();
+    fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    await waitFor(() => expect(recovery.write).toHaveBeenCalledTimes(1));
+    act(() => go("/library"));
+    const newer = new N2Data();
+    act(() => {
+      context.setN2Data(newer);
+      context.markUnsaved();
+      context.setFilePath("/d/newer.json");
+      go("/");
+    });
+    const current = context.captureDocumentSnapshot()!;
+    await act(async () => {
+      if (outcome === "success") copy.resolve();
+      else copy.reject(new Error("copy failed"));
+    });
+    // A later flush overwrites this session's only slot. Cancellation must
+    // therefore retain the original, rather than depend on the carried copy.
+    await recovery.write(JSON.parse(current.content), current.filePath);
+    expect(copies.get("current-session")!.disciplines).toEqual([]);
+    expect(copies.get(entry.id)).toEqual(entry.diagram);
+    expect(recovery.discard).not.toHaveBeenCalled();
+    expect(context.n2Data).toBe(newer);
+    expect(context.filePath).toBe("/d/newer.json");
+    expect(context.revision).toBe(current.revision);
+    expect(screen.getByTestId("home-root")).toBeInTheDocument();
+    expect(screen.queryByTestId("error-dialog")).toBeNull();
+  });
+
+  it("restores in memory without deleting the source when carrying forward fails", async () => {
+    recovery.list = [snapshot(null)];
+    recovery.write.mockRejectedValueOnce(new Error("storage full"));
+    renderHome(() => {});
+    fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    await screen.findByTestId("diagram-page");
+    expect(pageDiagram!.n2Data!.disciplines.map((d) => d.id)).toEqual(["aero"]);
+    expect(pageDiagram!.dirty).toBe(true);
+    expect(recovery.discard).not.toHaveBeenCalled();
+  });
+
+  it("keeps the restored document when source deletion fails", async () => {
+    recovery.list = [snapshot(null)];
+    recovery.discard.mockRejectedValueOnce(new Error("removal failed"));
+    renderHome(() => {});
+    fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    await screen.findByTestId("diagram-page");
+    expect(pageDiagram!.n2Data!.disciplines.map((d) => d.id)).toEqual(["aero"]);
+    expect(pageDiagram!.dirty).toBe(true);
+    expect(screen.queryByTestId("error-dialog")).toBeNull();
+  });
+
+  it("retains the source and current document if recovery diagnostics fail", async () => {
+    recovery.list = [snapshot(null)];
+    const dropped = vi.spyOn(diagnostics, "droppedConnections").mockImplementationOnce(() => { throw new Error("diagnostics failed"); });
+    try {
+      renderHome();
+      const before = context.captureDocumentSnapshot();
+      fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
+      await screen.findByTestId("error-dialog");
+      expect(context.captureDocumentSnapshot()).toEqual(before);
+      expect(recovery.discard).not.toHaveBeenCalled();
+      expect(screen.getByTestId("home-root")).toBeInTheDocument();
+    } finally { dropped.mockRestore(); }
   });
 
   it("discards only after confirming", async () => {

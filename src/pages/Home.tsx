@@ -284,18 +284,23 @@ export default function Home() {
       if (!isCurrent(operation)) return;
       const { data, warnings } = convert(entry.diagram as N2Input);
       applyExtraFields(data, entry.diagram);
+      const dropped = droppedConnections(entry.diagram as N2Input, data);
+      let carriedForward = false;
       try {
         await writeRecovery(entry.diagram, path);
-        if (!isCurrent(operation)) return;
-        await discardRecovery(entry.id);
+        carriedForward = true;
       } catch {
         // Keep offering the old snapshot if carrying it forward failed.
       }
       if (!isCurrent(operation)) return;
-      setN2Data(data, warnings, droppedConnections(entry.diagram as N2Input, data));
+      setN2Data(data, warnings, dropped);
       markUnsaved();
       setFilePath(path);
       leave(operation, "/diagram");
+      // Install the document and navigate before starting source deletion.
+      // The session copy alone is not durable: another document can replace it.
+      // Nothing after deletion starts may replace a newer document or route.
+      if (carriedForward) void discardRecovery(entry.id).catch(() => {});
     } catch (err) {
       if (isCurrent(operation)) setFileError({
         title: "Could not restore",
