@@ -90,6 +90,8 @@ export interface EditorService {
   readonly getSnapshot: () => EditorSnapshot;
   readonly subscribe: (listener: () => void) => () => void;
   readonly refresh: () => void;
+  /** Live in-process guard read; never publishes or includes navigation's own lock. */
+  readonly isNavigationBlocked: () => boolean;
   readonly intent: (command: EditorCommand) => EditorIntent;
   readonly dispatch: (intent: EditorIntent) => Promise<EditorResult>;
   readonly registerCanvas: (adapter: EditorCanvasAdapter) => () => void;
@@ -218,6 +220,9 @@ export function createEditorService(deps: EditorDependencies): EditorService {
       };
     },
     refresh,
+    isNavigationBlocked: () => disposed || deps.hasPendingDocumentSaves() ||
+      ((deps.getDocumentState()?.documentId ?? null) === documentId &&
+        (operation !== null || (currentCanvas()?.blocked() ?? false))),
     intent: command => { refresh(); return { document: versionOf(deps.getDocumentState()), stateRevision: snapshot.stateRevision, command }; },
     dispatch: async intent => {
       if (disposed) return result("blocked");
@@ -302,8 +307,16 @@ export function createEditorService(deps: EditorDependencies): EditorService {
       } catch (err) { const message = err instanceof Error ? err.message : String(err); error = message; return result("failed", message); }
     },
     registerCanvas: adapter => {
+      // Reconcile replacement while the previous scene's reset is still reachable.
+      refresh();
       const owner = {}; canvas = { adapter, owner }; refresh();
-      return () => { if (canvas?.owner === owner) { canvas = null; refresh(); } };
+      return () => {
+        if (canvas?.owner !== owner) return;
+        // React cleans up document-keyed effects before installing their replacements.
+        refresh();
+        // A refresh listener may have installed a newer scene in the meantime.
+        if (canvas?.owner === owner) { canvas = null; refresh(); }
+      };
     },
     dispose: () => { disposed = true; canvas = null; operation = null; listeners.clear(); unsubscribeNavigation?.(); unsubscribeNavigation = null; },
   };

@@ -206,6 +206,64 @@ describe("editor controller", () => {
     expect((await send({ kind: "setMode", mode: "pan" })).status).toBe("blocked");
   });
 
+  it("reconciles replacement before detaching or overwriting the old scene and ignores stale cleanup", () => {
+    const h = setup();
+    h.setBlocked(true);
+    h.replace();
+    const resetNew = vi.fn();
+    const detachNew = h.service.registerCanvas({ ...h.adapter, documentId: "doc-2", blocked: () => false, reset: resetNew });
+    expect(h.reset).toHaveBeenCalledOnce();
+    expect(resetNew).not.toHaveBeenCalled();
+    h.detach();
+    expect(h.service.getSnapshot()).toMatchObject({ canvasAttached: true, modal: false });
+    expect(resetNew).not.toHaveBeenCalled();
+    detachNew();
+    expect(h.service.getSnapshot().canvasAttached).toBe(false);
+  });
+
+  it("cannot clear a newer owner installed by a replacement refresh listener during cleanup", () => {
+    const h = setup();
+    const resetNew = vi.fn();
+    let attached = false;
+    h.service.subscribe(() => {
+      if (attached || h.service.getSnapshot().document?.documentId !== "doc-2") return;
+      attached = true;
+      h.service.registerCanvas({ ...h.adapter, documentId: "doc-2", reset: resetNew });
+    });
+    h.replace();
+    h.detach();
+    expect(h.reset).toHaveBeenCalledOnce();
+    expect(resetNew).not.toHaveBeenCalled();
+    expect(h.service.getSnapshot().canvasAttached).toBe(true);
+  });
+
+  it("reads live navigation blocking without publication and retains its own operation lock", async () => {
+    const h = setup();
+    let pending = false;
+    let modal = false;
+    vi.spyOn(h.deps, "hasPendingDocumentSaves").mockImplementation(() => pending);
+    h.service.registerCanvas({ ...h.adapter, blocked: () => modal });
+    const listener = vi.fn();
+    h.service.subscribe(listener);
+    const before = h.service.getSnapshot();
+    expect(h.service.isNavigationBlocked()).toBe(false);
+    pending = true;
+    expect(h.service.isNavigationBlocked()).toBe(true);
+    pending = false; modal = true;
+    expect(h.service.isNavigationBlocked()).toBe(true);
+    modal = false;
+    expect(h.service.isNavigationBlocked()).toBe(false);
+    expect(h.service.getSnapshot()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+    const save = deferred();
+    vi.mocked(h.deps.saveDocument).mockReturnValueOnce(save.promise);
+    const saving = h.send({ kind: "save" });
+    expect(h.service.isNavigationBlocked()).toBe(true);
+    save.resolve(null);
+    await saving;
+    expect(h.service.isNavigationBlocked()).toBe(false);
+  });
+
   it("guards modal commands and coordinates Export, Problems and Views", async () => {
     const { service, send, setBlocked, navigation } = setup();
     setBlocked(true);

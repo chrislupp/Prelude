@@ -3,12 +3,9 @@
 
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
-import { convert } from "mdo-n2";
 import type { N2Data } from "mdo-n2";
 import { createEditorService } from "../application/editor";
 import type { EditorService } from "../application/editor";
-import { applyExtraFields } from "../utils/diagramFile";
-import type { DiagramJSON } from "../utils/diagramFile";
 import { analyzeDiagram, problemCounts, problemsFromOpenWarnings } from "../utils/diagnostics";
 import { hasFileStorage } from "../utils/desktop";
 import { useDiagram } from "./DiagramContext";
@@ -23,25 +20,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
   const latest = useRef(diagram);
   latest.current = diagram;
   const [service] = useState(() => {
-    let cached: { documentId: string; revision: number; data: N2Data } | null = null;
-    const readModel = () => {
-      const state = latest.current.getDocumentState();
-      if (!state) { cached = null; return null; }
-      // The acknowledged render already owns the exact model (including diagnostic
-      // irregularities conversion may normalize). Only reconstruct between renders.
-      if (latest.current.documentId === state.documentId && latest.current.revision === state.revision) return latest.current.n2Data;
-      if (!cached || cached.documentId !== state.documentId || cached.revision !== state.revision) {
-        // This is the foundation's synchronous snapshot, including same-turn mutations.
-        // Conversion is once per model revision, never per pan/zoom frame.
-        const captured = latest.current.captureDocumentSnapshot();
-        if (!captured) return null;
-        const json = JSON.parse(captured.content) as DiagramJSON;
-        const { data } = convert(json);
-        applyExtraFields(data, json);
-        cached = { documentId: captured.documentId, revision: captured.revision, data };
-      }
-      return cached.data;
-    };
+    const readModel = () => latest.current.getCurrentModel();
     let countsCache: { data: N2Data | null; warnings: unknown; dropped: unknown; dismissed: unknown; counts: ReturnType<typeof problemCounts> & { note: number } } | null = null;
     return createEditorService({
       getDocumentState: () => latest.current.getDocumentState(),
@@ -73,7 +52,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
       const state = service.getSnapshot();
       return JSON.stringify([latest.current.getDocumentState(), state.mode, state.selection, state.processDraft.steps, state.processDraft.arrowheads, state.modal, state.canvasAttached]);
     },
-    blocked: () => service.getSnapshot().modal || service.getSnapshot().busy || latest.current.hasPendingDocumentSaves(),
+    blocked: () => service.isNavigationBlocked(),
   });
   // Defer disposal by one microtask so React StrictMode's effect replay retains the service.
   const lifetime = useRef(0);

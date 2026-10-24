@@ -59,6 +59,7 @@ interface EditorService {
   getSnapshot(): EditorSnapshot;
   subscribe(listener: () => void): () => void;
   refresh(): void;
+  isNavigationBlocked(): boolean; // live in-process guard read; no publication
   intent(command: EditorCommand): EditorIntent;
   dispatch(intent: EditorIntent): Promise<EditorResult>;
   registerCanvas(adapter: EditorCanvasAdapter): () => void;
@@ -136,11 +137,16 @@ feature revision after the operation lock clears.
 
 `refresh()` is an in-process observation hook for adapters, never a wire command.
 The root adapter reads synchronous `getDocumentState`, `isDocumentCurrent`,
-`getHistoryState`, and current mutators. Between React renders it reconstructs a
-private model from `captureDocumentSnapshot`, cached by document version. Once
-React acknowledges that version it uses the exact existing model, preserving
-its diagnostic irregularities. Snapshot conversion/analysis is not run per
-pan/zoom frame; model instances and functions never appear in the feature DTO.
+`getHistoryState`, `getCurrentModel`, and current mutators. The stable
+`DiagramContextValue.getCurrentModel(): N2Data | null` accessor reads `currentRef`
+immediately, including replacements, mutations and history before React renders.
+It returns the exact model, preserving diagnostic irregularities; editor reads
+never serialize or convert it. This is an **IN-PROCESS READ-ONLY** convention,
+not a detached snapshot: callers must mutate only through existing DiagramContext
+methods and must never send the model over a native wire. It changes observation
+timing only; history and serialization formats are unchanged. Diagnostic counts
+remain cached by model/warning inputs across pan/zoom frames; model instances
+and functions never appear in the feature DTO.
 
 ## Canvas registration and transient lifecycle
 
@@ -157,8 +163,12 @@ interface EditorCanvasAdapter extends EditorSceneFormsAdapter {
 ```
 
 `registerCanvas` replaces the current binding and returns owner-scoped cleanup;
-a stale detach cannot clear its replacement. Bindings apply only to the same
-document ID. Without a matching binding, mode changes, panel toggles, camera
+a stale detach cannot reset or clear its replacement. Registration and owned
+cleanup reconcile document identity while the previous adapter is still reachable,
+so React's document-keyed cleanup resets local scene refs before a replacement
+binding inherits them (also under StrictMode). Same-document detach retains domain
+transients. Bindings apply only to the same document ID. Without a matching
+binding, mode changes, panel toggles, camera
 summaries and Save Group requests are explicitly unavailable. Domain Save,
 history, selection and process-draft operations can outlive canvas DOM while
 the diagram route is active. A native presenter must register real form/modal
@@ -171,8 +181,12 @@ for add menu/form, element form, connection popover, process form, delete choice
 and Save Group modal. `useEditorSceneState` updates those refs and refreshes
 availability before React commits. The root adapter registers an `editor`
 navigation guard so another navigation caller also observes busy/modality and
-invalidates a delayed decision on a newer draft. Navigation-derived enablement
-is excluded from that guard's revision to avoid self-invalidating a transition.
+invalidates a delayed decision on a newer draft. Its `isNavigationBlocked()`
+check reads live editor operation, document-save queue and matching scene modality
+without publishing or consulting navigation's own lock. An external close-save
+that cancels or fails without a React render therefore cannot leave navigation
+blocked by a cached `busy` snapshot. Navigation-derived enablement is excluded
+from that guard's revision to avoid self-invalidating a transition.
 
 Document replacement (including clearing to null) synchronously resets mode,
 selection, process occurrences/arrowheads, panel status, save error and operation
@@ -223,13 +237,23 @@ Narrow tests cover service sequencing, exact JSON fixtures, stale versions,
 modal/mode guards, save busy/errors/replacement, owner cleanup, selection and
 process pruning, repeat/removal/cancel/Undo/Redo/commit semantics. Root adapter
 tests exercise StrictMode lifetime, real mixed-depth one-transaction wrapping,
-same-turn history, scene replacement/detours and modal refs. Existing D3 tests
-cover canvas/group/save/Problems behavior; an added integration test verifies
+same-turn history/model reads, irregular model preservation, external cancelled/failed
+saves without subsequent renders, scene replacement/detours and modal refs.
+Replacement tests run with and without StrictMode; a real N2Diagram element-form
+test covers reused element IDs and verifies the previous form closes. Existing
+D3 tests cover canvas/group/save/Problems behavior; an added integration test verifies
 that toolbar and keyboard Undo share the draft dispatcher.
 
 Run the focused editor/context/component/page tests, then `bun run build` and
 `bun run test`. No device, simulator, install, push or PR work is included.
 
-Verified in the implementation worktree: focused controller/root tests (17),
-affected component/D3 regression tests, `bun run build`, and `bun run test`
-(**81 files, 1,360 tests passed**). `git diff --check` passed.
+Verified for the editor foundation fixes on parent `a7349e3`: focused editor,
+context, navigation and N2 page tests (**10 files, 265 tests passed**),
+`bun run build`, and one full `bun run test`
+(**85 files, 1,416 tests passed**). `git diff --check` passed.
+
+Regression evidence for the editor foundation fixes: on parent `a7349e3`, eight
+new root-adapter cases failed across ordinary React and StrictMode (modal leak,
+cancelled/failed external save navigation, and normalized-away process step).
+The original four root-adapter cases passed. All eight regression cases now pass;
+the checks above include them and the additional lifecycle/reader coverage.

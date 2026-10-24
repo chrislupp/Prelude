@@ -31,6 +31,12 @@ const serializeSnapshot = (data: N2Data): DiagramJSON => JSON.parse(JSON.stringi
 export interface DiagramContextValue {
   n2Data: N2Data | null;
   /**
+   * IN-PROCESS READ-ONLY: reads the exact current model, including same-turn
+   * changes before React renders. Mutate only through DiagramContext methods;
+   * never send this model over a native wire. This is not a detached snapshot.
+   */
+  getCurrentModel: () => N2Data | null;
+  /**
    * Replaces the diagram and resets the dirty flag (use for new/open).
    * `openWarnings` are what mdo-n2 reported while converting the file.
    */
@@ -278,6 +284,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   const [revision, setRevision] = useState(0);
   const [savedRevision, setSavedRevision] = useState<number | null>(null);
   const currentRef = useRef<N2Data | null>(null);
+  const getCurrentModel = useCallback(() => currentRef.current, []);
   const stateRef = useRef({ documentId: null as string | null, revision: 0, savedRevision: null as number | null, filePath: null as string | null, dirty: false });
   const lastDirtyRevision = useRef(0);
 
@@ -996,7 +1003,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, documentId, revision, savedRevision, getDocumentState, isDocumentCurrent, captureDocumentSnapshot, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves, markSaved, markUnsaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, loopThroughSolver, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo, getHistoryState }}>
+    <DiagramContext.Provider value={{ n2Data, getCurrentModel, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, documentId, revision, savedRevision, getDocumentState, isDocumentCurrent, captureDocumentSnapshot, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves, markSaved, markUnsaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, loopThroughSolver, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo, getHistoryState }}>
       {children}
     </DiagramContext.Provider>
   );

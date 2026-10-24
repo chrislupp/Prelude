@@ -3,6 +3,7 @@
 
 import { describe, it, expect, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
+import { Fragment, StrictMode } from "react";
 import type { ReactNode } from "react";
 import { N2Data, N2Element, N2Template } from "mdo-n2";
 import { DiagramProvider, useDiagram } from "./DiagramContext";
@@ -15,6 +16,61 @@ function setup() {
   act(() => hook.result.current.setN2Data(new N2Data()));
   return hook;
 }
+
+describe.each([false, true])("synchronous model reader (StrictMode: %s)", strict => {
+  const Wrapper = strict ? StrictMode : Fragment;
+  const readerWrapper = ({ children }: { children: ReactNode }) => <Wrapper><DiagramProvider>{children}</DiagramProvider></Wrapper>;
+
+  it("returns the exact irregular model immediately on replacement and clearing with stable accessor identity", () => {
+    const { result } = renderHook(() => useDiagram(), { wrapper: readerWrapper });
+    const read = result.current.getCurrentModel;
+    expect(read()).toBeNull();
+    const model = new N2Data();
+    const a = new N2Element("A", "a", "explicit");
+    a.templateId = "container";
+    model.disciplines = [a];
+    model.templates = [new N2Template("container", "Container", "group")];
+    act(() => {
+      result.current.setN2Data(model);
+      expect(result.current.n2Data).toBeNull(); // React has not acknowledged the replacement.
+      expect(read()).toBe(model);
+      expect(read()?.findElement("a")?.type).toBe("explicit");
+      const state = result.current.getDocumentState();
+      const serialized = result.current.captureDocumentSnapshot();
+      read(); read();
+      expect(result.current.getDocumentState()).toEqual(state);
+      expect(result.current.captureDocumentSnapshot()).toEqual(serialized);
+      expect(result.current.getHistoryState()).toEqual({ canUndo: false, canRedo: false });
+    });
+    expect(result.current.getCurrentModel).toBe(read);
+    act(() => {
+      result.current.setN2Data(null);
+      expect(read()).toBeNull();
+      expect(result.current.n2Data).toBe(model);
+    });
+    expect(result.current.getCurrentModel).toBe(read);
+  });
+
+  it("follows mutations and history in the same turn without waiting for React", () => {
+    const { result } = renderHook(() => useDiagram(), { wrapper: readerWrapper });
+    const read = result.current.getCurrentModel;
+    act(() => {
+      result.current.addElement("A", "a", "explicit");
+      expect(result.current.n2Data).toBeNull();
+      expect(read()?.disciplines.map(el => el.id)).toEqual(["a"]);
+      const previous = read();
+      result.current.addElement("B", "b", "explicit");
+      expect(read()).not.toBe(previous);
+      expect(read()?.disciplines.map(el => el.id)).toEqual(["a", "b"]);
+      result.current.undo();
+      expect(read()?.disciplines.map(el => el.id)).toEqual(["a"]);
+      result.current.redo();
+      expect(read()?.disciplines.map(el => el.id)).toEqual(["a", "b"]);
+    });
+    expect(result.current.getCurrentModel).toBe(read);
+    expect(read()).toBe(result.current.n2Data);
+  });
+});
 
 it("opens, replaces and creates documents with getRandomValues-only browser crypto", () => {
   const getRandomValues = vi.fn(crypto.getRandomValues.bind(crypto));

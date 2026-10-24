@@ -1,23 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { StrictMode, useLayoutEffect } from "react";
+import { Fragment, StrictMode, useLayoutEffect } from "react";
 import { act, render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
-import { convert } from "mdo-n2";
+import { convert, N2Data, N2Element, N2Template } from "mdo-n2";
 import { DiagramProvider, useDiagram } from "./DiagramContext";
 import { NavigationProvider, useNavigation } from "./NavigationContext";
 import type { NavigationService } from "../application/navigation";
 import { EditorProvider, useEditor, useEditorSceneState, useEditorSnapshot } from "./EditorContext";
 import type { EditorCommand, EditorService } from "../application/editor";
 
+const save = vi.hoisted(() => vi.fn());
+vi.mock("../application/documentFiles", () => ({ saveDocumentSnapshot: save }));
+beforeEach(() => save.mockReset());
+
+let renders = 0;
 let diagram: ReturnType<typeof useDiagram>;
 let editor: EditorService;
 let navigation: NavigationService;
 let setModal: (value: boolean) => void;
 let changeZoom: (zoom: number) => void;
 function Capture() {
+  renders++;
   diagram = useDiagram(); editor = useEditor(); navigation = useNavigation();
   useEditorSnapshot();
   return null;
@@ -34,10 +40,11 @@ function Scene() {
   }, [service, documentId]);
   return null;
 }
-function Tree({ scene = true }: { scene?: boolean }) {
-  return <StrictMode><DiagramProvider><MemoryRouter initialEntries={["/diagram"]}><NavigationProvider><EditorProvider>
+function Tree({ scene = true, strict = true }: { scene?: boolean; strict?: boolean }) {
+  const Wrapper = strict ? StrictMode : Fragment;
+  return <Wrapper><DiagramProvider><MemoryRouter initialEntries={["/diagram"]}><NavigationProvider><EditorProvider>
     <Capture />{scene && <Scene />}
-  </EditorProvider></NavigationProvider></MemoryRouter></DiagramProvider></StrictMode>;
+  </EditorProvider></NavigationProvider></MemoryRouter></DiagramProvider></Wrapper>;
 }
 const data = () => convert({ disciplines: [
   { id: "a", name: "A", type: "explicit" },
@@ -48,6 +55,110 @@ const data = () => convert({ disciplines: [
 const send = (command: EditorCommand) => editor.dispatch(editor.intent(command));
 
 describe("root editor adapter", () => {
+  describe.each([false, true])("registration lifecycle (StrictMode: %s)", strict => {
+    it("resets the previous scene during React replacement even when IDs overlap", () => {
+      render(<Tree strict={strict} />);
+      act(() => { diagram.setN2Data(data()); });
+      act(() => { setModal(true); });
+      expect(editor.getSnapshot().modal).toBe(true);
+      // No refresh/dispatch before React runs the document-keyed effect cleanup.
+      act(() => { diagram.setN2Data(data()); });
+      expect(editor.getSnapshot()).toMatchObject({ modal: false, canvasAttached: true, enabled: true });
+      act(() => { void send({ kind: "setMode", mode: "select" }); });
+      expect(editor.getSnapshot().mode).toBe("select");
+      act(() => { setModal(true); });
+      act(() => { diagram.setN2Data(null); });
+      expect(editor.getSnapshot()).toMatchObject({ document: null, modal: false, canvasAttached: true });
+    });
+
+    it.each(["cancelled", "failed"])("unblocks detached navigation after an external %s save without a render", async outcome => {
+      const root = render(<Tree strict={strict} />);
+      act(() => { diagram.setN2Data(data()); });
+      await act(async () => { expect(await navigation.request({ kind: "route", to: "/settings" })).toBe("committed"); });
+      root.rerender(<Tree strict={strict} scene={false} />);
+      let finish!: (value: null) => void;
+      let fail!: (error: Error) => void;
+      save.mockImplementationOnce(() => new Promise((resolve, reject) => { finish = resolve; fail = reject; }));
+      // DocumentGuard calls the same save foundation, outside the editor service.
+      const pending = diagram.saveDocument().catch(() => null);
+      act(() => { diagram.addElement("D", "d", "explicit"); });
+      const cached = editor.getSnapshot();
+      expect(cached).toMatchObject({ busy: true, canvasAttached: false });
+      await act(async () => { expect(await navigation.request({ kind: "route", to: "/" })).toBe("blocked"); });
+      const before = renders;
+      await act(async () => {
+        if (outcome === "failed") fail(new Error("disk full"));
+        else finish(null);
+        await pending;
+      });
+      expect(renders).toBe(before);
+      expect(diagram.hasPendingDocumentSaves()).toBe(false);
+      expect(editor.getSnapshot()).toBe(cached);
+      await act(async () => { expect(await navigation.request({ kind: "route", to: "/" })).toBe("committed"); });
+      expect(navigation.getSnapshot()).toMatchObject({ route: "/", busy: false });
+    });
+
+    it.each(["/settings", "/types"] as const)("retains domain drafts across a %s detour and clears them on replacement", async to => {
+      const root = render(<Tree strict={strict} />);
+      act(() => { diagram.setN2Data(data()); });
+      act(() => {
+        void send({ kind: "setMode", mode: "processes" });
+        void send({ kind: "addProcessStep", elementId: "a" });
+        void send({ kind: "addProcessStep", elementId: "g" });
+        void send({ kind: "setProcessArrowheads", value: false });
+        void send({ kind: "toggleProblems" });
+      });
+      const draft = editor.getSnapshot().processDraft.steps;
+      await act(async () => { expect(await navigation.request({ kind: "route", to })).toBe("committed"); });
+      root.rerender(<Tree strict={strict} scene={false} />);
+      expect(editor.getSnapshot()).toMatchObject({ mode: "processes", canvasAttached: false, enabled: false, problems: { open: true }, processDraft: { arrowheads: false } });
+      expect(editor.getSnapshot().processDraft.steps).toBe(draft);
+      await act(async () => { expect(await navigation.request({ kind: "route", to: "/diagram" })).toBe("committed"); });
+      root.rerender(<Tree strict={strict} />);
+      expect(editor.getSnapshot()).toMatchObject({ mode: "processes", canvasAttached: true, problems: { open: true }, processDraft: { arrowheads: false, canCommit: true } });
+      expect(editor.getSnapshot().processDraft.steps).toBe(draft);
+      act(() => { diagram.setN2Data(data()); });
+      expect(editor.getSnapshot()).toMatchObject({ mode: "pan", problems: { open: false }, processDraft: { steps: [], arrowheads: true } });
+    });
+
+    it("reads new same-turn elements through the exact current model before React renders", () => {
+      render(<Tree strict={strict} />);
+      act(() => { diagram.setN2Data(data()); });
+      act(() => {
+        void send({ kind: "setMode", mode: "processes" });
+        diagram.addElement("Latest", "latest", "explicit");
+        void send({ kind: "addProcessStep", elementId: "latest" });
+        expect(editor.getSnapshot().processDraft.steps.map(s => s.name)).toEqual(["Latest"]);
+      });
+      expect(editor.getSnapshot().processDraft.steps.map(s => s.id)).toEqual(["latest"]);
+    });
+
+    it("preserves exact irregular model steps through a same-turn revision and later render", () => {
+      render(<Tree strict={strict} />);
+      const model = new N2Data();
+      const a = new N2Element("A", "a", "explicit");
+      a.templateId = "container";
+      model.disciplines = [a, new N2Element("B", "b", "explicit")];
+      model.templates = [new N2Template("container", "Container", "group")];
+      act(() => { diagram.setN2Data(model); });
+      act(() => {
+        void send({ kind: "setMode", mode: "processes" });
+        void send({ kind: "addProcessStep", elementId: "a" });
+        void send({ kind: "addProcessStep", elementId: "b" });
+      });
+      expect(editor.getSnapshot().processDraft.steps.map(s => s.id)).toEqual(["a", "b"]);
+      act(() => {
+        diagram.markUnsaved();
+        editor.refresh();
+        expect(editor.getSnapshot().processDraft.steps.map(s => s.id)).toEqual(["a", "b"]);
+        expect(editor.getSnapshot().processDraft.canCommit).toBe(true);
+      });
+      expect(editor.getSnapshot().processDraft.steps.map(s => s.id)).toEqual(["a", "b"]);
+      expect(diagram.n2Data).toBe(model);
+      expect(model.findElement("a")?.type).toBe("explicit");
+    });
+  });
+
   it("wraps mixed depths in one real undo transaction and exposes history in the same turn", () => {
     render(<Tree />);
     act(() => { diagram.setN2Data(data()); });
