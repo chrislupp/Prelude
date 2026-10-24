@@ -14,6 +14,7 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
     private let list = UITableView(frame: .zero, style: .insetGrouped)
     private let listPane = UIStackView()
     private let panes = UIStackView()
+    private var listWidth: NSLayoutConstraint?
     private let detailScroll = UIScrollView()
     private let detail = UIStackView()
     private let messages = UILabel()
@@ -86,8 +87,9 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
         header.setContentHuggingPriority(.required, for: .vertical)
         sections.setContentHuggingPriority(.required, for: .vertical)
         messages.setContentHuggingPriority(.required, for: .vertical)
-        let listWidth = listPane.widthAnchor.constraint(equalTo: panes.widthAnchor, multiplier: 0.38)
-        listWidth.priority = .defaultHigh; listWidth.isActive = true
+        // Column geometry outranks text compression so long guidance wraps.
+        // Disable the ratio when a single pane owns the compact layout.
+        listWidth = listPane.widthAnchor.constraint(equalTo: panes.widthAnchor, multiplier: 0.38)
         name.borderStyle = .roundedRect; name.font = .preferredFont(forTextStyle: .body); name.clearButtonMode = .whileEditing
         name.accessibilityIdentifier = "prelude.library.name"; name.addTarget(self, action: #selector(fieldsChanged), for: .editingChanged)
         for text in [inputs, outputs, descriptionField] {
@@ -213,6 +215,7 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
     private func kindLabel(_ value: String) -> String { value == "all" ? "All" : value.prefix(1).uppercased() + value.dropFirst() }
     private func adaptiveLayout() {
         let compact = view.safeAreaLayoutGuide.layoutFrame.width < 700 || traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        listWidth?.isActive = !compact
         listPane.isHidden = compact && hasDetail; detailScroll.isHidden = compact && !hasDetail
     }
     override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); adaptiveLayout(); updateQuestion() }

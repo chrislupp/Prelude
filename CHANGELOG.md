@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Native Library keeps its list readable beside long detail text and gives a single pane the full width on compact screens.
+
 - Settings color editing accepts fractional hues near red, and failed update-preference changes during startup restore saved preferences instead of defaults.
 
 - Editor controls now reenable when an external close-save is cancelled or fails after an edit, without waiting for another document change.

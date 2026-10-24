@@ -330,9 +330,17 @@ the root, preserving their shared ownership when presentation changes.
 - The implementation owner verified 8 Library simulator tests, including
   real plugin/root/PNG preview roundtrips, plus the existing 25 Home tests.
 - The combined iOS bundle synced and the signed physical-device build passed.
-  It was installed successfully on the connected Duo on 2026-10-23. iOS
-  denied launch because the device was locked; physical Library geometry,
-  interaction, rotation/folding, and accessibility remain unverified.
-- Independent integrated Library and shared editor draft reviews are pending.
+  It was installed successfully on the connected Duo on 2026-10-23. After
+  unlocking and foregrounding Prelude, the native Library was visible on
+  the inner display in landscape. The first capture exposed a compressed
+  list column beside the empty-detail guidance. The column ratio now has
+  required priority in wide layouts and is disabled for compact single-pane
+  layouts. The regression failed before the fix; all 9 Library simulator
+  tests pass with it, including empty selection and resizing.
+  Interaction, rotation/folding, and accessibility remain unverified.
+- Independent reviews found two Library edit-recovery issues (stale edit
+  completions and oversized input) and one connection-form Escape issue.
+  Those corrections are in progress; the reviews found no other actionable
+  issues in their scoped checks.
 
 This handoff does not complete native Settings or native editor presentation.

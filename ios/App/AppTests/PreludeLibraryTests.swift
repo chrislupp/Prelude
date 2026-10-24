@@ -88,6 +88,34 @@ final class PreludeLibraryTests: XCTestCase {
         XCTAssertEqual((all[1].1["values"] as? [String: Any])?["name"] as? String, "Third")
         controller.invalidate()
     }
+    func testLibraryColumnsKeepReadableWidthsAcrossEmptySelectionAndResize() throws {
+        let fixture = try fixtures()["activate"]!
+        var raw = fixture["state"] as! [String: Any]
+        raw["selectedType"] = NSNull(); raw["typeDraft"] = NSNull()
+        let controller = PreludeLibraryController(state: try LibraryWire.decode(LibraryState.self, raw))
+        controller.loadViewIfNeeded()
+        let list = try XCTUnwrap(find(controller.view, "prelude.library.list") as? UITableView)
+        let listPane = try XCTUnwrap(list.superview)
+        let panes = try XCTUnwrap(listPane.superview as? UIStackView)
+        func resize(_ width: CGFloat) {
+            controller.view.frame = CGRect(x: 0, y: 0, width: width, height: 669)
+            controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
+            controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
+        }
+        resize(950)
+        XCTAssertEqual(list.bounds.width, panes.bounds.width * 0.38, accuracy: 1)
+        XCTAssertGreaterThan(list.bounds.width, 300, "Empty-detail guidance must wrap without crushing the list")
+        resize(390)
+        XCTAssertEqual(list.bounds.width, panes.bounds.width, accuracy: 1)
+        XCTAssertFalse(listPane.isHidden)
+        controller.apply(try LibraryMutation(fixture).state)
+        resize(390)
+        XCTAssertTrue(listPane.isHidden)
+        XCTAssertEqual(panes.arrangedSubviews[1].bounds.width, panes.bounds.width, accuracy: 1)
+        resize(950)
+        XCTAssertFalse(listPane.isHidden)
+        XCTAssertEqual(list.bounds.width, panes.bounds.width * 0.38, accuracy: 1)
+    }
     private func find(_ view: UIView, _ id: String) -> UIView? { if view.accessibilityIdentifier == id { return view }; return view.subviews.lazy.compactMap { self.find($0, id) }.first }
     private struct Harness {
         let window: UIWindow; let content: PreludeViewController; let web: WKWebView; let container: PreludeNavigationController
