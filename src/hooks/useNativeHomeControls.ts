@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  canMountHomeControls,
+  mountHomeControls,
+  type HomeControlCommand,
+  type NativeHomeControlsSession,
+  type NativeHomeControlsState,
+  type NativeHomePresentation,
+} from "../utils/desktop";
+
+const fallback: NativeHomePresentation = {
+  active: false,
+  insets: { top: 0, right: 0, bottom: 0, left: 0 },
+};
+
+/** Owns one Home visit, including an acquisition that outlives that visit. */
+export function useNativeHomeControls(
+  state: NativeHomeControlsState,
+  onCommand: (command: HomeControlCommand) => void,
+): NativeHomePresentation {
+  const [presentation, setPresentation] = useState(fallback);
+  const latest = useRef({ state, onCommand });
+  const sync = useRef<(() => void) | null>(null);
+  // Callbacks and state can change without retiring native ownership. Keep the
+  // committed values available even while acquisition or an update is pending.
+  useLayoutEffect(() => { latest.current = { state, onCommand }; });
+  const stateKey = JSON.stringify([state.appearance, state.enabled]);
+
+  useEffect(() => {
+    if (!canMountHomeControls()) return;
+    let live = true;
+    let session: NativeHomeControlsSession | null = null;
+    let acknowledged = false;
+    let current = fallback;
+    let eventVersion = 0;
+    let updateVersion = 0;
+    let sentKey = JSON.stringify([latest.current.state.appearance, latest.current.state.enabled]);
+    let disposed = false;
+
+    const dispose = () => {
+      if (!session || disposed) return;
+      disposed = true;
+      // A cleanup error cannot keep this retired owner rendering native UI.
+      try { void session.dispose().catch(() => {}); }
+      catch { /* Retired even if a host throws synchronously. */ }
+    };
+    const publish = (value: NativeHomePresentation) => {
+      current = value;
+      if (live && acknowledged) setPresentation(value);
+    };
+    const fail = () => {
+      if (!live) return;
+      live = false;
+      setPresentation(fallback);
+      dispose();
+    };
+    const update = () => {
+      if (!live || !session) return;
+      const next = latest.current.state;
+      const nextKey = JSON.stringify([next.appearance, next.enabled]);
+      if (nextKey === sentKey) return;
+      sentKey = nextKey;
+      const version = ++updateVersion;
+      const eventsBefore = eventVersion;
+      void (async () => {
+        try {
+          const value = await session.update(next);
+          // Events can arrive ahead of the promise continuation. They describe
+          // newer layout; the initial session snapshot never changes either.
+          if (live && version === updateVersion && eventsBefore === eventVersion) publish(value);
+        } catch { fail(); }
+      })();
+    };
+    sync.current = update;
+    setPresentation(fallback);
+    void (async () => {
+      try {
+        session = await mountHomeControls(latest.current.state, {
+          onCommand: (command) => {
+            if (live && acknowledged && current.active) latest.current.onCommand(command);
+          },
+          onPresentation: (value) => {
+            if (!live) return;
+            eventVersion++;
+            publish(value);
+          },
+        });
+        if (!live) { dispose(); return; }
+        if (!session) { fail(); return; }
+        acknowledged = true;
+        publish(eventVersion ? current : session.presentation);
+        update();
+      } catch { fail(); }
+    })();
+    return () => {
+      live = false;
+      sync.current = null;
+      dispose();
+    };
+  }, []);
+
+  useEffect(() => { sync.current?.(); }, [stateKey]);
+  return presentation;
+}

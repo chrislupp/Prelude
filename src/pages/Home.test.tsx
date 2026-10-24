@@ -2,12 +2,13 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, cleanup, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Routes, Route } from "react-router";
+import { N2Data } from "mdo-n2";
+import { MemoryRouter, Routes, Route, useNavigate } from "react-router";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
-import { ThemeProvider } from "../context/ThemeContext";
+import { ThemeProvider, useTheme } from "../context/ThemeContext";
 
 // The recent list is host-backed and empty on the web bridge jsdom resolves to,
 // so it is stood in for here. Everything else in the module stays real.
@@ -16,6 +17,7 @@ const recent = vi.hoisted(() => ({
   read: vi.fn(),
   remove: vi.fn(),
   peek: vi.fn(),
+  open: vi.fn(),
 }));
 
 const recovery = vi.hoisted(() => ({
@@ -34,6 +36,7 @@ vi.mock("../utils/diagramFile", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../utils/diagramFile")>();
   return {
     ...actual,
+    openDiagramDialog: recent.open,
     loadRecentFiles: () => Promise.resolve(recent.list),
     readDiagramFile: (path: string) => recent.read(path),
     removeRecentFile: (path: string) => recent.remove(path),
@@ -46,6 +49,15 @@ const bars = vi.hoisted(() => ({
 }));
 vi.mock("../hooks/useBarStrip", () => ({ useBarStrip: () => bars.strip }));
 
+const native = vi.hoisted(() => ({ capable: false, storage: false, mount: vi.fn() }));
+vi.mock("../utils/desktop", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../utils/desktop")>(),
+  canMountHomeControls: () => native.capable,
+  mountHomeControls: native.mount,
+  hasFileStorage: () => native.storage,
+}));
+
+import type { NativeHomeControlsCallbacks, NativeHomeControlsSession, NativeHomePresentation } from "../utils/desktop";
 import Home from "./Home";
 
 // Helper to capture the context value on the diagram page
@@ -58,12 +70,23 @@ function DiagramPageSpy({ onData }: { onData: (data: unknown) => void }) {
   return <div data-testid="diagram-page" />;
 }
 
+let context: ReturnType<typeof useDiagram>;
+let themeContext: ReturnType<typeof useTheme>;
+let go: ReturnType<typeof useNavigate>;
+function ContextProbe() {
+  context = useDiagram();
+  themeContext = useTheme();
+  go = useNavigate();
+  return null;
+}
+
 function renderHome(onData?: (data: unknown) => void) {
   return render(
     <MemoryRouter initialEntries={["/"]}>
       <ThemeProvider>
         <DiagramStyleProvider>
           <DiagramProvider>
+            <ContextProbe />
             <Routes>
               <Route path="/" element={<Home />} />
               <Route path="/diagram" element={
@@ -80,6 +103,14 @@ function renderHome(onData?: (data: unknown) => void) {
 }
 
 beforeEach(() => {
+  native.capable = false;
+  native.storage = false;
+  native.mount.mockReset();
+  recent.open.mockReset();
+  recent.read.mockReset();
+  recent.remove.mockReset().mockResolvedValue(undefined);
+  bars.strip = null;
+  localStorage.clear();
   recent.list = [];
   recovery.list = [];
   recovery.write.mockClear();
@@ -510,5 +541,369 @@ describe("Home in the system's side strip", () => {
     bars.strip = { side: "right", systemTop: null, systemBottom: null };
     renderHome();
     expect(screen.queryByTestId("home-strip-top")).toBeNull();
+  });
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+const active: NativeHomePresentation = { active: true, insets: { top: 62, right: 0, bottom: 46, left: 0 } };
+const inactive: NativeHomePresentation = { active: false, insets: { top: 0, right: 0, bottom: 0, left: 0 } };
+const commands = ["new", "open", "library", "settings"];
+const diagram = JSON.stringify({ disciplines: [{ id: "loaded", name: "Loaded", type: "explicit" }] });
+const recovered = {
+  id: "old-session", version: 1, savedAt: "2026-10-01T12:00:00.000Z", filePath: "/d/recovered.json",
+  diagram: { disciplines: [{ id: "recovered", name: "Recovered", type: "explicit" as const }] },
+};
+function nativeSession(presentation = active) {
+  const owned = { presentation, update: vi.fn(async () => presentation), dispose: vi.fn(async () => {}) };
+  native.capable = true;
+  native.mount.mockResolvedValue(owned);
+  return owned;
+}
+function nativeCallbacks(index = 0): NativeHomeControlsCallbacks { return native.mount.mock.calls[index][1]; }
+async function nativeReady() { await waitFor(() => expect(screen.queryByRole("button", { name: "New" })).toBeNull()); }
+
+describe("Home native presentation", () => {
+  it("keeps fallback during delayed acquisition and inactive acknowledgement, then follows live events", async () => {
+    const owned = nativeSession(inactive);
+    const pending = deferred<NativeHomeControlsSession | null>();
+    native.mount.mockReturnValue(pending.promise);
+    bars.strip = { side: "right", systemTop: 150, systemBottom: 0 };
+    recent.list = ["/d/recent.json"];
+    recovery.list = [recovered];
+    renderHome();
+    expect(await screen.findByTestId("recent-files")).toBeVisible();
+    expect(screen.getByTestId("home-strip-top")).toBeInTheDocument();
+    await act(async () => pending.resolve(owned));
+    expect(screen.getByTestId("home-strip-top")).toBeInTheDocument();
+    expect(owned.dispose).not.toHaveBeenCalled();
+    act(() => nativeCallbacks().onPresentation(active));
+    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(screen.queryByTestId("home-strip-top")).toBeNull();
+    expect(screen.queryByTestId("home-strip-bottom")).toBeNull();
+    for (const name of ["New", "Open", "Library", "Settings"]) {
+      expect(screen.queryByRole("button", { name, hidden: true })).toBeNull();
+    }
+    expect(screen.getByTestId("recent-files")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Restore" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Discard" })).toBeVisible();
+    const root = screen.getByTestId("home-root");
+    expect(root.style.getPropertyValue("--safe-top")).toBe("62px");
+    expect(root.style.getPropertyValue("--safe-bottom")).toBe("46px");
+    expect(root.style.padding).toBe("");
+    const shelf = screen.getByTestId("home-shelf");
+    expect(shelf).toHaveClass("safe-pt", "safe-pr", "safe-pb", "safe-pl", "overflow-y-auto");
+    expect(shelf.style.padding).toBe("");
+    expect(document.documentElement.style.getPropertyValue("--safe-top")).toBe("");
+    const rotated = { ...active, insets: { top: 0, right: 78.5, bottom: 0, left: 20 } };
+    act(() => nativeCallbacks().onPresentation(rotated));
+    expect(root.style.getPropertyValue("--safe-right")).toBe("78.5px");
+    expect(root.style.getPropertyValue("--safe-top")).toBe("0px");
+    act(() => nativeCallbacks().onPresentation(inactive));
+    expect(root.style.getPropertyValue("--safe-top")).toBe("");
+    expect(root.style.getPropertyValue("--safe-right")).toBe("");
+    expect(screen.getByTestId("home-strip-top")).toBeInTheDocument();
+  });
+
+  it.each(["unsupported", "rejected"])("keeps the corrected fallback after %s acquisition", async (failure) => {
+    native.capable = true;
+    if (failure === "unsupported") native.mount.mockResolvedValue(null);
+    else native.mount.mockRejectedValue(new Error("activation failed"));
+    renderHome();
+    await act(async () => {});
+    expect(screen.getByRole("button", { name: "New" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Settings" })).toHaveAttribute("aria-keyshortcuts", "Control+,");
+    expect(screen.getByTestId("home-root").style.getPropertyValue("--safe-top")).toBe("");
+  });
+
+  it("updates the chosen light/dark/system preference without reacquiring", async () => {
+    const owned = nativeSession();
+    localStorage.setItem("prelude-theme", "system");
+    renderHome();
+    await nativeReady();
+    expect(native.mount.mock.calls[0][0]).toEqual({ enabled: commands, appearance: "system" });
+    expect(themeContext.theme).toBe("dark");
+    for (const appearance of ["light", "dark", "system"] as const) {
+      act(() => themeContext.setAppearanceMode(appearance));
+      await waitFor(() => expect(owned.update).toHaveBeenLastCalledWith({ enabled: commands, appearance }));
+    }
+    expect(native.mount).toHaveBeenCalledTimes(1);
+  });
+
+  it("restores fallback and removes native insets after an update failure", async () => {
+    const owned = nativeSession();
+    owned.update.mockRejectedValue(new Error("native update failed"));
+    renderHome();
+    await nativeReady();
+    act(() => themeContext.setAppearanceMode("light"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "New" })).toBeEnabled());
+    expect(screen.getByTestId("home-root").style.getPropertyValue("--safe-top")).toBe("");
+    expect(owned.dispose).toHaveBeenCalledTimes(1);
+    act(() => nativeCallbacks().onPresentation(active));
+    expect(screen.getByRole("button", { name: "New" })).toBeEnabled();
+  });
+
+  it.each(["library", "settings"] as const)("dispatches native %s directly without synthesizing a key", async (command) => {
+    nativeSession();
+    renderHome();
+    await nativeReady();
+    const keyboard = vi.fn();
+    document.addEventListener("keydown", keyboard);
+    act(() => nativeCallbacks().onCommand(command));
+    expect(screen.getByTestId(`${command}-page`)).toBeInTheDocument();
+    expect(keyboard).not.toHaveBeenCalled();
+    document.removeEventListener("keydown", keyboard);
+  });
+
+  it("accepts only the first same-tick New/navigation command", async () => {
+    nativeSession();
+    renderHome(() => {});
+    await nativeReady();
+    const revisionBefore = context.revision;
+    act(() => {
+      nativeCallbacks().onCommand("new");
+      nativeCallbacks().onCommand("library");
+      nativeCallbacks().onCommand("new");
+      nativeCallbacks().onCommand("settings");
+    });
+    expect(screen.getByTestId("diagram-page")).toBeInTheDocument();
+    expect(pageDiagram!.n2Data).not.toBeNull();
+    expect(context.revision).toBe(revisionBefore + 1);
+    const created = pageDiagram!.n2Data;
+    act(() => nativeCallbacks().onCommand("new"));
+    expect(context.n2Data).toBe(created);
+  });
+
+  it("retains keyboard/menu replay while native controls are active", async () => {
+    nativeSession();
+    renderHome();
+    await nativeReady();
+    fireEvent.keyDown(document, { key: "l", metaKey: true });
+    expect(screen.getByTestId("library-page")).toBeInTheDocument();
+  });
+});
+
+describe("Home operation guards", () => {
+  it("blocks multiple native taps and keyboard actions until Open cancellation, then reenables", async () => {
+    const owned = nativeSession();
+    native.storage = true;
+    const pending = deferred<null>();
+    recent.open.mockReturnValue(pending.promise);
+    renderHome();
+    await nativeReady();
+    act(() => {
+      nativeCallbacks().onCommand("open");
+      nativeCallbacks().onCommand("open");
+      nativeCallbacks().onCommand("new");
+      nativeCallbacks().onCommand("settings");
+      fireEvent.keyDown(document, { key: "l", ctrlKey: true });
+    });
+    expect(recent.open).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("diagram-page")).toBeNull();
+    expect(screen.queryByTestId("library-page")).toBeNull();
+    await waitFor(() => expect(owned.update).toHaveBeenLastCalledWith({ enabled: [], appearance: "dark" }));
+    await act(async () => pending.resolve(null));
+    await waitFor(() => expect(owned.update).toHaveBeenLastCalledWith({ enabled: commands, appearance: "dark" }));
+    act(() => nativeCallbacks().onCommand("settings"));
+    expect(screen.getByTestId("settings-page")).toBeInTheDocument();
+  });
+
+  it("opens a native-selected file through the existing document/validation path", async () => {
+    nativeSession();
+    native.storage = true;
+    recent.open.mockResolvedValue({ path: "/d/opened.json", content: diagram });
+    renderHome(() => {});
+    await nativeReady();
+    act(() => nativeCallbacks().onCommand("open"));
+    await screen.findByTestId("diagram-page");
+    expect(pageDiagram!.filePath).toBe("/d/opened.json");
+    expect(pageDiagram!.n2Data!.disciplines.map((d) => d.id)).toEqual(["loaded"]);
+  });
+
+  it.each(["picker error", "invalid content"])("blocks all command paths during %s modal and restores availability on dismissal", async (failure) => {
+    const owned = nativeSession();
+    native.storage = true;
+    recent.list = ["/d/recent.json"];
+    recovery.list = [recovered];
+    if (failure === "picker error") recent.open.mockRejectedValue(new Error("read denied"));
+    else recent.open.mockResolvedValue({ path: "/d/bad.json", content: "not json" });
+    renderHome();
+    await nativeReady();
+    act(() => nativeCallbacks().onCommand("open"));
+    await screen.findByTestId("error-dialog");
+    await waitFor(() => expect(owned.update).toHaveBeenLastCalledWith({ enabled: [], appearance: "dark" }));
+    act(() => {
+      nativeCallbacks().onCommand("new");
+      nativeCallbacks().onCommand("open");
+      nativeCallbacks().onCommand("library");
+      nativeCallbacks().onCommand("settings");
+      fireEvent.keyDown(document, { key: "n", metaKey: true });
+      fireEvent.click(screen.getByRole("button", { name: /recent.json/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+      fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    });
+    expect(recent.open).toHaveBeenCalledTimes(1);
+    expect(recent.read).not.toHaveBeenCalled();
+    expect(recovery.write).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("diagram-page")).toBeNull();
+    expect(screen.getByTestId("error-dialog").closest("[data-testid=home-root]")).toBe(screen.getByTestId("home-root"));
+    fireEvent.click(screen.getByTestId("error-dialog-dismiss"));
+    await waitFor(() => expect(owned.update).toHaveBeenLastCalledWith({ enabled: commands, appearance: "dark" }));
+    act(() => nativeCallbacks().onCommand("new"));
+    expect(screen.getByTestId("diagram-page")).toBeInTheDocument();
+  });
+
+  it("keeps DOM and native calls behind the same browser picker guard, including cancel", async () => {
+    const owned = nativeSession(inactive);
+    renderHome();
+    await act(async () => {});
+    const input = screen.getByTestId("file-input");
+    const click = vi.spyOn(input as HTMLInputElement, "click");
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    await act(async () => {});
+    owned.update.mockResolvedValue(active);
+    act(() => nativeCallbacks().onPresentation(active));
+    act(() => { nativeCallbacks().onCommand("open"); nativeCallbacks().onCommand("new"); });
+    expect(click).toHaveBeenCalledTimes(1);
+    fireEvent(input, new Event("cancel", { bubbles: true }));
+    act(() => nativeCallbacks().onCommand("library"));
+    expect(screen.getByTestId("library-page")).toBeInTheDocument();
+  });
+
+  it("guards same-tick DOM and keyboard actions while a file dialog is pending", async () => {
+    native.storage = true;
+    const pending = deferred<null>();
+    recent.open.mockReturnValue(pending.promise);
+    renderHome();
+    const open = screen.getByRole("button", { name: "Open" });
+    act(() => {
+      fireEvent.click(open);
+      fireEvent.click(open);
+      fireEvent.keyDown(document, { key: "n", ctrlKey: true });
+      fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    });
+    expect(recent.open).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "New" })).toBeDisabled();
+    await act(async () => pending.resolve(null));
+    expect(screen.getByRole("button", { name: "New" })).toBeEnabled();
+  });
+
+  it("blocks native commands and competing shelf actions during recovery restore", async () => {
+    const owned = nativeSession();
+    const pending = deferred<{ path: string; content: string } | null>();
+    recovery.list = [recovered];
+    recent.list = ["/d/recent.json"];
+    recent.peek.mockReturnValue(pending.promise);
+    renderHome();
+    await nativeReady();
+    fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    act(() => {
+      nativeCallbacks().onCommand("new");
+      nativeCallbacks().onCommand("open");
+      fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+      fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+      fireEvent.click(screen.getByRole("button", { name: /recent.json/ }));
+    });
+    expect(recent.peek.mock.calls.filter(([path]) => path === recovered.filePath)).toHaveLength(1);
+    expect(recent.read).not.toHaveBeenCalled();
+    expect(recovery.discard).not.toHaveBeenCalled();
+    expect(owned.update).toHaveBeenLastCalledWith({ enabled: [], appearance: "dark" });
+    await act(async () => pending.resolve(null));
+    expect(screen.getByTestId("diagram-page")).toBeInTheDocument();
+    expect(context.dirty).toBe(true);
+  });
+
+  it("guards native actions during recovery confirmation and releases on cancellation", async () => {
+    nativeSession();
+    recovery.list = [recovered];
+    const confirm = vi.spyOn(window, "confirm").mockImplementation(() => {
+      nativeCallbacks().onCommand("new");
+      nativeCallbacks().onCommand("settings");
+      return false;
+    });
+    renderHome();
+    await nativeReady();
+    fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
+    expect(screen.queryByTestId("diagram-page")).toBeNull();
+    expect(recovery.discard).not.toHaveBeenCalled();
+    act(() => nativeCallbacks().onCommand("library"));
+    expect(screen.getByTestId("library-page")).toBeInTheDocument();
+    confirm.mockRestore();
+  });
+
+  it.each(["open", "recent", "restore"])("ignores late %s completion after leaving Home and returning to a fresh visit", async (kind) => {
+    nativeSession();
+    native.storage = true;
+    const pending = deferred<{ path: string; content: string } | null>();
+    recent.open.mockReturnValue(pending.promise);
+    recent.read.mockReturnValue(pending.promise);
+    recent.peek.mockReturnValue(pending.promise);
+    recent.list = ["/d/recent.json"];
+    recovery.list = [recovered];
+    renderHome();
+    await nativeReady();
+    if (kind === "open") act(() => nativeCallbacks().onCommand("open"));
+    if (kind === "recent") fireEvent.click(await screen.findByRole("button", { name: /recent.json/ }));
+    if (kind === "restore") fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    act(() => go("/library"));
+    const documentBefore = new N2Data();
+    act(() => {
+      context.setN2Data(documentBefore);
+      context.setFilePath("/d/current.json");
+    });
+    const revisionBefore = context.revision;
+    act(() => go("/"));
+    await nativeReady();
+    await act(async () => pending.resolve({ path: "/d/stale.json", content: diagram }));
+    expect(screen.queryByTestId("diagram-page")).toBeNull();
+    expect(context.n2Data).toBe(documentBefore);
+    expect(context.filePath).toBe("/d/current.json");
+    expect(context.revision).toBe(revisionBefore);
+    expect(recovery.write).not.toHaveBeenCalled();
+    act(() => nativeCallbacks(1).onCommand("settings"));
+    expect(screen.getByTestId("settings-page")).toBeInTheDocument();
+  });
+
+  it("ignores late errors after leaving Home", async () => {
+    nativeSession();
+    native.storage = true;
+    const pending = deferred<null>();
+    recent.open.mockReturnValue(pending.promise);
+    renderHome();
+    await nativeReady();
+    act(() => nativeCallbacks().onCommand("open"));
+    act(() => go("/settings"));
+    await act(async () => pending.reject(new Error("late error")));
+    expect(screen.getByTestId("settings-page")).toBeInTheDocument();
+    expect(screen.queryByTestId("error-dialog")).toBeNull();
+  });
+
+  it("ignores a browser FileReader completion after leaving Home", async () => {
+    renderHome();
+    let reader: FileReader | undefined;
+    const read = vi.spyOn(FileReader.prototype, "readAsText").mockImplementation(function (this: FileReader) { reader = this; });
+    fireEvent.change(screen.getByTestId("file-input"), { target: { files: [new File([diagram], "stale.json")] } });
+    const before = context.n2Data;
+    act(() => go("/library"));
+    Object.defineProperty(reader!, "result", { value: diagram });
+    act(() => reader!.onload!(new ProgressEvent("load") as ProgressEvent<FileReader>));
+    expect(screen.getByTestId("library-page")).toBeInTheDocument();
+    expect(context.n2Data).toBe(before);
+    read.mockRestore();
+  });
+
+  it.each([
+    { key: ",", metaKey: true, shiftKey: true },
+    { key: ",", ctrlKey: true, altKey: true },
+    { key: "n", ctrlKey: true, repeat: true },
+    { key: "n", metaKey: true, isComposing: true },
+  ])("preserves standard keyboard checks for %j", (event) => {
+    renderHome();
+    fireEvent.keyDown(document, event);
+    expect(screen.getByTestId("home-root")).toBeInTheDocument();
   });
 });

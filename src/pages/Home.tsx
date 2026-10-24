@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { validateInput, convert, N2Data } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
@@ -18,13 +18,22 @@ import {
 import { discardRecovery, listRecoveries, writeRecovery } from "../utils/recovery";
 import type { RecoveryEntry } from "../utils/recovery";
 import { droppedConnections } from "../utils/diagnostics";
-import { hasFileStorage } from "../utils/desktop";
+import { hasFileStorage, type HomeControlCommand } from "../utils/desktop";
+import { useTheme } from "../context/ThemeContext";
+import { useNativeHomeControls } from "../hooks/useNativeHomeControls";
 import { ariaKeyShortcut, formatActionShortcut, isActionChord } from "../utils/shortcuts";
 import { useStatusBand } from "../hooks/useStatusBand";
 import { useBarStrip, type BarStrip } from "../hooks/useBarStrip";
 import ErrorDialog from "../components/ErrorDialog";
 import RecentFiles from "../components/RecentFiles";
 import RecoveredDiagrams, { recoveryName } from "../components/RecoveredDiagrams";
+
+const HOME_COMMANDS: HomeControlCommand[] = ["new", "open", "library", "settings"];
+
+interface HomeOperation {
+  visit: symbol;
+  leaving: boolean;
+}
 
 const MAX_DIAGRAM_FILE_BYTES = 10 * 1024 * 1024;
 
@@ -71,6 +80,7 @@ interface RailActionProps {
   shortcutKey: string;
   /** The one action the page is really offering; every other row stays quiet. */
   primary?: boolean;
+  disabled: boolean;
   onClick: () => void;
   delay: number;
   icon: React.ReactNode;
@@ -86,10 +96,11 @@ interface RailActionProps {
  * has to be read every time the row is. `aria-keyshortcuts` keeps it reachable
  * where there is no pointer to hover with.
  */
-function RailAction({ label, hint, shortcutKey, primary, onClick, delay, icon }: RailActionProps) {
+function RailAction({ label, hint, shortcutKey, primary, disabled, onClick, delay, icon }: RailActionProps) {
   return (
     <button
       onClick={onClick}
+      disabled={disabled}
       aria-label={label}
       title={`${label} (${formatActionShortcut(shortcutKey)})`}
       aria-keyshortcuts={ariaKeyShortcut(shortcutKey)}
@@ -119,6 +130,7 @@ function RailAction({ label, hint, shortcutKey, primary, onClick, delay, icon }:
 
 interface HomeStripProps {
   strip: BarStrip;
+  disabled: boolean;
   onNew: () => void;
   onOpen: () => void;
   onLibrary: () => void;
@@ -130,7 +142,7 @@ interface HomeStripProps {
  * stands there: New, Open, and Library beneath the status items, Settings at
  * the foot, in place of the rail at any width.
  */
-function HomeStrip({ strip, onNew, onOpen, onLibrary, onSettings }: HomeStripProps) {
+function HomeStrip({ strip, disabled, onNew, onOpen, onLibrary, onSettings }: HomeStripProps) {
   const edge = strip.side;
   // The Duo's status centerline sits 6pt inward from the strip's midpoint.
   // Move the wider Home controls 2pt toward the edge for optical alignment.
@@ -144,6 +156,7 @@ function HomeStrip({ strip, onNew, onOpen, onLibrary, onSettings }: HomeStripPro
   const action = (label: string, shortcutKey: string, onClick: () => void, icon: ReactNode, className = btn) => (
     <button
       onClick={onClick}
+      disabled={disabled}
       aria-label={label}
       title={`${label} (${formatActionShortcut(shortcutKey)})`}
       aria-keyshortcuts={ariaKeyShortcut(shortcutKey)}
@@ -186,7 +199,51 @@ export default function Home() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [recentFiles, setRecentFiles] = useState<string[]>([]);
   const [recoveries, setRecoveries] = useState<RecoveryEntry[]>([]);
-  const [fileError, setFileError] = useState<FileError | null>(null);
+  const [fileError, setFileErrorState] = useState<FileError | null>(null);
+  const fileErrorRef = useRef<FileError | null>(null);
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const visitRef = useRef<symbol | null>(null);
+  const operationRef = useRef<HomeOperation | null>(null);
+  const pickerRef = useRef<HomeOperation | null>(null);
+  const { appearanceMode } = useTheme();
+
+  const setFileError = (error: FileError | null) => {
+    fileErrorRef.current = error;
+    setFileErrorState(error);
+  };
+  // Ref guards take effect before React renders disabled controls. Each async
+  // continuation also belongs to one visit, including StrictMode re-entry.
+  const isCurrent = (operation: HomeOperation) =>
+    visitRef.current === operation.visit && operationRef.current === operation;
+  const begin = (): HomeOperation | null => {
+    if (!visitRef.current || busyRef.current || fileErrorRef.current) return null;
+    const operation = { visit: visitRef.current, leaving: false };
+    operationRef.current = operation;
+    busyRef.current = true;
+    setBusy(true);
+    return operation;
+  };
+  const finish = (operation: HomeOperation) => {
+    if (!isCurrent(operation) || operation.leaving) return;
+    operationRef.current = null;
+    busyRef.current = false;
+    setBusy(false);
+  };
+  const leave = (operation: HomeOperation, path: string) => {
+    if (!isCurrent(operation)) return;
+    operation.leaving = true;
+    navigate(path);
+  };
+
+  useLayoutEffect(() => {
+    visitRef.current = Symbol("Home visit");
+    return () => {
+      visitRef.current = null;
+      operationRef.current = null;
+      pickerRef.current = null;
+    };
+  }, []);
   // Below `md` the actions are one slim row, which fits in the band the status
   // items stand in when they leave it room: the row goes beside them there
   // rather than beneath, and the band is all the header there is
@@ -200,71 +257,70 @@ export default function Home() {
   const barStrip = useBarStrip();
   const strip = barStrip && barStrip.systemTop !== null ? barStrip : null;
   const beside = band !== null && band.height >= 44 && window.innerWidth - band.left - band.right >= 320;
-  const fileErrorRef = useRef(fileError);
-  fileErrorRef.current = fileError;
-
   useEffect(() => {
-    loadRecentFiles().then(setRecentFiles).catch(() => {});
-    listRecoveries().then(setRecoveries).catch(() => {});
+    const visit = visitRef.current;
+    loadRecentFiles().then((files) => {
+      if (visitRef.current === visit) setRecentFiles(files);
+    }).catch(() => {});
+    listRecoveries().then((entries) => {
+      if (visitRef.current === visit) setRecoveries(entries);
+    }).catch(() => {});
   }, []);
 
   /**
-   * Opens a recovery snapshot as an unsaved diagram. It is reattached to the
-   * file it came from when that file is still there, so Save writes the
-   * changes back where they belong; reading it again is what regains access
-   * after a relaunch. A file that has gone leaves the diagram untitled.
+   * Reattach to the original file when it is still reachable; otherwise restore
+   * untitled. Carry the snapshot forward before retiring the old copy, and only
+   * replace the document if this Home visit still owns the operation.
    */
   const handleRestore = async (entry: RecoveryEntry) => {
-    let path: string | null = null;
-    if (entry.filePath) {
-      try {
-        path = (await peekDiagramFile(entry.filePath))?.path ?? null;
-      } catch {
-        path = null;
-      }
-    }
+    const operation = begin();
+    if (!operation) return;
     try {
+      let path: string | null = null;
+      if (entry.filePath) {
+        try { path = (await peekDiagramFile(entry.filePath))?.path ?? null; }
+        catch { path = null; }
+      }
+      if (!isCurrent(operation)) return;
       const { data, warnings } = convert(entry.diagram as N2Input);
       applyExtraFields(data, entry.diagram);
+      try {
+        await writeRecovery(entry.diagram, path);
+        if (!isCurrent(operation)) return;
+        await discardRecovery(entry.id);
+      } catch {
+        // Keep offering the old snapshot if carrying it forward failed.
+      }
+      if (!isCurrent(operation)) return;
       setN2Data(data, warnings, droppedConnections(entry.diagram as N2Input, data));
       markUnsaved();
       setFilePath(path);
+      leave(operation, "/diagram");
     } catch (err) {
-      setFileError({
+      if (isCurrent(operation)) setFileError({
         title: "Could not restore",
         message: `The unsaved changes to “${recoveryName(entry)}” could not be read.`,
         detail: (err as Error).message,
       });
-      return;
-    }
-    // Carried over to this session's own snapshot before the old one goes, so
-    // there is no moment at which neither exists.
-    try {
-      await writeRecovery(entry.diagram, path);
-      await discardRecovery(entry.id);
-    } catch {
-      // The old snapshot stays and is offered again; better twice than never.
-    }
-    navigate("/diagram");
+    } finally { finish(operation); }
   };
 
   const handleDiscardRecovery = (entry: RecoveryEntry) => {
-    if (!window.confirm(`Discard the unsaved changes to “${recoveryName(entry)}”? This can’t be undone.`)) return;
-    setRecoveries((current) => current.filter((e) => e.id !== entry.id));
-    void discardRecovery(entry.id);
+    const operation = begin();
+    if (!operation) return;
+    try {
+      if (!window.confirm(`Discard the unsaved changes to “${recoveryName(entry)}”? This can’t be undone.`)) return;
+      if (!isCurrent(operation)) return;
+      setRecoveries((current) => current.filter((e) => e.id !== entry.id));
+      void discardRecovery(entry.id).catch(() => {});
+    } finally { finish(operation); }
   };
 
-  const handleNew = () => {
-    setN2Data(new N2Data());
-    setFilePath(null);
-    navigate("/diagram");
-  };
-
-  const loadContent = (content: string, path: string | null, name?: string) => {
+  const loadContent = (operation: HomeOperation, content: string, path: string | null, name?: string) => {
+    if (!isCurrent(operation)) return;
     const subject = name ? `“${name}”` : "That file";
     try {
       const json = JSON.parse(content);
-
       const validation = validateInput(json);
       if (!validation.valid) {
         setFileError({
@@ -274,14 +330,12 @@ export default function Home() {
         });
         return;
       }
-
-      // What mdo-n2 repaired or dropped on the way in goes to the editor's
-      // Problems panel, under When opened.
+      // Keep the existing validation/repair path and editor diagnostics.
       const { data, warnings } = convert(json as N2Input);
       applyExtraFields(data, json);
       setN2Data(data, warnings, droppedConnections(json as N2Input, data));
       setFilePath(path);
-      navigate("/diagram");
+      leave(operation, "/diagram");
     } catch (err) {
       setFileError({
         title: "Could not read file",
@@ -291,113 +345,136 @@ export default function Home() {
     }
   };
 
-  const handleOpen = async () => {
-    if (hasFileStorage()) {
-      try {
-        const result = await openDiagramDialog();
-        if (result) loadContent(result.content, result.path, diagramFileLabel(result.path).name);
-      } catch (err) {
-        setFileError({
-          title: "Could not open file",
-          message: "That file could not be opened.",
-          detail: (err as Error).message,
-        });
-      }
-    } else {
-      fileInputRef.current?.click();
+  const handleOpen = async (operation: HomeOperation) => {
+    if (!hasFileStorage()) {
+      pickerRef.current = operation;
+      try { fileInputRef.current?.click(); }
+      catch { pickerRef.current = null; finish(operation); }
+      return;
     }
+    try {
+      const result = await openDiagramDialog();
+      if (result && isCurrent(operation)) {
+        loadContent(operation, result.content, result.path, diagramFileLabel(result.path).name);
+      }
+    } catch (err) {
+      if (isCurrent(operation)) setFileError({
+        title: "Could not open file",
+        message: "That file could not be opened.",
+        detail: (err as Error).message,
+      });
+    } finally { finish(operation); }
   };
 
-  /**
-   * A recent entry that no longer opens is dropped from the list rather than
-   * left behind to fail again — a file that has been moved, renamed, or deleted
-   * cannot be recovered by clicking it a second time.
-   */
+  const dispatch = (command: HomeControlCommand) => {
+    const operation = begin();
+    if (!operation) return;
+    switch (command) {
+      case "new":
+        setN2Data(new N2Data());
+        setFilePath(null);
+        leave(operation, "/diagram");
+        break;
+      case "open": void handleOpen(operation); break;
+      case "library": leave(operation, "/library"); break;
+      case "settings": leave(operation, "/settings"); break;
+    }
+  };
+  const dispatchRef = useRef(dispatch);
+  useLayoutEffect(() => { dispatchRef.current = dispatch; });
+  const unavailable = busy || fileError !== null;
+  const native = useNativeHomeControls({
+    enabled: unavailable ? [] : HOME_COMMANDS,
+    appearance: appearanceMode,
+  }, dispatch);
+  const nativeInsets = native.active ? Object.fromEntries(
+    Object.entries(native.insets).map(([edge, value]) => [`--safe-${edge}`, `${value}px`]),
+  ) as CSSProperties : undefined;
+
+  /** A missing or unreadable recent file is pruned; invalid content stays. */
   const forgetRecent = (path: string) => {
     setRecentFiles((current) => current.filter((p) => p !== path));
     removeRecentFile(path).catch(() => {});
   };
-
   const handleOpenRecent = async (path: string) => {
+    const operation = begin();
+    if (!operation) return;
     const { name } = diagramFileLabel(path);
     try {
       const result = await readDiagramFile(path);
+      if (!isCurrent(operation)) return;
       if (!result) {
         forgetRecent(path);
-        setFileError({
-          message: `“${name}” could not be found. It may have been moved or deleted.`,
-        });
+        setFileError({ message: `“${name}” could not be found. It may have been moved or deleted.` });
         return;
       }
-      loadContent(result.content, result.path, name);
+      loadContent(operation, result.content, result.path, name);
     } catch (err) {
+      if (!isCurrent(operation)) return;
       forgetRecent(path);
       setFileError({
         title: "Could not open file",
         message: `“${name}” could not be opened.`,
         detail: (err as Error).message,
       });
-    }
+    } finally { finish(operation); }
   };
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // The error dialog is modal: it handles its own keys and swallows the rest.
-      if (fileErrorRef.current) return;
-      if ((e.metaKey || e.ctrlKey) && e.key === ",") {
-        e.preventDefault();
-        navigate("/settings");
-        return;
-      }
-      // These carry the action modifier, so no text field has a claim on them
-      // and none of them can be typed into one by accident. In a plain browser
-      // the chords the browser reserves for itself (⌘N above all) never reach
-      // the page at all; the buttons are the way in there.
-      if (isActionChord(e, "n")) {
-        e.preventDefault();
-        handleNew();
-        return;
-      }
-      if (isActionChord(e, "o")) {
-        e.preventDefault();
-        handleOpen();
-        return;
-      }
-      if (isActionChord(e, "l")) {
-        e.preventDefault();
-        navigate("/library");
-      }
+      // Keep standard chord checks and existing menu key replay on this path.
+      if (e.defaultPrevented || e.repeat || e.isComposing || fileErrorRef.current) return;
+      const command = HOME_COMMANDS.find((id) => isActionChord(e, id === "settings" ? "," : id[0]));
+      if (!command) return;
+      e.preventDefault();
+      dispatchRef.current(command);
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    // React's input events do not expose the file picker's cancel event.
+    const input = fileInputRef.current;
+    const cancel = () => {
+      const operation = pickerRef.current;
+      pickerRef.current = null;
+      if (operation) finish(operation);
+    };
+    input?.addEventListener("cancel", cancel);
+    return () => input?.removeEventListener("cancel", cancel);
+  }, []);
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const operation = pickerRef.current ?? begin();
+    pickerRef.current = null;
+    if (!operation || !isCurrent(operation)) return;
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file) { finish(operation); return; }
     if (file.size > MAX_DIAGRAM_FILE_BYTES) {
-      setFileError({
-        title: "File too large",
-        message: `“${file.name}” is over the 10 MB limit.`,
-      });
+      setFileError({ title: "File too large", message: `“${file.name}” is over the 10 MB limit.` });
       e.target.value = "";
+      finish(operation);
       return;
     }
-
     const reader = new FileReader();
     reader.onload = () => {
-      loadContent(reader.result as string, null, file.name);
+      loadContent(operation, reader.result as string, null, file.name);
+      finish(operation);
     };
     reader.onerror = () => {
-      setFileError({
+      if (isCurrent(operation)) setFileError({
         title: "Could not read file",
         message: `“${file.name}” could not be read.`,
       });
+      finish(operation);
     };
-    reader.readAsText(file);
-
-    // Reset so the same file can be re-selected
+    reader.onabort = () => finish(operation);
+    try { reader.readAsText(file); }
+    catch {
+      if (isCurrent(operation)) setFileError({ title: "Could not read file", message: `“${file.name}” could not be read.` });
+      finish(operation);
+    }
+    // Reset so the same file can be re-selected.
     e.target.value = "";
   };
 
@@ -408,7 +485,7 @@ export default function Home() {
     // gear — so on a phone it takes a strip beside the status items rather
     // than a third of the screen. The screen edges each pane meets change with
     // it, so the insets do too.
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-chrome-950 md:flex-row">
+    <div data-testid="home-root" style={nativeInsets} className="relative flex h-full w-full flex-col overflow-hidden bg-chrome-950 md:flex-row">
       {fileError && (
         <ErrorDialog
           title={fileError.title}
@@ -418,7 +495,7 @@ export default function Home() {
         />
       )}
 
-      <aside
+      {!native.active && <aside
         className={`${
           beside ? "md:safe-pt md:safe-pl max-md:pl-(--band-left) max-md:pr-(--band-right)" : "safe-pt safe-pl max-md:safe-pr"
         } ${strip ? "hidden" : ""} md:safe-pb shrink-0 overflow-y-auto border-b border-chrome-800 bg-chrome-900 md:w-72 md:border-b-0 md:border-r`}
@@ -451,27 +528,30 @@ export default function Home() {
               padding for touch would make the slim row a third taller again */}
           <nav className="touch-dense grid grid-cols-1 gap-2 max-md:flex max-md:min-w-0 max-md:flex-1">
             <RailAction
+              disabled={unavailable}
               label="New"
               hint="Start a blank diagram"
               shortcutKey="n"
               primary
-              onClick={handleNew}
+              onClick={() => dispatch("new")}
               delay={0}
               icon={ICONS.new}
             />
             <RailAction
+              disabled={unavailable}
               label="Open"
               hint="Open a saved diagram"
               shortcutKey="o"
-              onClick={handleOpen}
+              onClick={() => dispatch("open")}
               delay={50}
               icon={ICONS.open}
             />
             <RailAction
+              disabled={unavailable}
               label="Library"
               hint="Element types and saved groups"
               shortcutKey="l"
-              onClick={() => navigate("/library")}
+              onClick={() => dispatch("library")}
               delay={100}
               icon={ICONS.library}
             />
@@ -487,7 +567,8 @@ export default function Home() {
               two axes as the column above. Below `md` it closes the row as a
               square gear, framed like the actions. */}
           <button
-            onClick={() => navigate("/settings")}
+            onClick={() => dispatch("settings")}
+            disabled={unavailable}
             aria-label="Settings"
             title={`Settings (${formatActionShortcut(",")})`}
             aria-keyshortcuts={ariaKeyShortcut(",")}
@@ -503,20 +584,21 @@ export default function Home() {
             <span className="text-sm max-md:hidden">Settings</span>
           </button>
         </div>
-      </aside>
+      </aside>}
 
-      {strip && (
+      {!native.active && strip && (
         <HomeStrip
+          disabled={unavailable}
           strip={strip}
-          onNew={handleNew}
-          onOpen={handleOpen}
-          onLibrary={() => navigate("/library")}
-          onSettings={() => navigate("/settings")}
+          onNew={() => dispatch("new")}
+          onOpen={() => dispatch("open")}
+          onLibrary={() => dispatch("library")}
+          onSettings={() => dispatch("settings")}
         />
       )}
 
       <main className="min-h-0 flex-1">
-        <div className={`safe-pb safe-pr h-full overflow-y-auto ${strip ? "safe-pt safe-pl" : "max-md:safe-pl md:safe-pt"}`}>
+        <div data-testid="home-shelf" className={`safe-pb safe-pr h-full overflow-y-auto ${native.active || strip ? "safe-pt safe-pl" : "max-md:safe-pl md:safe-pt"}`}>
           <div className="px-6 py-7 md:px-8 md:py-8">
             <RecoveredDiagrams entries={recoveries} onRestore={handleRestore} onDiscard={handleDiscardRecovery} />
             <p
