@@ -224,9 +224,8 @@ import WebKit
         XCTAssertEqual(controller.view.bounds.maxY - round.frame.maxY, controller.view.bounds.maxX - round.frame.maxX, accuracy: 0.5)
         XCTAssertEqual(lower.frame.maxY, round.frame.minY - 12, accuracy: 0.5)
         XCTAssertEqual(round.configuration?.title, "100%")
-        // Its menu holds the zoom bar's camera items, then the saved views
-        let items = (round.menu?.children ?? []).flatMap { ($0 as? UIMenu)?.children ?? [$0] }.map(\.title)
-        XCTAssertEqual(items, ["Zoom In", "Zoom Out", "Home View (100%)", "Fit to Screen", "Zoom Percentage…", "Overview", "Add View", "Edit Views…"])
+        // It opens the docked panel rather than a menu
+        XCTAssertNil(round.menu); XCTAssertFalse(round.showsMenuAsPrimaryAction)
         // With the zoom bar gone, nothing covers the canvas's foot
         XCTAssertEqual(controller.insets["bottom"]!, 0)
         // All five tools still fit in the lower group
@@ -264,6 +263,37 @@ import WebKit
         controller.perform(action)
         controller.complete("save-request", EditorResult(status: "applied", error: nil, state: try EditorFormsWire.decode(EditorState.self, dirtyRaw)))
         XCTAssertEqual((find(controller.view, "native-editor-save-status") as? UILabel)?.text, "Saved; newer edits remain unsaved")
+    }
+    func testDuoViewButtonOpensADockedViewsAndZoomPanel() throws {
+        var raw = try raw(), canvas = raw["canvas"] as! [String: Any], editor = raw["editor"] as! [String: Any]
+        canvas["strip"] = ["side": "right", "top": 174, "bottom": 0]; raw["canvas"] = canvas
+        let controller = PreludeEditorController(state: try EditorFormsWire.decode(EditorState.self, raw)), window = try show(controller)
+        defer { controller.invalidate(); window.isHidden = true; window.rootViewController = nil }
+        var sent: [String: Any]?; controller.send = { sent = $0; return "toggle" }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5)); controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
+        try XCTSkipIf(statusAxis(controller.view) == nil, "No system strip on this device")
+        let round = try XCTUnwrap(find(controller.view, "native-editor-view-button") as? UIButton)
+        round.sendActions(for: .touchUpInside)
+        let command = ((sent?["action"] as? [String: Any])?["intent"] as? [String: Any])?["command"] as? [String: Any]
+        XCTAssertEqual(command?["kind"] as? String, "toggleViews")
+        // Open, the panel docks beside the button and stays while views are chosen
+        editor["views"] = ["open": true, "canToggle": true]; raw["editor"] = editor
+        controller.complete("toggle", EditorResult(status: "applied", error: nil, state: try EditorFormsWire.decode(EditorState.self, raw)))
+        controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
+        let panel = try XCTUnwrap(find(controller.view, "native-editor-views")), palette = try XCTUnwrap(find(controller.view, "native-editor-secondary-palette"))
+        XCTAssertFalse(panel.isHidden)
+        XCTAssertEqual(panel.frame.maxY, round.frame.maxY, accuracy: 0.5)
+        XCTAssertEqual(panel.frame.maxX, palette.frame.minX - 10, accuracy: 0.5)
+        XCTAssertTrue(round.accessibilityTraits.contains(.selected))
+        // Views, then Add View, then the zoom bar's row at the foot nearest the button
+        let y = { (id: String) throws -> CGFloat in let v = try XCTUnwrap(self.find(panel, id), id); return v.convert(v.bounds, to: panel).midY }
+        XCTAssertLessThan(try y("native-editor-view-0"), try y("native-editor-views-add"))
+        XCTAssertLessThan(try y("native-editor-views-add"), try y("native-editor-views-zoom-in"))
+        let row = ["zoom-out", "zoom-percent", "zoom-in", "home-view", "fit"].map { self.find(panel, "native-editor-views-" + $0) }
+        XCTAssertFalse(row.contains { $0 == nil })
+        let xs = row.compactMap { $0.map { $0.convert($0.bounds, to: panel).midX } }
+        XCTAssertEqual(xs, xs.sorted())
+        XCTAssertEqual((row[1] as? UIButton)?.configuration?.title, "100%")
     }
     func testSaveNoticeAndCameraMarginsStandClearOfTheExportPanel() throws {
         var raw = try raw(), editor = raw["editor"] as! [String: Any]; editor["mode"] = "export"; raw["editor"] = editor
