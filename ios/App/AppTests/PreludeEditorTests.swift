@@ -312,6 +312,41 @@ import WebKit
         let delete = try XCTUnwrap(find(panel, "native-editor-view-0")?.superview?.subviews.first { $0.accessibilityLabel == "Delete Overview" })
         XCTAssertEqual(delete.convert(delete.bounds, to: panel).midX, closeFrame.midX, accuracy: 0.5)
     }
+    func testProblemsPanelFollowsTheDesktopAndDocksBesideTheDuoStrip() throws {
+        var raw = try raw(), editor = raw["editor"] as! [String: Any], problems = editor["problems"] as! [String: Any]
+        problems["open"] = true; editor["problems"] = problems; raw["editor"] = editor; raw["activeProblem"] = "example"
+        // Away from a strip: beside the palette, header first, the finding with its own Open and Fix
+        let plain = PreludeEditorController(state: try EditorFormsWire.decode(EditorState.self, raw))
+        var sent: [String: Any]?; plain.send = { sent = $0; return "one" }
+        plain.loadViewIfNeeded(); plain.view.frame = CGRect(x: 0, y: 0, width: 1024, height: 800); plain.view.layoutIfNeeded()
+        defer { plain.invalidate() }
+        let panel = try XCTUnwrap(find(plain.view, "native-editor-problems"))
+        XCTAssertFalse(panel.isHidden); XCTAssertTrue(try XCTUnwrap(find(plain.view, "native-editor-panel")).isHidden)
+        let y = { (id: String) throws -> CGFloat in let v = try XCTUnwrap(self.find(panel, id), id); return v.convert(v.bounds, to: panel).midY }
+        XCTAssertLessThan(try y("native-editor-problems-close"), try y("native-editor-problems-section-warnings"))
+        XCTAssertLessThan(try y("native-editor-problems-section-warnings"), try y("native-editor-problem-example"))
+        XCTAssertNotNil(find(panel, "native-editor-problem-open-example")); XCTAssertNotNil(find(panel, "native-editor-problem-fix-example"))
+        XCTAssertNotNil(find(panel, "native-editor-problem-lens"))
+        let count = try XCTUnwrap(find(panel, "native-editor-problems-count-warnings") as? UILabel)
+        XCTAssertEqual(count.text, "1"); XCTAssertGreaterThanOrEqual(count.bounds.width, count.intrinsicContentSize.width - 0.5)
+        XCTAssertEqual(plain.insets["left"]!, Double(panel.frame.maxX + 8), accuracy: 0.5)
+        // A tap shows the finding on the diagram, as the desktop's row does
+        try XCTUnwrap(find(panel, "native-editor-problem-example") as? UIButton).sendActions(for: .touchUpInside)
+        let action = sent?["action"] as? [String: Any]
+        XCTAssertEqual(action?["kind"] as? String, "problem"); XCTAssertEqual(action?["action"] as? String, "expand")
+        // Beside the Duo's strip: docked at the foot beside the palette, the diagram kept above it
+        var canvas = raw["canvas"] as! [String: Any]; canvas["strip"] = ["side": "right", "top": 174, "bottom": 0]; raw["canvas"] = canvas
+        let duo = PreludeEditorController(state: try EditorFormsWire.decode(EditorState.self, raw)), window = try show(duo)
+        defer { duo.invalidate(); window.isHidden = true; window.rootViewController = nil }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5)); duo.view.setNeedsLayout(); duo.view.layoutIfNeeded()
+        try XCTSkipIf(statusAxis(duo.view) == nil, "No system strip on this device")
+        let docked = try XCTUnwrap(find(duo.view, "native-editor-problems")), lower = try XCTUnwrap(find(duo.view, "native-editor-secondary-palette"))
+        XCTAssertEqual(docked.frame.maxX, lower.frame.minX - 10, accuracy: 0.5); XCTAssertEqual(docked.frame.maxY, lower.frame.maxY, accuracy: 0.5)
+        XCTAssertLessThanOrEqual(docked.frame.height, duo.view.bounds.height * 0.5 + 0.5)
+        XCTAssertEqual(duo.insets["bottom"]!, Double(duo.view.bounds.height - docked.frame.minY + 8), accuracy: 0.5)
+        let upper = try XCTUnwrap(find(duo.view, "native-editor-palette"))
+        XCTAssertEqual(duo.insets["right"]!, Double(duo.view.bounds.width - upper.frame.minX + 8), accuracy: 0.5)
+    }
     func testSaveNoticeAndCameraMarginsStandClearOfTheExportPanel() throws {
         var raw = try raw(), editor = raw["editor"] as! [String: Any]; editor["mode"] = "export"; raw["editor"] = editor
         let state = try EditorFormsWire.decode(EditorState.self, raw), controller = PreludeEditorController(state: state)

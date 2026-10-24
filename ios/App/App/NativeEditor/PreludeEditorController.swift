@@ -20,7 +20,10 @@ import UIKit
     /// marks its selected item, rather than a fill.
     static func lens() -> UIView {
         if #available(iOS 26.0, *) {
-            let lens = UIVisualEffectView(effect: UIGlassEffect(style: .clear)); lens.cornerConfiguration = .capsule(); lens.isUserInteractionEnabled = false; return lens
+            // A faint neutral tint, as the tab bar's selected platter has: untinted clear glass
+            // on white glass over a white canvas cannot be seen, nor its slide between tools
+            let glass = UIGlassEffect(style: .clear); glass.tintColor = .tertiarySystemFill
+            let lens = UIVisualEffectView(effect: glass); lens.cornerConfiguration = .capsule(); lens.isUserInteractionEnabled = false; return lens
         }
         let fill = UIView(); fill.backgroundColor = selection; fill.layer.cornerRadius = 22; fill.layer.cornerCurve = .continuous; fill.isUserInteractionEnabled = false; return fill
     }
@@ -93,6 +96,11 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     private let viewsPanel = UIVisualEffectView(effect: EditorAppearance.floatingEffect())
     private let viewsHeader = UIStackView(), viewsScroll = UIScrollView(), viewsList = UIStackView(), viewsDivider = UIView()
     private let viewsAdd = UIButton(type: .system)
+    /// Problems, laid out as the desktop's panel: a titled header, the findings by
+    /// severity with their counts, and each finding's own Open and Fix.
+    private let problemsPanel = UIVisualEffectView(effect: EditorAppearance.floatingEffect())
+    private let problemsHeader = UIStackView(), problemsScroll = UIScrollView(), problemsList = UIStackView()
+    private var problemRowKeys: [ObjectIdentifier: String] = [:]
     /// The zoom bar's controls, carried at the foot of the docked Views panel
     /// where the round view button replaces the bar.
     private let viewsCamera = UIStackView(), viewsCameraDivider = UIView()
@@ -114,7 +122,6 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     private var layoutClass = ""
     private var panelKind = ""
     private var notesOpen = false
-    private var problemRowsByIndex: [Int: EditorProblem] = [:]
     private let search = UISearchBar()
     private var query = ""
     private var groupIdentity: String?
@@ -154,6 +161,10 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         contextScroll.showsHorizontalScrollIndicator = false
         contextBar.accessibilityIdentifier = "native-editor-context"
         EditorAppearance.shape(exportPanel, radius: 26); view.addSubview(exportPanel); exportPanel.contentView.addSubview(exportStack)
+        EditorAppearance.shape(problemsPanel, radius: 22); problemsPanel.isHidden = true; problemsPanel.accessibilityIdentifier = "native-editor-problems"; view.addSubview(problemsPanel)
+        problemsHeader.axis = .horizontal; problemsHeader.alignment = .center; problemsList.axis = .vertical; problemsList.spacing = 2
+        problemsScroll.addSubview(problemsList); problemsScroll.alwaysBounceVertical = false
+        problemsPanel.contentView.addSubview(problemsHeader); problemsPanel.contentView.addSubview(problemsScroll)
         EditorAppearance.shape(viewsPanel, radius: 22); viewsPanel.isHidden = true
         viewsPanel.accessibilityIdentifier = "native-editor-views"; view.addSubview(viewsPanel)
         viewsHeader.axis = .horizontal; viewsHeader.alignment = .center; viewsList.axis = .vertical; viewsList.spacing = 2
@@ -286,6 +297,28 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             table.frame = clamped(frame, to: available)
             if let header = table.tableHeaderView, header.frame.width != table.bounds.width { header.frame.size.width = table.bounds.width; table.tableHeaderView = header }
         }
+        problemsPanel.isHidden = panelKind != "problems"
+        if !problemsPanel.isHidden {
+            let width = min(320, available.width), inner = width - 16
+            let list = problemsList.systemLayoutSizeFitting(CGSize(width: inner, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+            let x = rightPalette ? palette.frame.minX - width - 10 : palette.frame.maxX + 10
+            let frame: CGRect
+            if usesSystemStrip {
+                // Docked beside the strip at its foot, level with the Problems button's group; the
+                // diagram keeps the upper part of the canvas
+                let bottom = secondaryPalette.isHidden ? palette.frame.maxY : secondaryPalette.frame.maxY
+                let height = min(8 + 44 + list + 8, view.bounds.height * 0.5, bottom - available.minY)
+                frame = CGRect(x: x, y: bottom - height, width: width, height: height)
+            } else {
+                let height = min(8 + 44 + list + 8, min(460, bounds.height - 74))
+                frame = clamped(CGRect(x: x, y: max(bounds.minY, palette.frame.minY), width: width, height: height), to: available)
+            }
+            problemsPanel.frame = frame
+            let box = problemsPanel.bounds.insetBy(dx: 8, dy: 8)
+            problemsHeader.frame = CGRect(x: box.minX + 6, y: box.minY, width: box.width - 6, height: 44)
+            problemsScroll.frame = CGRect(x: box.minX, y: problemsHeader.frame.maxY, width: box.width, height: max(0, box.maxY - problemsHeader.frame.maxY))
+            problemsList.frame = CGRect(x: 0, y: 0, width: box.width, height: list); problemsScroll.contentSize = problemsList.bounds.size
+        }
         viewsPanel.isHidden = panelKind != "views"
         if !viewsPanel.isHidden {
             let width = min(256, available.width), inner = width - 16
@@ -310,7 +343,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         }
         // These are camera avoidance margins, not a request to shrink the canvas.
         var next = ["top": 0.0, "right": rightPalette ? Double(view.bounds.width - palette.frame.minX + 8) : 0, "bottom": 0.0, "left": rightPalette ? 0 : Double(palette.frame.maxX + 8)]
-        if !table.isHidden && panelKind == "problems" { next[rightPalette ? "right" : "left"] = rightPalette ? Double(view.bounds.width - table.frame.minX + 8) : Double(table.frame.maxX + 8) }
+        if !problemsPanel.isHidden && !usesSystemStrip { next[rightPalette ? "right" : "left"] = rightPalette ? Double(view.bounds.width - problemsPanel.frame.minX + 8) : Double(problemsPanel.frame.maxX + 8) }
         // The bars across the top and foot: fit, reveal and the export frame
         // keep clear of them as they do of the palette.
         let height = view.bounds.height
@@ -319,6 +352,8 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             else { next["bottom"] = Double(height - contextBar.frame.minY + 8) }
         }
         for bar in [zoomBar, exportPanel] where !bar.isHidden { next["bottom"] = max(next["bottom"]!, Double(height - bar.frame.minY + 8)) }
+        // Docked at the foot beside the strip, Problems keeps revealed findings above it
+        if !problemsPanel.isHidden && usesSystemStrip { next["bottom"] = max(next["bottom"]!, Double(height - problemsPanel.frame.minY + 8)) }
         if next != insets { insets = next; geometryChanged?(next) }
         if !saveNotice.isHidden {
             let width = min(280, available.width)
@@ -576,7 +611,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         if e.views.open { viewButton.accessibilityTraits.insert(.selected) } else { viewButton.accessibilityTraits.remove(.selected) }
         rebuildContext()
         if e.mode == "export" { rebuildExport() }
-        rows = []; problemRowsByIndex = [:]
+        rows = []
         if let error = message ?? e.error ?? (e.mode == "export" ? nil : state.exporting.error), e.mode != "export" { add(error, symbol: "exclamationmark.triangle", enabled: false) }
         if state.tools.insertion == nil { table.tableHeaderView = nil }
         panelKind = ""
@@ -590,7 +625,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         }
         else if state.tools.group != nil { panelKind = "group"; groupRows() }
         else if e.mode == "export" { /* Compact export controls have their own floating panel. */ }
-        else if e.problems.open { panelKind = "problems"; problemRows() }
+        else if e.problems.open { panelKind = "problems"; rebuildProblems() }
         else if e.views.open { panelKind = "views"; rebuildViews() }
         table.reloadData(); view.setNeedsLayout()
     }
@@ -711,6 +746,106 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         alert.textFields?.first?.addAction(UIAction { [weak alert, weak done] _ in done?.isEnabled = (alert?.textFields?.first?.text?.utf16.count ?? 0) <= 10000 }, for: .editingChanged)
         alert.addAction(done); alert.addAction(UIAlertAction(title: "Cancel", style: .cancel)); present(alert, animated: true)
     }
+    /// A floating panel's header, as the desktop's: its title, and a close button.
+    private func panelHeader(_ header: UIStackView, title text: String, close label: String, id: String, run: @escaping () -> Void) {
+        clear(header)
+        let title = UILabel(); title.text = text; title.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15, weight: .semibold)); title.adjustsFontForContentSizeCategory = true
+        // A 30 pt circle, as the system's sheet close buttons, with a 44 pt touch area: a 44 pt
+        // circle reaches into the panel's corner. Glass fills its button's frame, so the frame
+        // is the circle and the touch area reaches past it.
+        let close = EditorRoomyButton(type: .system); close.configuration = EditorAppearance.closeConfiguration(); close.accessibilityLabel = label; close.accessibilityIdentifier = id
+        close.addAction(UIAction { _ in run() }, for: .touchUpInside)
+        close.widthAnchor.constraint(equalToConstant: 30).isActive = true; close.heightAnchor.constraint(equalToConstant: 30).isActive = true
+        // 7 pt past it, so it centres where the rows' trailing buttons do
+        let trail = UIView(); trail.widthAnchor.constraint(equalToConstant: 7).isActive = true
+        header.addArrangedSubview(title); header.addArrangedSubview(UIView()); header.addArrangedSubview(close); header.addArrangedSubview(trail)
+    }
+    /// Puts a glass lens behind `row`, the way the current view and problem are marked.
+    private func lensBehind(_ row: UIView, id: String) {
+        let lens = EditorAppearance.lens(); lens.translatesAutoresizingMaskIntoConstraints = false; lens.accessibilityIdentifier = id
+        row.insertSubview(lens, at: 0)
+        NSLayoutConstraint.activate([lens.leadingAnchor.constraint(equalTo: row.leadingAnchor), lens.trailingAnchor.constraint(equalTo: row.trailingAnchor), lens.topAnchor.constraint(equalTo: row.topAnchor), lens.bottomAnchor.constraint(equalTo: row.bottomAnchor)])
+    }
+    private func rebuildProblems() {
+        clear(problemsList); problemRowKeys = [:]
+        panelHeader(problemsHeader, title: "Problems", close: "Close Problems", id: "native-editor-problems-close") { [weak self] in self?.editor(["kind": "toggleProblems"]) }
+        func note(_ text: String) {
+            let label = UILabel(); label.text = text; label.font = .preferredFont(forTextStyle: .footnote); label.textColor = .secondaryLabel; label.numberOfLines = 0; label.adjustsFontForContentSizeCategory = true
+            let pad = UIStackView(arrangedSubviews: [label]); pad.isLayoutMarginsRelativeArrangement = true; pad.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 2, leading: 8, bottom: 8, trailing: 8)
+            problemsList.addArrangedSubview(pad)
+        }
+        if state.problems.isEmpty { note("Nothing to report — every connection resolves and every loop has a solver."); return }
+        let model = state.problems.filter { $0.source == "model" }
+        let groups: [(id: String, title: String, problems: [EditorProblem])] = [
+            ("errors", "Errors", model.filter { $0.severity == "error" }), ("warnings", "Warnings", model.filter { $0.severity == "warning" }),
+            ("opened", "When opened", state.problems.filter { $0.source == "open" }), ("notes", "Notes", model.filter { $0.severity == "note" })
+        ].filter { !$0.problems.isEmpty }
+        if !groups.contains(where: { $0.id != "notes" }) { note("No errors or warnings.") }
+        for (index, group) in groups.enumerated() {
+            if index > 0 { let line = UIView(); line.backgroundColor = .separator; line.heightAnchor.constraint(equalToConstant: 1 / max(1, view.traitCollection.displayScale)).isActive = true; problemsList.addArrangedSubview(line) }
+            // The section's title and count, as the desktop's small-caps heading
+            let title = UILabel(); title.text = group.title.uppercased(); title.font = .systemFont(ofSize: 11, weight: .semibold); title.textColor = .secondaryLabel
+            // The count in a pill that keeps its size: squeezed by the stack, a bare label lost its digits
+            let number = UILabel(); number.text = "\(group.problems.count)"; number.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium); number.textColor = .secondaryLabel
+            number.accessibilityIdentifier = "native-editor-problems-count-" + group.id
+            let count = UIStackView(arrangedSubviews: [number]); count.isLayoutMarginsRelativeArrangement = true; count.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6)
+            count.backgroundColor = .tertiarySystemFill; count.layer.cornerRadius = 8; count.layer.cornerCurve = .continuous
+            for v in [title, number, count] as [UIView] { v.setContentHuggingPriority(.required, for: .horizontal); v.setContentCompressionResistancePriority(.required, for: .horizontal) }
+            let heading = UIStackView(arrangedSubviews: [title, count, UIView()]); heading.axis = .horizontal; heading.alignment = .center; heading.spacing = 6
+            heading.isLayoutMarginsRelativeArrangement = true; heading.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 5)
+            heading.heightAnchor.constraint(equalToConstant: 32).isActive = true; heading.accessibilityIdentifier = "native-editor-problems-section-" + group.id
+            func trailing(_ text: String, _ id: String, run: @escaping () -> Void) {
+                let b = UIButton(type: .system); var c = UIButton.Configuration.plain(); c.title = text; c.baseForegroundColor = .secondaryLabel
+                c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { var a = $0; a.font = .preferredFont(forTextStyle: .caption1); return a }
+                b.configuration = c; b.isEnabled = enabled; b.accessibilityIdentifier = id; b.addAction(UIAction { _ in run() }, for: .touchUpInside); heading.addArrangedSubview(b)
+            }
+            if group.id == "opened" { trailing("Dismiss", "native-editor-problems-dismiss-opened") { [weak self] in self?.perform(["kind": "dismissOpened"]) } }
+            if group.id == "notes" { trailing(notesOpen ? "Hide" : "Show", "native-editor-problems-notes-toggle") { [weak self] in self?.notesOpen.toggle(); self?.rebuild() } }
+            problemsList.addArrangedSubview(heading)
+            if group.id == "notes" && !notesOpen { continue }
+            for problem in group.problems { problemsList.addArrangedSubview(problemRow(problem)) }
+        }
+    }
+    private func problemRow(_ p: EditorProblem) -> UIView {
+        let active = p.key == state.activeProblem
+        let severity: UIColor = p.severity == "error" ? .systemRed : p.severity == "warning" ? .systemOrange : .secondaryLabel
+        let main = UIButton(type: .system); var c = UIButton.Configuration.plain()
+        // Coloured in the image itself: the button otherwise draws its symbol in the label colour
+        c.image = UIImage(systemName: p.severity == "error" ? "exclamationmark.circle" : p.severity == "warning" ? "exclamationmark.triangle" : "info.circle",
+                          withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .medium))?.withTintColor(severity, renderingMode: .alwaysOriginal)
+        c.imagePlacement = .leading; c.imagePadding = 8; c.titleAlignment = .leading; c.titlePadding = 3
+        var title = AttributedString(p.text); title.font = .preferredFont(forTextStyle: .subheadline); title.foregroundColor = .label; c.attributedTitle = title
+        // The detail, then what the fix would do, so it is read before it is chosen
+        var subtitle = AttributedString()
+        if !p.detail.isEmpty { var detail = AttributedString(p.detail); detail.font = .monospacedSystemFont(ofSize: 11, weight: .regular); detail.foregroundColor = .secondaryLabel; subtitle += detail }
+        if let fix = p.fix {
+            if !subtitle.characters.isEmpty { subtitle += AttributedString("\n") }
+            var lead = AttributedString("Fix: "); lead.font = .systemFont(ofSize: 12, weight: .medium); lead.foregroundColor = .secondaryLabel
+            var text = AttributedString(fix); text.font = .systemFont(ofSize: 12); text.foregroundColor = EditorAppearance.accent
+            subtitle += lead + text
+        }
+        if !subtitle.characters.isEmpty { c.attributedSubtitle = subtitle }
+        c.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 4)
+        main.configuration = c; main.contentHorizontalAlignment = .leading; main.isEnabled = enabled
+        main.accessibilityIdentifier = "native-editor-problem-" + p.key; if active { main.accessibilityTraits.insert(.selected) }
+        main.setContentHuggingPriority(.defaultLow, for: .horizontal); main.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        // A tap shows it on the diagram, expanding what hides it, as the desktop's row does
+        main.addAction(UIAction { [weak self] _ in self?.perform(["kind": "problem", "key": p.key, "action": "expand"]) }, for: .touchUpInside)
+        problemRowKeys[ObjectIdentifier(main)] = p.key
+        var parts: [UIView] = [main]
+        func action(_ label: String, _ symbol: String, _ id: String, tint: UIColor, run: @escaping () -> Void) {
+            let b = UIButton(type: .system); var a = UIButton.Configuration.plain(); a.image = UIImage(systemName: symbol); a.baseForegroundColor = tint
+            a.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 13, weight: .regular); b.configuration = a; b.isEnabled = enabled
+            b.accessibilityLabel = label; b.accessibilityIdentifier = id; b.widthAnchor.constraint(equalToConstant: 34).isActive = true; b.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+            b.addAction(UIAction { _ in run() }, for: .touchUpInside); parts.append(b)
+        }
+        if p.open { action("Open in its editor", "square.and.pencil", "native-editor-problem-open-" + p.key, tint: .secondaryLabel) { [weak self] in self?.perform(["kind": "problem", "key": p.key, "action": "open"]) } }
+        if let fix = p.fix { action("Apply the fix: \(fix)", p.removal ? "trash" : "wrench.adjustable", "native-editor-problem-fix-" + p.key, tint: p.removal ? .systemRed : .secondaryLabel) { [weak self] in self?.perform(["kind": "problem", "key": p.key, "action": "fix"]) } }
+        let row = UIStackView(arrangedSubviews: parts); row.axis = .horizontal; row.alignment = .center
+        row.isLayoutMarginsRelativeArrangement = true; row.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 5)
+        if active { lensBehind(row, id: "native-editor-problem-lens") }
+        return row
+    }
     private func rebuildViews() {
         clear(viewsHeader); clear(viewsList); clear(viewsCamera)
         if viewButtonFrame != nil {
@@ -723,16 +858,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             viewsCamera.addArrangedSubview(tagged(icon("Home view", "house", enabled: ready) { [weak self] in self?.perform(["kind": "homeView"]) }, "home-view"))
             viewsCamera.addArrangedSubview(tagged(icon("Fit to screen", "arrow.up.left.and.arrow.down.right", enabled: ready) { [weak self] in self?.perform(["kind": "fitView"]) }, "fit"))
         }
-        let title = UILabel(); title.text = "Views"; title.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15, weight: .semibold)); title.adjustsFontForContentSizeCategory = true
-        // A 30 pt circle, as the system's sheet close buttons, with a 44 pt touch area: a 44 pt
-        // circle reaches into the panel's corner. Glass fills its button's frame, so the frame
-        // is the circle and the touch area reaches past it.
-        let close = EditorRoomyButton(type: .system); close.configuration = EditorAppearance.closeConfiguration(); close.accessibilityLabel = "Close Views"; close.accessibilityIdentifier = "native-editor-views-close"
-        close.addAction(UIAction { [weak self] _ in self?.editor(["kind": "toggleViews"]) }, for: .touchUpInside)
-        close.widthAnchor.constraint(equalToConstant: 30).isActive = true; close.heightAnchor.constraint(equalToConstant: 30).isActive = true
-        // 7 pt past it, so it centres where the rows' Delete buttons do
-        let trail = UIView(); trail.widthAnchor.constraint(equalToConstant: 7).isActive = true
-        viewsHeader.addArrangedSubview(title); viewsHeader.addArrangedSubview(UIView()); viewsHeader.addArrangedSubview(close); viewsHeader.addArrangedSubview(trail)
+        panelHeader(viewsHeader, title: "Views", close: "Close Views", id: "native-editor-views-close") { [weak self] in self?.editor(["kind": "toggleViews"]) }
         viewsAdd.isEnabled = enabled
         if state.views.isEmpty {
             let empty = UILabel(); empty.text = "No views yet"; empty.font = .preferredFont(forTextStyle: .footnote); empty.textColor = .secondaryLabel; empty.adjustsFontForContentSizeCategory = true
@@ -764,39 +890,10 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             let row = UIStackView(arrangedSubviews: [number, name, update, rename, delete]); row.axis = .horizontal; row.alignment = .center; row.spacing = 0
             row.isLayoutMarginsRelativeArrangement = true; row.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 5)
             row.heightAnchor.constraint(equalToConstant: 44).isActive = true; row.layer.cornerRadius = 10; row.layer.cornerCurve = .continuous
-            if active {
-                // The current view sits under a glass lens, as a selected tab does
-                let lens = EditorAppearance.lens(); lens.translatesAutoresizingMaskIntoConstraints = false; lens.accessibilityIdentifier = "native-editor-view-lens"
-                row.insertSubview(lens, at: 0)
-                NSLayoutConstraint.activate([lens.leadingAnchor.constraint(equalTo: row.leadingAnchor), lens.trailingAnchor.constraint(equalTo: row.trailingAnchor), lens.topAnchor.constraint(equalTo: row.topAnchor), lens.bottomAnchor.constraint(equalTo: row.bottomAnchor)])
-            }
+            // The current view sits under a glass lens, as a selected tab does
+            if active { lensBehind(row, id: "native-editor-view-lens") }
             viewsList.addArrangedSubview(row)
         }
-    }
-    private func problemRows() {
-        if state.problems.isEmpty { add("Nothing to report", "Every connection resolves and every loop has a solver.", enabled: false) }
-        add("Close Problems", symbol: "xmark") { [weak self] in self?.editor(["kind": "toggleProblems"]) }
-        let groups = [("Errors", state.problems.filter { $0.source == "model" && $0.severity == "error" }), ("Warnings", state.problems.filter { $0.source == "model" && $0.severity == "warning" }), ("When opened", state.problems.filter { $0.source == "open" }), ("Notes", state.problems.filter { $0.source == "model" && $0.severity == "note" })]
-        for (title, problems) in groups where !problems.isEmpty {
-            if title == "Notes" {
-                add("Notes (\(problems.count))", notesOpen ? "Hide notes" : "Show notes", symbol: notesOpen ? "chevron.down" : "chevron.right") { [weak self] in self?.notesOpen.toggle(); self?.rebuild() }
-                if !notesOpen { continue }
-            } else { add("\(title) (\(problems.count))", enabled: false) }
-        for p in problems {
-            problemRowsByIndex[rows.count] = p
-            add(p.text, [p.detail, p.fix ?? ""].filter { !$0.isEmpty }.joined(separator: "\n"), symbol: p.severity == "error" ? "exclamationmark.circle" : p.severity == "warning" ? "exclamationmark.triangle" : "info.circle") { [weak self] in
-                guard let self else { return }
-                var choices: [(String, Bool, () -> Void)] = [
-                    ("Reveal", false, { self.perform(["kind": "problem", "key": p.key, "action": "reveal"]) }),
-                    ("Expand and Reveal", false, { self.perform(["kind": "problem", "key": p.key, "action": "expand"]) })
-                ]
-                if p.open { choices.append(("Open Editor", false, { self.perform(["kind": "problem", "key": p.key, "action": "open"]) })) }
-                if let fix = p.fix { choices.append((fix, false, { self.perform(["kind": "problem", "key": p.key, "action": "fix"]) })) }
-                self.choose(p.text, choices: choices)
-            }
-        }
-        }
-        if state.problems.contains(where: { $0.source == "open" }) { add("Dismiss File-opening Notes") { [weak self] in self?.perform(["kind": "dismissOpened"]) } }
     }
     private func rebuildExport() {
         guard !exportFields.contains(where: \.isFirstResponder) else { return }
@@ -888,9 +985,11 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         guard enabled, let key = state.activeProblem, let problem = state.problems.first(where: { $0.key == key }), problem.removal else { return }
         perform(["kind": "problem", "key": key, "action": "fix"])
     }
-    func tableView(_ tableView: UITableView, didUpdateFocusIn context: UITableViewFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
-        guard enabled, let index = context.nextFocusedIndexPath, let problem = problemRowsByIndex[index.row], problem.key != state.activeProblem else { return }
-        perform(["kind": "problem", "key": problem.key, "action": "reveal"])
+    /// Moving keyboard focus onto a finding shows it on the diagram, without expanding anything.
+    override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
+        super.didUpdateFocus(in: context, with: coordinator)
+        guard enabled, let item = context.nextFocusedItem as? UIButton, let key = problemRowKeys[ObjectIdentifier(item)], key != state.activeProblem else { return }
+        perform(["kind": "problem", "key": key, "action": "reveal"])
     }
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows.count }
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -899,7 +998,6 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         config.textProperties.color = row.3 ? .label : .secondaryLabel
         cell.contentConfiguration = config; cell.selectionStyle = row.3 ? .default : .none
         cell.accessibilityTraits = row.3 ? .button : .staticText
-        if let problem = problemRowsByIndex[indexPath.row], problem.key == state.activeProblem { cell.accessibilityTraits.insert(.selected); cell.accessoryType = .checkmark }
         return cell
     }
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
