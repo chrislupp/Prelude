@@ -1608,3 +1608,25 @@ describe("toolbar on a short window", () => {
     }
   });
 });
+
+describe("shared editor process dispatcher", () => {
+  it("makes toolbar Undo trim a draft just like keyboard Undo, and commits on Enter", () => {
+    const data = new N2Data();
+    data.disciplines.push(new N2Element("A", "a", "explicit"), new N2Element("B", "b", "explicit"));
+    const { container } = renderDiagramWithData(data);
+    fireEvent.keyDown(document, { key: "x" });
+    const hit = (id: string) => container.querySelector(`.process-step-target[data-element-id="${id}"]`)!;
+    fireEvent.click(hit("a")); fireEvent.click(hit("b")); fireEvent.click(hit("a"));
+    expect(screen.getAllByTestId(/^draft-step-\d+$/)).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getAllByTestId(/^draft-step-\d+$/)).toHaveLength(2);
+    fireEvent.keyDown(document, { key: "z", ctrlKey: true });
+    expect(screen.getAllByTestId(/^draft-step-\d+$/)).toHaveLength(1);
+    fireEvent.click(hit("b"));
+    fireEvent.keyDown(document, { key: "Enter" });
+    expect(screen.queryByTestId("draft-step-0")).not.toBeInTheDocument();
+    expect(container.querySelector(".process-hit-area")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(container.querySelector(".process-hit-area")).not.toBeInTheDocument();
+  });
+});

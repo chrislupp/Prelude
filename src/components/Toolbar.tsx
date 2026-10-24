@@ -6,7 +6,8 @@ import { useNavigate } from "react-router";
 import type { BarStrip } from "../hooks/useBarStrip";
 import { ariaKeyShortcut, formatActionShortcut } from "../utils/shortcuts";
 
-export type ToolMode = "pan" | "select" | "connections" | "processes" | "export";
+export type { EditorMode as ToolMode } from "../application/editor";
+import type { EditorMode as ToolMode } from "../application/editor";
 
 interface ToolbarProps {
   activeMode?: ToolMode;
@@ -19,6 +20,9 @@ interface ToolbarProps {
   canUndo?: boolean;
   canRedo?: boolean;
   onSettings?: () => void;
+  onTypes?: () => void;
+  enabled?: boolean;
+  canSave?: boolean;
   /** Toggles the Problems panel; the button is only drawn when this is given. */
   onProblems?: () => void;
   problemsOpen?: boolean;
@@ -146,7 +150,7 @@ const OVERFLOW_ORDER: ToolId[] = ["redo", "undo", "processes", "connections"];
 /** The least space kept between the strip's groups. */
 const GROUP_GAP = 16;
 
-export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirty = false, onHome, onUndo, onRedo, canUndo = false, canRedo = false, onSettings, onProblems, problemsOpen = false, problemCounts, rootRef, strip = null }: ToolbarProps) {
+export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirty = false, onHome, onUndo, onRedo, canUndo = false, canRedo = false, onSettings, onTypes, enabled = true, canSave = true, onProblems, problemsOpen = false, problemCounts, rootRef, strip = null }: ToolbarProps) {
   const errorCount = problemCounts?.error ?? 0;
   const badgeCount = errorCount + (problemCounts?.warning ?? 0);
   const navigate = useNavigate();
@@ -156,6 +160,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
   /** One tool, as a toolbar button or, in More, as a row with its name. */
   const tool = (id: ToolId, inMenu = false, afterChoose?: () => void): ReactNode => {
     const choose = (run?: () => void) => () => {
+      if (!enabled || id === "save" && !canSave) return;
       run?.();
       afterChoose?.();
     };
@@ -163,68 +168,68 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       `flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors ${
         active ? "bg-accent-500/15 text-accent-300" : "text-chrome-200 hover:bg-chrome-800 hover:text-chrome-100"
       }`;
-    const look = (active: boolean, extra = "") => (inMenu ? `${row(active)} ${extra}`.trim() : `${extra} ${active ? btnActive : btn}`.trim());
+    const look = (active: boolean, extra = "") => `${disabledBtn} ${inMenu ? `${row(active)} ${extra}` : `${extra} ${active ? btnActive : btn}`}`.trim();
     const name = (text: string) => (inMenu ? <span>{text}</span> : null);
     switch (id) {
       case "home":
         return (
-          <button key={id} role={inMenu ? "menuitem" : undefined} onClick={choose(() => (onHome ? onHome() : navigate("/")))} aria-label="Home" title={`Home (${formatActionShortcut("h", { shift: true })})`} className={look(false)}>
+          <button key={id} disabled={!enabled} role={inMenu ? "menuitem" : undefined} onClick={choose(() => (onHome ? onHome() : navigate("/")))} aria-label="Home" title={`Home (${formatActionShortcut("h", { shift: true })})`} className={look(false)}>
             {ICONS.home}
             {name("Home")}
           </button>
         );
       case "types":
         return (
-          <button key={id} role={inMenu ? "menuitem" : undefined} onClick={choose(() => navigate("/types"))} aria-label="Types" title="Element Types (T)" className={look(false)}>
+          <button key={id} disabled={!enabled} role={inMenu ? "menuitem" : undefined} onClick={choose(() => onTypes ? onTypes() : navigate("/types"))} aria-label="Types" title="Element Types (T)" className={look(false)}>
             {ICONS.types}
             {name("Element Types")}
           </button>
         );
       case "pan":
         return (
-          <button key={id} role={inMenu ? "menuitem" : undefined} aria-label="Pan" title="Pan (V)" onClick={choose(() => onModeChange?.("pan"))} className={look(activeMode === "pan")}>
+          <button key={id} disabled={!enabled} role={inMenu ? "menuitem" : undefined} aria-label="Pan" title="Pan (V)" onClick={choose(() => onModeChange?.("pan"))} className={look(activeMode === "pan")}>
             {ICONS.pan}
             {name("Pan")}
           </button>
         );
       case "select":
         return (
-          <button key={id} role={inMenu ? "menuitem" : undefined} aria-label="Select" title="Edit Mode (A)" onClick={choose(() => onModeChange?.("select"))} className={look(activeMode === "select")}>
+          <button key={id} disabled={!enabled} role={inMenu ? "menuitem" : undefined} aria-label="Select" title="Edit Mode (A)" onClick={choose(() => onModeChange?.("select"))} className={look(activeMode === "select")}>
             {ICONS.select}
             {name("Edit Mode")}
           </button>
         );
       case "connections":
         return (
-          <button key={id} role={inMenu ? "menuitem" : undefined} aria-label="Edit connections" title="Edit connections (C)" onClick={choose(() => onModeChange?.("connections"))} className={look(activeMode === "connections")}>
+          <button key={id} disabled={!enabled} role={inMenu ? "menuitem" : undefined} aria-label="Edit connections" title="Edit connections (C)" onClick={choose(() => onModeChange?.("connections"))} className={look(activeMode === "connections")}>
             {ICONS.connections}
             {name("Edit Connections")}
           </button>
         );
       case "processes":
         return (
-          <button key={id} role={inMenu ? "menuitem" : undefined} aria-label="Edit processes" title="Edit processes (X)" onClick={choose(() => onModeChange?.("processes"))} className={look(activeMode === "processes")}>
+          <button key={id} disabled={!enabled} role={inMenu ? "menuitem" : undefined} aria-label="Edit processes" title="Edit processes (X)" onClick={choose(() => onModeChange?.("processes"))} className={look(activeMode === "processes")}>
             {ICONS.processes}
             {name("Edit Processes")}
           </button>
         );
       case "undo":
         return (
-          <button key={id} role={inMenu ? "menuitem" : undefined} aria-label="Undo" title={`Undo (${formatActionShortcut("z")})`} onClick={choose(onUndo)} disabled={!canUndo} className={look(false, disabledBtn)}>
+          <button key={id} disabled={!enabled || !canUndo} role={inMenu ? "menuitem" : undefined} aria-label="Undo" title={`Undo (${formatActionShortcut("z")})`} onClick={choose(onUndo)} className={look(false)}>
             {ICONS.undo}
             {name("Undo")}
           </button>
         );
       case "redo":
         return (
-          <button key={id} role={inMenu ? "menuitem" : undefined} aria-label="Redo" title={`Redo (${formatActionShortcut("z", { shift: true })})`} onClick={choose(onRedo)} disabled={!canRedo} className={look(false, disabledBtn)}>
+          <button key={id} disabled={!enabled || !canRedo} role={inMenu ? "menuitem" : undefined} aria-label="Redo" title={`Redo (${formatActionShortcut("z", { shift: true })})`} onClick={choose(onRedo)} className={look(false)}>
             {ICONS.redo}
             {name("Redo")}
           </button>
         );
       case "save":
         return (
-          <button key={id} role={inMenu ? "menuitem" : undefined} aria-label="Save" title={`Save (${formatActionShortcut("s")})`} onClick={choose(onSave)} className={look(false, "relative")}>
+          <button key={id} disabled={!enabled || !canSave} role={inMenu ? "menuitem" : undefined} aria-label="Save" title={`Save (${formatActionShortcut("s")})`} onClick={choose(onSave)} className={look(false, "relative")}>
             {dirty && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent-400" data-testid="dirty-indicator" />}
             {ICONS.save}
             {name("Save")}
@@ -232,7 +237,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
         );
       case "export":
         return (
-          <button key={id} role={inMenu ? "menuitem" : undefined} onClick={choose(() => onModeChange?.("export"))} aria-label="Export" title="Export (E)" className={look(activeMode === "export")}>
+          <button key={id} disabled={!enabled} role={inMenu ? "menuitem" : undefined} onClick={choose(() => onModeChange?.("export"))} aria-label="Export" title="Export (E)" className={look(activeMode === "export")}>
             {ICONS.export}
             {name("Export")}
           </button>
@@ -241,6 +246,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
         return (
           <button
             key={id}
+            disabled={!enabled}
             role={inMenu ? "menuitem" : undefined}
             aria-label="Problems"
             aria-pressed={problemsOpen}
@@ -266,7 +272,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
         );
       case "settings":
         return (
-          <button key={id} role={inMenu ? "menuitem" : undefined} aria-label="Settings" title="Settings" onClick={choose(onSettings)} className={look(false)}>
+          <button key={id} disabled={!enabled} role={inMenu ? "menuitem" : undefined} aria-label="Settings" title="Settings" onClick={choose(onSettings)} className={look(false)}>
             {ICONS.settings}
             {name("Settings")}
           </button>

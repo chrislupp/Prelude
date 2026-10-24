@@ -2,7 +2,9 @@
 // Copyright 2026 Christopher Lupp
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useNavigation } from "../context/NavigationContext";
+import { EditorProvider, useEditor, useOptionalEditor, useEditorSnapshot, useEditorSceneState } from "../context/EditorContext";
+import type { EditorCommand } from "../application/editor";
+import type { EditorViewsCanvasAdapter, EditorProblemsCanvasAdapter, EditorExportCanvasAdapter } from "../application/editorCanvas";
 import * as d3 from "d3";
 import { N2Data, isCollapsedContainer, buildVisibilityMap, remapProcessSteps } from "mdo-n2";
 import type { N2StyleInput, N2Element } from "mdo-n2";
@@ -23,7 +25,7 @@ import SaveGroupModal from "../components/SaveGroupModal";
 import ViewControls from "../components/ViewControls";
 import ProblemsPanel from "../components/ProblemsPanel";
 import type { RevealDepth } from "../components/ProblemsPanel";
-import { analyzeDiagram, problemCounts, problemsFromOpenWarnings } from "../utils/diagnostics";
+import { analyzeDiagram, problemsFromOpenWarnings } from "../utils/diagnostics";
 import type { Problem, ProblemTarget } from "../utils/diagnostics";
 import { SEVERITY_COLORS } from "../theme/severity";
 import type { SavedView, N2ElementWithTab } from "../utils/diagramFile";
@@ -31,11 +33,9 @@ import { captureGeometry, morphDiagram, appleEase } from "../utils/diagramMorph"
 import type { DiagramGeometry } from "../utils/diagramMorph";
 import { useTheme } from "../context/ThemeContext";
 import { useDiagramStyle } from "../context/DiagramStyleContext";
-import type { ToolMode } from "../components/Toolbar";
 import { useDiagram } from "../context/DiagramContext";
 import { useTemplateLibrary, elementTypeChoices } from "../hooks/useTemplateLibrary";
 import { useGroupLibrary } from "../hooks/useGroupLibrary";
-import { snapshotGroup } from "../utils/groupSnapshot";
 import type { GroupSnapshot } from "../utils/groupSnapshot";
 import { createSavedGroup } from "../utils/savedGroups";
 import type { SavedGroup } from "../utils/savedGroups";
@@ -46,7 +46,7 @@ import { numberedElementId } from "../utils/elementNaming";
 import { fitTransform, panIntoView, unionBoxes } from "../utils/camera";
 import { clearStripInsets, placeInView, setStripInsets } from "../utils/uncovered";
 import { usePointerKind } from "../hooks/usePointerKind";
-import { isProcessStep, mergeRepeats, stepsFor } from "../utils/processSteps";
+import { isProcessStep } from "../utils/processSteps";
 import type { Box, CameraTransform } from "../utils/camera";
 import { createWheelNavigationClassifier, wheelZoomFactor } from "../utils/wheelNavigation";
 import { isActionChord } from "../utils/shortcuts";
@@ -218,34 +218,52 @@ function problemBox(data: N2Data, target: NonNullable<ProblemTarget>): Box | nul
   return unionBoxes([boxOf(src), boxOf(tgt), { x: tgt.x, y: src.y, width: tgt.width, height: src.height }]);
 }
 
+/** Compatibility mount until App installs the root provider; an existing root always wins. */
 export default function N2Diagram() {
-  const navigation = useNavigation();
+  const editor = useOptionalEditor();
+  return editor ? <EditorCanvas /> : <EditorProvider><EditorCanvas /></EditorProvider>;
+}
+
+function EditorCanvas() {
+  const editor = useEditor();
+  const editorState = useEditorSnapshot();
+  const dispatch = (command: EditorCommand) => {
+    const intent = editor.intent(command);
+    // A delayed D3 hit/long-press belongs to the document that installed it.
+    // Local commands use the latest feature revision, but may never rebind an old hit to a new document.
+    const document = editorState.document && intent.document
+      ? { documentId: editorState.document.documentId, revision: intent.document.revision }
+      : null;
+    return editor.dispatch({ ...intent, document });
+  };
+  const toolMode = editorState.mode;
+  const selectedIds = useMemo(() => editorState.selection.map(item => item.id), [editorState.selection]);
+  const draftSteps = useMemo(() => editorState.processDraft.steps.map(step => step.id), [editorState.processDraft.steps]);
+  const draftArrow = editorState.processDraft.arrowheads;
+  const problemsOpen = editorState.problems.open;
+  const viewsOpen = editorState.views.open;
+  const dispatchRef = useRef(dispatch);
+  dispatchRef.current = dispatch;
+  const setToolMode = (mode: typeof toolMode) => { void dispatchRef.current({ kind: "setMode", mode }); };
   const svgRef = useRef<SVGSVGElement>(null);
   const zoomBehaviorRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const [cursor, setCursor] = useState<CursorStyle>("default");
   const [zoomLevel, setZoomLevel] = useState(1);
-  const [toolMode, setToolMode] = useState<ToolMode>("pan");
-  const toolModeRef = useRef<ToolMode>(toolMode);
-  const [insertIndex, setInsertIndex] = useState<number | null>(null);
+  const toolModeRef = useRef(toolMode);
+  toolModeRef.current = toolMode;
+  const [insertIndex, setInsertIndex, insertIndexState] = useEditorSceneState<number | null>(null);
   const [insertParentId, setInsertParentId] = useState<string | null>(null);
-  const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
+  const [menuAnchor, setMenuAnchor, menuAnchorState] = useEditorSceneState<{ x: number; y: number } | null>(null);
   const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
   const dataRef = useRef<N2Data>(new N2Data());
-  const [editingElement, setEditingElement] = useState<{ id: string; values: ElementValues } | null>(null);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string; count: number; x: number; y: number } | null>(null);
-  const [savingGroup, setSavingGroup] = useState<GroupSnapshot | null>(null);
+  const [editingElement, setEditingElement, editingElementState] = useEditorSceneState<{ id: string; values: ElementValues } | null>(null);
+  const [pendingDelete, setPendingDelete, pendingDeleteState] = useEditorSceneState<{ id: string; name: string; count: number; x: number; y: number } | null>(null);
+  const [savingGroup, setSavingGroup, savingGroupState] = useEditorSceneState<GroupSnapshot | null>(null);
   const [saveGroupError, setSaveGroupError] = useState<string | null>(null);
-  const selectedIdsRef = useRef(selectedIds);
-  selectedIdsRef.current = selectedIds;
-  const [connCell, setConnCell] = useState<{ sourceId: string; targetId: string; x: number; y: number } | null>(null);
+  const [connCell, setConnCell, connCellState] = useEditorSceneState<{ sourceId: string; targetId: string; x: number; y: number } | null>(null);
   const [hoverConn, setHoverConn] = useState<{ x: number; y: number; sourceId: string; targetId: string; conns: { outputName: string; inputName: string }[] } | null>(null);
   const [pinnedConns, setPinnedConns] = useState<{ sourceId: string; targetId: string; dx?: number; dy?: number }[]>([]);
-  const [editingProcess, setEditingProcess] = useState<ProcessValues | null>(null);
-  const [draftSteps, setDraftSteps] = useState<string[]>([]);
-  const [draftArrow, setDraftArrow] = useState(true);
-  const draftStepsRef = useRef(draftSteps);
-  draftStepsRef.current = draftSteps;
+  const [editingProcess, setEditingProcess, editingProcessState] = useEditorSceneState<ProcessValues | null>(null);
   const [exportFrame, setExportFrame] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [figureWidth, setFigureWidth] = useState(6.5);
   const [figureHeight, setFigureHeight] = useState(4.5);
@@ -257,7 +275,7 @@ export default function N2Diagram() {
   // included). When unlinked, text is counter-scaled to hold its point size.
   const [linkFontToScale, setLinkFontToScale] = useState(true);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
-  const { n2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, dirty, saveDocument, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver, loopThroughSolver, declareVariables, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
+  const { n2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, addElement, removeElementById, updateElementById, moveElement, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver, loopThroughSolver, declareVariables, removeProcess, updateProcess, unlinkElement, documentId } = useDiagram();
   const { theme, tokens } = useTheme();
   const { styleInput: diagramStyleInput, boundary: styleBoundary } = useDiagramStyle();
   const { library } = useTemplateLibrary();
@@ -272,10 +290,8 @@ export default function N2Diagram() {
   );
   // Problems panel. The analysis is keyed on n2Data for the same reason as the
   // type choices: every commit yields a new diagram object and nothing else.
-  const [problemsOpen, setProblemsOpen] = useState(false);
   const [activeProblemKey, setActiveProblemKey] = useState<string | null>(null);
   // The Views flyout shares the strip beside the toolbar, so only one is open
-  const [viewsOpen, setViewsOpen] = useState(false);
   const problemsPanelRef = useRef<HTMLDivElement | null>(null);
   // The panel hangs from the toolbar's top edge; measured, since the toolbar
   // is centered and its height depends on the pointer (touch-roomy)
@@ -329,17 +345,6 @@ export default function N2Diagram() {
     [n2Data, openWarnings, openDropped, dismissedOpenWarnings],
   );
   const activeProblem = useMemo(() => problems.find((p) => p.key === activeProblemKey) ?? null, [problems, activeProblemKey]);
-  const undoRef = useRef(undo);
-  undoRef.current = undo;
-  const redoRef = useRef(redo);
-  redoRef.current = redo;
-
-  useEffect(() => {
-    toolModeRef.current = toolMode;
-    if (toolMode !== "select") setSelectedIds([]);
-  }, [toolMode]);
-
-
   // Like the selection and process bars, the hint leaves the bottom edge to
   // the zoom bar on a screen too narrow for both
   const connectionsHintRef = useRef<HTMLDivElement | null>(null);
@@ -359,38 +364,16 @@ export default function N2Diagram() {
   }, [strip, stripInset, toolMode, resizes]);
   const connectionsHint = useBarPlacement(connectionsHintRef, viewControlsRef, barLanes);
 
-  // Drop selected elements that were hidden (collapse) or removed
-  useEffect(() => {
-    if (!n2Data || selectedIds.length === 0) return;
-    const vis = buildVisibilityMap(n2Data.disciplines);
-    const visible = selectedIds.filter((id) => vis.get(id) === id);
-    if (visible.length !== selectedIds.length) setSelectedIds(visible);
-  }, [n2Data, selectedIds]);
-
-  const savePending = useRef(false);
   const handleSave = async (saveAs = false) => {
-    if (savePending.current) return;
-    savePending.current = true;
-    try {
-      await saveDocument(saveAs);
-    } catch (err) {
-      alert(`Failed to save: ${(err as Error).message ?? err}`);
-    } finally {
-      savePending.current = false;
-    }
+    const result = await dispatch({ kind: saveAs ? "saveAs" : "save" });
+    if (result.status === "failed") alert(`Failed to save: ${result.error}`);
   };
   const handleSaveRef = useRef(handleSave);
   handleSaveRef.current = handleSave;
-
-  const handleHome = () => {
-    void navigation.request({ kind: "route", to: "/" });
-  };
+  const handleHome = () => { void dispatch({ kind: "navigate", to: "home" }); };
   const handleHomeRef = useRef(handleHome);
   handleHomeRef.current = handleHome;
-
-  // No unsaved-changes prompt: settings is a detour, not an exit. The diagram
-  // stays in context and the page says where to come back to.
-  const openSettings = () => { void navigation.request({ kind: "route", to: "/settings" }); };
+  const openSettings = () => { void dispatch({ kind: "navigate", to: "settings" }); };
   const openSettingsRef = useRef(openSettings);
   openSettingsRef.current = openSettings;
 
@@ -453,64 +436,49 @@ export default function N2Diagram() {
   const viewsRef = useRef(views);
   viewsRef.current = views;
 
-  const wrapSelection = (type: "group" | "partition") => {
-    const ids = selectedIdsRef.current;
-    if (ids.length === 0 || !n2Data) return;
-    const entries = walkElements(n2Data.disciplines);
-    if (entries.filter(({ el }) => ids.includes(el.id)).length === 0) return;
-    const existingIds = entries.map(({ el }) => el.id);
-    let n = 1;
-    while (existingIds.includes(`${type}_${n}`)) n++;
-    wrapInContainer(ids, type, `${type === "group" ? "Group" : "Partition"} ${n}`, `${type}_${n}`);
-    setSelectedIds([]);
-  };
+  const wrapSelection = (type: "group" | "partition") => { void dispatch({ kind: "wrap", type }); };
   const wrapSelectionRef = useRef(wrapSelection);
   wrapSelectionRef.current = wrapSelection;
 
-  /**
-   * Captures a group for the library. Reads the rendered data rather than the
-   * `n2Data` a callback closed over, so a button drawn into the canvas by an
-   * earlier render still saves what is on screen now.
-   */
-  const requestSaveGroup = (elementId: string) => {
-    const snapshot = snapshotGroup(dataRef.current, elementId);
-    if (!snapshot) return;
+  // The service validates the document and container before invoking this local sheet seam.
+  const presentSaveGroup = (snapshot: GroupSnapshot) => {
     setSaveGroupError(null);
     setSavingGroup(snapshot);
   };
-  const requestSaveGroupRef = useRef(requestSaveGroup);
-  requestSaveGroupRef.current = requestSaveGroup;
-  const canUseGroupLibraryRef = useRef(canUseGroupLibrary);
-  canUseGroupLibraryRef.current = canUseGroupLibrary;
-
-  /** The one container in the selection, or null — the keyboard's way in. */
-  const selectedContainerId = (): string | null => {
-    const ids = selectedIdsRef.current;
-    if (ids.length !== 1) return null;
-    const entry = walkElements(dataRef.current.disciplines).find(({ el }) => el.id === ids[0]);
-    return entry && CONTAINER_TYPES.has(entry.el.type) ? entry.el.id : null;
-  };
-  const selectedContainerIdRef = useRef(selectedContainerId);
-  selectedContainerIdRef.current = selectedContainerId;
+  const requestSaveGroup = (elementId: string) => { void dispatch({ kind: "saveGroup", elementId }); };
 
   const closeProblems = () => {
-    setProblemsOpen(false);
+    if (editor.getSnapshot().problems.open) void dispatch({ kind: "toggleProblems" });
     setActiveProblemKey(null);
   };
-
-  // Export mode shows the artboard and nothing else; asking for the panel
-  // from there leaves it, as the toolbar's other buttons do.
-  const toggleProblems = () => {
-    if (problemsOpen && toolModeRef.current !== "export") {
-      closeProblems();
-      return;
-    }
-    if (toolModeRef.current === "export") setToolMode("pan");
-    setViewsOpen(false);
-    setProblemsOpen(true);
-  };
+  const toggleProblems = () => { void dispatch({ kind: "toggleProblems" }); };
   const toggleProblemsRef = useRef(toggleProblems);
   toggleProblemsRef.current = toggleProblems;
+
+  const canvasCallbacks = useRef({ presentSaveGroup });
+  canvasCallbacks.current = { presentSaveGroup };
+  const canvasSummary = useRef({ zoom: zoomLevel, activeViewId });
+  canvasSummary.current = { zoom: zoomLevel, activeViewId };
+  useLayoutEffect(() => editor.registerCanvas({
+    documentId,
+    blocked: () => insertIndexState.current !== null || menuAnchorState.current !== null ||
+      editingElementState.current !== null || pendingDeleteState.current !== null ||
+      savingGroupState.current !== null || connCellState.current !== null || editingProcessState.current !== null,
+    summary: () => canvasSummary.current,
+    requestSaveGroup: snapshot => canvasCallbacks.current.presentSaveGroup(snapshot),
+    reset: () => {
+      setInsertIndex(null); setInsertParentId(null); setMenuAnchor(null); setEditingElement(null);
+      setPendingDelete(null); setSavingGroup(null); setSaveGroupError(null); setConnCell(null);
+      setEditingProcess(null); setHoverConn(null); setPinnedConns([]); setActiveProblemKey(null);
+      setActiveViewId(null); canvasSummary.current = { ...canvasSummary.current, activeViewId: null };
+      pendingCameraRef.current = null; lastGeometryRef.current = null;
+      morphDurationRef.current = null; morphSettlesAtRef.current = 0; openedFromPanelRef.current = false;
+      originalStyleRef.current = { saved: false, style: undefined }; setExportFrame(null);
+      setFigureWidth(6.5); setFigureHeight(4.5); setFigureUnit("in"); setExportFormat("svg");
+      setDiagramScale(1); setExportFontPt(14); setLinkFontToScale(true);
+    },
+  }), [editor, documentId]);
+  useLayoutEffect(() => { editor.refresh(); }, [editor, zoomLevel, activeViewId]);
 
   /** The strip's width on its side, where the toolbar stands in one. */
   const stripInsets = (): Insets | null => {
@@ -695,11 +663,6 @@ export default function N2Diagram() {
   }, [toolMode, problemsOpen]);
   useEffect(() => () => setMenuChecked([]), []);
 
-  // The artboard has no room for the panel, and no outline may reach an export
-  useEffect(() => {
-    if (toolMode === "export") closeProblems();
-  }, [toolMode]);
-
   // Keyboard shortcuts for tool modes and zoom
   useEffect(() => {
     const zoomBy = (factor: number) => {
@@ -740,13 +703,7 @@ export default function N2Diagram() {
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
-        // Mid-draft, Cmd+Z takes back the last clicked step, not a diagram edit
-        if (!e.shiftKey && toolModeRef.current === "processes" && draftStepsRef.current.length > 0) {
-          setDraftSteps((s) => s.slice(0, -1));
-          return;
-        }
-        if (e.shiftKey) redoRef.current();
-        else undoRef.current();
+        void dispatchRef.current({ kind: e.shiftKey ? "redo" : "undo" });
         return;
       }
       // Saving a selected group is the third thing done to a group, after
@@ -754,14 +711,12 @@ export default function N2Diagram() {
       // and through isActionChord, so the plain chords do not swallow it.
       if (isActionChord(e, "g", { alt: true })) {
         e.preventDefault();
-        if (toolModeRef.current !== "select" || !canUseGroupLibraryRef.current) return;
-        const id = selectedContainerIdRef.current();
-        if (id) requestSaveGroupRef.current(id);
+        void dispatchRef.current({ kind: "requestSaveGroup" });
         return;
       }
       if (isActionChord(e, "g") || isActionChord(e, "g", { shift: true })) {
         e.preventDefault();
-        if (toolModeRef.current === "select") wrapSelectionRef.current(e.shiftKey ? "partition" : "group");
+        if (editor.getSnapshot().mode === "select") wrapSelectionRef.current(e.shiftKey ? "partition" : "group");
         return;
       }
       // Cmd/Ctrl zoom, matched before the guard below drops every chord on
@@ -789,16 +744,16 @@ export default function N2Diagram() {
       }
       // Don't let modifier combos (e.g. Cmd+C) trigger single-key tool shortcuts
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "Escape" && toolModeRef.current === "select" && selectedIdsRef.current.length > 0) {
-        setSelectedIds([]);
+      if (e.key === "Escape" && editor.getSnapshot().mode === "select" && editor.getSnapshot().selection.length > 0) {
+        void dispatchRef.current({ kind: "clearSelection" });
         return;
       }
-      if (e.key === "Escape" && toolModeRef.current === "export") {
+      if (e.key === "Escape" && editor.getSnapshot().mode === "export") {
         setToolMode("pan");
         return;
       }
       // Digits jump to the Nth saved view (view manipulation → pan mode only)
-      if (toolModeRef.current === "pan" && /^[1-9]$/.test(e.key)) {
+      if (editor.getSnapshot().mode === "pan" && /^[1-9]$/.test(e.key)) {
         const view = viewsRef.current[Number(e.key) - 1];
         if (view) {
           e.preventDefault();
@@ -811,7 +766,7 @@ export default function N2Diagram() {
       if (e.key === "c") setToolMode("connections");
       if (e.key === "x") setToolMode("processes");
       if (e.key === "e") setToolMode("export");
-      if (e.key === "t") void navigation.request({ kind: "route", to: "/types" });
+      if (e.key === "t") void dispatchRef.current({ kind: "navigate", to: "types" });
       // Shift alone zooms too: no modifier claims it on any host.
       if (e.shiftKey && (e.key === "+" || e.key === "=")) {
         e.preventDefault();
@@ -1103,8 +1058,7 @@ export default function N2Diagram() {
     // Click-to-edit handles go in first so add/delete buttons stay clickable on
     // top of them; containers before their children so children stay clickable too
     const allElems = walkVisibleElements(data.disciplines);
-    const toggleSelection = (id: string) =>
-      setSelectedIds((s) => (s.includes(id) ? s.filter((i) => i !== id) : [...s, id]));
+    const toggleSelection = (id: string) => { void dispatch({ kind: "toggleSelection", elementId: id }); };
 
     for (const { el: elem, parentId } of allElems) {
       // A long press stands in for Cmd+click on a bare tablet. Set by the
@@ -1483,7 +1437,7 @@ export default function N2Diagram() {
         saveGroup.on("mousedown", (event: MouseEvent) => event.stopPropagation());
         saveGroup.on("click", (event: MouseEvent) => {
           event.stopPropagation();
-          requestSaveGroupRef.current(elem.id);
+          requestSaveGroup(elem.id);
         });
 
         reveals.push(makeHoverReveal(saveGroup, saveInner, delSize));
@@ -1995,15 +1949,7 @@ export default function N2Diagram() {
   // Processes mode: click elements in order to draft a new process.
   // Numbered badges and a dashed preview path show the sequence; the
   // draft bar (and Enter) commits it.
-  useEffect(() => {
-    if (toolMode !== "processes" && draftSteps.length > 0) setDraftSteps([]);
-  }, [toolMode, draftSteps.length]);
-
-  const commitDraft = () => {
-    if (draftSteps.length < 2) return;
-    addProcess(draftSteps, draftArrow);
-    setDraftSteps([]);
-  };
+  const commitDraft = () => { void dispatch({ kind: "commitProcess" }); };
   const commitDraftRef = useRef(commitDraft);
   commitDraftRef.current = commitDraft;
 
@@ -2021,9 +1967,9 @@ export default function N2Diagram() {
         commitDraftRef.current();
       } else if (e.key === "Backspace") {
         e.preventDefault();
-        setDraftSteps((s) => s.slice(0, -1));
+        void dispatch({ kind: "trimProcess" });
       } else if (e.key === "Escape") {
-        setDraftSteps([]);
+        void dispatch({ kind: "cancelProcess" });
       }
     };
     document.addEventListener("keydown", handleKeyDown);
@@ -2064,7 +2010,7 @@ export default function N2Diagram() {
         .on("click", (event: MouseEvent) => {
           event.stopPropagation();
           // The same element twice in a row is never a valid sequence
-          setDraftSteps((s) => mergeRepeats([...s, ...stepsFor(el)]));
+          void dispatch({ kind: "addProcessStep", elementId: el.id });
         });
       if (!isProcessStep(el)) target.append("title").text(`Adds every element in ${el.name}, in order`);
     }
@@ -2659,17 +2605,8 @@ export default function N2Diagram() {
     return containerOptions.filter((c) => !excluded.has(c.id));
   })();
 
-  const selectedElements = allElementEntries
-    .filter(({ el }) => selectedIds.includes(el.id))
-    .map(({ el }) => ({ id: el.id, name: el.name }));
-
-  // One selected container is a group the bar can offer to save; anything else
-  // is not one thing to save.
-  const savableGroupId = (() => {
-    if (!canUseGroupLibrary || selectedIds.length !== 1) return null;
-    const entry = allElementEntries.find(({ el }) => el.id === selectedIds[0]);
-    return entry && CONTAINER_TYPES.has(entry.el.type) ? entry.el.id : null;
-  })();
+  const selectedElements = [...editorState.selection];
+  const savableGroupId = editorState.canSaveGroup ? editorState.savableGroupId : null;
 
   const handleSaveGroup = async (name: string, description: string) => {
     if (!savingGroup) return;
@@ -2718,6 +2655,16 @@ export default function N2Diagram() {
     };
   })();
 
+  const viewCanvas: EditorViewsCanvasAdapter = {
+    capture: captureView, load: applySavedView, recapture: updateSavedView,
+    rename: renameView, remove: removeView, setZoom: handleZoomChange,
+    home: handleResetView, fit: handleFitToScreen,
+  };
+  const problemCanvas: EditorProblemsCanvasAdapter = {
+    reveal: revealProblem, open: openProblem, fix: fixProblem, dismissOpened: dismissOpenWarnings,
+  };
+  const exportCanvas: EditorExportCanvasAdapter = { requestExport: handleExport, resize: handleExportSizeChange };
+
   return (
     <div className="relative h-full w-full">
       <svg
@@ -2730,16 +2677,19 @@ export default function N2Diagram() {
         onModeChange={setToolMode}
         strip={strip}
         onSave={() => handleSave(false)}
-        dirty={dirty}
+        dirty={editorState.document?.dirty ?? false}
         onHome={handleHome}
-        onUndo={undo}
-        onRedo={redo}
-        canUndo={canUndo}
-        canRedo={canRedo}
+        onUndo={() => { void dispatch({ kind: "undo" }); }}
+        onRedo={() => { void dispatch({ kind: "redo" }); }}
+        canUndo={editorState.canUndo}
+        canRedo={editorState.canRedo}
         onSettings={openSettings}
+        onTypes={() => { void dispatch({ kind: "navigate", to: "types" }); }}
+        enabled={editorState.enabled}
+        canSave={editorState.canSave}
         onProblems={toggleProblems}
         problemsOpen={problemsOpen}
-        problemCounts={problemCounts(problems)}
+        problemCounts={editorState.problems.counts}
         rootRef={toolbarRef}
       />
       {problemsOpen && toolMode !== "export" && (
@@ -2750,10 +2700,10 @@ export default function N2Diagram() {
           anchorRight={strip?.side === "right" ? stripInset : undefined}
           problems={problems}
           activeKey={activeProblemKey}
-          onActivate={(problem, depth) => revealProblem(problem, depth)}
-          onOpen={openProblem}
-          onFix={fixProblem}
-          onDismissOpened={dismissOpenWarnings}
+          onActivate={problemCanvas.reveal}
+          onOpen={problemCanvas.open}
+          onFix={problemCanvas.fix}
+          onDismissOpened={problemCanvas.dismissOpened}
           onEscape={handleProblemsEscape}
           onClose={closeProblems}
         />
@@ -2764,23 +2714,23 @@ export default function N2Diagram() {
           pillLeft={strip?.side === "left" ? stripInset : undefined}
           open={viewsOpen}
           onOpenChange={(open) => {
-            setViewsOpen(open);
-            if (open) closeProblems();
+            if (open !== editor.getSnapshot().views.open) void dispatch({ kind: "toggleViews" });
+            if (open) setActiveProblemKey(null);
           }}
           views={views}
           activeViewId={activeViewId}
-          onSave={captureView}
+          onSave={viewCanvas.capture}
           onLoad={(id) => {
             const view = views.find((v) => v.id === id);
-            if (view) applySavedView(view);
+            if (view) viewCanvas.load(view);
           }}
-          onUpdate={updateSavedView}
-          onRename={renameView}
-          onDelete={removeView}
+          onUpdate={viewCanvas.recapture}
+          onRename={viewCanvas.rename}
+          onDelete={viewCanvas.remove}
           zoomLevel={zoomLevel}
-          onZoomChange={handleZoomChange}
-          onResetView={handleResetView}
-          onFitToScreen={handleFitToScreen}
+          onZoomChange={viewCanvas.setZoom}
+          onResetView={viewCanvas.home}
+          onFitToScreen={viewCanvas.fit}
         />
       )}
       <AddElementMenu
@@ -2879,10 +2829,11 @@ export default function N2Diagram() {
       />
       {toolMode === "select" && editingElement === null && (
         <SelectionBar
+          disabled={!editorState.enabled}
           selected={selectedElements}
           onWrap={(t) => wrapSelectionRef.current(t)}
-          onRemoveSelection={(id) => setSelectedIds((s) => s.filter((i) => i !== id))}
-          onClear={() => setSelectedIds([])}
+          onRemoveSelection={(id) => { void dispatch({ kind: "deselect", elementId: id }); }}
+          onClear={() => { void dispatch({ kind: "clearSelection" }); }}
           onSaveGroup={savableGroupId ? () => requestSaveGroup(savableGroupId) : undefined}
           avoidRef={viewControlsRef}
           lanes={barLanes}
@@ -2952,15 +2903,16 @@ export default function N2Diagram() {
       )}
       {toolMode === "processes" && (
         <ProcessDraftBar
+          disabled={!editorState.enabled}
           steps={draftSteps.map((id) => {
             const el = allElementEntries.find(({ el }) => el.id === id)?.el;
             return { id, name: el?.name ?? id };
           })}
           arrow={draftArrow}
-          onArrowChange={setDraftArrow}
-          onRemoveStep={(i) => setDraftSteps((s) => s.filter((_, k) => k !== i))}
+          onArrowChange={(value) => { void dispatch({ kind: "setProcessArrowheads", value }); }}
+          onRemoveStep={(occurrence) => { void dispatch({ kind: "removeProcessStep", occurrence }); }}
           onCommit={commitDraft}
-          onCancel={() => setDraftSteps([])}
+          onCancel={() => { void dispatch({ kind: "cancelProcess" }); }}
           avoidRef={viewControlsRef}
           lanes={barLanes}
         />
@@ -2974,7 +2926,7 @@ export default function N2Diagram() {
           diagramScale={diagramScale}
           fontSize={displayFontPt}
           linkFontToScale={linkFontToScale}
-          onSizeChange={handleExportSizeChange}
+          onSizeChange={exportCanvas.resize}
           onUnitChange={setFigureUnit}
           onFormatChange={setExportFormat}
           onScaleChange={handleScaleChange}
@@ -2982,7 +2934,7 @@ export default function N2Diagram() {
           onLinkChange={setLinkFontToScale}
           onAlignH={handleAlignH}
           onAlignV={handleAlignV}
-          onExport={handleExport}
+          onExport={exportCanvas.requestExport}
           onCancel={() => setToolMode("pan")}
         />
       )}

@@ -1,0 +1,721 @@
+{
+  "contract": "prelude.editor",
+  "schemaVersion": 1,
+  "snapshots": {
+    "ready": {
+      "schemaVersion": 1,
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1,
+        "label": "Example.json",
+        "dirty": false,
+        "savedRevision": 1
+      },
+      "mode": "pan",
+      "enabled": true,
+      "canvasAttached": true,
+      "modal": false,
+      "busy": false,
+      "error": null,
+      "canSave": true,
+      "canSaveAs": true,
+      "canUndo": false,
+      "canRedo": false,
+      "canSetMode": true,
+      "canNavigate": true,
+      "selection": [],
+      "canWrapGroup": false,
+      "canWrapPartition": false,
+      "savableGroupId": null,
+      "canSaveGroup": false,
+      "processDraft": {
+        "steps": [],
+        "arrowheads": true,
+        "canCommit": false
+      },
+      "problems": {
+        "open": false,
+        "counts": {
+          "error": 1,
+          "warning": 2,
+          "note": 3
+        },
+        "canToggle": true
+      },
+      "views": {
+        "open": false,
+        "canToggle": true
+      },
+      "canvas": {
+        "zoom": 1,
+        "activeViewId": null
+      },
+      "stateRevision": 2
+    },
+    "selection": {
+      "schemaVersion": 1,
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1,
+        "label": "Example.json",
+        "dirty": false,
+        "savedRevision": 1
+      },
+      "mode": "select",
+      "enabled": true,
+      "canvasAttached": true,
+      "modal": false,
+      "busy": false,
+      "error": null,
+      "canSave": true,
+      "canSaveAs": true,
+      "canUndo": false,
+      "canRedo": false,
+      "canSetMode": true,
+      "canNavigate": true,
+      "selection": [
+        {
+          "id": "g",
+          "name": "Group"
+        }
+      ],
+      "canWrapGroup": true,
+      "canWrapPartition": true,
+      "savableGroupId": "g",
+      "canSaveGroup": true,
+      "processDraft": {
+        "steps": [],
+        "arrowheads": true,
+        "canCommit": false
+      },
+      "problems": {
+        "open": false,
+        "counts": {
+          "error": 1,
+          "warning": 2,
+          "note": 3
+        },
+        "canToggle": true
+      },
+      "views": {
+        "open": false,
+        "canToggle": true
+      },
+      "canvas": {
+        "zoom": 1,
+        "activeViewId": null
+      },
+      "stateRevision": 4
+    },
+    "processDraft": {
+      "schemaVersion": 1,
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1,
+        "label": "Example.json",
+        "dirty": false,
+        "savedRevision": 1
+      },
+      "mode": "processes",
+      "enabled": true,
+      "canvasAttached": true,
+      "modal": false,
+      "busy": false,
+      "error": null,
+      "canSave": true,
+      "canSaveAs": true,
+      "canUndo": true,
+      "canRedo": false,
+      "canSetMode": true,
+      "canNavigate": true,
+      "selection": [],
+      "canWrapGroup": false,
+      "canWrapPartition": false,
+      "savableGroupId": null,
+      "canSaveGroup": false,
+      "processDraft": {
+        "steps": [
+          {
+            "id": "a",
+            "name": "Alpha",
+            "occurrence": 0
+          },
+          {
+            "id": "b",
+            "name": "Beta",
+            "occurrence": 1
+          },
+          {
+            "id": "c",
+            "name": "Gamma",
+            "occurrence": 2
+          },
+          {
+            "id": "a",
+            "name": "Alpha",
+            "occurrence": 3
+          }
+        ],
+        "arrowheads": false,
+        "canCommit": true
+      },
+      "problems": {
+        "open": false,
+        "counts": {
+          "error": 1,
+          "warning": 2,
+          "note": 3
+        },
+        "canToggle": true
+      },
+      "views": {
+        "open": false,
+        "canToggle": true
+      },
+      "canvas": {
+        "zoom": 1,
+        "activeViewId": null
+      },
+      "stateRevision": 9
+    },
+    "blocked": {
+      "schemaVersion": 1,
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1,
+        "label": "Example.json",
+        "dirty": false,
+        "savedRevision": 1
+      },
+      "mode": "processes",
+      "enabled": false,
+      "canvasAttached": true,
+      "modal": true,
+      "busy": false,
+      "error": null,
+      "canSave": false,
+      "canSaveAs": false,
+      "canUndo": false,
+      "canRedo": false,
+      "canSetMode": false,
+      "canNavigate": false,
+      "selection": [],
+      "canWrapGroup": false,
+      "canWrapPartition": false,
+      "savableGroupId": null,
+      "canSaveGroup": false,
+      "processDraft": {
+        "steps": [
+          {
+            "id": "a",
+            "name": "Alpha",
+            "occurrence": 0
+          },
+          {
+            "id": "b",
+            "name": "Beta",
+            "occurrence": 1
+          },
+          {
+            "id": "c",
+            "name": "Gamma",
+            "occurrence": 2
+          },
+          {
+            "id": "a",
+            "name": "Alpha",
+            "occurrence": 3
+          }
+        ],
+        "arrowheads": false,
+        "canCommit": false
+      },
+      "problems": {
+        "open": false,
+        "counts": {
+          "error": 1,
+          "warning": 2,
+          "note": 3
+        },
+        "canToggle": false
+      },
+      "views": {
+        "open": false,
+        "canToggle": false
+      },
+      "canvas": {
+        "zoom": 1,
+        "activeViewId": null
+      },
+      "stateRevision": 10
+    },
+    "saving": {
+      "schemaVersion": 1,
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1,
+        "label": "Example.json",
+        "dirty": false,
+        "savedRevision": 1
+      },
+      "mode": "processes",
+      "enabled": false,
+      "canvasAttached": true,
+      "modal": false,
+      "busy": true,
+      "error": null,
+      "canSave": false,
+      "canSaveAs": false,
+      "canUndo": false,
+      "canRedo": false,
+      "canSetMode": false,
+      "canNavigate": false,
+      "selection": [],
+      "canWrapGroup": false,
+      "canWrapPartition": false,
+      "savableGroupId": null,
+      "canSaveGroup": false,
+      "processDraft": {
+        "steps": [
+          {
+            "id": "a",
+            "name": "Alpha",
+            "occurrence": 0
+          },
+          {
+            "id": "b",
+            "name": "Beta",
+            "occurrence": 1
+          },
+          {
+            "id": "c",
+            "name": "Gamma",
+            "occurrence": 2
+          },
+          {
+            "id": "a",
+            "name": "Alpha",
+            "occurrence": 3
+          }
+        ],
+        "arrowheads": false,
+        "canCommit": false
+      },
+      "problems": {
+        "open": false,
+        "counts": {
+          "error": 1,
+          "warning": 2,
+          "note": 3
+        },
+        "canToggle": false
+      },
+      "views": {
+        "open": false,
+        "canToggle": false
+      },
+      "canvas": {
+        "zoom": 1,
+        "activeViewId": null
+      },
+      "stateRevision": 12
+    },
+    "saveError": {
+      "schemaVersion": 1,
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1,
+        "label": "Example.json",
+        "dirty": false,
+        "savedRevision": 1
+      },
+      "mode": "processes",
+      "enabled": true,
+      "canvasAttached": true,
+      "modal": false,
+      "busy": false,
+      "error": "Disk is full",
+      "canSave": true,
+      "canSaveAs": true,
+      "canUndo": true,
+      "canRedo": false,
+      "canSetMode": true,
+      "canNavigate": true,
+      "selection": [],
+      "canWrapGroup": false,
+      "canWrapPartition": false,
+      "savableGroupId": null,
+      "canSaveGroup": false,
+      "processDraft": {
+        "steps": [
+          {
+            "id": "a",
+            "name": "Alpha",
+            "occurrence": 0
+          },
+          {
+            "id": "b",
+            "name": "Beta",
+            "occurrence": 1
+          },
+          {
+            "id": "c",
+            "name": "Gamma",
+            "occurrence": 2
+          },
+          {
+            "id": "a",
+            "name": "Alpha",
+            "occurrence": 3
+          }
+        ],
+        "arrowheads": false,
+        "canCommit": true
+      },
+      "problems": {
+        "open": false,
+        "counts": {
+          "error": 1,
+          "warning": 2,
+          "note": 3
+        },
+        "canToggle": true
+      },
+      "views": {
+        "open": false,
+        "canToggle": true
+      },
+      "canvas": {
+        "zoom": 1,
+        "activeViewId": null
+      },
+      "stateRevision": 13
+    },
+    "detached": {
+      "schemaVersion": 1,
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1,
+        "label": "Example.json",
+        "dirty": false,
+        "savedRevision": 1
+      },
+      "mode": "processes",
+      "enabled": true,
+      "canvasAttached": false,
+      "modal": false,
+      "busy": false,
+      "error": "Disk is full",
+      "canSave": true,
+      "canSaveAs": true,
+      "canUndo": true,
+      "canRedo": false,
+      "canSetMode": false,
+      "canNavigate": true,
+      "selection": [],
+      "canWrapGroup": false,
+      "canWrapPartition": false,
+      "savableGroupId": null,
+      "canSaveGroup": false,
+      "processDraft": {
+        "steps": [
+          {
+            "id": "a",
+            "name": "Alpha",
+            "occurrence": 0
+          },
+          {
+            "id": "b",
+            "name": "Beta",
+            "occurrence": 1
+          },
+          {
+            "id": "c",
+            "name": "Gamma",
+            "occurrence": 2
+          },
+          {
+            "id": "a",
+            "name": "Alpha",
+            "occurrence": 3
+          }
+        ],
+        "arrowheads": false,
+        "canCommit": true
+      },
+      "problems": {
+        "open": false,
+        "counts": {
+          "error": 1,
+          "warning": 2,
+          "note": 3
+        },
+        "canToggle": false
+      },
+      "views": {
+        "open": false,
+        "canToggle": false
+      },
+      "canvas": {
+        "zoom": null,
+        "activeViewId": null
+      },
+      "stateRevision": 14
+    }
+  },
+  "intents": [
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "save"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "saveAs"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "undo"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "redo"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "clearSelection"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "requestSaveGroup"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "toggleProblems"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "toggleViews"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "cancelProcess"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "commitProcess"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "trimProcess"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "setMode",
+        "mode": "select"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "navigate",
+        "to": "settings"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "navigate",
+        "to": "home"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "navigate",
+        "to": "types"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "toggleSelection",
+        "elementId": "a"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "deselect",
+        "elementId": "a"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "addProcessStep",
+        "elementId": "g"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "saveGroup",
+        "elementId": "g"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "wrap",
+        "type": "group"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "wrap",
+        "type": "partition"
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "removeProcessStep",
+        "occurrence": 2
+      }
+    },
+    {
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 9,
+      "command": {
+        "kind": "setProcessArrowheads",
+        "value": true
+      }
+    }
+  ],
+  "results": [
+    {
+      "status": "failed",
+      "document": {
+        "documentId": "doc-1",
+        "revision": 1
+      },
+      "stateRevision": 13,
+      "error": "Disk is full"
+    }
+  ]
+}

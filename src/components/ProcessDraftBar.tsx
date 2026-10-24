@@ -22,9 +22,10 @@ interface ProcessDraftBarProps {
   avoidRef?: RefObject<HTMLElement | null>;
   /** Set while the toolbar stands in a strip on one side: where this bar may go instead. */
   lanes?: BarLanes;
+  disabled?: boolean;
 }
 
-export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveStep, onCommit, onCancel, avoidRef, lanes }: ProcessDraftBarProps) {
+export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveStep, onCommit, onCancel, avoidRef, lanes, disabled = false }: ProcessDraftBarProps) {
   const barRef = useRef<HTMLDivElement | null>(null);
   const { atTop, style } = useBarPlacement(barRef, avoidRef, lanes);
   // Keys are named only to a mouse or trackpad user; a finger has the chips
@@ -48,6 +49,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
               <span key={`${step.id}-${i}`} className="flex shrink-0 items-center gap-1.5">
                 {i > 0 && <span className="text-accent-400">→</span>}
                 <button
+            disabled={disabled}
                   onClick={() => onRemoveStep(i)}
                   title="Remove step"
                   className="group flex items-center gap-1 rounded-md bg-chrome-800 px-2 py-1 text-sm text-chrome-200 hover:bg-red-500/15 hover:text-red-300"
@@ -62,6 +64,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
           <label className="flex shrink-0 items-center gap-1.5 text-xs text-chrome-300">
             <input
               type="checkbox"
+              disabled={disabled}
               checked={arrow}
               onChange={(e) => onArrowChange(e.target.checked)}
               className="rounded accent-accent-500"
@@ -71,7 +74,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
           </label>
           <button
             onClick={onCommit}
-            disabled={steps.length < 2}
+            disabled={disabled || steps.length < 2}
             title={steps.length < 2 ? "Add at least two steps first" : `Add this process to the diagram (${formatKey("enter")})`}
             className="shrink-0 rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-40"
             data-testid="draft-commit-btn"
@@ -79,6 +82,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
             Add process{!touch && ` ${formatKey("Enter")}`}
           </button>
           <button
+            disabled={disabled}
             onClick={onCancel}
             title={`Discard this process (${formatKey("escape")})`}
             className="shrink-0 rounded-md px-2 py-1.5 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
