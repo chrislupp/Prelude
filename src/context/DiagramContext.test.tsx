@@ -39,6 +39,34 @@ it("opens, replaces and creates documents with getRandomValues-only browser cryp
 });
 
 describe("undo/redo", () => {
+  it("reads current history within one event turn and resets on replacement", () => {
+    const { result } = setup();
+    const read = result.current.getHistoryState;
+    const initial = read();
+    act(() => {
+      const commands = result.current;
+      commands.addElement("A", "a", "explicit");
+      expect(read()).toEqual({ canUndo: true, canRedo: false });
+      expect(initial).toEqual({ canUndo: false, canRedo: false });
+      commands.undo();
+      expect(read()).toEqual({ canUndo: false, canRedo: true });
+      commands.redo();
+      expect(read()).toEqual({ canUndo: true, canRedo: false });
+      commands.undo();
+      commands.addElement("B", "b", "explicit");
+      expect(read()).toEqual({ canUndo: true, canRedo: false });
+      commands.setN2Data(new N2Data());
+      expect(read()).toEqual({ canUndo: false, canRedo: false });
+      commands.addElement("C", "c", "explicit");
+      commands.setN2Data(null);
+      expect(read()).toEqual({ canUndo: false, canRedo: false });
+    });
+    expect(result.current.getHistoryState).toBe(read);
+    const detached = read();
+    detached.canUndo = true;
+    expect(read().canUndo).toBe(false);
+  });
+
   it("starts with no history", () => {
     const { result } = setup();
     expect(result.current.canUndo).toBe(false);

@@ -158,6 +158,8 @@ export interface DiagramContextValue {
   redo: () => void;
   canUndo: boolean;
   canRedo: boolean;
+  /** Reads history availability immediately, including before React renders a mutation. */
+  getHistoryState: () => { canUndo: boolean; canRedo: boolean };
 }
 
 const DiagramContext = createContext<DiagramContextValue | null>(null);
@@ -435,9 +437,12 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     restore(next);
   }, [restore]);
 
-  // Recomputed on every render; undo/redo/commit all trigger a render via setState
-  const canUndo = pastRef.current.length > 0;
-  const canRedo = futureRef.current.length > 0;
+  const getHistoryState = useCallback(() => ({
+    canUndo: pastRef.current.length > 0,
+    canRedo: futureRef.current.length > 0,
+  }), []);
+  // Recomputed on every render; commands can also read the same refs immediately.
+  const { canUndo, canRedo } = getHistoryState();
 
   const addElement = useCallback(
     (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], template?: N2Template, parentId?: string) => {
@@ -991,7 +996,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, documentId, revision, savedRevision, getDocumentState, isDocumentCurrent, captureDocumentSnapshot, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves, markSaved, markUnsaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, loopThroughSolver, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, documentId, revision, savedRevision, getDocumentState, isDocumentCurrent, captureDocumentSnapshot, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves, markSaved, markUnsaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, loopThroughSolver, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo, getHistoryState }}>
       {children}
     </DiagramContext.Provider>
   );
