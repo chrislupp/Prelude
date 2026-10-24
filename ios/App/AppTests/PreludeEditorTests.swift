@@ -222,14 +222,31 @@ import WebKit
         XCTAssertEqual(round.frame.size, CGSize(width: 52, height: 52))
         XCTAssertEqual(round.frame.midX, axis, accuracy: 0.5)
         XCTAssertEqual(controller.view.bounds.maxY - round.frame.maxY, controller.view.bounds.maxX - round.frame.maxX, accuracy: 0.5)
-        XCTAssertEqual(lower.frame.maxY, round.frame.minY - 12, accuracy: 0.5)
+        // Problems is a panel, not a mode: its own round button, 12 pt above the view button,
+        // and the modes' group ends 12 pt above that
+        let problemsRound = try XCTUnwrap(find(controller.view, "native-editor-problems-button") as? UIButton)
+        XCTAssertFalse(problemsRound.isHidden); XCTAssertEqual(problemsRound.frame.size, CGSize(width: 52, height: 52))
+        XCTAssertEqual(problemsRound.frame.midX, axis, accuracy: 0.5); XCTAssertEqual(problemsRound.frame.maxY, round.frame.minY - 12, accuracy: 0.5)
+        XCTAssertEqual(lower.frame.maxY, problemsRound.frame.minY - 12, accuracy: 0.5)
+        XCTAssertEqual(problemsRound.accessibilityLabel, "Problems (1)"); XCTAssertEqual((find(problemsRound, "native-editor-problems-badge") as? UILabel)?.text, "1")
         XCTAssertEqual(round.configuration?.title, "100%")
         // It opens the docked panel rather than a menu
         XCTAssertNil(round.menu); XCTAssertFalse(round.showsMenuAsPrimaryAction)
         // With the zoom bar gone, nothing covers the canvas's foot
         XCTAssertEqual(controller.insets["bottom"]!, 0)
         // All five tools still fit in the lower group
-        for tool in ["Pan", "Edit Mode", "Edit Connections", "Edit Processes", "Problems (1)"] { XCTAssertNotNil(find(lower, "native-editor-" + tool), tool) }
+        for tool in ["Pan", "Edit Mode", "Edit Connections"] { XCTAssertNotNil(find(lower, "native-editor-" + tool), tool) }
+        XCTAssertNil(find(lower, "native-editor-Problems (1)"))
+        // Edit Processes stays reachable: in the group where it fits, otherwise in More
+        let moreItems = (try XCTUnwrap(find(controller.view, "native-editor-More") as? UIButton).menu?.children ?? []).map(\.title)
+        XCTAssertTrue(find(lower, "native-editor-Edit Processes") != nil || moreItems.contains("Edit Processes"))
+        // With the current mode inside More, More shows it in teal
+        if moreItems.contains("Edit Processes") {
+            var processes = try self.raw(), editor = processes["editor"] as! [String: Any], strip = processes["canvas"] as! [String: Any]
+            editor["mode"] = "processes"; processes["editor"] = editor; strip["strip"] = ["side": "right", "top": 174, "bottom": 0]; processes["canvas"] = strip; processes["revision"] = 99
+            controller.apply(try EditorFormsWire.decode(EditorState.self, processes)); controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
+            XCTAssertEqual((find(controller.view, "native-editor-More") as? UIButton)?.configuration?.baseForegroundColor, EditorAppearance.accent)
+        }
         // The Duo's strip has room for Undo but not Redo: the pair leaves together
         let palette = try XCTUnwrap(find(controller.view, "native-editor-palette"))
         XCTAssertEqual(find(palette, "native-editor-Undo") != nil, find(palette, "native-editor-Redo") != nil)
@@ -341,7 +358,8 @@ import WebKit
         RunLoop.main.run(until: Date().addingTimeInterval(0.5)); duo.view.setNeedsLayout(); duo.view.layoutIfNeeded()
         try XCTSkipIf(statusAxis(duo.view) == nil, "No system strip on this device")
         let docked = try XCTUnwrap(find(duo.view, "native-editor-problems")), lower = try XCTUnwrap(find(duo.view, "native-editor-secondary-palette"))
-        XCTAssertEqual(docked.frame.maxX, lower.frame.minX - 10, accuracy: 0.5); XCTAssertEqual(docked.frame.maxY, lower.frame.maxY, accuracy: 0.5)
+        let problemsRound = try XCTUnwrap(find(duo.view, "native-editor-problems-button"))
+        XCTAssertEqual(docked.frame.maxX, lower.frame.minX - 10, accuracy: 0.5); XCTAssertEqual(docked.frame.maxY, problemsRound.frame.maxY, accuracy: 0.5)
         XCTAssertLessThanOrEqual(docked.frame.height, duo.view.bounds.height * 0.5 + 0.5)
         XCTAssertEqual(duo.insets["bottom"]!, Double(duo.view.bounds.height - docked.frame.minY + 8), accuracy: 0.5)
         let upper = try XCTUnwrap(find(duo.view, "native-editor-palette"))

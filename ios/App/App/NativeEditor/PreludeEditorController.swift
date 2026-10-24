@@ -110,6 +110,9 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     /// Beside the Duo's strip the zoom bar gives way to one round button in the
     /// strip's free corner, whose menu holds the same camera and Views items.
     private let viewButton = UIButton(type: .system)
+    /// Problems is a panel, not a mode: beside the strip it leaves the modes' group
+    /// for a round button of its own, stacked above the view button.
+    private let problemsButton = UIButton(type: .system)
     private var exportFields: [UITextField] = []
     private let table = UITableView(frame: .zero, style: .insetGrouped)
     private var anchorButtons: [String: UIButton] = [:]
@@ -180,6 +183,8 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         viewsAdd.configuration = add; viewsAdd.contentHorizontalAlignment = .leading; viewsAdd.accessibilityIdentifier = "native-editor-views-add"
         viewsAdd.addAction(UIAction { [weak self] _ in self?.perform(["kind": "captureView"]) }, for: .touchUpInside)
         viewButton.accessibilityIdentifier = "native-editor-view-button"; viewButton.isHidden = true; view.addSubview(viewButton)
+        problemsButton.accessibilityIdentifier = "native-editor-problems-button"; problemsButton.isHidden = true; view.addSubview(problemsButton)
+        problemsButton.addAction(UIAction { [weak self] _ in self?.editor(["kind": "toggleProblems"]) }, for: .touchUpInside)
         viewButton.addAction(UIAction { [weak self] _ in self?.editor(["kind": "toggleViews"]) }, for: .touchUpInside)
         exportPanel.accessibilityIdentifier = "native-editor-export"; exportStack.axis = .vertical; exportStack.spacing = 8
         view.addSubview(table); table.layer.cornerRadius = 22; table.layer.cornerCurve = .continuous; table.clipsToBounds = true
@@ -209,12 +214,19 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     private var railBounds: CGRect {
         var bounds = usesSystemStrip ? view.bounds : safeBounds
         if let strip = state.canvas.strip { let bottom = bounds.maxY; bounds.origin.y = max(bounds.minY, strip.top + 8); bounds.size.height = max(0, min(bottom, view.bounds.height - strip.bottom - 12, footY) - bounds.minY) }
-        // The palette's groups stop 12 pt short of the round view button
-        if let button = viewButtonFrame {
+        // The palette's groups stop 12 pt short of the round buttons
+        if let view = viewButtonFrame, let problems = problemsButtonFrame {
+            let button = view.union(problems)
             if button.midY > bounds.midY { bounds.size.height = max(0, min(bounds.maxY, button.minY - 12) - bounds.minY) }
             else { let maxY = bounds.maxY; bounds.origin.y = max(bounds.minY, button.maxY + 12); bounds.size.height = max(0, maxY - bounds.minY) }
         }
         return bounds
+    }
+    /// The round Problems button: on the same axis, 12 pt further from the corner
+    /// than the view button.
+    private var problemsButtonFrame: CGRect? {
+        guard let view = viewButtonFrame, let strip = state.canvas.strip else { return nil }
+        return view.offsetBy(dx: 0, dy: strip.top >= strip.bottom ? -(52 + 12) : 52 + 12)
     }
     /// The round view button: on the status axis, at the end of the strip the
     /// status items leave free, as far from that edge as the axis leaves it
@@ -267,6 +279,8 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         zoomBar.isHidden = state.editor.mode == "export" || buttonFrame != nil
         viewButton.isHidden = state.editor.mode == "export" || buttonFrame == nil
         viewButton.frame = buttonFrame ?? .zero
+        problemsButton.isHidden = problemsButtonFrame == nil
+        problemsButton.frame = problemsButtonFrame ?? .zero
         // Beside the Duo's strip the zoom bar keeps the palette's gap to its own
         // edge, mirrored, so the two frame the canvas evenly.
         let mirrored = usesSystemStrip && rightPalette ? view.bounds.minX + view.safeAreaInsets.left + (view.bounds.maxX - palette.frame.maxX) : nil
@@ -307,9 +321,9 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             let x = rightPalette ? palette.frame.minX - width - 10 : palette.frame.maxX + 10
             let frame: CGRect
             if usesSystemStrip {
-                // Docked beside the strip at its foot, level with the Problems button's group; the
+                // Docked beside the strip, level with the round Problems button; the
                 // diagram keeps the upper part of the canvas
-                let bottom = secondaryPalette.isHidden ? palette.frame.maxY : secondaryPalette.frame.maxY
+                let bottom = !problemsButton.isHidden ? problemsButton.frame.maxY : secondaryPalette.isHidden ? palette.frame.maxY : secondaryPalette.frame.maxY
                 let height = min(8 + 44 + list + 8, view.bounds.height * 0.5, bottom - available.minY)
                 frame = CGRect(x: x, y: bottom - height, width: width, height: height)
             } else {
@@ -569,6 +583,8 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         }
         if splitPalette {
             var top = ["home", "undo", "redo", "save"], bottom = ["pan", "select", "connections", "processes", "problems"], overflow: [String] = []
+            // Beside the strip, Problems has its own round button
+            if problemsButtonFrame != nil { bottom.removeAll { $0 == "problems" } }
             // Undo and Redo leave the strip as a pair, as on the desktop: one
             // without the other reads as missing.
             for unit in [["undo", "redo"], ["processes"], ["connections"], ["save"], ["select"], ["pan"]] {
@@ -582,7 +598,11 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             // system's menus do
             if #available(iOS 26.0, *), let look = more.configuration {
                 var glass = UIButton.Configuration.glass(); glass.image = look.image; glass.preferredSymbolConfigurationForImage = look.preferredSymbolConfigurationForImage
-                glass.baseForegroundColor = look.baseForegroundColor; glass.cornerStyle = .capsule; more.configuration = glass
+                // Its glass covers the sliding lens, so a mode inside More shows in its teal dots. The
+                // glass style draws symbols in its own colour, so the colour goes into the image
+                let dots = e.mode == "export" || overflow.contains(e.mode) ? EditorAppearance.accent : UIColor.label
+                glass.image = look.image?.withTintColor(dots, renderingMode: .alwaysOriginal); glass.baseForegroundColor = dots
+                glass.cornerStyle = .capsule; more.configuration = glass
             }
             var menu: [UIAction] = [action("Element Types", symbol: "square.grid.2x2", enabled: ready) { [weak self] in self?.editor(["kind": "navigate", "to": "types"]) }, action("Export", symbol: "square.and.arrow.up", enabled: ready) { [weak self] in self?.editor(["kind": "setMode", "mode": "export"]) }, action("Settings", symbol: "gearshape", enabled: ready) { [weak self] in self?.editor(["kind": "navigate", "to": "settings"]) }, action("Save As…", enabled: ready && e.canSaveAs) { [weak self] in self?.editor(["kind": "saveAs"]) }]
             for id in overflow {
@@ -612,6 +632,22 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         viewButton.isEnabled = ready && e.views.canToggle
         viewButton.accessibilityLabel = "Views and zoom, \(Int((zoom * 100).rounded())) percent"
         if e.views.open { viewButton.accessibilityTraits.insert(.selected) } else { viewButton.accessibilityTraits.remove(.selected) }
+        // The round Problems button: the same glass, its count in the badge the toolbar's had
+        let problemCount = state.problems.filter { $0.severity != "note" }.count
+        var problems: UIButton.Configuration
+        if #available(iOS 26.0, *) { problems = .clearGlass() } else { problems = .gray() }
+        problems.cornerStyle = .capsule; problems.contentInsets = .zero; problems.image = UIImage(systemName: "exclamationmark.triangle")
+        problems.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
+        problems.baseForegroundColor = e.problems.open ? EditorAppearance.accent : .label
+        problemsButton.configuration = problems; problemsButton.isEnabled = ready && e.problems.canToggle
+        problemsButton.accessibilityLabel = "Problems (\(problemCount))"
+        if e.problems.open { problemsButton.accessibilityTraits.insert(.selected) } else { problemsButton.accessibilityTraits.remove(.selected) }
+        let roundBadge = (problemsButton.viewWithTag(7103) as? UILabel) ?? UILabel(frame: CGRect(x: 34, y: 2, width: 20, height: 18))
+        roundBadge.tag = 7103; roundBadge.isHidden = problemCount == 0; roundBadge.text = problemCount > 99 ? "99+" : String(problemCount)
+        roundBadge.font = .systemFont(ofSize: 10, weight: .semibold); roundBadge.textAlignment = .center; roundBadge.textColor = .white
+        roundBadge.backgroundColor = state.problems.contains { $0.severity == "error" } ? .systemRed : .systemOrange; roundBadge.layer.cornerRadius = 9; roundBadge.clipsToBounds = true
+        roundBadge.isUserInteractionEnabled = false; roundBadge.accessibilityIdentifier = "native-editor-problems-badge"
+        if roundBadge.superview == nil { problemsButton.addSubview(roundBadge) }
         rebuildContext()
         if e.mode == "export" { rebuildExport() }
         rows = []
