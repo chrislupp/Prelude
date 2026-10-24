@@ -56,8 +56,10 @@ import WebKit
             controller.view.frame = CGRect(x: 0, y: 0, width: width, height: 800); controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
             let top = controller.insets["top"]!, bottom = controller.insets["bottom"]!, right = controller.insets["right"]!, left = controller.insets["left"]!
             XCTAssertLessThan(top + bottom, 800); XCTAssertLessThan(right + left, Double(width))
-            // Nothing across the top; the zoom bar at the foot keeps the camera above it
+            // Nothing across the top; the zoom bar at the foot keeps the camera above it. Away from a
+            // system strip the zoom bar stays, and there is no round view button
             let zoom = try XCTUnwrap(find(controller.view, "native-editor-zoom"))
+            XCTAssertFalse(zoom.isHidden); XCTAssertTrue(try XCTUnwrap(find(controller.view, "native-editor-view-button")).isHidden)
             XCTAssertEqual(top, 0); XCTAssertEqual(bottom, Double(controller.view.bounds.height - zoom.frame.minY + 8), accuracy: 0.5)
             // 10 pt above the home indicator
             XCTAssertEqual(zoom.frame.maxY, controller.view.bounds.height - controller.view.safeAreaInsets.bottom - 10, accuracy: 0.5)
@@ -211,12 +213,24 @@ import WebKit
             XCTAssertEqual(try XCTUnwrap(find(controller.view, id)).frame.midX, axis, accuracy: 0.5, id)
         }
         XCTAssertNotEqual(axis, controller.view.bounds.maxX - controller.view.safeAreaInsets.right / 2, accuracy: 1)
-        // The palette's lower group and the zoom bar share one foot line above the home indicator,
-        // and the zoom bar keeps the palette's gap to its own edge, mirrored
+        // Beside the strip, one round view button replaces the zoom bar. It stands on the status axis
+        // in the free corner, as far from the bottom edge as from the side, and the palette's lower
+        // group ends 12 pt above it
         let lower = try XCTUnwrap(find(controller.view, "native-editor-secondary-palette")), zoom = try XCTUnwrap(find(controller.view, "native-editor-zoom"))
-        XCTAssertEqual(lower.frame.maxY, zoom.frame.maxY, accuracy: 0.5)
-        XCTAssertEqual(zoom.frame.maxY, controller.view.bounds.height - controller.view.safeAreaInsets.bottom - 10, accuracy: 0.5)
-        XCTAssertEqual(zoom.frame.minX, controller.view.bounds.maxX - lower.frame.maxX, accuracy: 0.5)
+        let round = try XCTUnwrap(find(controller.view, "native-editor-view-button") as? UIButton)
+        XCTAssertTrue(zoom.isHidden); XCTAssertFalse(round.isHidden)
+        XCTAssertEqual(round.frame.size, CGSize(width: 52, height: 52))
+        XCTAssertEqual(round.frame.midX, axis, accuracy: 0.5)
+        XCTAssertEqual(controller.view.bounds.maxY - round.frame.maxY, controller.view.bounds.maxX - round.frame.maxX, accuracy: 0.5)
+        XCTAssertEqual(lower.frame.maxY, round.frame.minY - 12, accuracy: 0.5)
+        XCTAssertEqual(round.configuration?.title, "100%")
+        // Its menu holds the zoom bar's camera items, then the saved views
+        let items = (round.menu?.children ?? []).flatMap { ($0 as? UIMenu)?.children ?? [$0] }.map(\.title)
+        XCTAssertEqual(items, ["Zoom In", "Zoom Out", "Home View (100%)", "Fit to Screen", "Zoom Percentage…", "Overview", "Add View", "Edit Views…"])
+        // With the zoom bar gone, nothing covers the canvas's foot
+        XCTAssertEqual(controller.insets["bottom"]!, 0)
+        // All five tools still fit in the lower group
+        for tool in ["Pan", "Edit Mode", "Edit Connections", "Edit Processes", "Problems (1)"] { XCTAssertNotNil(find(lower, "native-editor-" + tool), tool) }
         // The Duo's strip has room for Undo but not Redo: the pair leaves together
         let palette = try XCTUnwrap(find(controller.view, "native-editor-palette"))
         XCTAssertEqual(find(palette, "native-editor-Undo") != nil, find(palette, "native-editor-Redo") != nil)

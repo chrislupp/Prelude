@@ -51,6 +51,9 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     private let viewsPanel = UIVisualEffectView(effect: EditorAppearance.floatingEffect())
     private let viewsHeader = UIStackView(), viewsScroll = UIScrollView(), viewsList = UIStackView(), viewsDivider = UIView()
     private let viewsAdd = UIButton(type: .system)
+    /// Beside the Duo's strip the zoom bar gives way to one round button in the
+    /// strip's free corner, whose menu holds the same camera and Views items.
+    private let viewButton = UIButton(type: .system)
     private var exportFields: [UITextField] = []
     private let table = UITableView(frame: .zero, style: .insetGrouped)
     private var anchorButtons: [String: UIButton] = [:]
@@ -117,6 +120,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         add.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { var a = $0; a.font = .preferredFont(forTextStyle: .subheadline); return a }
         viewsAdd.configuration = add; viewsAdd.contentHorizontalAlignment = .leading; viewsAdd.accessibilityIdentifier = "native-editor-views-add"
         viewsAdd.addAction(UIAction { [weak self] _ in self?.perform(["kind": "captureView"]) }, for: .touchUpInside)
+        viewButton.showsMenuAsPrimaryAction = true; viewButton.accessibilityIdentifier = "native-editor-view-button"; viewButton.isHidden = true; view.addSubview(viewButton)
         exportPanel.accessibilityIdentifier = "native-editor-export"; exportStack.axis = .vertical; exportStack.spacing = 8
         view.addSubview(table); table.layer.cornerRadius = 22; table.layer.cornerCurve = .continuous; table.clipsToBounds = true
         search.delegate = self; search.placeholder = "Search elements and groups"; search.accessibilityIdentifier = "native-editor-search"
@@ -145,7 +149,21 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     private var railBounds: CGRect {
         var bounds = usesSystemStrip ? view.bounds : safeBounds
         if let strip = state.canvas.strip { let bottom = bounds.maxY; bounds.origin.y = max(bounds.minY, strip.top + 8); bounds.size.height = max(0, min(bottom, view.bounds.height - strip.bottom - 12, footY) - bounds.minY) }
+        // The palette's groups stop 12 pt short of the round view button
+        if let button = viewButtonFrame {
+            if button.midY > bounds.midY { bounds.size.height = max(0, min(bounds.maxY, button.minY - 12) - bounds.minY) }
+            else { let maxY = bounds.maxY; bounds.origin.y = max(bounds.minY, button.maxY + 12); bounds.size.height = max(0, maxY - bounds.minY) }
+        }
         return bounds
+    }
+    /// The round view button: on the status axis, at the end of the strip the
+    /// status items leave free, as far from that edge as the axis leaves it
+    /// from the side, so it sits evenly in the display's corner.
+    private var viewButtonFrame: CGRect? {
+        guard usesSystemStrip, let strip = state.canvas.strip else { return nil }
+        let center = stripCenterX, side = rightPalette ? view.bounds.maxX - (center + 26) : center - 26
+        let atFoot = strip.top >= strip.bottom
+        return CGRect(x: center - 26, y: atFoot ? view.bounds.maxY - side - 52 : view.bounds.minY + side, width: 52, height: 52)
     }
     private var rightPalette: Bool { state.canvas.strip?.side == "right" }
     /// The axis the system stands its status items on: the camera's, which on
@@ -185,7 +203,10 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         secondaryPalette.isHidden = !splitPalette
         secondaryPalette.frame = CGRect(x: x, y: rail.maxY - second.height - 12, width: 52, height: second.height + 12)
         secondaryStack.frame = secondaryPalette.bounds.insetBy(dx: 4, dy: 6)
-        zoomBar.isHidden = state.editor.mode == "export"
+        let buttonFrame = viewButtonFrame
+        zoomBar.isHidden = state.editor.mode == "export" || buttonFrame != nil
+        viewButton.isHidden = state.editor.mode == "export" || buttonFrame == nil
+        viewButton.frame = buttonFrame ?? .zero
         // Beside the Duo's strip the zoom bar keeps the palette's gap to its own
         // edge, mirrored, so the two frame the canvas evenly.
         let mirrored = usesSystemStrip && rightPalette ? view.bounds.minX + view.safeAreaInsets.left + (view.bounds.maxX - palette.frame.maxX) : nil
@@ -199,7 +220,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         let twoRows = !contextActions.arrangedSubviews.isEmpty && actions.width + min(context.width, 140) + 30 > available.width
         let cw = min(context.width + actions.width + 30, available.width), ch: CGFloat = twoRows ? 102 : 54
         let cx = max(available.minX, available.midX - cw / 2)
-        let atBottom = !CGRect(x: cx, y: foot - ch, width: cw, height: ch).intersects(zoomBar.frame.insetBy(dx: -8, dy: 0))
+        let atBottom = !CGRect(x: cx, y: foot - ch, width: cw, height: ch).intersects(zoomBar.isHidden ? .null : zoomBar.frame.insetBy(dx: -8, dy: 0))
         contextBar.frame = CGRect(x: cx, y: atBottom ? foot - ch : bounds.minY, width: cw, height: ch)
         contextActions.frame = CGRect(x: twoRows ? 10 : max(10, cw - actions.width - 10), y: twoRows ? 52 : 4, width: min(actions.width, cw - 20), height: 46)
         contextScroll.frame = CGRect(x: 10, y: 4, width: max(0, twoRows || contextActions.arrangedSubviews.isEmpty ? cw - 20 : contextActions.frame.minX - 18), height: 46)
@@ -223,8 +244,13 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         if !viewsPanel.isHidden {
             let width = min(256, available.width), inner = width - 16
             let list = viewsList.systemLayoutSizeFitting(CGSize(width: inner, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
-            let height = min(8 + 44 + min(list, 320) + 9 + 44 + 8, zoomBar.frame.minY - 8 - available.minY)
-            viewsPanel.frame = clamped(CGRect(x: zoomBar.frame.minX, y: zoomBar.frame.minY - height - 8, width: width, height: height), to: available)
+            // Out of the zoom bar, as the desktop's flyout; beside the strip, level
+            // with the round button and opening toward the canvas
+            let besideButton = !viewButton.isHidden
+            let anchorBottom = besideButton ? viewButton.frame.maxY : zoomBar.frame.minY - 8
+            let height = min(8 + 44 + min(list, 320) + 9 + 44 + 8, anchorBottom - available.minY)
+            let x = besideButton ? (rightPalette ? palette.frame.minX - width - 10 : palette.frame.maxX + 10) : zoomBar.frame.minX
+            viewsPanel.frame = clamped(CGRect(x: x, y: anchorBottom - height, width: width, height: height), to: besideButton ? view.bounds : available)
             let box = viewsPanel.bounds.insetBy(dx: 8, dy: 8)
             viewsHeader.frame = CGRect(x: box.minX + 6, y: box.minY, width: box.width - 6, height: 44)
             viewsAdd.frame = CGRect(x: box.minX, y: box.maxY - 44, width: box.width, height: 44)
@@ -478,6 +504,13 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         zoomButtons.append(icon("Fit to screen", "arrow.up.left.and.arrow.down.right", key: "zoom.fit", enabled: ready) { [weak self] in self?.perform(["kind": "fitView"]) })
         zoomButtons.append(icon("Views", "rectangle.on.rectangle", key: "zoom.views", enabled: ready && e.views.canToggle, selected: e.views.open) { [weak self] in self?.editor(["kind": "toggleViews"]) })
         reconcile(paletteStack, topButtons); reconcile(secondaryStack, bottomButtons); reconcile(zoomStack, zoomButtons)
+        var round: UIButton.Configuration
+        if #available(iOS 26.0, *) { round = .glass() } else { round = .gray() }
+        round.cornerStyle = .capsule; round.baseForegroundColor = e.views.open ? EditorAppearance.accent : .label
+        round.title = "\(Int((zoom * 100).rounded()))%"; round.contentInsets = .zero
+        round.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { var a = $0; a.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold); return a }
+        viewButton.configuration = round; viewButton.isEnabled = ready
+        viewButton.accessibilityLabel = "View, \(Int((zoom * 100).rounded())) percent"; viewButton.menu = viewMenu(ready)
         rebuildContext()
         if e.mode == "export" { rebuildExport() }
         rows = []; problemRowsByIndex = [:]
@@ -614,6 +647,32 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         }
         alert.textFields?.first?.addAction(UIAction { [weak alert, weak done] _ in done?.isEnabled = (alert?.textFields?.first?.text?.utf16.count ?? 0) <= 10000 }, for: .editingChanged)
         alert.addAction(done); alert.addAction(UIAlertAction(title: "Cancel", style: .cancel)); present(alert, animated: true)
+    }
+    /// The round button's menu: the zoom bar's camera items, then the saved
+    /// views with Add View and the full Views panel. Zoom keeps the menu open
+    /// so it can be pressed repeatedly, as the bar's buttons could.
+    private func viewMenu(_ ready: Bool) -> UIMenu {
+        var repeatable: UIMenuElement.Attributes = ready ? [] : [.disabled]
+        if #available(iOS 16.0, *), ready { repeatable.insert(.keepsMenuPresented) }
+        let once: UIMenuElement.Attributes = ready ? [] : [.disabled]
+        let camera = UIMenu(options: .displayInline, children: [
+            UIAction(title: "Zoom In", image: UIImage(systemName: "plus.magnifyingglass"), attributes: repeatable) { [weak self] _ in guard let self else { return }; let z = self.state.editor.canvas.zoom ?? 1; self.perform(["kind": "zoom", "value": min(5, z * 1.2)]) },
+            UIAction(title: "Zoom Out", image: UIImage(systemName: "minus.magnifyingglass"), attributes: repeatable) { [weak self] _ in guard let self else { return }; let z = self.state.editor.canvas.zoom ?? 1; self.perform(["kind": "zoom", "value": max(0.3, z / 1.2)]) },
+            UIAction(title: "Home View (100%)", image: toolbarImage("Home view"), attributes: once) { [weak self] _ in self?.perform(["kind": "homeView"]) },
+            UIAction(title: "Fit to Screen", image: UIImage(systemName: "arrow.up.left.and.arrow.down.right"), attributes: once) { [weak self] _ in self?.perform(["kind": "fitView"]) },
+            UIAction(title: "Zoom Percentage…", image: UIImage(systemName: "percent"), attributes: once) { [weak self] _ in
+                guard let self else { return }
+                self.numberPrompt("Zoom percentage", value: (self.state.editor.canvas.zoom ?? 1) * 100, min: 30, max: 500) { [weak self] value in self?.envelope(["kind": "zoom", "value": value / 100]) }
+            }
+        ])
+        var views: [UIMenuElement] = state.views.enumerated().map { index, v in
+            UIAction(title: v.name, subtitle: index < 9 ? "\(index + 1)" : nil, attributes: once, state: state.editor.canvas.activeViewId == v.id ? .on : .off) { [weak self] _ in self?.perform(["kind": "loadView", "id": v.id]) }
+        }
+        views.append(UIAction(title: "Add View", image: UIImage(systemName: "plus"), attributes: once) { [weak self] _ in self?.perform(["kind": "captureView"]) })
+        views.append(UIAction(title: "Edit Views…", image: UIImage(systemName: "rectangle.on.rectangle"), attributes: ready && state.editor.views.canToggle ? [] : [.disabled]) { [weak self] _ in
+            guard let self, !self.state.editor.views.open else { return }; self.editor(["kind": "toggleViews"])
+        })
+        return UIMenu(children: [camera, UIMenu(title: "Views", options: .displayInline, children: views)])
     }
     private func rebuildViews() {
         clear(viewsHeader); clear(viewsList)
