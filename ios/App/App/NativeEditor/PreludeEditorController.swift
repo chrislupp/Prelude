@@ -625,9 +625,11 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         reconcile(paletteStack, topButtons); reconcile(secondaryStack, bottomButtons); reconcile(zoomStack, zoomButtons)
         var round: UIButton.Configuration
         if #available(iOS 26.0, *) { round = .clearGlass() } else { round = .gray() }
-        round.cornerStyle = .capsule; round.baseForegroundColor = e.views.open ? EditorAppearance.accent : .label
-        round.title = "\(Int((zoom * 100).rounded()))%"; round.contentInsets = .zero
-        round.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { var a = $0; a.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold); return a }
+        // The desktop's Views glyph; the zoom percentage lives in the panel's zoom row. The glass
+        // style draws symbols in its own colour, so the open state's teal goes into the image
+        let viewsTint: UIColor = e.views.open ? EditorAppearance.accent : .label
+        round.cornerStyle = .capsule; round.baseForegroundColor = viewsTint; round.contentInsets = .zero
+        round.image = UIImage(systemName: "rectangle.on.rectangle", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular))?.withTintColor(viewsTint, renderingMode: .alwaysOriginal)
         viewButton.configuration = round
         viewButton.isEnabled = ready && e.views.canToggle
         viewButton.accessibilityLabel = "Views and zoom, \(Int((zoom * 100).rounded())) percent"
@@ -636,9 +638,9 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         let problemCount = state.problems.filter { $0.severity != "note" }.count
         var problems: UIButton.Configuration
         if #available(iOS 26.0, *) { problems = .clearGlass() } else { problems = .gray() }
-        problems.cornerStyle = .capsule; problems.contentInsets = .zero; problems.image = UIImage(systemName: "exclamationmark.triangle")
-        problems.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
-        problems.baseForegroundColor = e.problems.open ? EditorAppearance.accent : .label
+        let problemsTint: UIColor = e.problems.open ? EditorAppearance.accent : .label
+        problems.cornerStyle = .capsule; problems.contentInsets = .zero; problems.baseForegroundColor = problemsTint
+        problems.image = UIImage(systemName: "exclamationmark.triangle", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular))?.withTintColor(problemsTint, renderingMode: .alwaysOriginal)
         problemsButton.configuration = problems; problemsButton.isEnabled = ready && e.problems.canToggle
         problemsButton.accessibilityLabel = "Problems (\(problemCount))"
         if e.problems.open { problemsButton.accessibilityTraits.insert(.selected) } else { problemsButton.accessibilityTraits.remove(.selected) }

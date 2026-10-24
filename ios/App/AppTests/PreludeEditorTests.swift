@@ -229,7 +229,9 @@ import WebKit
         XCTAssertEqual(problemsRound.frame.midX, axis, accuracy: 0.5); XCTAssertEqual(problemsRound.frame.maxY, round.frame.minY - 12, accuracy: 0.5)
         XCTAssertEqual(lower.frame.maxY, problemsRound.frame.minY - 12, accuracy: 0.5)
         XCTAssertEqual(problemsRound.accessibilityLabel, "Problems (1)"); XCTAssertEqual((find(problemsRound, "native-editor-problems-badge") as? UILabel)?.text, "1")
-        XCTAssertEqual(round.configuration?.title, "100%")
+        // The desktop's Views glyph rather than the zoom percentage, which the panel's row and VoiceOver carry
+        XCTAssertNil(round.configuration?.title); XCTAssertNotNil(round.configuration?.image)
+        XCTAssertEqual(round.accessibilityLabel, "Views and zoom, 100 percent")
         // It opens the docked panel rather than a menu
         XCTAssertNil(round.menu); XCTAssertFalse(round.showsMenuAsPrimaryAction)
         // With the zoom bar gone, nothing covers the canvas's foot
