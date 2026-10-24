@@ -4,6 +4,7 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router";
+import { LibraryProvider } from "./application/libraryReact";
 import { DiagramProvider } from "./context/DiagramContext";
 import { DiagramStyleProvider } from "./context/DiagramStyleContext";
 import { ThemeProvider } from "./context/ThemeContext";
@@ -17,10 +18,10 @@ function renderAt(path: string) {
       <ThemeProvider>
         <DiagramStyleProvider>
           <DiagramProvider>
-            <NavigationProvider><NavigationDocumentGuard /><Routes>
+            <NavigationProvider><NavigationDocumentGuard /><LibraryProvider><Routes>
               <Route path="/" element={<Home />} />
               <Route path="/diagram" element={<N2Diagram />} />
-            </Routes></NavigationProvider>
+            </Routes></LibraryProvider></NavigationProvider>
           </DiagramProvider>
         </DiagramStyleProvider>
       </ThemeProvider>

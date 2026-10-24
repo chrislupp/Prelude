@@ -19,8 +19,8 @@ They retain the existing UI, Discard/Cancel, and separate Save/Revert actions.
 The compatibility `onDirtyChange` prop is notification only, never guard
 identity or command authority.
 
-The parent alone should mount `<LibraryProvider>` inside NavigationProvider,
-outside Routes and any DOM/native presentation switch. It creates one service,
+The parent mounts `<LibraryProvider>` inside NavigationProvider, outside Routes
+and any DOM/native presentation switch in `App.tsx`. It creates one service,
 connects its catalog subscriptions and NavigationService guard, loads both
 catalogs, and disconnects at root teardown. It accepts an injected `service`;
 that service must already have the intended NavigationService dependency.
@@ -138,9 +138,8 @@ retain last good data and error state. Hooks expose status/error/revision too.
 
 ## Explicit integration followups
 
-- Parent mounts LibraryProvider at the root and supplies the same service to
-  native presentation. Existing route fallbacks preserve App without touching
-  the parent's navigation core/App ownership.
+- LibraryProvider is mounted at the root. Native presentation must receive
+  this same service; route-owned fallbacks remain for isolated consumers.
 - Native screens and transport must validate untrusted payload shapes, map
   outcomes/decisions to native UI, and request TS navigation acknowledgment
   before native pop/dismissal. Raw HashRouter history remains the foundation's

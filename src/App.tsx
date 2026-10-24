@@ -2,6 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { HashRouter, Routes, Route } from "react-router";
+import { LibraryProvider } from "./application/libraryReact";
 import { DiagramProvider } from "./context/DiagramContext";
 import { DiagramStyleProvider } from "./context/DiagramStyleContext";
 import { ThemeProvider } from "./context/ThemeContext";
@@ -27,21 +28,23 @@ function App() {
             <DiagramProvider>
               <NavigationProvider>
                 <NavigationDocumentGuard />
-                <main className="h-screen w-screen">
-                  <ErrorBoundary>
-                    <Routes>
-                      <Route path="/" element={<Home />} />
-                      <Route path="/diagram" element={<N2Diagram />} />
-                      <Route path="/types" element={<TypeEditor />} />
-                      <Route path="/library" element={<LibraryEditor />} />
-                      <Route path="/settings" element={<Settings />} />
-                    </Routes>
-                  </ErrorBoundary>
-                  <DocumentGuard />
-                  <AppMenuBridge />
-                  <UpdateNotice />
-                  <TooltipLayer />
-                </main>
+                <LibraryProvider>
+                  <main className="h-screen w-screen">
+                    <ErrorBoundary>
+                      <Routes>
+                        <Route path="/" element={<Home />} />
+                        <Route path="/diagram" element={<N2Diagram />} />
+                        <Route path="/types" element={<TypeEditor />} />
+                        <Route path="/library" element={<LibraryEditor />} />
+                        <Route path="/settings" element={<Settings />} />
+                      </Routes>
+                    </ErrorBoundary>
+                    <DocumentGuard />
+                    <AppMenuBridge />
+                    <UpdateNotice />
+                    <TooltipLayer />
+                  </main>
+                </LibraryProvider>
               </NavigationProvider>
             </DiagramProvider>
           </DiagramStyleProvider>

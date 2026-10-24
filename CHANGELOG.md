@@ -63,6 +63,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- Mounted the shared Library controller at the application root so drafts, catalog subscriptions, and navigation guards survive native presentation changes.
+
 - Recorded the integrated native Home implementation, clean review, simulator and build results, and first successful Duo installation and layout check, with remaining device checks identified.
 
 - Added the typed native Home-controls session transport, validated ownership and layout messages, lifecycle tests, and shared TypeScript/Swift wire fixtures for the upcoming Apple controls.
