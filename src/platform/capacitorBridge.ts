@@ -1,3 +1,4 @@
+import { createSettingsTransport } from "./preludeSettings";
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
@@ -229,6 +230,7 @@ export function createCapacitorBridge(): PlatformBridge {
     onCloseRequested: () => () => {},
 
     mountHomeControls: createHomeControlsTransport(),
+    mountSettings: createSettingsTransport(),
     mountLibrary: createLibraryTransport(),
 
     // Drawn natively; a failure leaves the system's own menus, which is a

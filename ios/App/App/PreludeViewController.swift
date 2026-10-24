@@ -21,6 +21,7 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
     private let barsPlugin = PreludeBarsPlugin()
     let homeControlsPlugin = PreludeHomeControlsPlugin()
     let libraryPlugin = PreludeLibraryPlugin()
+    let settingsPlugin = PreludeSettingsPlugin()
 
     /// Capacitor only auto-registers plugins named in the generated
     /// capacitor.config.json, which `cap sync` fills from installed npm
@@ -37,6 +38,8 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
         bridge?.registerPluginInstance(homeControlsPlugin)
         libraryPlugin.attach(to: self)
         bridge?.registerPluginInstance(libraryPlugin)
+        settingsPlugin.attach(to: self)
+        bridge?.registerPluginInstance(settingsPlugin)
     }
 
     override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
@@ -44,6 +47,7 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
         webView.onReload = { [weak self] in
             self?.homeControlsPlugin.rendererWillReload()
             self?.libraryPlugin.rendererWillReload()
+            self?.settingsPlugin.rendererWillReload()
         }
         return webView
     }
@@ -69,11 +73,11 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
 
     override func willMove(toParent parent: UIViewController?) {
         // Clear the old container while it is still reachable through parent.
-        if parent == nil { homeControlsPlugin.controllerDidTearDown(); libraryPlugin.controllerDidTearDown() }
+        if parent == nil { homeControlsPlugin.controllerDidTearDown(); libraryPlugin.controllerDidTearDown(); settingsPlugin.controllerDidTearDown() }
         super.willMove(toParent: parent)
     }
 
-    deinit { homeControlsPlugin.controllerDidTearDown(); libraryPlugin.controllerDidTearDown() }
+    deinit { homeControlsPlugin.controllerDidTearDown(); libraryPlugin.controllerDidTearDown(); settingsPlugin.controllerDidTearDown() }
 
     // MARK: Vertical bar
 

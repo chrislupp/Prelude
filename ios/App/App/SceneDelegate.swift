@@ -24,6 +24,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneDidDisconnect(_ scene: UIScene) {
         preludeController?.homeControlsPlugin.rendererWillReload()
         preludeController?.libraryPlugin.rendererWillReload()
+        preludeController?.settingsPlugin.rendererWillReload()
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {

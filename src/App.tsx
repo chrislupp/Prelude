@@ -2,6 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { HashRouter, Routes, Route } from "react-router";
+import { NativeSettingsProvider } from "./hooks/useNativeSettings";
 import { SettingsProvider } from "./context/SettingsContext";
 import { NativeLibraryProvider } from "./hooks/useNativeLibrary";
 import { LibraryProvider } from "./application/libraryReact";
@@ -37,21 +38,23 @@ function App() {
                       <NavigationDocumentGuard />
                       <LibraryProvider>
                         <NativeLibraryProvider>
-                          <main className="h-screen w-screen">
-                            <ErrorBoundary>
-                              <Routes>
-                                <Route path="/" element={<Home />} />
-                                <Route path="/diagram" element={<N2Diagram />} />
-                                <Route path="/types" element={<TypeEditor />} />
-                                <Route path="/library" element={<LibraryEditor />} />
-                                <Route path="/settings" element={<Settings />} />
-                              </Routes>
-                            </ErrorBoundary>
-                            <DocumentGuard />
-                            <AppMenuBridge />
-                            <UpdateNotice />
-                            <TooltipLayer />
-                          </main>
+                          <NativeSettingsProvider>
+                            <main className="h-screen w-screen">
+                              <ErrorBoundary>
+                                <Routes>
+                                  <Route path="/" element={<Home />} />
+                                  <Route path="/diagram" element={<N2Diagram />} />
+                                  <Route path="/types" element={<TypeEditor />} />
+                                  <Route path="/library" element={<LibraryEditor />} />
+                                  <Route path="/settings" element={<Settings />} />
+                                </Routes>
+                              </ErrorBoundary>
+                              <DocumentGuard />
+                              <AppMenuBridge />
+                              <UpdateNotice />
+                              <TooltipLayer />
+                            </main>
+                          </NativeSettingsProvider>
                         </NativeLibraryProvider>
                       </LibraryProvider>
                     </EditorDraftProvider>

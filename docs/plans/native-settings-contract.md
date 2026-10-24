@@ -318,3 +318,47 @@ Final verification: focused Settings tests passed (129 tests in 9 files),
 files), and `git diff --check` passed. jsdom emitted its existing canvas
 `getContext` notices; they did not fail the suite. No generated build artifacts
 are included in the commit.
+
+## Native Settings presentation
+
+The foundation-only limitations above are superseded for Settings by the
+`PreludeSettings` plugin and root `NativeSettingsProvider`. The root Settings
+controller remains mounted; only its route controls disappear after an active
+native acknowledgment. Unsupported states, old shells and failed acquisitions
+retain the React presentation.
+
+The plugin exposes `activate`, `update`, `complete`, and `deactivate`, with
+`command` and `presentation` events. Exact public types and bounded validators
+are in `src/platform/preludeSettingsContract.ts`; matching Swift validation is
+in `NativeSettings/PreludeSettingsModel.swift`. Executable envelopes are in
+`fixtures/native-settings-transport.json`. Owner UUIDs, monotonic transport
+revisions, controller identity, deduplicated request IDs, and draft revisions
+protect replacement and reload. Listeners register before activation; initial
+preview requests wait for the acknowledgment. Cleanup settles pending native
+callbacks and removes the child overlay without changing UIKit navigation.
+
+UIKit presents appearance/palette/icon choices, every existing style color and
+numeric/font field, preset apply/reset/save/delete, native color and naming
+sheets, and update information/actions appropriate to the platform. Color
+channels and field validation stay in TypeScript. Draft edits serialize against
+the latest acknowledged draft revision, retain pending text, and keep Done/Save
+disabled for rejected input. Cancel remains available and restores the shared
+controller's owned color changes. A nested color sheet returns to the same
+preset draft. Controls respect keyboard bounds and Dynamic Type.
+
+`styleSpecimen.ts` shares the existing D3 specimen renderer with React and
+produces bounded PNGs for current/preset previews. Requests name a subject,
+preview revision and dimensions; they never contain paths, URLs or markup.
+Results are capped at 2 MB of base64, 1024×768 pixels, and a bounded per-revision
+cache. Stale requests are discarded when appearance/style changes or the native
+owner leaves Settings.
+
+Validation is simulator-first. Native integration tests load the production
+Capacitor bundle and exercise preview delivery, sections, rapid naming, color
+Cancel, ownership/reload, and compact/wide/large-text layouts. Physical-device
+fine tuning and a full VoiceOver pass remain outstanding.
+
+Integrated checks: 13 focused transport/hook/preview tests, production build,
+and all 1,535 JavaScript tests passed. Seven Settings simulator tests passed;
+the expanded production workflow also verified nested color Cancel returning
+to the retained preset, native Save, persisted preset removal and Back.

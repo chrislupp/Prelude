@@ -32,6 +32,12 @@
 		B1EE10000000000000000006 /* PreludeLibraryPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EE10000000000000000005; };
 		B1EE10000000000000000011 = {isa = PBXBuildFile; fileRef = B1EE10000000000000000010; };
 		B1EE10000000000000000013 = {isa = PBXBuildFile; fileRef = B1EE10000000000000000012; };
+		D40000000000000000000002 = {isa = PBXBuildFile; fileRef = D40000000000000000000001; };
+		D40000000000000000000004 = {isa = PBXBuildFile; fileRef = D40000000000000000000003; };
+		D40000000000000000000006 = {isa = PBXBuildFile; fileRef = D40000000000000000000005; };
+		D40000000000000000000008 = {isa = PBXBuildFile; fileRef = D40000000000000000000007; };
+		D40000000000000000000102 = {isa = PBXBuildFile; fileRef = D40000000000000000000101; };
+		D40000000000000000000104 = {isa = PBXBuildFile; fileRef = D40000000000000000000103; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -63,6 +69,12 @@
 		B1EE10000000000000000005 /* PreludeLibraryPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeLibrary/PreludeLibraryPlugin.swift; sourceTree = "<group>"; };
 		B1EE10000000000000000010 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreludeLibraryTests.swift; sourceTree = "<group>"; };
 		B1EE10000000000000000012 = {isa = PBXFileReference; lastKnownFileType = text.json; name = "native-library-transport.json"; path = "../../../docs/plans/fixtures/native-library-transport.json"; sourceTree = "<group>"; };
+		D40000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSettings/PreludeSettingsModel.swift; sourceTree = "<group>"; };
+		D40000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSettings/PreludeSettingsController.swift; sourceTree = "<group>"; };
+		D40000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSettings/SettingsDraftController.swift; sourceTree = "<group>"; };
+		D40000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSettings/PreludeSettingsPlugin.swift; sourceTree = "<group>"; };
+		D40000000000000000000101 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PreludeSettingsTests.swift"; sourceTree = "<group>"; };
+		D40000000000000000000103 = {isa = PBXFileReference; lastKnownFileType = text.json; name = "native-settings-transport.json"; path = "../../../docs/plans/fixtures/native-settings-transport.json"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -104,6 +116,10 @@
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				AA11BB22CC33DD44EE55FF02 /* PreludeViewController.swift */,
+				D40000000000000000000007,
+				D40000000000000000000005,
+				D40000000000000000000003,
+				D40000000000000000000001,
 				AA11BB22CC33DD44EE55FF04 /* PreludeFilesPlugin.swift */,
 				AA11BB22CC33DD44EE55FF06 /* PreludeAppIconPlugin.swift */,
 				AA11BB22CC33DD44EE55FF08 /* PreludeMenuPlugin.swift */,
@@ -125,7 +141,7 @@
 			path = App;
 			sourceTree = "<group>";
 		};
-		B1EE0000000000000000000B /* AppTests */ = {isa = PBXGroup; children = (B1EE00000000000000000012, B1EE00000000000000000014, B1EE10000000000000000010, B1EE10000000000000000012,); path = AppTests; sourceTree = "<group>"; };
+		B1EE0000000000000000000B /* AppTests */ = {isa = PBXGroup; children = (D40000000000000000000103, D40000000000000000000101, B1EE00000000000000000012, B1EE00000000000000000014, B1EE10000000000000000010, B1EE10000000000000000012,); path = AppTests; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXContainerItemProxy section */
@@ -220,7 +236,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		B1EE0000000000000000000D = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (B1EE00000000000000000015, B1EE10000000000000000013,); runOnlyForDeploymentPostprocessing = 0; };
+		B1EE0000000000000000000D = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (B1EE00000000000000000015, D40000000000000000000104, B1EE10000000000000000013,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -230,6 +246,10 @@
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				AA11BB22CC33DD44EE55FF01 /* PreludeViewController.swift in Sources */,
+				D40000000000000000000008,
+				D40000000000000000000006,
+				D40000000000000000000004,
+				D40000000000000000000002,
 				AA11BB22CC33DD44EE55FF03 /* PreludeFilesPlugin.swift in Sources */,
 				AA11BB22CC33DD44EE55FF05 /* PreludeAppIconPlugin.swift in Sources */,
 				AA11BB22CC33DD44EE55FF07 /* PreludeMenuPlugin.swift in Sources */,
@@ -245,7 +265,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		B1EE0000000000000000000C = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B1EE00000000000000000013, B1EE10000000000000000011,); runOnlyForDeploymentPostprocessing = 0; };
+		B1EE0000000000000000000C = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B1EE00000000000000000013, D40000000000000000000102, B1EE10000000000000000011,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXVariantGroup section */

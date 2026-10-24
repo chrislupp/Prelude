@@ -151,3 +151,6 @@ export const onVerticalBar = (listener: (bar: VerticalBar) => void): (() => void
 export const canMountLibrary = (): boolean => typeof getPlatform().mountLibrary === "function";
 export const mountLibrary: import("../platform/preludeLibraryContract").MountNativeLibrary =
   (state, callbacks) => getPlatform().mountLibrary?.(state, callbacks) ?? Promise.resolve(null);
+
+export const canMountSettings = (): boolean => typeof getPlatform().mountSettings === "function";
+export const mountSettings: import("../platform/preludeSettingsContract").MountNativeSettings = (state, callbacks) => getPlatform().mountSettings?.(state, callbacks) ?? Promise.resolve(null);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { useNativeSettingsActive } from "../hooks/useNativeSettings";
 import { useEffect, useRef } from "react";
 import { SettingsProviderFallback, useSettingsController, useSettingsSnapshot } from "../context/SettingsContext";
 import type { SettingsSection } from "../application/settings";
@@ -53,6 +54,7 @@ export default function Settings() {
   return <SettingsProviderFallback><SettingsContent /></SettingsProviderFallback>;
 }
 function SettingsContent() {
+  const nativeActive = useNativeSettingsActive();
   const controller = useSettingsController();
   const snapshot = useSettingsSnapshot();
   const section = snapshot.section;
@@ -79,6 +81,8 @@ function SettingsContent() {
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, []);
+
+  if (nativeActive) return null;
 
   return (
     // Below md the rail stacks above the panel, as Home's does — beside it, a

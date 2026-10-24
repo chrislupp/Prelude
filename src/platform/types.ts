@@ -3,6 +3,7 @@
 
 import type { MountNativeLibrary } from "./preludeLibraryContract";
 
+import type { MountNativeSettings } from "./preludeSettingsContract";
 import type { AppIcon } from "../../electron/appIcon";
 import type { UpdateSettings, UpdateState } from "../../electron/updateTypes";
 
@@ -164,6 +165,7 @@ export class PlatformUnsupportedError extends Error {
 }
 
 export interface PlatformBridge {
+  mountSettings?: MountNativeSettings;
   readonly name: string;
   readonly capabilities: PlatformCapabilities;
 

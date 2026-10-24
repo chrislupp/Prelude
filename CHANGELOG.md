@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
+- iOS and iPadOS Settings uses native appearance controls, diagram-style previews and fields, color and preset sheets, and update information backed by the shared Settings controller.
 - iOS and iPadOS Library now uses native adaptive lists, type and group forms, search, previews, validation, and guarded discard/delete confirmations, backed by the shared Library service.
 
 - Element, connection, and existing-process forms now share versioned TypeScript controllers for React and future native presentation, preserving live edits while rejecting stale document targets and batching legacy connection removal into one undo step.

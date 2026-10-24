@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+import UIKit
+
+private let settingsNumberLabels = ["minWidth": "Minimum width", "maxWidth": "Maximum width", "paddingHorizontal": "Horizontal padding", "paddingVertical": "Vertical padding", "cornerRadius": "Corner radius", "strokeWidth": "Element stroke width", "connectionWidth": "Connection width", "pointRadius": "Coupling point radius", "processWidth": "Process width", "arrowScale": "Arrow scale", "fontSize": "Font size"]
+private let settingsColorLabels = ["explicit": "Explicit discipline", "implicit": "Implicit discipline", "group": "Group", "partition": "Partition", "driver": "Driver", "solver": "Solver", "datablock": "Datablock", "boundary": "Container boundary", "connection": "Connection line", "coupling": "Coupling point", "process": "Process line"]
+/// Interprets display-only snapshot colors. All editing/conversion remains in TS.
+func settingsDisplayColor(_ text: String) -> UIColor? {
+    guard text.count == 7, text.first == "#", let value = UInt32(text.dropFirst(), radix: 16) else { return nil }
+    return UIColor(red: CGFloat((value >> 16) & 255) / 255, green: CGFloat((value >> 8) & 255) / 255, blue: CGFloat(value & 255) / 255, alpha: 1)
+}
+
+final class SettingsFieldCell: UITableViewCell {
+    let label = UILabel(), field = UITextField(), stepper = UIStepper(), slider = UISlider()
+    var changed: ((String) -> Void)?
+    var stepped: ((Double) -> Void)?
+    var slid: ((Double) -> Void)?
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        selectionStyle = .none
+        label.font = .preferredFont(forTextStyle: .body); label.adjustsFontForContentSizeCategory = true; label.numberOfLines = 0
+        field.font = .preferredFont(forTextStyle: .body); field.adjustsFontForContentSizeCategory = true; field.borderStyle = .roundedRect; field.clearButtonMode = .whileEditing
+        field.autocorrectionType = .no; field.autocapitalizationType = .none
+        field.addTarget(self, action: #selector(edit), for: .editingChanged)
+        field.addTarget(self, action: #selector(edit), for: .editingDidEnd)
+        stepper.addTarget(self, action: #selector(step), for: .valueChanged)
+        slider.isHidden = true; slider.addTarget(self, action: #selector(slide), for: .valueChanged)
+        // Required vertical layout keeps long labels and accessibility text from
+        // shrinking the input on Duo/phone/resized iPad widths.
+        let inputs = UIStackView(arrangedSubviews: [field, stepper]); inputs.spacing = 12; inputs.alignment = .center
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        stepper.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let stack = UIStackView(arrangedSubviews: [label, inputs, slider]); stack.axis = .vertical; stack.spacing = 8; stack.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(stack)
+        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor), stack.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor), stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10), stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -10), field.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)])
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    @objc private func edit() { guard field.markedTextRange == nil else { return }; changed?(field.text ?? "") }
+    @objc private func step() { stepped?(stepper.value) }
+    @objc private func slide() { slid?(Double(slider.value)) }
+}
+final class SettingsPreviewCell: UITableViewCell {
+    let name = UILabel(), image = UIImageView(), status = UILabel()
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        image.accessibilityIdentifier = "prelude.settings.preview.image"
+        name.font = .preferredFont(forTextStyle: .headline); name.adjustsFontForContentSizeCategory = true; name.numberOfLines = 0
+        status.font = .preferredFont(forTextStyle: .caption1); status.adjustsFontForContentSizeCategory = true; status.numberOfLines = 0
+        image.contentMode = .scaleAspectFit; image.isAccessibilityElement = false
+        let stack = UIStackView(arrangedSubviews: [name, image, status]); stack.axis = .vertical; stack.spacing = 8; stack.translatesAutoresizingMaskIntoConstraints = false; contentView.addSubview(stack)
+        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor), stack.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor), stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12), stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -12), image.heightAnchor.constraint(equalToConstant: 180)])
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+}
+
+/// A native child overlay. It never pushes/pops the shell's navigation stack.
+final class PreludeSettingsController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+    private(set) var state: SettingsState
+    var send: (([String: Any], @escaping (SettingsResult?) -> Void) -> Void)?
+    private let bar = UINavigationBar(), table = UITableView(frame: .zero, style: .insetGrouped)
+    private struct Row { let id: String; let section: String; let cell: UITableViewCell; let action: (() -> Void)? }
+    private var rows: [[Row]] = [], cells: [String: UITableViewCell] = [:]
+    private var previewRevision: Double = -1, requested = Set<String>()
+    private var sheet: SettingsDraftController?
+    private var invalid = false, reconciling = false
+    init(state: SettingsState) { self.state = state; super.init(nibName: nil, bundle: nil) }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override func viewDidLoad() {
+        super.viewDidLoad(); view.backgroundColor = .systemGroupedBackground
+        bar.translatesAutoresizingMaskIntoConstraints = false; table.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(bar); view.addSubview(table)
+        NSLayoutConstraint.activate([bar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), bar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor), bar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor), table.topAnchor.constraint(equalTo: bar.bottomAnchor), table.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor), table.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor), table.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor)])
+        table.dataSource = self; table.delegate = self; table.keyboardDismissMode = .interactive; table.rowHeight = UITableView.automaticDimension; table.estimatedRowHeight = 60
+        rebuild(); reconcileSheet()
+    }
+    override var keyCommands: [UIKeyCommand]? { [UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(back)), UIKeyCommand(input: ",", modifierFlags: .command, action: #selector(back))] }
+    @objc private func back() { if let sheet { sheet.cancel() } else { command(["kind": "back"]) } }
+    private func command(_ value: [String: Any]) { guard !invalid else { return }; send?(value) { [weak self] result in self?.received(result) } }
+    private func received(_ result: SettingsResult?) {
+        guard !invalid else { return }
+        guard let result else { return }
+        apply(result.snapshot)
+        if let error = result.outcome.error, result.outcome.status == "failed" || result.outcome.status == "invalid" { showError(error.message) }
+    }
+    func apply(_ next: SettingsState) {
+        guard !invalid, next.controllerId == state.controllerId, next.revision >= state.revision else { return }
+        state = next
+        guard isViewLoaded else { return }
+        overrideUserInterfaceStyle = next.appearance.mode == "dark" ? .dark : next.appearance.mode == "light" ? .light : .unspecified
+        rebuild(); reconcileSheet()
+    }
+    func invalidate() { invalid = true; send = nil; sheet?.invalidate(); presentedViewController?.dismiss(animated: false); sheet = nil; cells.removeAll(); requested.removeAll() }
+    private func simple(_ id: String, _ title: String, _ detail: String? = nil, checked: Bool = false, enabled: Bool = true) -> UITableViewCell {
+        let cell = cells[id] ?? UITableViewCell(style: .subtitle, reuseIdentifier: nil); cells[id] = cell
+        cell.textLabel?.text = title; cell.textLabel?.font = .preferredFont(forTextStyle: .body); cell.textLabel?.adjustsFontForContentSizeCategory = true; cell.textLabel?.numberOfLines = 0
+        cell.detailTextLabel?.text = detail; cell.detailTextLabel?.font = .preferredFont(forTextStyle: .caption1); cell.detailTextLabel?.adjustsFontForContentSizeCategory = true; cell.detailTextLabel?.numberOfLines = 0
+        cell.accessoryType = checked ? .checkmark : .none; cell.isUserInteractionEnabled = enabled; cell.textLabel?.textColor = enabled ? .label : .secondaryLabel
+        cell.accessibilityLabel = title; cell.accessibilityValue = detail; cell.accessibilityTraits = checked ? [.button, .selected] : [.button]
+        return cell
+    }
+    private func rebuild() {
+        let item = UINavigationItem(title: "Settings"); item.leftBarButtonItem = UIBarButtonItem(title: state.navigation.origin == "/diagram" ? "Diagram" : "Home", style: .plain, target: self, action: #selector(back)); item.leftBarButtonItem?.accessibilityLabel = state.navigation.origin == "/diagram" ? "Back to Diagram" : "Back to Home"; bar.setItems([item], animated: false)
+        var next: [Row] = []
+        func add(_ id: String, _ section: String, _ title: String, _ detail: String? = nil, checked: Bool = false, enabled: Bool = true, action: (() -> Void)? = nil) {
+            next.append(Row(id: id, section: section, cell: simple(id, title, detail, checked: checked, enabled: enabled), action: action))
+        }
+        for (id, title) in [("appearance", "Appearance"), ("diagram-style", "Diagram Style"), ("updates", "Updates")] {
+            add("section-" + id, "Settings", title, checked: state.section == id) { [weak self] in self?.command(["kind": "select-section", "section": id]) }
+        }
+        let blocked = state.modal?.kind == "color"
+        if state.section == "appearance" {
+            for mode in ["system", "light", "dark"] { add("mode-" + mode, "Appearance", mode.capitalized, checked: state.appearance.mode == mode, enabled: !blocked) { [weak self] in self?.command(["kind": "set-appearance", "mode": mode]) } }
+            for p in state.appearance.palettes {
+                let tones = p.modes[state.appearance.resolved]
+                let cell = simple("palette-" + p.id, p.label, p.description, checked: p.id == state.appearance.paletteId)
+                let swatches = UIStackView(); swatches.spacing = 3
+                for color in [tones?.chrome["950"], tones?.chrome["800"], tones?.accent["500"], tones?.accent["300"]].compactMap({ $0 }) { let swatch = UIView(); swatch.backgroundColor = settingsDisplayColor(color); swatch.widthAnchor.constraint(equalToConstant: 14).isActive = true; swatch.heightAnchor.constraint(equalToConstant: 28).isActive = true; swatch.layer.cornerRadius = 3; swatches.addArrangedSubview(swatch) }
+                swatches.frame = CGRect(x: 0, y: 0, width: 65, height: 28); cell.accessoryView = swatches
+                cell.accessibilityValue = (p.id == state.appearance.paletteId ? "Selected. " : "") + p.description
+                next.append(Row(id: "palette-" + p.id, section: "Palette", cell: cell, action: { [weak self] in self?.command(["kind": "set-palette", "paletteId": p.id]) }))
+            }
+            let icon = state.appearance.icon
+            if icon.capability != "none" {
+                add("icon-info", "App Icon", icon.capability == "installed" ? "Installed app icon" : "Running app icon", icon.capability == "installed" ? "The icon stays selected after the app quits." : "The icon changes while the app is running.", enabled: false)
+                for choice in ["light", "dark"] { add("icon-" + choice, "App Icon", choice.capitalized, checked: icon.current == choice, enabled: !icon.busy && !blocked) { [weak self] in self?.command(["kind": "set-icon", "icon": choice]) } }
+                if let e = icon.error { add("icon-error", "App Icon", e.message, enabled: false) }
+            }
+        } else if state.section == "diagram-style" {
+            if previewRevision != state.style.preview.revision { previewRevision = state.style.preview.revision; requested.removeAll(); for c in cells.values { if let p = c as? SettingsPreviewCell { p.image.image = nil; p.status.text = "Preview loading" } } }
+            func preview(_ id: String, _ title: String, _ current: Bool) {
+                let cell = (cells["preview-" + id] as? SettingsPreviewCell) ?? SettingsPreviewCell(style: .default, reuseIdentifier: nil); cells["preview-" + id] = cell
+                cell.name.text = title; if !requested.contains(id) { cell.status.text = "Preview loading" }; cell.accessoryType = !current && state.style.basePresetId == id && !state.style.custom ? .checkmark : .none
+                cell.accessibilityLabel = title; cell.accessibilityHint = current ? "Current diagram style preview" : "Apply this diagram style"
+                next.append(Row(id: "preview-" + id, section: current ? "Current Style" : "Style Presets", cell: cell, action: current ? nil : { [weak self] in self?.command(["kind": "apply-preset", "presetId": id]) }))
+            }
+            preview("current", state.style.custom ? "Current style · Customized" : "Current style", true)
+            add("reset", "Current Style", "Reset to base preset", enabled: state.style.custom && state.operation == nil) { [weak self] in self?.command(["kind": "reset-style"]) }
+            add("save-as", "Current Style", "Save as New Preset…", enabled: !state.style.presetsLoading && state.operation == nil) { [weak self] in self?.command(["kind": "begin-preset"]) }
+            for p in state.style.presets {
+                preview(p.id, p.name + (p.builtin ? " · Built-in" : " · Saved"), false)
+                if !p.builtin { add("delete-" + p.id, "Style Presets", "Delete “\(p.name)”…", enabled: state.operation == nil) { [weak self] in self?.confirmDelete(p.id, p.name) } }
+            }
+            if state.style.presetsLoading { add("preset-loading", "Style Presets", "Loading saved presets…", enabled: false) }
+            if let e = state.error { add("preset-error", "Style Presets", e.message, enabled: false) }
+            for key in SettingsWire.colorFields {
+                add("color-" + key, "Diagram Colors", settingsColorLabels[key] ?? key, state.style.colors[key]) { [weak self] in self?.command(["kind": "begin-color", "field": key]) }
+                let swatch = UIView(frame: CGRect(x: 0, y: 0, width: 36, height: 28)); swatch.backgroundColor = settingsDisplayColor(state.style.colors[key] ?? ""); swatch.layer.cornerRadius = 5; swatch.layer.borderWidth = 1; swatch.layer.borderColor = UIColor.separator.cgColor; cells["color-" + key]?.accessoryView = swatch
+            }
+            for key in SettingsWire.numberFields {
+                let cell = (cells[key] as? SettingsFieldCell) ?? SettingsFieldCell(style: .default, reuseIdentifier: nil); cells[key] = cell
+                let value = state.style.numbers[key] ?? 0, range = state.style.ranges[key]!
+                cell.label.text = settingsNumberLabels[key]; cell.field.accessibilityIdentifier = "prelude.settings." + key; cell.field.accessibilityLabel = settingsNumberLabels[key]; cell.field.keyboardType = .numbersAndPunctuation
+                if !cell.field.isFirstResponder { cell.field.text = String(format: "%g", value) }
+                cell.stepper.minimumValue = range.min; cell.stepper.maximumValue = range.max; cell.stepper.stepValue = range.step; cell.stepper.value = value; cell.stepper.accessibilityLabel = "Adjust " + (settingsNumberLabels[key] ?? key)
+                cell.changed = { [weak self] text in if let n = Double(text) { self?.command(["kind": "set-number", "field": key, "value": n]) } }
+                cell.stepped = { [weak self, weak cell] value in cell?.field.text = String(format: "%g", value); self?.command(["kind": "set-number", "field": key, "value": value]) }
+                next.append(Row(id: key, section: "Diagram Dimensions & Text", cell: cell, action: nil))
+            }
+            let font = (cells["font"] as? SettingsFieldCell) ?? SettingsFieldCell(style: .default, reuseIdentifier: nil); cells["font"] = font; font.field.accessibilityIdentifier = "prelude.settings.font"; font.label.text = "Font family"; font.field.accessibilityLabel = "Font family"; font.stepper.isHidden = true; if !font.field.isFirstResponder { font.field.text = state.style.fontFamily }; font.changed = { [weak self] in self?.command(["kind": "set-font-family", "value": $0]) }; next.append(Row(id: "font", section: "Diagram Dimensions & Text", cell: font, action: nil))
+        } else {
+            let u = state.updates, status = u.state
+            add("version", "Version & Updates", "Prelude \(u.version)", enabled: false)
+            let descriptions = ["idle": "Ready to check for updates", "checking": "Checking for updates…", "available": "Update available", "downloading": "Downloading update…", "downloaded": "Update ready to install", "up-to-date": "You’re up to date", "unavailable": "Updates unavailable", "error": "Update failed", "unsupported": "In-app updates are not supported on this platform."]
+            add("update-status", "Version & Updates", descriptions[status.status] ?? status.status, status.message, enabled: false)
+            if let version = status.availableVersion { add("available-version", "Version & Updates", "Available version: \(version)", enabled: false) }
+            if status.status == "downloading" { add("progress", "Version & Updates", String(format: "%.1f%% · %.0f / %.0f bytes · %.0f bytes/sec", status.percent, status.transferred, status.total, status.bytesPerSecond), enabled: false) }
+            if let name = status.releaseName { add("release-name", "Release", name, enabled: false) }; if let date = status.releaseDate { add("release-date", "Release", date, enabled: false) }; if let notes = status.releaseNotes { add("notes", "Release", notes, enabled: false) }
+            if u.supported {
+                for (key, title) in [("autoCheck", "Check automatically"), ("allowPrerelease", "Include prereleases")] {
+                    let c = simple("preference-" + key, title); let toggle = UISwitch(); toggle.isOn = u.preferences[key] == true; toggle.accessibilityLabel = title
+                    toggle.addAction(UIAction { [weak self, weak toggle] _ in self?.command(["kind": "set-update-preference", "preference": key, "value": toggle?.isOn ?? false]) }, for: .valueChanged); c.accessoryView = toggle
+                    next.append(Row(id: "preference-" + key, section: "Update Preferences", cell: c, action: nil))
+                }
+                if status.status == "available" { add("download", "Actions", "Download Update", enabled: !u.busy) { [weak self] in self?.command(["kind": "download-update"]) } }
+                else if status.status == "downloaded" { add("install", "Actions", "Restart and Install", enabled: !u.busy) { [weak self] in self?.command(["kind": "install-update"]) } }
+                else { add("check", "Actions", "Check for Updates", enabled: !u.busy) { [weak self] in self?.command(["kind": "check-updates"]) } }
+            }
+            add("releases", "Actions", "View Releases") { [weak self] in self?.command(["kind": "open-releases"]) }
+            if let e = u.error { add("update-error", "Version & Updates", e.message, enabled: false) }
+        }
+        let oldIDs = rows.map { $0.map(\.id) }
+        rows = []
+        for row in next { if rows.last?.last?.section == row.section { rows[rows.count - 1].append(row) } else { rows.append([row]) } }
+        if oldIDs != rows.map({ $0.map(\.id) }) { table.reloadData() }
+        for cell in table.visibleCells { if let path = table.indexPath(for: cell) { requestPreview(rows[path.section][path.row].id) } }
+    }
+    private func requestPreview(_ id: String) {
+        guard id.hasPrefix("preview-") else { return }; let subject = String(id.dropFirst(8)); guard requested.insert(subject).inserted else { return }
+        let rev = state.style.preview.revision
+        send?(["kind": "preview", "subject": subject, "previewRevision": rev, "width": 640, "height": 480]) { [weak self] result in
+            guard let self, !self.invalid, self.state.style.preview.revision == rev, let cell = self.cells[id] as? SettingsPreviewCell else { return }
+            if let p = result?.preview, p.subject == subject, p.previewRevision == rev, let png = p.png, let bytes = Data(base64Encoded: png), let image = UIImage(data: bytes) { cell.image.image = image; cell.status.text = ""; cell.accessibilityValue = "Diagram preview" }
+            else { cell.image.image = nil; cell.status.text = "Preview unavailable"; cell.accessibilityValue = "Preview unavailable" }
+        }
+    }
+    private func confirmDelete(_ id: String, _ name: String) {
+        let alert = UIAlertController(title: "Delete “\(name)” ?", message: "The current diagram styling is kept.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel)); alert.addAction(UIAlertAction(title: "Delete", style: .destructive) { [weak self] _ in self?.command(["kind": "delete-preset", "presetId": id]) }); present(alert, animated: true)
+    }
+    private func showError(_ message: String) { guard presentedViewController == nil else { return }; let alert = UIAlertController(title: "Settings", message: message, preferredStyle: .alert); alert.addAction(UIAlertAction(title: "OK", style: .default)); present(alert, animated: true) }
+    private func reconcileSheet() {
+        guard !reconciling else { return }
+        if let modal = state.modal {
+            if sheet?.draftId == modal.id { sheet?.apply(state); return }
+            let show = { [weak self] in
+                guard let self, !self.invalid, let current = self.state.modal else { return }
+                let next = SettingsDraftController(state: self.state, draft: current); self.sheet = next
+                next.send = { [weak self] command, done in self?.send?(command) { [weak self] result in if let result { self?.apply(result.snapshot) }; done(result) } }
+                next.modalPresentationStyle = .pageSheet
+                if let presentation = next.sheetPresentationController { presentation.detents = [.large()]; presentation.prefersGrabberVisible = true }
+                self.reconciling = true
+                self.present(next, animated: true) { [weak self] in self?.reconciling = false; self?.reconcileSheet() }
+            }
+            if let sheet { self.sheet = nil; sheet.invalidate(); reconciling = true; sheet.dismiss(animated: false) { [weak self] in self?.reconciling = false; show() } } else if presentedViewController == nil { show() }
+        } else if let sheet { self.sheet = nil; sheet.invalidate(); reconciling = true; sheet.dismiss(animated: true) { [weak self] in self?.reconciling = false; self?.reconcileSheet() } }
+    }
+    func numberOfSections(in tableView: UITableView) -> Int { rows.count }
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows[section].count }
+    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { rows[section].first?.section }
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell { rows[indexPath.section][indexPath.row].cell }
+    func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) { requestPreview(rows[indexPath.section][indexPath.row].id) }
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) { tableView.deselectRow(at: indexPath, animated: true); rows[indexPath.section][indexPath.row].action?() }
+}
