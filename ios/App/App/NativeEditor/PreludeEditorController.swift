@@ -19,6 +19,10 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     private let zoomStack = UIStackView()
     private let contextBar = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
     private let contextScroll = UIScrollView(), contextStack = UIStackView(), contextActions = UIStackView()
+    private let saveNotice = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+    private let saveNoticeLabel = UILabel()
+    private var pendingSave = false
+    private var saveNoticeDismissal: DispatchWorkItem?
     private let exportPanel = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial)), exportStack = UIStackView()
     private var exportFields: [UITextField] = []
     private let table = UITableView(frame: .zero, style: .insetGrouped)
@@ -68,7 +72,20 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         view.addSubview(table); table.layer.cornerRadius = 16; table.clipsToBounds = true
         search.delegate = self; search.placeholder = "Search elements and groups"; search.accessibilityIdentifier = "native-editor-search"
         table.dataSource = self; table.delegate = self; table.accessibilityIdentifier = "native-editor-panel"
+        saveNotice.isUserInteractionEnabled = false; saveNotice.layer.cornerRadius = 12; saveNotice.clipsToBounds = true
+        saveNoticeLabel.font = .preferredFont(forTextStyle: .subheadline); saveNoticeLabel.adjustsFontForContentSizeCategory = true; saveNoticeLabel.numberOfLines = 0; saveNoticeLabel.textAlignment = .center
+        saveNoticeLabel.accessibilityIdentifier = "native-editor-save-status"
+        saveNotice.contentView.addSubview(saveNoticeLabel); saveNotice.isHidden = true; view.addSubview(saveNotice)
         rebuild()
+    }
+    private func showSaveStatus(_ text: String?, dismiss: Bool = false) {
+        saveNoticeDismissal?.cancel(); saveNoticeDismissal = nil
+        saveNoticeLabel.text = text; saveNotice.isHidden = text == nil; view.setNeedsLayout()
+        if let text, dismiss {
+            UIAccessibility.post(notification: .announcement, argument: text)
+            let work = DispatchWorkItem { [weak self] in self?.showSaveStatus(nil) }
+            saveNoticeDismissal = work; DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
+        }
     }
     private var safeBounds: CGRect { view.bounds.inset(by: view.safeAreaInsets).insetBy(dx: 10, dy: 10) }
     private var usesSystemStrip: Bool { state.canvas.strip != nil && (rightPalette ? view.safeAreaInsets.right : view.safeAreaInsets.left) >= 52 }
@@ -140,6 +157,13 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         var next = ["top": 0.0, "right": rightPalette ? Double(view.bounds.width - palette.frame.minX + 8) : 0, "bottom": 0.0, "left": rightPalette ? 0 : Double(palette.frame.maxX + 8)]
         if !table.isHidden && panelKind == "problems" { next[rightPalette ? "right" : "left"] = rightPalette ? Double(view.bounds.width - table.frame.minX + 8) : Double(table.frame.maxX + 8) }
         if next != insets { insets = next; geometryChanged?(next) }
+        if !saveNotice.isHidden {
+            let width = min(280, available.width)
+            let height = saveNoticeLabel.sizeThatFits(CGSize(width: max(1, width - 24), height: 1000)).height + 20
+            let bottom = zoomBar.isHidden ? bounds.maxY : zoomBar.frame.minY - 8
+            saveNotice.frame = CGRect(x: available.midX - width / 2, y: bottom - height, width: width, height: height)
+            saveNoticeLabel.frame = saveNotice.bounds.insetBy(dx: 12, dy: 10)
+        }
         layoutCanvasControls()
     }
     func apply(_ next: EditorState) {
@@ -151,14 +175,19 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         if isViewLoaded { if oldControls != newControls { rebuild() } else { view.setNeedsLayout() } }
     }
     func invalidate() {
+        saveNoticeDismissal?.cancel(); saveNoticeDismissal = nil; pendingSave = false
         valid = false; send = nil; geometryChanged = nil; pending = nil
         presentedViewController?.dismiss(animated: false)
     }
     func complete(_ id: String, _ result: EditorResult) {
         guard valid, id == pending else { return }
+        let saved = pendingSave; pendingSave = false
         lastResultStatus = result.status; lastResultError = result.error
         apply(result.state); pending = nil
         message = result.error ?? (["stale", "blocked", "invalid"].contains(result.status) ? "The diagram changed before that action finished. Please try again." : nil)
+        if saved {
+            showSaveStatus(result.status == "applied" ? (state.editor.document?.dirty == true ? "Saved; newer edits remain unsaved" : "Saved") : nil, dismiss: result.status == "applied")
+        }
         rebuild()
     }
     var acceptsCommand: Bool { valid && pending == nil }
@@ -170,8 +199,11 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     func perform(_ action: [String: Any], captured: [String: Any]? = nil) {
         guard valid, pending == nil, let command = captured ?? envelope(action) else { return }
         message = nil
+        let action = command["action"] as? [String: Any], intent = action?["intent"] as? [String: Any], operation = intent?["command"] as? [String: Any]
+        pendingSave = action?["kind"] as? String == "editor" && ["save", "saveAs"].contains(operation?["kind"] as? String ?? "")
+        if pendingSave { showSaveStatus("Saving…") }
         pending = send?(command)
-        if pending == nil { message = "This action could not be sent. Please try again." }
+        if pending == nil { pendingSave = false; showSaveStatus(nil); message = "This action could not be sent. Please try again." }
         rebuild()
     }
     private func editor(_ command: [String: Any]) {

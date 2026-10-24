@@ -44,6 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Show Saving and Saved feedback for the native diagram Save button, including saves to an existing file that do not open a picker.
+
 - Preserve the original diagram interface on iOS/iPadOS: floating tool and zoom palettes, diagram-anchored native insertion/element buttons, draggable connection cards, a two-column connection patch bay, compact selection/process bars, and inline export controls. Keep the canvas full-size and prevent compact tool groups from overlapping.
 
 - Keep native editor commands synchronized after route changes and camera animation, publish consistent document snapshots, preserve canvas centering when the viewport resizes, and reject outdated diagram-type drafts without losing input.

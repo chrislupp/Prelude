@@ -75,6 +75,24 @@ import WebKit
         for id in ["Add process", "Cancel"] { let action = try XCTUnwrap(find(bar, "native-editor-action-" + id)); let rect = action.convert(action.bounds, to: bar); XCTAssertGreaterThanOrEqual(rect.minX, 0); XCTAssertLessThanOrEqual(rect.maxX, bar.bounds.width + 1); XCTAssertLessThanOrEqual(rect.maxY, bar.bounds.height + 1) }
         capture(controller.view, "Short Duo rail and visible process actions")
     }
+    func testSaveFeedbackDoesNotReportCancelledOrFailedWritesAsSaved() throws {
+        let state = try EditorFormsWire.decode(EditorState.self, raw())
+        let controller = PreludeEditorController(state: state)
+        controller.loadViewIfNeeded(); controller.send = { _ in "save-request" }
+        defer { controller.invalidate() }
+        let action: [String: Any] = ["kind": "editor", "intent": ["command": ["kind": "save"]]]
+        for status in ["cancelled", "failed", "stale", "blocked"] {
+            controller.perform(action)
+            XCTAssertEqual((find(controller.view, "native-editor-save-status") as? UILabel)?.text, "Saving…")
+            controller.complete("save-request", EditorResult(status: status, error: status == "failed" ? "Disk write failed" : nil, state: state))
+            XCTAssertNil((find(controller.view, "native-editor-save-status") as? UILabel)?.text)
+        }
+        var dirtyRaw = try raw(), editor = dirtyRaw["editor"] as! [String: Any], document = editor["document"] as! [String: Any]
+        document["dirty"] = true; editor["document"] = document; dirtyRaw["editor"] = editor
+        controller.perform(action)
+        controller.complete("save-request", EditorResult(status: "applied", error: nil, state: try EditorFormsWire.decode(EditorState.self, dirtyRaw)))
+        XCTAssertEqual((find(controller.view, "native-editor-save-status") as? UILabel)?.text, "Saved; newer edits remain unsaved")
+    }
     func testProductionEditorViewsExportGeometryAndFallback() async throws {
         let content = PreludeViewController(), container = PreludeNavigationController()
         container.setViewControllers([content], animated: false)
@@ -117,8 +135,38 @@ import WebKit
             XCTAssertEqual(palette.frame.midX, editor.view.bounds.maxX - editor.view.safeAreaInsets.right / 2, accuracy: 1)
         }
         capture(content.view, "Native restored diagram editing")
+        // Exercise the down-arrow Save button, including the first-save picker.
+        let saveButton = try XCTUnwrap(find(editor.view, "native-editor-Save changes") as? UIButton)
+        let saveCenter = saveButton.convert(CGPoint(x: saveButton.bounds.midX, y: saveButton.bounds.midY), to: window)
+        let saveHit = window.hitTest(saveCenter, with: nil)
+        XCTAssertTrue(saveHit === saveButton || saveHit?.isDescendant(of: saveButton) == true, "Save must receive taps, got \(String(describing: saveHit))")
+        XCTAssertTrue(saveButton.isEnabled)
+        saveButton.sendActions(for: .touchUpInside)
+        try await until("Save button opens the document picker") { content.presentedViewController is UIDocumentPickerViewController }
+        let savePicker = try XCTUnwrap(content.presentedViewController as? UIDocumentPickerViewController)
+        try await until("Save picker settled") { !savePicker.isBeingPresented }
+        let stagedDiagram = FileManager.default.temporaryDirectory.appendingPathComponent("diagram.json")
+        let savedDiagram = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("save-button-test-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: savedDiagram) }
+        try FileManager.default.copyItem(at: stagedDiagram, to: savedDiagram)
+        savePicker.delegate?.documentPicker?(savePicker, didPickDocumentsAt: [savedDiagram]); savePicker.dismiss(animated: false)
+        try await until("Save acknowledged") { content.presentedViewController == nil && editor.acceptsCommand && !editor.state.editor.busy && editor.state.editor.document?.dirty == false }
+        XCTAssertTrue(try String(contentsOf: savedDiagram, encoding: .utf8).contains(editor.state.tools.elements[0].id))
+        XCTAssertEqual((find(editor.view, "native-editor-save-status") as? UILabel)?.text, "Saved")
+        content.view.layoutIfNeeded(); capture(content.view, "Native Save confirmation")
+        // A subsequent save writes the existing bookmark without opening another picker.
+        let firstBytes = try Data(contentsOf: savedDiagram)
         editor.perform(["kind": "captureView"])
-        try await until("View captured") { editor.state.views.count == 1 }
+        try await until("Changed diagram ready to save again") { editor.acceptsCommand && editor.state.editor.document?.dirty == true }
+        let saveAgain = try XCTUnwrap(find(editor.view, "native-editor-Save changes") as? UIButton)
+        saveAgain.sendActions(for: .touchUpInside)
+        XCTAssertEqual((find(editor.view, "native-editor-save-status") as? UILabel)?.text, "Saving…")
+        try await until("Existing file save acknowledged") { editor.acceptsCommand && !editor.state.editor.busy && editor.state.editor.document?.dirty == false }
+        XCTAssertNil(content.presentedViewController)
+        XCTAssertNotEqual(try Data(contentsOf: savedDiagram), firstBytes)
+        XCTAssertEqual((find(editor.view, "native-editor-save-status") as? UILabel)?.text, "Saved")
+        editor.perform(["kind": "captureView"])
+        try await until("View captured") { editor.state.views.count == 2 }
         // Completion follows the state update; wait for the next run-loop turn before the next native event.
         try await Task.sleep(nanoseconds: 150_000_000)
         let id = editor.state.views[0].id
@@ -138,7 +186,18 @@ import WebKit
         XCTAssertEqual(metrics["top"]!, 0, accuracy: 1)
         XCTAssertEqual(metrics["height"]!, metrics["windowHeight"]!, accuracy: 1)
         XCTAssertEqual(metrics["width"]!, metrics["windowWidth"]!, accuracy: 1)
-        command(["kind": "setMode", "mode": "export"])
+        content.view.layoutIfNeeded()
+        if let share = find(editor.view, "native-editor-Export") as? UIButton {
+            XCTAssertTrue(share.isEnabled)
+            let center = share.convert(CGPoint(x: share.bounds.midX, y: share.bounds.midY), to: content.view)
+            let hit = content.view.hitTest(center, with: nil)
+            XCTAssertTrue(hit === share || hit?.isDescendant(of: share) == true, "The visible Share/Export button must receive taps, got \(String(describing: hit))")
+            share.sendActions(for: .touchUpInside)
+        } else {
+            let more = try XCTUnwrap(find(editor.view, "native-editor-More") as? UIButton)
+            let share = try XCTUnwrap(more.menu?.children.compactMap { $0 as? UIAction }.first { $0.title == "Export" })
+            UIButton(type: .system, primaryAction: share).sendActions(for: .touchUpInside)
+        }
         try await until("Export ready") { editor.state.editor.mode == "export" && editor.state.exporting.available }
         try await Task.sleep(nanoseconds: 150_000_000)
         editor.perform(["kind": "exportSize", "width": 165.1, "height": 114.3, "unit": "mm"])
@@ -155,7 +214,12 @@ import WebKit
         for format in ["svg", "pdf"] {
             editor.perform(["kind": "exportFormat", "format": format])
             try await until("Export format ready") { editor.state.exporting.format == format && editor.acceptsCommand }
-            editor.perform(["kind": "export"])
+            let exportButton = try XCTUnwrap(find(editor.view, "native-editor-action-Export") as? UIButton)
+            XCTAssertTrue(exportButton.isEnabled)
+            let center = exportButton.convert(CGPoint(x: exportButton.bounds.midX, y: exportButton.bounds.midY), to: content.view)
+            let hit = content.view.hitTest(center, with: nil)
+            XCTAssertTrue(hit === exportButton || hit?.isDescendant(of: exportButton) == true, "The export button must receive taps, got \(String(describing: hit))")
+            exportButton.sendActions(for: .touchUpInside)
             try await until("Native export picker") { guard let picker = content.presentedViewController as? UIDocumentPickerViewController else { return false }; return !picker.isBeingPresented && picker.view.window != nil }
             let picker = try XCTUnwrap(content.presentedViewController as? UIDocumentPickerViewController)
             let staged = FileManager.default.temporaryDirectory.appendingPathComponent("n2-diagram.\(format)")
