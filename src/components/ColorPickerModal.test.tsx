@@ -145,11 +145,15 @@ describe("ColorPickerModal", () => {
       document.removeEventListener("keydown", pageEscape);
     });
 
-    it("swallows the settings chord rather than letting it close the screen", () => {
+    it("the settings chord cancels the topmost picker without reaching the page", () => {
       const pageChord = vi.fn();
       document.addEventListener("keydown", pageChord);
-      render(<Host />);
+      const onClose = vi.fn();
+      render(<Host onClose={onClose} />);
+      fireEvent.change(field("color-picker-hex"), { target: { value: "#123456" } });
       fireEvent.keyDown(document, { key: ",", metaKey: true });
+      expect(hostColor()).toBe("#702082");
+      expect(onClose).toHaveBeenCalled();
       expect(pageChord).not.toHaveBeenCalled();
       document.removeEventListener("keydown", pageChord);
     });

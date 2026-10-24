@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import * as desktop from "../utils/desktop";
 import type { UpdateSettings, UpdateState } from "../utils/desktop";
@@ -38,6 +38,7 @@ function loadDismissedVersion(): string | null {
 }
 
 export interface UpdateContextValue {
+  getCurrent?: () => { state: UpdateState; settings: UpdateSettings; supported: boolean };
   state: UpdateState;
   settings: UpdateSettings;
   supported: boolean;
@@ -58,6 +59,13 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<UpdateSettings>(DEFAULT_SETTINGS);
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(loadDismissedVersion);
 
+  const current = useRef({ state, settings });
+  const confirmedSettings = useRef(settings);
+  const settingsRevision = useRef(0);
+  const stateRevision = useRef(0);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const getCurrent = useCallback(() => ({ ...current.current, supported: desktop.canAutoUpdate() && current.current.state.status !== "unsupported" }), []);
+
   useEffect(() => {
     // Outside Electron there is no bridge to talk to; stay inert.
     if (!desktop.canAutoUpdate()) return;
@@ -66,15 +74,15 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     void Promise.all([desktop.getUpdateState(), desktop.getUpdateSettings()])
       .then(([nextState, nextSettings]) => {
         if (!alive) return;
-        setState(nextState);
-        setSettings(nextSettings);
+        if (stateRevision.current === 0) { current.current.state = nextState; setState(nextState); }
+        if (settingsRevision.current === 0) { confirmedSettings.current = nextSettings; current.current.settings = nextSettings; setSettings(nextSettings); }
       })
       .catch(() => {
         // Bridge unavailable — leave the inert state in place.
       });
 
     const unsubscribe = desktop.onUpdateState((next) => {
-      if (alive) setState(next);
+      if (alive) { stateRevision.current++; current.current.state = next; setState(next); }
     });
 
     return () => {
@@ -101,8 +109,21 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
 
   const updateSettings = useCallback(async (patch: Partial<UpdateSettings>) => {
     if (!desktop.canAutoUpdate()) return;
-    const next = await desktop.setUpdateSettings(patch);
-    setSettings(next);
+    const revision = ++settingsRevision.current;
+    const previous = current.current.settings;
+    const optimistic = { ...previous, ...patch };
+    current.current.settings = optimistic;
+    setSettings(optimistic);
+    const pending = queue.current.catch(() => {}).then(() => desktop.setUpdateSettings(patch));
+    queue.current = pending;
+    try {
+      const next = await pending;
+      confirmedSettings.current = next;
+      if (settingsRevision.current === revision) { current.current.settings = next; setSettings(next); }
+    } catch (error) {
+      if (settingsRevision.current === revision) { current.current.settings = confirmedSettings.current; setSettings(confirmedSettings.current); }
+      throw error;
+    }
   }, []);
 
   const dismiss = useCallback(() => {
@@ -129,7 +150,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
   }, [supported, state.status, state.availableVersion, state.trigger, dismissedVersion]);
 
   const value = useMemo<UpdateContextValue>(
-    () => ({ state, settings, supported, visible, check, download, install, dismiss, updateSettings, openReleasePage }),
+    () => ({ getCurrent, state, settings, supported, visible, check, download, install, dismiss, updateSettings, openReleasePage }),
     [state, settings, supported, visible, check, download, install, dismiss, updateSettings, openReleasePage],
   );
 

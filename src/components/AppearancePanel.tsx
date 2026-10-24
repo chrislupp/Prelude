@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useEffect, useState } from "react";
 import darkAppIcon from "../assets/app-icon-dark.svg";
 import lightAppIcon from "../assets/app-icon-light.svg";
-import { useTheme } from "../context/ThemeContext";
+import { useSettingsController, useSettingsSnapshot } from "../context/SettingsContext";
 import type { AppearanceMode } from "../context/ThemeContext";
 import type { Palette, PaletteTokens } from "../theme/palette";
-import { appIconScope, getAppIcon, setAppIcon } from "../utils/desktop";
 import type { AppIcon } from "../utils/desktop";
 
 const MODES: { value: AppearanceMode; label: string }[] = [
@@ -85,37 +83,11 @@ function choiceClasses(selected: boolean): string {
  * icon, or because the system itself applies it.
  */
 function AppIconSection() {
-  const scope = appIconScope();
-  const [icon, setIcon] = useState<AppIcon | null>(null);
-
-  useEffect(() => {
-    if (scope === "none") return;
-    let current = true;
-    getAppIcon().then(
-      (stored) => {
-        if (current) setIcon(stored);
-      },
-      // Nothing is marked selected, which is better than claiming the wrong one.
-      () => {},
-    );
-    return () => {
-      current = false;
-    };
-  }, [scope]);
-
+  const controller = useSettingsController();
+  const { icon: state } = useSettingsSnapshot().appearance;
+  const { capability: scope, current: icon } = state;
   if (scope === "none") return null;
-
-  const choose = async (next: AppIcon) => {
-    if (next === icon) return;
-    const previous = icon;
-    setIcon(next);
-    try {
-      setIcon(await setAppIcon(next));
-    } catch {
-      // Nothing changed, so show the icon that is still in place.
-      setIcon(previous);
-    }
-  };
+  const choose = (icon: AppIcon) => controller.dispatch({ kind: "set-icon", icon });
 
   return (
     <div>
@@ -125,6 +97,7 @@ function AppIconSection() {
           <button
             key={option.value}
             onClick={() => void choose(option.value)}
+            disabled={state.busy}
             data-testid={`app-icon-${option.value}-btn`}
             aria-pressed={icon === option.value}
             title={`Use the ${option.label.toLowerCase()} app icon`}
@@ -135,6 +108,7 @@ function AppIconSection() {
           </button>
         ))}
       </div>
+      {state.error && <p role="alert" className="mt-3 text-xs text-red-400">{state.error.message}</p>}
       <p className="mt-3 max-w-2xl text-xs text-chrome-400" data-testid="app-icon-note">
         {APP_ICON_NOTES[scope]}
       </p>
@@ -143,7 +117,11 @@ function AppIconSection() {
 }
 
 export default function AppearancePanel() {
-  const { theme, appearanceMode, setAppearanceMode, palette, setPaletteId, palettes } = useTheme();
+  const controller = useSettingsController();
+  const { resolved: theme, mode: appearanceMode, paletteId, palettes } = useSettingsSnapshot().appearance;
+  const palette = palettes.find((p) => p.id === paletteId)!;
+  const setAppearanceMode = (mode: AppearanceMode) => { void controller.dispatch({ kind: "set-appearance", mode }); };
+  const setPaletteId = (paletteId: string) => { void controller.dispatch({ kind: "set-palette", paletteId }); };
 
   return (
     <div className="flex flex-col gap-12">

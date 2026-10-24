@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { SettingsTestProviders } from "../context/settingsTestUtils";
+import DiagramStylePanel from "./DiagramStylePanel";
+
+const persistence = vi.hoisted(() => ({ save: vi.fn(), remove: vi.fn() }));
+vi.mock("../utils/styleTemplates", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../utils/styleTemplates")>(),
+  loadUserStyleTemplates: async () => [], saveUserStyleTemplate: persistence.save, deleteUserStyleTemplate: persistence.remove,
+}));
+// Actual D3 specimen and per-preset boundary behavior remains covered by Settings.test.
+vi.mock("./StylePreview", () => ({ default: () => <span /> }));
+beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); persistence.save.mockResolvedValue(undefined); persistence.remove.mockResolvedValue(undefined); });
+function mount() { render(<SettingsTestProviders><DiagramStylePanel /></SettingsTestProviders>); }
+
+describe("Diagram Style through the shared controller", () => {
+  it("validates the save form, reports write errors, retries and deletes the saved preset", async () => {
+    mount(); await waitFor(() => expect(screen.getByTestId("style-template-save-btn")).toBeEnabled());
+    fireEvent.change(screen.getByTestId("style-color-driver-hex"), { target: { value: "#123456" } });
+    await userEvent.click(screen.getByTestId("style-template-save-btn"));
+    expect(screen.getByTestId("style-template-save-confirm-btn")).toBeDisabled();
+    fireEvent.change(screen.getByTestId("style-template-name-input"), { target: { value: "  pReLuDe cLaSsIc  " } });
+    expect(screen.getByTestId("style-template-save-confirm-btn")).toBeDisabled();
+    fireEvent.change(screen.getByTestId("style-template-name-input"), { target: { value: "My new style" } });
+    persistence.save.mockRejectedValueOnce(Error("disk full"));
+    await userEvent.click(screen.getByTestId("style-template-save-confirm-btn"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not save");
+    expect(screen.getByTestId("style-template-name-input")).toHaveValue("My new style");
+    await userEvent.click(screen.getByTestId("style-template-save-confirm-btn"));
+    const written = persistence.save.mock.calls[1][0];
+    expect(written.style.elements.driver.strokeColor).toBe("#123456");
+    expect(await screen.findByTestId(`style-template-${written.id}-btn`)).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("style-template-name-input")).toBeNull();
+    persistence.remove.mockRejectedValueOnce(Error("no permission"));
+    await userEvent.click(screen.getByTestId(`style-template-${written.id}-delete-btn`));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not delete");
+    await userEvent.click(screen.getByTestId(`style-template-${written.id}-delete-btn`));
+    await waitFor(() => expect(screen.queryByTestId(`style-template-${written.id}-btn`)).toBeNull());
+    expect(screen.getByTestId("style-color-driver-hex")).toHaveValue("#123456");
+  });
+  it("retains the name form under color editing and lets the Settings chord cancel the topmost sheet", async () => {
+    mount(); await waitFor(() => expect(screen.getByTestId("style-template-save-btn")).toBeEnabled());
+    await userEvent.click(screen.getByTestId("style-template-save-btn"));
+    fireEvent.change(screen.getByTestId("style-template-name-input"), { target: { value: "New style" } });
+    const original = (screen.getByTestId("style-color-driver-hex") as HTMLInputElement).value;
+    await userEvent.click(screen.getByTestId("style-color-driver"));
+    fireEvent.change(screen.getByTestId("color-picker-hex"), { target: { value: "#123456" } });
+    expect(screen.getByTestId("style-color-driver-hex")).toHaveValue("#123456");
+    fireEvent.keyDown(document, { key: ",", ctrlKey: true });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByTestId("style-color-driver-hex")).toHaveValue(original);
+    expect(screen.getByTestId("style-template-name-input")).toHaveValue("New style");
+  });
+  it("locks duplicate save submission while allowing newer style edits", async () => {
+    let complete!: () => void;
+    persistence.save.mockReturnValueOnce(new Promise<void>((resolve) => { complete = resolve; }));
+    mount(); await waitFor(() => expect(screen.getByTestId("style-template-save-btn")).toBeEnabled());
+    await userEvent.click(screen.getByTestId("style-template-save-btn"));
+    fireEvent.change(screen.getByTestId("style-template-name-input"), { target: { value: "Captured" } });
+    await userEvent.click(screen.getByTestId("style-template-save-confirm-btn"));
+    expect(screen.getByTestId("style-template-save-confirm-btn")).toBeDisabled();
+    fireEvent.change(screen.getByTestId("style-font-size"), { target: { value: "25" } });
+    await act(async () => complete());
+    expect(screen.getByTestId("style-font-size")).toHaveValue(25);
+    expect(screen.getByTestId("style-edited-badge")).toBeInTheDocument();
+    expect(persistence.save).toHaveBeenCalledOnce();
+  });
+});

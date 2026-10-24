@@ -17,13 +17,17 @@ import type { Cmyk, Rgb } from "../utils/color";
 import { formatKey } from "../utils/shortcuts";
 
 interface ColorPickerModalProps {
+  /** Settings owns transaction baseline, channels and cancellation when supplied. */
+  session?: { original: string; hsv: { h: number; s: number; v: number } };
+  onCancel?: () => void;
+  onColorChange?: (color: import("../application/settings").SettingsColorValue) => void;
   /** What is being colored — "Driver", "Connection line". Names the dialog. */
   label: string;
   /** The color in force when the picker opened; what Cancel goes back to. */
   value: string;
   /** Called as the color changes, so the diagram and preview keep up. */
   onChange: (hex: string) => void;
-  /** Dismiss. Reverting is the dialog's own job, since it holds the snapshot. */
+  /** Keep and dismiss. Controlled Settings cancellation uses onCancel. */
   onClose: () => void;
 }
 
@@ -106,18 +110,19 @@ function ChannelField({
  * it, follow every drag. Cancel is what makes that safe, so every way out that
  * is not Done — the button, Escape, the backdrop — puts the original back.
  */
-export default function ColorPickerModal({ label, value, onChange, onClose }: ColorPickerModalProps) {
+export default function ColorPickerModal({ label, value, onChange, onClose, onCancel, session, onColorChange }: ColorPickerModalProps) {
   const hex = toHexColor(value);
   // Captured once: `value` follows the live preview, so only a snapshot taken on
   // open can say what Cancel goes back to.
-  const [original] = useState(() => toHexColor(value));
+  const [localOriginal] = useState(() => toHexColor(value));
+  const original = session?.original ?? localOriginal;
   const rgb = hexToRgb(hex);
   const cmyk = hexToCmyk(hex);
 
   // Hue and saturation survive a trip through grey or black, which have neither.
   // Reading them back off the hex each render would swing the square's marker
   // to red the moment the value reached zero.
-  const [hsv, setHsv] = useState(() => hexToHsv(hex));
+  const [localHsv, setHsv] = useState(() => hexToHsv(hex));
   useEffect(() => {
     const next = hexToHsv(hex);
     setHsv((prev) =>
@@ -125,9 +130,12 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
     );
   }, [hex]);
 
+  const hsv = session?.hsv ?? localHsv;
+
   const squareRef = useRef<HTMLDivElement>(null);
 
   const cancel = () => {
+    if (onCancel) { onCancel(); return; }
     if (hex !== original) onChange(original);
     onClose();
   };
@@ -145,6 +153,8 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
         cancelRef.current();
       } else if ((e.metaKey || e.ctrlKey) && e.key === ",") {
         e.stopPropagation();
+        e.preventDefault();
+        cancelRef.current();
       }
     };
     document.addEventListener("keydown", handleKeyDown, true);
@@ -154,9 +164,10 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
   const setHsvAndEmit = useCallback(
     (next: { h: number; s: number; v: number }) => {
       setHsv(next);
-      onChange(hsvToHex(next));
+      if (onColorChange) onColorChange({ space: "hsv", value: next });
+      else onChange(hsvToHex(next));
     },
-    [onChange],
+    [onChange, onColorChange],
   );
 
   const pickFromSquare = useCallback(
@@ -172,8 +183,8 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
     [hsv.h, setHsvAndEmit],
   );
 
-  const commitRgb = (patch: Partial<Rgb>) => onChange(rgbToHex({ ...rgb, ...patch }));
-  const commitCmyk = (patch: Partial<Cmyk>) => onChange(cmykToHex({ ...cmyk, ...patch }));
+  const commitRgb = (patch: Partial<Rgb>) => onColorChange ? onColorChange({ space: "rgb", value: { ...rgb, ...patch } }) : onChange(rgbToHex({ ...rgb, ...patch }));
+  const commitCmyk = (patch: Partial<Cmyk>) => onColorChange ? onColorChange({ space: "cmyk", value: { ...cmyk, ...patch } }) : onChange(cmykToHex({ ...cmyk, ...patch }));
 
   return (
     <div

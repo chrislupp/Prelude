@@ -1,0 +1,150 @@
+[
+  {
+    "kind": "select-section",
+    "section": "diagram-style"
+  },
+  {
+    "kind": "back"
+  },
+  {
+    "kind": "set-appearance",
+    "mode": "system"
+  },
+  {
+    "kind": "set-palette",
+    "paletteId": "ocean"
+  },
+  {
+    "kind": "set-icon",
+    "icon": "dark"
+  },
+  {
+    "kind": "apply-preset",
+    "presetId": "classic"
+  },
+  {
+    "kind": "set-number",
+    "field": "minWidth",
+    "value": 100
+  },
+  {
+    "kind": "set-font-family",
+    "value": "Helvetica"
+  },
+  {
+    "kind": "set-color",
+    "field": "driver",
+    "value": "tomato"
+  },
+  {
+    "kind": "reset-style"
+  },
+  {
+    "kind": "begin-color",
+    "field": "boundary"
+  },
+  {
+    "kind": "preview-color",
+    "draftId": "settings-1-1",
+    "revision": 0,
+    "color": {
+      "space": "hex",
+      "value": "#123456"
+    }
+  },
+  {
+    "kind": "preview-color",
+    "draftId": "settings-1-1",
+    "revision": 0,
+    "color": {
+      "space": "rgb",
+      "value": {
+        "r": 18,
+        "g": 52,
+        "b": 86
+      }
+    }
+  },
+  {
+    "kind": "preview-color",
+    "draftId": "settings-1-1",
+    "revision": 0,
+    "color": {
+      "space": "cmyk",
+      "value": {
+        "c": 79,
+        "m": 40,
+        "y": 0,
+        "k": 66
+      }
+    }
+  },
+  {
+    "kind": "preview-color",
+    "draftId": "settings-1-1",
+    "revision": 0,
+    "color": {
+      "space": "hsv",
+      "value": {
+        "h": 210,
+        "s": 0.79,
+        "v": 0.34
+      }
+    }
+  },
+  {
+    "kind": "commit-color",
+    "draftId": "settings-1-1",
+    "revision": 0
+  },
+  {
+    "kind": "cancel-color",
+    "draftId": "settings-1-1",
+    "revision": 0
+  },
+  {
+    "kind": "begin-preset"
+  },
+  {
+    "kind": "set-preset-name",
+    "draftId": "settings-1-1",
+    "revision": 0,
+    "name": "My style"
+  },
+  {
+    "kind": "save-preset",
+    "draftId": "settings-1-1",
+    "revision": 0
+  },
+  {
+    "kind": "cancel-preset",
+    "draftId": "settings-1-1",
+    "revision": 0
+  },
+  {
+    "kind": "delete-preset",
+    "presetId": "my-style"
+  },
+  {
+    "kind": "set-update-preference",
+    "preference": "autoCheck",
+    "value": false
+  },
+  {
+    "kind": "set-update-preference",
+    "preference": "allowPrerelease",
+    "value": true
+  },
+  {
+    "kind": "check-updates"
+  },
+  {
+    "kind": "download-update"
+  },
+  {
+    "kind": "install-update"
+  },
+  {
+    "kind": "open-releases"
+  }
+]

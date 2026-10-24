@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, act } from "@testing-library/react";
+import { render, renderHook, screen, waitFor, act } from "@testing-library/react";
 import type { UpdateState } from "../utils/desktop";
 import { UpdateProvider, useUpdates } from "./UpdateContext";
 
@@ -177,4 +177,34 @@ describe("UpdateContext", () => {
     expect(desktopMocks.setUpdateSettings).toHaveBeenCalledWith({ autoCheck: false });
     await waitFor(() => expect(screen.getByTestId("toggle")).toHaveTextContent("false"));
   });
+
+  it("does not let late hydration overwrite a pushed status or same-turn preference edit", async () => {
+    let hydrate!: (state: UpdateState) => void;
+    desktopMocks.getUpdateState.mockReturnValueOnce(new Promise<UpdateState>((resolve) => { hydrate = resolve; }));
+    const { result } = renderHook(() => useUpdates(), { wrapper: UpdateProvider });
+    await act(async () => {
+      pushState!(stateFixture({ status: "available", availableVersion: "2.0.0" }));
+      const pending = result.current.updateSettings({ autoCheck: false });
+      expect(result.current.getCurrent!().settings.autoCheck).toBe(false);
+      hydrate(stateFixture({ status: "idle" }));
+      await pending;
+    });
+    expect(result.current.state.status).toBe("available");
+    expect(result.current.settings.autoCheck).toBe(false);
+  });
+
+  it("serializes preference writes and rolls concurrent failures back to confirmed settings", async () => {
+    const { result } = renderHook(() => useUpdates(), { wrapper: UpdateProvider });
+    await act(async () => {});
+    desktopMocks.setUpdateSettings.mockRejectedValueOnce(Error("first")).mockRejectedValueOnce(Error("second"));
+    await act(async () => {
+      const first = result.current.updateSettings({ autoCheck: false }).catch(() => {});
+      const second = result.current.updateSettings({ allowPrerelease: true }).catch(() => {});
+      expect(result.current.getCurrent!().settings).toEqual({ autoCheck: false, allowPrerelease: true });
+      await Promise.all([first, second]);
+    });
+    expect(desktopMocks.setUpdateSettings.mock.calls).toEqual([[{ autoCheck: false }], [{ allowPrerelease: true }]]);
+    expect(result.current.settings).toEqual({ autoCheck: true, allowPrerelease: false });
+  });
+
 });

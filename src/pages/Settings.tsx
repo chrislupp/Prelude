@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useEffect, useRef, useState } from "react";
-import { useNavigation, useNavigationSnapshot } from "../context/NavigationContext";
+import { useEffect, useRef } from "react";
+import { SettingsProviderFallback, useSettingsController, useSettingsSnapshot } from "../context/SettingsContext";
+import type { SettingsSection } from "../application/settings";
 import type { ReactElement } from "react";
 import AppearancePanel from "../components/AppearancePanel";
 import DiagramStylePanel from "../components/DiagramStylePanel";
 import UpdatesPanel from "../components/UpdatesPanel";
 import { formatKey } from "../utils/shortcuts";
 
-type SettingsSection = "appearance" | "diagram-style" | "updates";
 
 /**
  * Appearance leads because it is the coarser choice and the one that moves
@@ -50,16 +50,20 @@ const PANELS: Record<SettingsSection, ReactElement> = {
  * make a look at the color controls cost an unsaved diagram.
  */
 export default function Settings() {
-  const navigation = useNavigation();
-  const snapshot = useNavigationSnapshot();
-  const [section, setSection] = useState<SettingsSection>("appearance");
+  return <SettingsProviderFallback><SettingsContent /></SettingsProviderFallback>;
+}
+function SettingsContent() {
+  const controller = useSettingsController();
+  const snapshot = useSettingsSnapshot();
+  const section = snapshot.section;
+  const setSection = (section: SettingsSection) => { void controller.dispatch({ kind: "select-section", section }); };
 
-  const cameFromDiagram = snapshot.settingsOrigin === "/diagram";
+  const cameFromDiagram = snapshot.navigation.origin === "/diagram";
   const back = cameFromDiagram
     ? { path: "/diagram", label: "Back to Diagram" }
     : { path: "/", label: "Back to Home" };
 
-  const leave = () => { void navigation.request({ kind: "back" }); };
+  const leave = () => { void controller.dispatch({ kind: "back" }); };
   const leaveRef = useRef(leave);
   leaveRef.current = leave;
 
