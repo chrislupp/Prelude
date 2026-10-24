@@ -1,7 +1,8 @@
 # Native iOS and iPadOS controls: implementation handoff
 
 Status: Tasks 0–3 implemented and integrated. Task 4 physical-device verification
-and final integrated review are in progress. The full-app phases remain pending.
+is in progress; final integrated review is clean. Shared navigation extraction
+is underway; native feature presentation beyond Home remains pending.
 Baseline: `423473a` on `feature/iphone-duo`.
 
 Task 0 evidence: [native Home feasibility proof](native-home-feasibility.md).
@@ -19,12 +20,18 @@ still need verification.
 - Native implementation checks: 25 XCTest cases passed on each of iPhone,
   Duo, and iPad simulators; generic arm64 and x86_64 simulator compilation passed.
 - Independent TypeScript review is clean, including five additional recovery
-  probes with `DocumentGuard`. Integrated Swift/TypeScript review is underway.
-- Physical installation was attempted on `00008160-00195CD20C30000A` but failed
-  with CoreDevice error 3002 / `kAMDRemoteConnectError`. Installation and visual
-  verification await the device connection. No physical native Home result is
-  claimed yet; fold/unfold, rotations/resizing, accessibility, and integrated
-  picker/editor workflows remain to be verified.
+  probes with `DocumentGuard`. Integrated Swift/TypeScript review through
+  `9409518` found no actionable issues.
+- Physical installation and launch succeeded after reconnecting the Duo. The
+  installed implementation is `9409518` (subsequent commits were documentation).
+  Device: iPhone19,4, iOS 27.1 (24A94425), inner display, landscapeRight,
+  2853 × 2007 screenshot pixels. Screenshot inspection confirms native Settings
+  below the status items, New/Open/Library grouped near the bottom, no duplicate
+  web action controls, and recovery/recent content clear of the native strip.
+  Local evidence: `/tmp/prelude-native-home-installed-duo.png`.
+- This verifies launch and one physical layout only. Fold/unfold, other
+  orientations/resizing, accessibility, and integrated picker/editor interactions
+  remain unverified on the physical device.
 
 ## Decision and scope
 
