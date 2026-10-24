@@ -1,3 +1,4 @@
+import { createEditorTransport } from "./preludeEditor";
 import { createEditorFormsTransport } from "./preludeEditorForms";
 import { createSettingsTransport } from "./preludeSettings";
 // SPDX-License-Identifier: Apache-2.0
@@ -233,6 +234,7 @@ export function createCapacitorBridge(): PlatformBridge {
     mountHomeControls: createHomeControlsTransport(),
     mountSettings: createSettingsTransport(),
     mountEditorForms: createEditorFormsTransport(),
+    mountEditor: createEditorTransport(),
     mountLibrary: createLibraryTransport(),
 
     // Drawn natively; a failure leaves the system's own menus, which is a

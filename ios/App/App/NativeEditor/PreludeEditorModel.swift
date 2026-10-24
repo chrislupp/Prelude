@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+import Foundation
+import CoreFoundation
+
+/// Feature DTOs, never a description of arbitrary native widgets.
+enum EditorWire {
+    typealias Check = EditorFormsWire.Check
+    static let shape = EditorFormsWire.shape
+    static let string = EditorFormsWire.string
+    static let integer = EditorFormsWire.number
+    static let bool = EditorFormsWire.bool
+    static let one = EditorFormsWire.one
+    static let nullable = EditorFormsWire.nullable
+    static let array = EditorFormsWire.array
+    static func number(_ min: Double, _ max: Double) -> Check { { raw in
+        guard let n = raw as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() else { return false }
+        return n.doubleValue.isFinite && n.doubleValue >= min && n.doubleValue <= max
+    } }
+    static let document = shape(["documentId": string, "revision": integer])
+    static let item = shape(["id": string, "name": string])
+    static let snapshot = shape([
+        "schemaVersion": { integer($0) && ($0 as? NSNumber)?.intValue == 1 }, "stateRevision": integer,
+        "document": nullable(shape(["documentId": string, "revision": integer, "label": string, "dirty": bool, "savedRevision": nullable(integer)])),
+        "mode": one(["pan", "select", "connections", "processes", "export"]), "enabled": bool, "canvasAttached": bool, "modal": bool, "busy": bool, "error": nullable(string),
+        "canSave": bool, "canSaveAs": bool, "canUndo": bool, "canRedo": bool, "canSetMode": bool, "canNavigate": bool, "selection": array(item), "canWrapGroup": bool, "canWrapPartition": bool, "savableGroupId": nullable(string), "canSaveGroup": bool,
+        "processDraft": shape(["steps": array(shape(["id": string, "name": string, "occurrence": integer])), "arrowheads": bool, "canCommit": bool]),
+        "problems": shape(["open": bool, "counts": shape(["error": integer, "warning": integer, "note": integer]), "canToggle": bool]), "views": shape(["open": bool, "canToggle": bool]), "canvas": shape(["zoom": nullable(number(0, 1e6)), "activeViewId": nullable(string)])
+    ])
+    static func state(_ raw: Any) -> Bool {
+        shape(["surfaceId": string, "revision": integer, "appearance": one(["light", "dark", "system"]), "editor": snapshot, "views": array(item), "problems": array(shape(["key": string, "severity": one(["error", "warning", "note"]), "text": string, "detail": string, "fix": nullable(string), "open": bool])), "activeProblem": nullable(string), "exporting": shape(["width": number(0.01, 100000), "height": number(0.01, 100000), "unit": one(["in", "mm", "cm"]), "format": one(["svg", "pdf"]), "scale": number(0.1, 2), "font": number(0.01, 100000), "linked": bool, "busy": bool, "error": nullable(string)])])(raw) && ((try? JSONSerialization.data(withJSONObject: raw).count).map { $0 <= 4_000_000 } ?? false)
+    }
+    static func editorCommand(_ raw: Any) -> Bool {
+        guard let raw = raw as? [String: Any], let k = raw["kind"] as? String else { return false }
+        var fields: [String: Check] = ["kind": one([k])]
+        switch k {
+        case "save", "saveAs", "undo", "redo", "clearSelection", "requestSaveGroup", "toggleProblems", "toggleViews", "cancelProcess", "commitProcess", "trimProcess": break
+        case "setMode": fields["mode"] = one(["pan", "select", "connections", "processes", "export"])
+        case "navigate": fields["to"] = one(["home", "settings", "types"])
+        case "toggleSelection", "deselect", "addProcessStep", "saveGroup": fields["elementId"] = string
+        case "wrap": fields["type"] = one(["group", "partition"])
+        case "removeProcessStep": fields["occurrence"] = integer
+        case "setProcessArrowheads": fields["value"] = bool
+        default: return false
+        }
+        return shape(fields)(raw)
+    }
+    static func action(_ raw: Any) -> Bool {
+        guard let raw = raw as? [String: Any], let k = raw["kind"] as? String else { return false }
+        var fields: [String: Check] = ["kind": one([k])]
+        switch k {
+        case "editor": fields["intent"] = shape(["document": nullable(document), "stateRevision": integer, "command": editorCommand])
+        case "captureView", "homeView", "fitView", "dismissOpened", "alignH", "alignV", "export": break
+        case "loadView", "recaptureView", "deleteView": fields["id"] = string
+        case "renameView": fields["id"] = string; fields["name"] = { string($0) && !($0 as! String).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        case "zoom": fields["value"] = number(0.3, 5)
+        case "problem": fields["key"] = string; fields["action"] = one(["reveal", "expand", "open", "fix"])
+        case "exportSize": fields["width"] = number(0.01, 100000); fields["height"] = number(0.01, 100000); fields["unit"] = one(["in", "mm", "cm"])
+        case "exportFormat": fields["format"] = one(["svg", "pdf"])
+        case "exportScale": fields["value"] = number(0.1, 2)
+        case "exportFont": fields["value"] = number(4, 100000)
+        case "exportLinked": fields["value"] = bool
+        default: return false
+        }
+        return shape(fields)(raw)
+    }
+    static let command = shape(["surfaceId": string, "revision": integer, "document": document, "action": action])
+    static let result = shape(["status": one(["applied", "unchanged", "blocked", "stale", "cancelled", "failed", "invalid"]), "error": nullable(string), "state": state])
+}
+struct EditorDocument: Decodable {
+    let documentId: String; let revision: Double; let label: String; let dirty: Bool
+    var wire: [String: Any] { ["documentId": documentId, "revision": revision] }
+}
+struct EditorItem: Decodable { let id: String; let name: String }
+struct EditorStep: Decodable { let id: String; let name: String; let occurrence: Int }
+struct EditorDraft: Decodable { let steps: [EditorStep]; let arrowheads: Bool; let canCommit: Bool }
+struct EditorPanel: Decodable { let open: Bool; let canToggle: Bool }
+struct EditorCamera: Decodable { let zoom: Double?; let activeViewId: String? }
+struct EditorSnapshot: Decodable {
+    let stateRevision: Double; let document: EditorDocument?; let mode: String; let enabled: Bool; let modal: Bool; let busy: Bool; let error: String?
+    let canSave: Bool; let canSaveAs: Bool; let canUndo: Bool; let canRedo: Bool; let canSetMode: Bool; let canNavigate: Bool
+    let selection: [EditorItem]; let canWrapGroup: Bool; let canWrapPartition: Bool; let canSaveGroup: Bool; let savableGroupId: String?
+    let processDraft: EditorDraft; let problems: EditorPanel; let views: EditorPanel; let canvas: EditorCamera
+}
+struct EditorProblem: Decodable { let key: String; let severity: String; let text: String; let detail: String; let fix: String?; let open: Bool }
+struct EditorExport: Decodable { let width: Double; let height: Double; let unit: String; let format: String; let scale: Double; let font: Double; let linked: Bool; let busy: Bool; let error: String? }
+struct EditorState: Decodable {
+    let surfaceId: String; let revision: Double; let appearance: String; let editor: EditorSnapshot
+    let views: [EditorItem]; let problems: [EditorProblem]; let activeProblem: String?; let exporting: EditorExport
+    func sameSession(_ other: EditorState) -> Bool { surfaceId == other.surfaceId && editor.document?.documentId == other.editor.document?.documentId }
+}
+struct EditorMutation {
+    let ownerId: String; let revision: Double; let state: EditorState
+    init(_ raw: [String: Any]) throws {
+        guard EditorWire.shape(["ownerId": EditorFormsWire.uuid, "revision": EditorWire.integer, "state": EditorWire.state])(raw), let n = raw["revision"] as? NSNumber, n.doubleValue > 0 else { throw EditorFormsError.invalid }
+        ownerId = raw["ownerId"] as! String; revision = n.doubleValue; state = try EditorFormsWire.decode(EditorState.self, raw["state"]!)
+    }
+}
+struct EditorResult: Decodable { let status: String; let error: String?; let state: EditorState }
+final class PreludeEditorModel {
+    private(set) var ownerId: String?; private(set) var revision: Double = 0; private(set) var state: EditorState?
+    private var retired = Set<String>(); private var pending = Set<String>()
+    func apply(_ m: EditorMutation, activation: Bool) throws {
+        if activation {
+            guard m.revision == 1 else { throw EditorFormsError.revision }
+            guard m.state.editor.document != nil, ownerId != m.ownerId, !retired.contains(m.ownerId) else { throw EditorFormsError.owner }
+            invalidate(); ownerId = m.ownerId
+        } else {
+            guard ownerId == m.ownerId, let state, state.sameSession(m.state) else { throw EditorFormsError.owner }
+            guard m.revision > revision, m.state.revision >= state.revision else { throw EditorFormsError.revision }
+        }
+        revision = m.revision; state = m.state
+    }
+    func invalidate() { if let ownerId { retired.insert(ownerId) }; ownerId = nil; revision = 0; state = nil; pending.removeAll() }
+    func deactivate(_ owner: String) -> Bool { guard owner == ownerId else { return false }; invalidate(); return true }
+    func request(_ command: [String: Any]) -> [String: Any]? {
+        guard let ownerId, let state, pending.count < 1024, EditorWire.command(command), command["surfaceId"] as? String == state.surfaceId,
+              (command["revision"] as? NSNumber)?.doubleValue == state.revision, NSDictionary(dictionary: command["document"] as? [String: Any] ?? [:]).isEqual(to: state.editor.document?.wire ?? [:]) else { return nil }
+        let id = UUID().uuidString.lowercased(); pending.insert(id)
+        return ["ownerId": ownerId, "requestId": id, "command": command]
+    }
+    func complete(_ raw: [String: Any]) throws -> (String, EditorResult)? {
+        guard EditorWire.shape(["ownerId": EditorFormsWire.uuid, "requestId": EditorFormsWire.uuid, "result": EditorWire.result])(raw) else { throw EditorFormsError.invalid }
+        guard raw["ownerId"] as? String == ownerId else { throw EditorFormsError.owner }
+        let id = raw["requestId"] as! String
+        guard pending.remove(id) != nil else { return nil }
+        let result = try EditorFormsWire.decode(EditorResult.self, raw["result"]!)
+        guard let state, state.sameSession(result.state) else { return nil }
+        if result.state.revision >= state.revision { self.state = result.state }
+        return (id, result)
+    }
+    var acknowledgement: [String: Any]? { guard let ownerId, let state else { return nil }; return ["ownerId": ownerId, "revision": revision, "surfaceId": state.surfaceId, "active": true, "insets": ["top": 0, "right": 0, "bottom": 0, "left": 0]] }
+}

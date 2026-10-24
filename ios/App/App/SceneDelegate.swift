@@ -26,6 +26,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         preludeController?.libraryPlugin.rendererWillReload()
         preludeController?.settingsPlugin.rendererWillReload()
         preludeController?.editorFormsPlugin.rendererWillReload()
+        preludeController?.editorPlugin.rendererWillReload()
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {

@@ -22,6 +22,7 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
     let homeControlsPlugin = PreludeHomeControlsPlugin()
     let libraryPlugin = PreludeLibraryPlugin()
     let settingsPlugin = PreludeSettingsPlugin()
+    let editorPlugin = PreludeEditorPlugin()
     let editorFormsPlugin = PreludeEditorFormsPlugin()
 
     /// Capacitor only auto-registers plugins named in the generated
@@ -41,6 +42,8 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
         bridge?.registerPluginInstance(libraryPlugin)
         settingsPlugin.attach(to: self)
         bridge?.registerPluginInstance(settingsPlugin)
+        editorPlugin.attach(to: self)
+        bridge?.registerPluginInstance(editorPlugin)
         editorFormsPlugin.attach(to: self)
         bridge?.registerPluginInstance(editorFormsPlugin)
     }
@@ -52,6 +55,7 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
             self?.libraryPlugin.rendererWillReload()
             self?.settingsPlugin.rendererWillReload()
             self?.editorFormsPlugin.rendererWillReload()
+            self?.editorPlugin.rendererWillReload()
         }
         return webView
     }
@@ -77,11 +81,11 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
 
     override func willMove(toParent parent: UIViewController?) {
         // Clear the old container while it is still reachable through parent.
-        if parent == nil { homeControlsPlugin.controllerDidTearDown(); libraryPlugin.controllerDidTearDown(); settingsPlugin.controllerDidTearDown(); editorFormsPlugin.controllerDidTearDown() }
+        if parent == nil { homeControlsPlugin.controllerDidTearDown(); libraryPlugin.controllerDidTearDown(); settingsPlugin.controllerDidTearDown(); editorFormsPlugin.controllerDidTearDown(); editorPlugin.controllerDidTearDown() }
         super.willMove(toParent: parent)
     }
 
-    deinit { homeControlsPlugin.controllerDidTearDown(); libraryPlugin.controllerDidTearDown(); settingsPlugin.controllerDidTearDown(); editorFormsPlugin.controllerDidTearDown() }
+    deinit { homeControlsPlugin.controllerDidTearDown(); libraryPlugin.controllerDidTearDown(); settingsPlugin.controllerDidTearDown(); editorFormsPlugin.controllerDidTearDown(); editorPlugin.controllerDidTearDown() }
 
     // MARK: Vertical bar
 

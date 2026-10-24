@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
+- iOS and iPadOS diagram editing uses native toolbars, mode controls, Views and Problems panels, selection and process actions, and export settings, with canvas space reserved for the native controls.
+
 - iOS and iPadOS element, connection, and process editors use native forms with shared validation, revision-safe editing, keyboard dismissal, and process-step reordering.
 - iOS and iPadOS Settings uses native appearance controls, diagram-style previews and fields, color and preset sheets, and update information backed by the shared Settings controller.
 - iOS and iPadOS Library now uses native adaptive lists, type and group forms, search, previews, validation, and guarded discard/delete confirmations, backed by the shared Library service.
@@ -37,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On the unfolded iPhone Duo, the editor's toolbar follows the system's own bar layout: a strip along the trailing edge, standing in the column the system keeps for it, beneath the status bar. Home, Undo, Redo, and Save sit at the top with a More button holding Export, Element Types, and Settings; the tools and Problems sit at the bottom, by the thumb. Where the strip is too short, tools move into More one at a time — Redo first — rather than the toolbar wrapping into a second column, and More lights up while the current mode is one of them. On the folded display in landscape, where the camera and status items sit at the foot of the strip instead of its head, the toolbar keeps clear of them there. The strip stays on the same edge in portrait, the Problems panel opens beside it, fitting the diagram centers it in the space left of the strip, and the selection and process bars sit between the zoom bar and the strip, or along the top where they don't fit. iPad, desktop, and the web keep the toolbar on the left.
 
 ### Bug Fixes
+
+- Figure export changes units atomically, captures the figure before a save picker opens, and displays busy and failure states.
 
 - Native Library editing preserves typed input when Save changes the draft revision or an edit is rejected. Oversized or unsent edits now show an immediate error with Retry and Discard recovery controls.
 - Native Library keeps its list readable beside long detail text and gives a single pane the full width on compact screens.

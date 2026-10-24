@@ -247,6 +247,7 @@ export interface PlatformBridge {
 
   /** Library root overlay capability; active acknowledgement alone replaces its DOM. */
   mountLibrary?: MountNativeLibrary;
+  mountEditor?: import("./preludeEditorContract").MountNativeEditor;
   mountEditorForms?: import("./preludeEditorFormsContract").MountNativeEditorForms;
 
   /** An attempt is supported; only an acknowledged active snapshot replaces web controls. */

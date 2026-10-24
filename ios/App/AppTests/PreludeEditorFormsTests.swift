@@ -100,7 +100,7 @@ final class PreludeEditorFormsTests: XCTestCase {
         let content = PreludeViewController()
         let container = PreludeNavigationController(rootViewController: content)
         let window = try show(container), web = try XCTUnwrap(content.webView)
-        defer { content.editorFormsPlugin.controllerDidTearDown(); content.settingsPlugin.controllerDidTearDown(); content.libraryPlugin.controllerDidTearDown(); content.homeControlsPlugin.controllerDidTearDown(); web.stopLoading(); window.isHidden = true; window.rootViewController = nil }
+        defer { content.editorPlugin.controllerDidTearDown(); content.editorFormsPlugin.controllerDidTearDown(); content.settingsPlugin.controllerDidTearDown(); content.libraryPlugin.controllerDidTearDown(); content.homeControlsPlugin.controllerDidTearDown(); web.stopLoading(); window.isHidden = true; window.rootViewController = nil }
         try await until("Native Home acknowledged") {
             let ready = (try? await web.evaluateJavaScript("!!document.querySelector('[data-testid=home-root]') && !document.querySelector('button[aria-label=Settings]')")) as? Bool
             return content.toolbarItems?.first?.primaryAction != nil && ready == true && !web.isLoading
@@ -146,7 +146,7 @@ final class PreludeEditorFormsTests: XCTestCase {
         try await until("Native connection form") { content.editorFormsPlugin.controller?.state.form == "connection" }
         let connection = try XCTUnwrap(content.editorFormsPlugin.controller)
         (find(connection.view, "prelude.forms.out.x") as! UIButton).sendActions(for: .touchUpInside)
-        try await until("Output armed") { connection.state.draft.selected?.name == "x" }
+        try await until("Output armed") { connection.state.draft.selected?.name == "x" && (self.find(connection.view, "prelude.forms.in.y") as? UIButton)?.isEnabled == true }
         (find(connection.view, "prelude.forms.in.y") as! UIButton).sendActions(for: .touchUpInside)
         try await until("Native connection created") { connection.state.draft.connections?.count == 1 }
         connection.escapePressed(); try await until("Escape disarms") { connection.state.draft.selected == nil }
@@ -154,10 +154,11 @@ final class PreludeEditorFormsTests: XCTestCase {
         _ = try await web.evaluateJavaScript("document.dispatchEvent(new KeyboardEvent('keydown',{key:'x',bubbles:true})); true")
         try await until("Process targets ready") { (try? await web.evaluateJavaScript("document.querySelectorAll('.process-step-target').length === 2")) as? Bool == true }
         _ = try await web.evaluateJavaScript("document.querySelectorAll('.process-step-target')[0].dispatchEvent(new MouseEvent('click',{bubbles:true})); true")
-        try await until("First process step") { (try? await web.evaluateJavaScript("!!document.querySelector('[data-testid=draft-step-0]')")) as? Bool == true }
+        try await until("First process step") { content.editorPlugin.controller?.state.editor.processDraft.steps.count == 1 }
         _ = try await web.evaluateJavaScript("document.querySelectorAll('.process-step-target')[1].dispatchEvent(new MouseEvent('click',{bubbles:true})); true")
-        try await until("Process can commit") { (try? await web.evaluateJavaScript("document.querySelector('[data-testid=draft-commit-btn]')?.disabled === false")) as? Bool == true }
-        _ = try await web.evaluateJavaScript("document.querySelector('[data-testid=draft-commit-btn]').click(); true")
+        try await until("Process can commit") { content.editorPlugin.controller?.state.editor.processDraft.canCommit == true }
+        let chrome = try XCTUnwrap(content.editorPlugin.controller)
+        chrome.perform(["kind": "editor", "intent": ["document": chrome.state.editor.document!.wire, "stateRevision": chrome.state.editor.stateRevision, "command": ["kind": "commitProcess"]]])
         try await until("Process path created") { (try? await web.evaluateJavaScript("!!document.querySelector('.process-hit-area')")) as? Bool == true }
         _ = try await web.evaluateJavaScript("document.querySelector('.process-hit-area').dispatchEvent(new MouseEvent('click',{bubbles:true})); true")
         try await until("Native process editor") { content.editorFormsPlugin.controller?.state.form == "process" }

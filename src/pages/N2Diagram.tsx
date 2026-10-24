@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { useNativeEditor } from "../hooks/useNativeEditor";
+import { problemText } from "../utils/diagnostics";
+import type { EditorSurfaceCommand } from "../platform/preludeEditorContract";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EditorProvider, useEditor, useOptionalEditor, useEditorSnapshot, useEditorSceneState } from "../context/EditorContext";
 import type { EditorCommand } from "../application/editor";
@@ -295,6 +298,10 @@ function EditorCanvas() {
     if (!connectionDraft.open && connCellState.current) setConnCellState(null);
     if (!processDraft.open && editingProcessState.current) setEditingProcessState(null);
   }, [elementDraft.open, connectionDraft.open, processDraft.open]);
+  const nativeEditorActive = useRef(false);
+  const exportBusyRef = useRef(false);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [exportFrame, setExportFrame] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [figureWidth, setFigureWidth] = useState(6.5);
   const [figureHeight, setFigureHeight] = useState(4.5);
@@ -307,7 +314,7 @@ function EditorCanvas() {
   const [linkFontToScale, setLinkFontToScale] = useState(true);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
   const { n2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, addElement, removeElementById, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver, loopThroughSolver, declareVariables, documentId } = diagram;
-  const { theme, tokens } = useTheme();
+  const { theme, tokens, appearanceMode } = useTheme();
   const { styleInput: diagramStyleInput, boundary: styleBoundary } = useDiagramStyle();
   const { library } = useTemplateLibrary();
   const { groups, refresh: refreshGroups } = useGroupLibrary();
@@ -492,7 +499,7 @@ function EditorCanvas() {
   canvasSummary.current = { zoom: zoomLevel, activeViewId };
   useLayoutEffect(() => editor.registerCanvas({
     documentId,
-    blocked: () => drafts.isOpen() || menuAnchorState.current !== null || pendingDeleteState.current !== null ||
+    blocked: () => exportBusyRef.current || drafts.isOpen() || menuAnchorState.current !== null || pendingDeleteState.current !== null ||
       savingGroupState.current !== null,
     summary: () => canvasSummary.current,
     requestSaveGroup: snapshot => canvasCallbacks.current.presentSaveGroup(snapshot),
@@ -513,6 +520,7 @@ function EditorCanvas() {
 
   /** The strip's width on its side, where the toolbar stands in one. */
   const stripInsets = (): Insets | null => {
+    if (nativeEditorActive.current) return NO_INSETS;
     const side = stripRef.current?.side;
     const width = stripInsetRef.current;
     if (!side || width === undefined) return null;
@@ -2474,12 +2482,12 @@ function EditorCanvas() {
     h: h * UNIT_TO_INCHES[unit] * PTS_PER_INCH,
   });
 
-  const handleExportSizeChange = (w: number, h: number) => {
+  const handleExportSizeChange = (w: number, h: number, unit = figureUnit) => {
     setFigureWidth(w);
     setFigureHeight(h);
     setExportFrame((prev) => {
       if (!prev) return prev;
-      const { w: newW, h: newH } = computeFrameSize(w, h, figureUnit);
+      const { w: newW, h: newH } = computeFrameSize(w, h, unit);
       const cx = prev.x + prev.w / 2;
       const cy = prev.y + prev.h / 2;
       return { x: cx - newW / 2, y: cy - newH / 2, w: newW, h: newH };
@@ -2534,16 +2542,17 @@ function EditorCanvas() {
     });
   };
 
-  const handleExport = () => {
-    if (!exportFrame) return;
-    const wInches = figureWidth * UNIT_TO_INCHES[figureUnit];
-    const hInches = figureHeight * UNIT_TO_INCHES[figureUnit];
-    const figureSizePt = { width: wInches * PTS_PER_INCH, height: hInches * PTS_PER_INCH };
-    if (exportFormat === "svg") {
-      downloadFrameSVG(dataRef.current, exportFrame, figureSizePt, diagramScale, linkFontToScale);
-    } else {
-      downloadFramePDF(dataRef.current, exportFrame, figureSizePt, diagramScale, linkFontToScale);
-    }
+  const handleExport = async () => {
+    if (!exportFrame || exportBusyRef.current) return;
+    exportBusyRef.current = true; setExportBusy(true); setExportError(null); editor.refresh();
+    const captured = diagram.getDocumentState();
+    const figureSizePt = { width: figureWidth * UNIT_TO_INCHES[figureUnit] * PTS_PER_INCH, height: figureHeight * UNIT_TO_INCHES[figureUnit] * PTS_PER_INCH };
+    try {
+      await (exportFormat === "svg" ? downloadFrameSVG : downloadFramePDF)(dataRef.current, { ...exportFrame }, figureSizePt, diagramScale, linkFontToScale);
+    } catch (error) {
+      if (diagram.getDocumentState()?.documentId === captured?.documentId) setExportError(error instanceof Error ? error.message : String(error));
+      throw error;
+    } finally { exportBusyRef.current = false; setExportBusy(false); editor.refresh(); }
   };
 
   const allElementEntries = n2Data ? walkElements(n2Data.disciplines) : [];
@@ -2642,16 +2651,65 @@ function EditorCanvas() {
   const problemCanvas: EditorProblemsCanvasAdapter = {
     reveal: revealProblem, open: openProblem, fix: fixProblem, dismissOpened: dismissOpenWarnings,
   };
-  const exportCanvas: EditorExportCanvasAdapter = { requestExport: handleExport, resize: handleExportSizeChange };
+  const exportCanvas: EditorExportCanvasAdapter = { requestExport: () => { void handleExport().catch(() => {}); }, resize: handleExportSizeChange };
+
+  const nativeEditor = useNativeEditor({
+    surfaceId: documentId ?? "empty", appearance: appearanceMode, editor: editorState,
+    views: views.map(({ id, name }) => ({ id, name })),
+    problems: problems.map(p => ({ key: p.key, severity: p.severity, text: problemText(p), detail: p.detail ?? p.checkText ?? "", fix: p.fix ? p.fixText ?? "Apply fix" : null, open: !!p.open })),
+    activeProblem: activeProblemKey,
+    exporting: { width: figureWidth, height: figureHeight, unit: figureUnit, format: exportFormat, scale: diagramScale, font: displayFontPt, linked: linkFontToScale, busy: exportBusy, error: exportError },
+  }, async ({ document, action }: EditorSurfaceCommand) => {
+    if (!diagram.isDocumentCurrent(document)) return { status: "stale", error: null };
+    if (action.kind === "editor") return editor.dispatch(action.intent);
+    if (editor.isNavigationBlocked() || exportBusyRef.current) return { status: "blocked", error: null };
+    const applied = { status: "applied" as const, error: null };
+    if (["exportSize", "exportFormat", "exportScale", "exportFont", "exportLinked", "alignH", "alignV", "export"].includes(action.kind) && editor.getSnapshot().mode !== "export") return { status: "stale", error: null };
+    switch (action.kind) {
+      case "captureView": viewCanvas.capture(); break;
+      case "homeView": viewCanvas.home(); break;
+      case "fitView": viewCanvas.fit(); break;
+      case "zoom": viewCanvas.setZoom(action.value); break;
+      case "loadView": case "recaptureView": case "renameView": case "deleteView": {
+        const view = views.find(v => v.id === action.id);
+        if (!view) return { status: "stale", error: null };
+        if (action.kind === "loadView") viewCanvas.load(view);
+        if (action.kind === "recaptureView") viewCanvas.recapture(view.id);
+        if (action.kind === "renameView") viewCanvas.rename(view.id, action.name.trim());
+        if (action.kind === "deleteView") viewCanvas.remove(view.id);
+        break;
+      }
+      case "dismissOpened": problemCanvas.dismissOpened(); break;
+      case "problem": {
+        const problem = problems.find(p => p.key === action.key);
+        if (!problem) return { status: "stale", error: null };
+        if (action.action === "fix") { if (!problem.fix) return { status: "invalid", error: null }; problemCanvas.fix(problem); }
+        else if (action.action === "open") { if (!problem.open) return { status: "invalid", error: null }; problemCanvas.open(problem); }
+        else problemCanvas.reveal(problem, action.action === "expand" ? "full" : "soft");
+        break;
+      }
+      case "exportSize": setFigureUnit(action.unit); handleExportSizeChange(action.width, action.height, action.unit); break;
+      case "exportFormat": setExportFormat(action.format); break;
+      case "exportScale": handleScaleChange(action.value); break;
+      case "exportFont": handleFontSizeChange(action.value); break;
+      case "exportLinked": setLinkFontToScale(action.value); break;
+      case "alignH": handleAlignH(); break;
+      case "alignV": handleAlignV(); break;
+      case "export": await handleExport(); break;
+    }
+    return applied;
+  });
+  nativeEditorActive.current = nativeEditor.active;
+  const nativeInsets = nativeEditor.insets;
 
   return (
     <div className="relative h-full w-full">
       <svg
         ref={svgRef}
         className="touch-canvas h-full w-full select-none"
-        style={{ cursor, background: toolMode === "export" ? tokens.chrome[800] : tokens.chrome[950] }}
+        style={{ ...(nativeEditor.active ? { position: "absolute", top: nativeInsets.top, left: nativeInsets.left, width: `calc(100% - ${nativeInsets.left + nativeInsets.right}px)`, height: `calc(100% - ${nativeInsets.top + nativeInsets.bottom}px)` } : {}), cursor, background: toolMode === "export" ? tokens.chrome[800] : tokens.chrome[950] }}
       />
-      <Toolbar
+      {!nativeEditor.active && <Toolbar
         activeMode={toolMode}
         onModeChange={setToolMode}
         strip={strip}
@@ -2670,8 +2728,8 @@ function EditorCanvas() {
         problemsOpen={problemsOpen}
         problemCounts={editorState.problems.counts}
         rootRef={toolbarRef}
-      />
-      {problemsOpen && toolMode !== "export" && (
+      />}
+      {!nativeEditor.active && problemsOpen && toolMode !== "export" && (
         <ProblemsPanel
           panelRef={problemsPanelRef}
           anchorTop={toolbarTop}
@@ -2687,7 +2745,7 @@ function EditorCanvas() {
           onClose={closeProblems}
         />
       )}
-      {toolMode !== "export" && (
+      {!nativeEditor.active && toolMode !== "export" && (
         <ViewControls
           rootRef={viewControlsRef}
           pillLeft={strip?.side === "left" ? stripInset : undefined}
@@ -2772,7 +2830,7 @@ function EditorCanvas() {
         );
       })()}
       <ProcessModal controller={drafts.process} onClose={closeProcessEditor} />
-      {toolMode === "select" && editingElement === null && (
+      {!nativeEditor.active && toolMode === "select" && editingElement === null && (
         <SelectionBar
           disabled={!editorState.enabled}
           selected={selectedElements}
@@ -2846,7 +2904,7 @@ function EditorCanvas() {
           </div>
         </div>
       )}
-      {toolMode === "processes" && (
+      {!nativeEditor.active && toolMode === "processes" && (
         <ProcessDraftBar
           disabled={!editorState.enabled}
           steps={draftSteps.map((id) => {
@@ -2862,7 +2920,7 @@ function EditorCanvas() {
           lanes={barLanes}
         />
       )}
-      {toolMode === "export" && (
+      {!nativeEditor.active && toolMode === "export" && (
         <ExportControls
           figureWidth={figureWidth}
           figureHeight={figureHeight}
@@ -2872,7 +2930,12 @@ function EditorCanvas() {
           fontSize={displayFontPt}
           linkFontToScale={linkFontToScale}
           onSizeChange={exportCanvas.resize}
-          onUnitChange={setFigureUnit}
+          onUnitChange={(unit) => {
+            const ratio = UNIT_TO_INCHES[figureUnit] / UNIT_TO_INCHES[unit];
+            setFigureUnit(unit); handleExportSizeChange(figureWidth * ratio, figureHeight * ratio, unit);
+          }}
+          busy={exportBusy}
+          error={exportError}
           onFormatChange={setExportFormat}
           onScaleChange={handleScaleChange}
           onFontSizeChange={handleFontSizeChange}
@@ -2883,7 +2946,7 @@ function EditorCanvas() {
           onCancel={() => setToolMode("pan")}
         />
       )}
-      {toolMode === "connections" && (
+      {!nativeEditor.active && toolMode === "connections" && (
         <div ref={connectionsHintRef} style={connectionsHint.style} className={`pointer-events-none absolute ${connectionsHint.atTop ? "safe-t top-4" : "safe-b bottom-6"} left-1/2 w-max max-w-[90vw] -translate-x-1/2 rounded-full border border-chrome-700 bg-chrome-900/90 px-4 py-2 text-xs text-chrome-200 shadow-lg shadow-black/30 backdrop-blur`}>
           {touch ? "Tap" : "Click"} a cell to connect <span className="font-semibold text-accent-400">row → column</span>
         </div>

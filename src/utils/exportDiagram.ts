@@ -116,7 +116,8 @@ export async function downloadFrameSVG(
   diagramScale = 1,
   linkFontToScale = true,
 ): Promise<void> {
-  await saveFigure("svg", () => renderFrameSVG(data, frame, figureSizePt, diagramScale, linkFontToScale));
+  const contents = renderFrameSVG(data, frame, figureSizePt, diagramScale, linkFontToScale);
+  await saveFigure("svg", () => contents);
 }
 
 export async function downloadFramePDF(
@@ -126,5 +127,6 @@ export async function downloadFramePDF(
   diagramScale = 1,
   linkFontToScale = true,
 ): Promise<void> {
-  await saveFigure("pdf", () => svgToPdfBytes(renderFrameSVG(data, frame, figureSizePt, diagramScale, linkFontToScale)));
+  const contents = renderFrameSVG(data, frame, figureSizePt, diagramScale, linkFontToScale);
+  await saveFigure("pdf", () => svgToPdfBytes(contents));
 }

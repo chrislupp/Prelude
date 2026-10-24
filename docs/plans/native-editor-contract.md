@@ -283,3 +283,25 @@ Verified save observation on parent `fedbeed`: narrowed context/lifecycle tests
 (**7 files, 154 tests passed**), `bun run build`, and one full `bun run test`
 (**85 files, 1,436 tests passed**). `git diff --check` passed. Validation reused
 the parent checkout's existing dependencies; no install was performed.
+
+
+## Native editor presentation
+
+`PreludeEditor` implements `activate/update/complete/deactivate` with listener-before-activation,
+owner replacement, monotonic transport and surface revisions, and renderer lifecycle cleanup.
+`src/platform/preludeEditorContract.ts` and `fixtures/native-editor-surface.json` are the exact
+bounded contracts. UIKit owns bars, Views, Problems, selection/process rows, and export fields;
+TypeScript owns every operation. Canvas commands include the captured document and surface
+revision. Saved-view/problem targets are stable IDs resolved against the current scene immediately
+before execution. Input alerts and action sheets cannot retarget a newer revision.
+
+The acknowledged geometry reserves actual native occupied bounds in the SVG viewport. Touches
+outside controls pass through to D3. The overlay sits above Capacitor's nested web host and below
+native element/connection/process forms. Inactive/lost presentation restores the existing DOM.
+Export completion is awaited, its content is captured before a picker, and failures remain visible.
+
+Validation includes exact transport/lifecycle tests, the existing N2 regression suite, and
+`PreludeEditorTests` production-app simulator checks of Views, export units, viewport bounds,
+overlay ordering, and fallback. The native form production test now commits its process draft
+through the native editor. Insertion choices, group capture, canvas buttons/inspection, and the
+Types route are subsequent inventory items, not completed by this contract.

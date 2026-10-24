@@ -6,6 +6,8 @@ import { formatKey } from "../utils/shortcuts";
 export type ExportFormat = "svg" | "pdf";
 
 interface ExportControlsProps {
+  busy?: boolean;
+  error?: string | null;
   figureWidth: number;
   figureHeight: number;
   unit: "in" | "mm" | "cm";
@@ -27,14 +29,8 @@ interface ExportControlsProps {
 
 const UNIT_STEPS: Record<string, number> = { in: 0.1, mm: 1, cm: 0.1 };
 
-function convertUnits(value: number, from: string, to: string): number {
-  // Convert to inches first, then to target
-  const toInches: Record<string, number> = { in: 1, mm: 1 / 25.4, cm: 1 / 2.54 };
-  const fromInches: Record<string, number> = { in: 1, mm: 25.4, cm: 2.54 };
-  return value * toInches[from] * fromInches[to];
-}
-
 export default function ExportControls({
+  busy = false, error = null,
   figureWidth,
   figureHeight,
   unit,
@@ -54,20 +50,16 @@ export default function ExportControls({
   onCancel,
 }: ExportControlsProps) {
   const step = UNIT_STEPS[unit];
-  const precision = unit === "in" ? 1 : unit === "cm" ? 1 : 0;
 
   const handleUnitChange = (newUnit: "in" | "mm" | "cm") => {
     if (newUnit === unit) return;
-    const newW = parseFloat(convertUnits(figureWidth, unit, newUnit).toFixed(precision === 0 ? 0 : 2));
-    const newH = parseFloat(convertUnits(figureHeight, unit, newUnit).toFixed(precision === 0 ? 0 : 2));
     onUnitChange(newUnit);
-    onSizeChange(newW, newH);
   };
 
   return (
     // Clear of the toolbar where it stands in a strip on the right; the safe
     // area is already inside the strip's inset
-    <div
+    <fieldset disabled={busy}
       style={{ right: "max(1.5rem, calc(var(--strip-right, 0px) - var(--safe-right)))" }}
       className="touch-roomy safe-b safe-r absolute bottom-6 z-10 rounded-xl border border-chrome-700 bg-chrome-900/95 p-4 shadow-2xl shadow-black/50 backdrop-blur">
       {/* Format toggle */}
@@ -246,6 +238,8 @@ export default function ExportControls({
           Export
         </button>
       </div>
-    </div>
+      {busy && <p role="status" className="text-sm text-chrome-200">Exporting…</p>}
+      {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+    </fieldset>
   );
 }
