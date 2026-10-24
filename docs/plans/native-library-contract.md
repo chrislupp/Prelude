@@ -337,10 +337,16 @@ the root, preserving their shared ownership when presentation changes.
   required priority in wide layouts and is disabled for compact single-pane
   layouts. The regression failed before the fix; all 9 Library simulator
   tests pass with it, including empty selection and resizing.
-  Interaction, rotation/folding, and accessibility remain unverified.
+  The corrected build was reinstalled and captured on the physical inner
+  display in portrait and landscape: full-width compact list and readable
+  two-column wide layout were visible. Orientation was restored to portrait.
+  Evidence: `/tmp/prelude-native-library-duo-fixed.png` and
+  `/tmp/prelude-native-library-duo-fixed-landscape.png`. Detailed editing,
+  fold/unfold, and accessibility remain unverified.
 - Independent reviews found two Library edit-recovery issues (stale edit
   completions and oversized input) and one connection-form Escape issue.
-  Those corrections are in progress; the reviews found no other actionable
-  issues in their scoped checks.
+  Connection Escape is corrected in `75985be`; all 53 focused integration
+  tests passed. Library edit-recovery corrections remain in progress. The
+  reviews found no other actionable issues in their scoped checks.
 
 This handoff does not complete native Settings or native editor presentation.
