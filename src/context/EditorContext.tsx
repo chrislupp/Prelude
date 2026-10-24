@@ -45,6 +45,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
       navigation,
     });
   });
+  useLayoutEffect(() => diagram.subscribeDocumentSaves(service.refresh), [service, diagram.subscribeDocumentSaves]);
   useLayoutEffect(() => { service.refresh(); }, [service, diagram]);
   useNavigationGuard("editor", {
     // Exclude navigation-derived enablement: a transition must not invalidate itself.

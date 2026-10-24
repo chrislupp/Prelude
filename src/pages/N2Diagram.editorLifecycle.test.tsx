@@ -3,7 +3,7 @@
 
 import { Fragment, StrictMode } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import { N2Data, N2Element } from "mdo-n2";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
@@ -13,6 +13,10 @@ import { NavigationProvider } from "../context/NavigationContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import N2Diagram from "./N2Diagram";
 
+const save = vi.hoisted(() => vi.fn());
+vi.mock("../application/documentFiles", () => ({ saveDocumentSnapshot: save }));
+beforeEach(() => save.mockReset());
+
 const model = (name: string) => {
   const data = new N2Data();
   data.disciplines = [new N2Element(name, "a", "explicit")];
@@ -20,6 +24,46 @@ const model = (name: string) => {
 };
 
 describe.each([false, true])("editor scene replacement (StrictMode: %s)", strict => {
+  it.each(["cancelled", "failed"])("reenables the toolbar after an external %s save settles following an edit", async outcome => {
+    let diagram!: ReturnType<typeof useDiagram>;
+    let editor!: ReturnType<typeof useEditor>;
+    function Capture() { diagram = useDiagram(); editor = useEditor(); return null; }
+    const Wrapper = strict ? StrictMode : Fragment;
+    render(<Wrapper><MemoryRouter initialEntries={["/diagram"]}><DiagramProvider>
+      <NavigationProvider><EditorProvider><ThemeProvider><DiagramStyleProvider>
+        <Capture /><N2Diagram />
+      </DiagramStyleProvider></ThemeProvider></EditorProvider></NavigationProvider>
+    </DiagramProvider></MemoryRouter></Wrapper>);
+    act(() => { diagram.setN2Data(model("Original")); });
+    const select = screen.getByRole("button", { name: "Select" });
+    const saveButton = screen.getByRole("button", { name: "Save" });
+    const undo = screen.getByRole("button", { name: "Undo" });
+    expect(select).toBeEnabled();
+    expect(saveButton).toBeEnabled();
+    let finish!: (value: null) => void;
+    let fail!: (error: Error) => void;
+    save.mockImplementationOnce(() => new Promise((resolve, reject) => { finish = resolve; fail = reject; }));
+    let pending!: Promise<unknown>;
+    act(() => { pending = diagram.saveDocument().catch(() => null); });
+    expect(select).toBeDisabled();
+    act(() => { diagram.addElement("New edit", "b", "explicit"); });
+    expect(editor.getSnapshot()).toMatchObject({ busy: true, canvasAttached: true });
+    expect(saveButton).toBeDisabled();
+    expect(undo).toBeDisabled();
+    await act(async () => {
+      if (outcome === "failed") fail(new Error("disk full"));
+      else finish(null);
+      await pending;
+    });
+    // No command, navigation request, or unrelated refresh after settlement.
+    expect(editor.getSnapshot()).toMatchObject({ busy: false, enabled: true, canUndo: true });
+    expect(select).toBeEnabled();
+    expect(saveButton).toBeEnabled();
+    expect(undo).toBeEnabled();
+    expect(diagram.getCurrentModel()?.findElement("b")?.name).toBe("New edit");
+    expect(diagram.dirty).toBe(true);
+  });
+
   it("closes the element form before reused IDs can inherit the previous document's draft", () => {
     let diagram!: ReturnType<typeof useDiagram>;
     let editor!: ReturnType<typeof useEditor>;

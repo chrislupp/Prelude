@@ -68,6 +68,8 @@ export interface DiagramContextValue {
   /** Drains all editor/guard saves, including requests added while waiting; never rejects. */
   waitForDocumentSaves: () => Promise<void>;
   hasPendingDocumentSaves: () => boolean;
+  /** Observe enqueue/settlement; read hasPendingDocumentSaves for current state. No initial call; listener errors are isolated. Cleanup is idempotent. */
+  subscribeDocumentSaves: (listener: () => void) => () => void;
   /** Acknowledgment primitive. Save callers use saveDocument so writes and acknowledgments stay ordered. Never clears newer dirty edits. */
   markSaved: (snapshot: DocumentSnapshot, path: string) => SaveAcknowledgment;
   /** Marks the diagram as having unsaved changes: one restored from a recovery snapshot, whose changes never were saved. */
@@ -379,10 +381,24 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
 
   const saves = useRef<ReturnType<typeof createDocumentSaveQueue> | null>(null);
   if (!saves.current) saves.current = createDocumentSaveQueue(markSaved);
+  const saveListeners = useRef(new Set<() => void>());
+  const subscribeDocumentSaves = useCallback((listener: () => void) => {
+    saveListeners.current.add(listener);
+    return () => { saveListeners.current.delete(listener); };
+  }, []);
+  const notifyDocumentSaves = useCallback(() => {
+    for (const listener of [...saveListeners.current]) {
+      try { listener(); } catch { /* Observers cannot change save outcomes or starve other observers. */ }
+    }
+  }, []);
   const saveDocument = useCallback((saveAs = false): Promise<DocumentSaveResult | null> => {
     const snapshot = captureDocumentSnapshot();
-    return snapshot ? saves.current!.save(snapshot, saveAs ? null : snapshot.filePath) : Promise.resolve(null);
-  }, [captureDocumentSnapshot]);
+    if (!snapshot) return Promise.resolve(null);
+    const result = saves.current!.save(snapshot, saveAs ? null : snapshot.filePath);
+    // The queue's tail is assigned before observers can enqueue another save.
+    notifyDocumentSaves();
+    return result.finally(notifyDocumentSaves);
+  }, [captureDocumentSnapshot, notifyDocumentSaves]);
   const waitForDocumentSaves = useCallback(() => saves.current!.drain(), []);
   const hasPendingDocumentSaves = useCallback(() => saves.current!.hasPending(), []);
 
@@ -1003,7 +1019,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, getCurrentModel, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, documentId, revision, savedRevision, getDocumentState, isDocumentCurrent, captureDocumentSnapshot, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves, markSaved, markUnsaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, loopThroughSolver, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo, getHistoryState }}>
+    <DiagramContext.Provider value={{ n2Data, getCurrentModel, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, documentId, revision, savedRevision, getDocumentState, isDocumentCurrent, captureDocumentSnapshot, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves, subscribeDocumentSaves, markSaved, markUnsaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, loopThroughSolver, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo, getHistoryState }}>
       {children}
     </DiagramContext.Provider>
   );

@@ -39,6 +39,21 @@ provider cleanup disposes its service and navigation subscription; its microtask
 cleanup tolerates React StrictMode's effect replay. Explicit non-React owners
 must call `dispose()` on scene destruction.
 
+The DiagramContext owner must also expose stable
+`subscribeDocumentSaves(listener: () => void): () => void` and synchronous
+`hasPendingDocumentSaves(): boolean`. Subscription has no initial callback;
+listeners run after each save is enqueued (with the queue tail assigned) and
+after each success, cancellation or failure, with current pending state.
+Overlapping requests remain pending until all finish. Listener exceptions are
+isolated from save outcomes and other listeners; unsubscribe is idempotent.
+`EditorProvider` subscribes once to the stable owner, refreshes the service on
+these notifications, and unsubscribes during cleanup/StrictMode replay. This
+keeps attached toolbar and detached snapshots current for external close-saves
+even when settlement causes no React document render. Non-React owners must
+provide the same observation and cleanup around `refresh()`. The editor's own
+Save lock remains held until its dispatch completes, beyond queue settlement.
+Save serialization, recents and acknowledgment ordering are unchanged.
+
 For current desktop/browser compatibility, `N2Diagram` mounts a fallback
 provider only when a root provider is absent. It always consumes an existing
 root service, so adding root wiring does not produce two controllers. The
@@ -238,10 +253,15 @@ modal/mode guards, save busy/errors/replacement, owner cleanup, selection and
 process pruning, repeat/removal/cancel/Undo/Redo/commit semantics. Root adapter
 tests exercise StrictMode lifetime, real mixed-depth one-transaction wrapping,
 same-turn history/model reads, irregular model preservation, external cancelled/failed
-saves without subsequent renders, scene replacement/detours and modal refs.
+save notifications without a document render, scene replacement/detours and modal refs.
 Replacement tests run with and without StrictMode; a real N2Diagram element-form
-test covers reused element IDs and verifies the previous form closes. Existing
-D3 tests cover canvas/group/save/Problems behavior; an added integration test verifies
+test covers reused element IDs and verifies the previous form closes. Real
+N2Diagram toolbar tests also cover external save → edit → cancellation/failure,
+with and without StrictMode, requiring controls to reenable on settlement alone.
+Save observation tests cover success, overlap, draining, listener errors and
+idempotent cleanup; the editor adapter verifies its own Save lock survives the
+queue's settlement notification. Navigation guard reads remain publication-free.
+Existing D3 tests cover canvas/group/save/Problems behavior; an added integration test verifies
 that toolbar and keyboard Undo share the draft dispatcher.
 
 Run the focused editor/context/component/page tests, then `bun run build` and
@@ -257,3 +277,9 @@ new root-adapter cases failed across ordinary React and StrictMode (modal leak,
 cancelled/failed external save navigation, and normalized-away process step).
 The original four root-adapter cases passed. All eight regression cases now pass;
 the checks above include them and the additional lifecycle/reader coverage.
+
+Verified save observation on parent `fedbeed`: narrowed context/lifecycle tests
+(**3 files, 117 tests passed**), expanded editor/navigation/save tests
+(**7 files, 154 tests passed**), `bun run build`, and one full `bun run test`
+(**85 files, 1,436 tests passed**). `git diff --check` passed. Validation reused
+the parent checkout's existing dependencies; no install was performed.

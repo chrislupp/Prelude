@@ -9,6 +9,9 @@ import { N2Data, N2Element, N2Template } from "mdo-n2";
 import { DiagramProvider, useDiagram } from "./DiagramContext";
 import type { GroupFileJSON } from "../utils/groupSnapshot";
 
+const save = vi.hoisted(() => vi.fn());
+vi.mock("../application/documentFiles", () => ({ saveDocumentSnapshot: save }));
+
 const wrapper = ({ children }: { children: ReactNode }) => <DiagramProvider>{children}</DiagramProvider>;
 
 function setup() {
@@ -16,6 +19,80 @@ function setup() {
   act(() => hook.result.current.setN2Data(new N2Data()));
   return hook;
 }
+
+describe("document save observations", () => {
+  it.each(["saved", "cancelled", "failed"])("notifies with current pending state when enqueued and %s", async outcome => {
+    save.mockReset();
+    const { result } = setup();
+    const api = result.current;
+    let finish!: (value: string | null) => void;
+    let fail!: (error: Error) => void;
+    save.mockImplementationOnce(() => new Promise((resolve, reject) => { finish = resolve; fail = reject; }));
+    const states: boolean[] = [];
+    api.subscribeDocumentSaves(() => states.push(api.hasPendingDocumentSaves()));
+    expect(states).toEqual([]);
+    const pending = api.saveDocument();
+    const error = new Error("disk full");
+    const settled = outcome === "failed" ? expect(pending).rejects.toBe(error) : pending;
+    expect(states).toEqual([true]);
+    await act(async () => {
+      if (outcome === "failed") fail(error);
+      else finish(outcome === "saved" ? "/d/saved.json" : null);
+      await settled;
+    });
+    expect(states).toEqual([true, false]);
+    expect(result.current.subscribeDocumentSaves).toBe(api.subscribeDocumentSaves);
+  });
+
+  it("keeps overlapping requests pending through each settlement and lets observers drain the assigned queue", async () => {
+    save.mockReset();
+    const { result } = setup();
+    const api = result.current;
+    let finishFirst!: (value: null) => void;
+    let finishSecond!: (value: null) => void;
+    save.mockImplementationOnce(() => new Promise(resolve => { finishFirst = resolve; }))
+      .mockImplementationOnce(() => new Promise(resolve => { finishSecond = resolve; }));
+    const states: boolean[] = [];
+    let drained = false;
+    let draining!: Promise<void>;
+    api.subscribeDocumentSaves(() => {
+      states.push(api.hasPendingDocumentSaves());
+      draining ??= api.waitForDocumentSaves().then(() => { drained = true; });
+    });
+    const first = api.saveDocument();
+    const second = api.saveDocument();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(states).toEqual([true, true]);
+    await act(async () => { finishFirst(null); await first; });
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(states).toEqual([true, true, true]);
+    expect(drained).toBe(false);
+    await act(async () => { finishSecond(null); await second; await draining; });
+    expect(states).toEqual([true, true, true, false]);
+    expect(drained).toBe(true);
+  });
+
+  it("isolates throwing listeners and supports repeated cleanup and resubscription", async () => {
+    save.mockReset();
+    const { result } = setup();
+    const api = result.current;
+    const broken = vi.fn(() => { throw new Error("observer failed"); });
+    const observer = vi.fn();
+    const unsubscribe = api.subscribeDocumentSaves(broken);
+    const stop = api.subscribeDocumentSaves(observer);
+    stop(); stop();
+    const stopAgain = api.subscribeDocumentSaves(observer);
+    save.mockResolvedValueOnce("/d/saved.json");
+    await act(async () => { expect(await api.saveDocument()).toMatchObject({ path: "/d/saved.json", acknowledgment: "saved" }); });
+    expect(broken).toHaveBeenCalledTimes(2);
+    expect(observer).toHaveBeenCalledTimes(2);
+    unsubscribe(); unsubscribe(); stopAgain(); stopAgain();
+    save.mockRejectedValueOnce(new Error("disk full"));
+    await expect(api.saveDocument()).rejects.toThrow("disk full");
+    expect(broken).toHaveBeenCalledTimes(2);
+    expect(observer).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe.each([false, true])("synchronous model reader (StrictMode: %s)", strict => {
   const Wrapper = strict ? StrictMode : Fragment;

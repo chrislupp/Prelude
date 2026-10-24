@@ -55,6 +55,24 @@ const data = () => convert({ disciplines: [
 const send = (command: EditorCommand) => editor.dispatch(editor.intent(command));
 
 describe("root editor adapter", () => {
+  it("retains its own Save lock through the queue's settlement notification until dispatch completes", async () => {
+    render(<Tree />);
+    act(() => { diagram.setN2Data(data()); });
+    let finish!: (value: null) => void;
+    save.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const settledBusy: boolean[] = [];
+    const unsubscribe = diagram.subscribeDocumentSaves(() => {
+      if (!diagram.hasPendingDocumentSaves()) settledBusy.push(editor.getSnapshot().busy);
+    });
+    let pending!: ReturnType<typeof send>;
+    act(() => { pending = send({ kind: "save" }); });
+    expect(editor.getSnapshot().busy).toBe(true);
+    await act(async () => { finish(null); expect((await pending).status).toBe("cancelled"); });
+    expect(settledBusy).toEqual([true]);
+    expect(editor.getSnapshot()).toMatchObject({ busy: false, enabled: true });
+    unsubscribe();
+  });
+
   describe.each([false, true])("registration lifecycle (StrictMode: %s)", strict => {
     it("resets the previous scene during React replacement even when IDs overlap", () => {
       render(<Tree strict={strict} />);
@@ -71,7 +89,7 @@ describe("root editor adapter", () => {
       expect(editor.getSnapshot()).toMatchObject({ document: null, modal: false, canvasAttached: true });
     });
 
-    it.each(["cancelled", "failed"])("unblocks detached navigation after an external %s save without a render", async outcome => {
+    it.each(["cancelled", "failed"])("refreshes detached controls and unblocks navigation after an external %s save", async outcome => {
       const root = render(<Tree strict={strict} />);
       act(() => { diagram.setN2Data(data()); });
       await act(async () => { expect(await navigation.request({ kind: "route", to: "/settings" })).toBe("committed"); });
@@ -80,7 +98,9 @@ describe("root editor adapter", () => {
       let fail!: (error: Error) => void;
       save.mockImplementationOnce(() => new Promise((resolve, reject) => { finish = resolve; fail = reject; }));
       // DocumentGuard calls the same save foundation, outside the editor service.
-      const pending = diagram.saveDocument().catch(() => null);
+      let pending!: Promise<unknown>;
+      act(() => { pending = diagram.saveDocument().catch(() => null); });
+      expect(editor.getSnapshot().busy).toBe(true);
       act(() => { diagram.addElement("D", "d", "explicit"); });
       const cached = editor.getSnapshot();
       expect(cached).toMatchObject({ busy: true, canvasAttached: false });
@@ -91,9 +111,18 @@ describe("root editor adapter", () => {
         else finish(null);
         await pending;
       });
-      expect(renders).toBe(before);
+      expect(renders).toBeGreaterThan(before);
       expect(diagram.hasPendingDocumentSaves()).toBe(false);
-      expect(editor.getSnapshot()).toBe(cached);
+      expect(editor.getSnapshot()).not.toBe(cached);
+      expect(editor.getSnapshot()).toMatchObject({ busy: false, canvasAttached: false });
+      const settled = editor.getSnapshot();
+      const published = vi.fn();
+      const unsubscribe = editor.subscribe(published);
+      expect(editor.isNavigationBlocked()).toBe(false);
+      expect(editor.isNavigationBlocked()).toBe(false);
+      expect(editor.getSnapshot()).toBe(settled);
+      expect(published).not.toHaveBeenCalled();
+      unsubscribe();
       await act(async () => { expect(await navigation.request({ kind: "route", to: "/" })).toBe("committed"); });
       expect(navigation.getSnapshot()).toMatchObject({ route: "/", busy: false });
     });
