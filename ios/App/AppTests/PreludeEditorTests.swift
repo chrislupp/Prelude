@@ -59,8 +59,8 @@ import WebKit
             // Nothing across the top; the zoom bar at the foot keeps the camera above it
             let zoom = try XCTUnwrap(find(controller.view, "native-editor-zoom"))
             XCTAssertEqual(top, 0); XCTAssertEqual(bottom, Double(controller.view.bounds.height - zoom.frame.minY + 8), accuracy: 0.5)
-            // Lifted 16 pt above the usual 10 pt inset, clear of the display's rounded corner
-            XCTAssertEqual(zoom.frame.maxY, controller.view.bounds.height - controller.view.safeAreaInsets.bottom - 26, accuracy: 0.5)
+            // 10 pt above the home indicator
+            XCTAssertEqual(zoom.frame.maxY, controller.view.bounds.height - controller.view.safeAreaInsets.bottom - 10, accuracy: 0.5)
             let palette = try XCTUnwrap(find(controller.view, "native-editor-palette")), panel = try XCTUnwrap(find(controller.view, "native-editor-views"))
             XCTAssertLessThanOrEqual(palette.frame.width, 60)
             XCTAssertFalse(panel.isHidden); XCTAssertTrue(try XCTUnwrap(find(controller.view, "native-editor-panel")).isHidden)
@@ -211,6 +211,12 @@ import WebKit
             XCTAssertEqual(try XCTUnwrap(find(controller.view, id)).frame.midX, axis, accuracy: 0.5, id)
         }
         XCTAssertNotEqual(axis, controller.view.bounds.maxX - controller.view.safeAreaInsets.right / 2, accuracy: 1)
+        // The palette's lower group and the zoom bar share one foot line above the home indicator,
+        // and the zoom bar keeps the palette's gap to its own edge, mirrored
+        let lower = try XCTUnwrap(find(controller.view, "native-editor-secondary-palette")), zoom = try XCTUnwrap(find(controller.view, "native-editor-zoom"))
+        XCTAssertEqual(lower.frame.maxY, zoom.frame.maxY, accuracy: 0.5)
+        XCTAssertEqual(zoom.frame.maxY, controller.view.bounds.height - controller.view.safeAreaInsets.bottom - 10, accuracy: 0.5)
+        XCTAssertEqual(zoom.frame.minX, controller.view.bounds.maxX - lower.frame.maxX, accuracy: 0.5)
         // The Duo's strip has room for Undo but not Redo: the pair leaves together
         let palette = try XCTUnwrap(find(controller.view, "native-editor-palette"))
         XCTAssertEqual(find(palette, "native-editor-Undo") != nil, find(palette, "native-editor-Redo") != nil)

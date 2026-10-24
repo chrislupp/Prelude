@@ -137,13 +137,14 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         }
     }
     private var safeBounds: CGRect { view.bounds.inset(by: view.safeAreaInsets).insetBy(dx: 10, dy: 10) }
-    /// Where the bars along the bottom stand: lifted clear of the display's
-    /// rounded corner rather than pressed into it.
-    private var footY: CGFloat { safeBounds.maxY - 16 }
+    /// The one line every bottom-anchored bar stands on: the zoom bar, the
+    /// palette's lower group, a bottom context bar and the export panel. Above
+    /// the home indicator, and on the Duo above the display's corner curve.
+    private var footY: CGFloat { safeBounds.maxY }
     private var usesSystemStrip: Bool { state.canvas.strip != nil && (rightPalette ? view.safeAreaInsets.right : view.safeAreaInsets.left) >= 52 }
     private var railBounds: CGRect {
         var bounds = usesSystemStrip ? view.bounds : safeBounds
-        if let strip = state.canvas.strip { let bottom = bounds.maxY; bounds.origin.y = max(bounds.minY, strip.top + 8); bounds.size.height = max(0, min(bottom, view.bounds.height - strip.bottom - 12) - bounds.minY) }
+        if let strip = state.canvas.strip { let bottom = bounds.maxY; bounds.origin.y = max(bounds.minY, strip.top + 8); bounds.size.height = max(0, min(bottom, view.bounds.height - strip.bottom - 12, footY) - bounds.minY) }
         return bounds
     }
     private var rightPalette: Bool { state.canvas.strip?.side == "right" }
@@ -185,7 +186,10 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         secondaryPalette.frame = CGRect(x: x, y: rail.maxY - second.height - 12, width: 52, height: second.height + 12)
         secondaryStack.frame = secondaryPalette.bounds.insetBy(dx: 4, dy: 6)
         zoomBar.isHidden = state.editor.mode == "export"
-        let zoom = fit(zoomStack), zoomX = rightPalette ? bounds.minX : (splitPalette ? palette.frame.maxX + 10 : bounds.minX)
+        // Beside the Duo's strip the zoom bar keeps the palette's gap to its own
+        // edge, mirrored, so the two frame the canvas evenly.
+        let mirrored = usesSystemStrip && rightPalette ? view.bounds.minX + view.safeAreaInsets.left + (view.bounds.maxX - palette.frame.maxX) : nil
+        let zoom = fit(zoomStack), zoomX = mirrored ?? (rightPalette ? bounds.minX : (splitPalette ? palette.frame.maxX + 10 : bounds.minX))
         let foot = footY
         zoomBar.frame = CGRect(x: zoomX, y: foot - 54, width: min(zoom.width + 12, bounds.maxX - zoomX - (rightPalette && !usesSystemStrip ? 64 : 0)), height: 54)
         zoomStack.frame = zoomBar.bounds.insetBy(dx: 6, dy: 5)
