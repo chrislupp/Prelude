@@ -12,9 +12,9 @@ Prerequisite: parent `4eeb590` supplies synchronous
 `ca8c5c2`; the parent already owns the original and should integrate only the
 subsequent editor implementation commit.
 
-`App.tsx` is deliberately unchanged. The parent should import `EditorProvider`
-from `src/context/EditorContext.tsx` and wrap the existing contents of
-`NavigationProvider`, including the existing route/error boundary:
+Parent integration now mounts `EditorProvider` from
+`src/context/EditorContext.tsx` inside `NavigationProvider`, outside the existing
+route/error boundary:
 
 ```tsx
 <HashRouter>
@@ -43,8 +43,8 @@ For current desktop/browser compatibility, `N2Diagram` mounts a fallback
 provider only when a root provider is absent. It always consumes an existing
 root service, so adding root wiring does not produce two controllers. The
 fallback's lifetime is the diagram route; only root wiring preserves domain
-transients across Settings/Types detours. No native transport or App wiring is
-included in this commit.
+transients across Settings/Types detours. Native transport and presentation are still pending; parent App wiring is now
+integrated.
 
 ## Frozen feature API
 

@@ -64,6 +64,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- Mounted the shared editor controller outside route presentation so document-preserving Settings and Types visits can retain editor state for native controls.
+
 - Mounted the shared Library controller at the application root so drafts, catalog subscriptions, and navigation guards survive native presentation changes.
 
 - Recorded the integrated native Home implementation, clean review, simulator and build results, and first successful Duo installation and layout check, with remaining device checks identified.
