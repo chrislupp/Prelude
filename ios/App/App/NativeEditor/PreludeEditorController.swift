@@ -8,20 +8,46 @@ import UIKit
         if #available(iOS 26.0, *) { return UIGlassEffect(style: .regular) }
         return UIBlurEffect(style: .systemChromeMaterial)
     }
-    /// Prelude's partition teal: the desktop's `accent-400` for marks and text,
-    /// `accent-500` behind a prominent button, and `accent-500/20` behind a
-    /// selected control.
+    /// Prelude's partition teal: the desktop's `accent-400` for selected symbols
+    /// and marks, and `accent-500` behind the primary action where glass is
+    /// unavailable.
     static let accent = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0x2c / 255, green: 0xc8 / 255, blue: 0xc0 / 255, alpha: 1) : UIColor(red: 0, green: 0x9a / 255, blue: 0x92 / 255, alpha: 1) }
     static let accentFill = UIColor(red: 0, green: 0xb2 / 255, blue: 0xa9 / 255, alpha: 1)
-    static let accentSelection = accentFill.withAlphaComponent(0.2)
     /// Dark text on the teal fill, as the desktop draws it: white reads poorly there.
     static let onAccent = UIColor(red: 0x0b / 255, green: 0x0e / 255, blue: 0x14 / 255, alpha: 1)
+    /// The neutral highlight under a selected control. Selection is carried by
+    /// the tinted symbol, as in the system's tab bars; Liquid Glass reserves a
+    /// coloured background for the one primary action in view.
+    static let selection = UIColor.tertiarySystemFill
+    /// Secondary actions: plain Liquid Glass, without a fill of their own.
+    static func secondaryButton() -> UIButton.Configuration {
+        if #available(iOS 26.0, *) { return .glass() }
+        return .gray()
+    }
+    /// The primary action: the system's prominent glass, which takes the
+    /// accent as its background, as the Done button does.
+    static func primaryButton() -> UIButton.Configuration {
+        if #available(iOS 26.0, *) { return .prominentGlass() }
+        var config = UIButton.Configuration.filled(); config.baseBackgroundColor = accentFill; config.baseForegroundColor = onAccent; return config
+    }
+    /// Shapes a floating surface. Glass takes its shape from the view's corner
+    /// configuration; clipping a rounded layer cuts off its edge rendering.
+    static func shape(_ view: UIView, radius: CGFloat, capsule: Bool = false) {
+        if #available(iOS 26.0, *) { view.cornerConfiguration = capsule ? .capsule() : .corners(radius: .fixed(radius)); return }
+        view.layer.cornerRadius = radius; view.layer.cornerCurve = .continuous; view.clipsToBounds = true
+    }
     static func closeConfiguration() -> UIButton.Configuration {
-        var config = UIButton.Configuration.gray()
+        var config = secondaryButton()
         config.cornerStyle = .capsule; config.baseForegroundColor = .secondaryLabel
         config.image = UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold))
         return config
     }
+}
+
+/// A button whose touch area reaches 7 pt past its frame on every side, so a
+/// 30 pt glass circle still takes a 44 pt touch.
+private final class EditorRoomyButton: UIButton {
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { bounds.insetBy(dx: -7, dy: -7).contains(point) }
 }
 
 private final class EditorPassthroughView: UIView {
@@ -93,12 +119,12 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         view.tintColor = EditorAppearance.accent
         leaders.fillColor = UIColor.clear.cgColor; leaders.strokeColor = UIColor.secondaryLabel.cgColor; leaders.lineWidth = 1; leaders.lineDashPattern = [3, 3]; view.layer.addSublayer(leaders)
         for (background, stack) in [(palette, paletteStack), (secondaryPalette, secondaryStack), (zoomBar, zoomStack)] {
-            background.layer.cornerRadius = 26; background.layer.cornerCurve = .continuous; background.clipsToBounds = true
+            EditorAppearance.shape(background, radius: 26, capsule: true)
             view.addSubview(background); background.contentView.addSubview(stack)
             stack.axis = background === zoomBar ? .horizontal : .vertical; stack.spacing = 2
         }
         for (background, stack, marker) in [(palette, paletteStack, selection), (secondaryPalette, secondaryStack, secondarySelection)] {
-            marker.backgroundColor = EditorAppearance.accentSelection; marker.layer.cornerRadius = 22
+            marker.backgroundColor = EditorAppearance.selection; marker.layer.cornerRadius = 22
             marker.layer.cornerCurve = .continuous; marker.isUserInteractionEnabled = false; marker.isHidden = true
             marker.accessibilityIdentifier = "native-editor-mode-highlight"
             background.contentView.insertSubview(marker, belowSubview: stack)
@@ -106,14 +132,14 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         palette.accessibilityIdentifier = "native-editor-palette"
         secondaryPalette.accessibilityIdentifier = "native-editor-secondary-palette"
         zoomBar.accessibilityIdentifier = "native-editor-zoom"
-        view.addSubview(contextBar); contextBar.layer.cornerRadius = 26; contextBar.layer.cornerCurve = .continuous; contextBar.clipsToBounds = true
+        view.addSubview(contextBar); EditorAppearance.shape(contextBar, radius: 26)
         contextBar.contentView.addSubview(contextScroll); contextScroll.addSubview(contextStack); contextBar.contentView.addSubview(contextActions)
         contextActions.axis = .horizontal; contextActions.spacing = 6; contextActions.alignment = .center
         contextStack.axis = .horizontal; contextStack.spacing = 8; contextStack.alignment = .center
         contextScroll.showsHorizontalScrollIndicator = false
         contextBar.accessibilityIdentifier = "native-editor-context"
-        exportPanel.layer.cornerRadius = 26; exportPanel.layer.cornerCurve = .continuous; exportPanel.clipsToBounds = true; view.addSubview(exportPanel); exportPanel.contentView.addSubview(exportStack)
-        viewsPanel.layer.cornerRadius = 22; viewsPanel.layer.cornerCurve = .continuous; viewsPanel.clipsToBounds = true; viewsPanel.isHidden = true
+        EditorAppearance.shape(exportPanel, radius: 26); view.addSubview(exportPanel); exportPanel.contentView.addSubview(exportStack)
+        EditorAppearance.shape(viewsPanel, radius: 22); viewsPanel.isHidden = true
         viewsPanel.accessibilityIdentifier = "native-editor-views"; view.addSubview(viewsPanel)
         viewsHeader.axis = .horizontal; viewsHeader.alignment = .center; viewsList.axis = .vertical; viewsList.spacing = 2
         viewsScroll.addSubview(viewsList); viewsScroll.alwaysBounceVertical = false; viewsDivider.backgroundColor = .separator
@@ -130,7 +156,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         view.addSubview(table); table.layer.cornerRadius = 22; table.layer.cornerCurve = .continuous; table.clipsToBounds = true
         search.delegate = self; search.placeholder = "Search elements and groups"; search.accessibilityIdentifier = "native-editor-search"
         table.dataSource = self; table.delegate = self; table.accessibilityIdentifier = "native-editor-panel"
-        saveNotice.isUserInteractionEnabled = false; saveNotice.layer.cornerRadius = 20; saveNotice.layer.cornerCurve = .continuous; saveNotice.clipsToBounds = true
+        saveNotice.isUserInteractionEnabled = false; EditorAppearance.shape(saveNotice, radius: 20)
         saveNoticeLabel.font = .preferredFont(forTextStyle: .subheadline); saveNoticeLabel.adjustsFontForContentSizeCategory = true; saveNoticeLabel.numberOfLines = 0; saveNoticeLabel.textAlignment = .center
         saveNoticeLabel.accessibilityIdentifier = "native-editor-save-status"
         saveNotice.contentView.addSubview(saveNoticeLabel); saveNotice.isHidden = true; view.addSubview(saveNotice)
@@ -440,7 +466,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     private func icon(_ title: String, _ symbol: String, key: String? = nil, enabled: Bool = true, selected: Bool = false, movingSelection: Bool = false, run: @escaping () -> Void) -> UIButton {
         let (b, created) = button(key)
         var config = UIButton.Configuration.plain(); config.image = toolbarImage(title) ?? UIImage(systemName: symbol); config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular); config.baseForegroundColor = selected ? .tintColor : .label
-        config.background.backgroundColor = selected && !movingSelection ? EditorAppearance.accentSelection : .clear; config.cornerStyle = .capsule; config.background.cornerRadius = 22
+        config.background.backgroundColor = selected && !movingSelection ? EditorAppearance.selection : .clear; config.cornerStyle = .capsule; config.background.cornerRadius = 22
         b.configuration = config; b.accessibilityLabel = title; b.accessibilityIdentifier = "native-editor-" + title; b.isEnabled = enabled
         if selected { b.accessibilityTraits.insert(.selected) } else { b.accessibilityTraits.remove(.selected) }
         if created { b.widthAnchor.constraint(equalToConstant: 44).isActive = true; b.heightAnchor.constraint(equalToConstant: 44).isActive = true }
@@ -448,8 +474,8 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     }
     private func chip(_ title: String, key: String? = nil, enabled: Bool = true, prominent: Bool = false, plain: Bool = false, run: @escaping () -> Void) -> UIButton {
         let (b, created) = button(key)
-        var c = prominent ? UIButton.Configuration.filled() : plain ? UIButton.Configuration.plain() : UIButton.Configuration.gray(); c.title = title; c.cornerStyle = .capsule
-        if prominent { c.baseBackgroundColor = EditorAppearance.accentFill; c.baseForegroundColor = EditorAppearance.onAccent } else { c.baseForegroundColor = .label }; c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in var result = incoming; result.font = UIFont.preferredFont(forTextStyle: .subheadline); return result }; c.titleLineBreakMode = .byTruncatingTail; c.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8); b.configuration = c; b.isEnabled = enabled; b.accessibilityLabel = title; b.accessibilityIdentifier = "native-editor-action-" + title
+        var c = prominent ? EditorAppearance.primaryButton() : plain ? UIButton.Configuration.plain() : EditorAppearance.secondaryButton(); c.title = title; c.cornerStyle = .capsule
+        if !prominent { c.baseForegroundColor = .label }; c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in var result = incoming; result.font = UIFont.preferredFont(forTextStyle: .subheadline); return result }; c.titleLineBreakMode = .byTruncatingTail; c.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8); b.configuration = c; b.isEnabled = enabled; b.accessibilityLabel = title; b.accessibilityIdentifier = "native-editor-action-" + title
         if created {
             b.widthAnchor.constraint(lessThanOrEqualToConstant: 180).isActive = true; b.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
             if key == "zoom.percent" { b.widthAnchor.constraint(equalToConstant: 64).isActive = true }
@@ -518,7 +544,6 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         round.cornerStyle = .capsule; round.baseForegroundColor = e.views.open ? EditorAppearance.accent : .label
         round.title = "\(Int((zoom * 100).rounded()))%"; round.contentInsets = .zero
         round.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { var a = $0; a.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold); return a }
-        if e.views.open { round.background.backgroundColor = EditorAppearance.accentSelection }
         viewButton.configuration = round
         viewButton.isEnabled = ready && e.views.canToggle
         viewButton.accessibilityLabel = "Views and zoom, \(Int((zoom * 100).rounded())) percent"
@@ -673,13 +698,15 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             viewsCamera.addArrangedSubview(tagged(icon("Fit to screen", "arrow.up.left.and.arrow.down.right", enabled: ready) { [weak self] in self?.perform(["kind": "fitView"]) }, "fit"))
         }
         let title = UILabel(); title.text = "Views"; title.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15, weight: .semibold)); title.adjustsFontForContentSizeCategory = true
-        // A 30 pt circle, as the system's sheet close buttons, inside the full 44 pt target:
-        // a 44 pt circle reaches into the panel's corner
-        var closeLook = EditorAppearance.closeConfiguration(); closeLook.background.backgroundInsets = NSDirectionalEdgeInsets(top: 7, leading: 7, bottom: 7, trailing: 7)
-        let close = UIButton(type: .system); close.configuration = closeLook; close.accessibilityLabel = "Close Views"; close.accessibilityIdentifier = "native-editor-views-close"
+        // A 30 pt circle, as the system's sheet close buttons, with a 44 pt touch area: a 44 pt
+        // circle reaches into the panel's corner. Glass fills its button's frame, so the frame
+        // is the circle and the touch area reaches past it.
+        let close = EditorRoomyButton(type: .system); close.configuration = EditorAppearance.closeConfiguration(); close.accessibilityLabel = "Close Views"; close.accessibilityIdentifier = "native-editor-views-close"
         close.addAction(UIAction { [weak self] _ in self?.editor(["kind": "toggleViews"]) }, for: .touchUpInside)
-        close.widthAnchor.constraint(equalToConstant: 44).isActive = true; close.heightAnchor.constraint(equalToConstant: 44).isActive = true
-        viewsHeader.addArrangedSubview(title); viewsHeader.addArrangedSubview(UIView()); viewsHeader.addArrangedSubview(close)
+        close.widthAnchor.constraint(equalToConstant: 30).isActive = true; close.heightAnchor.constraint(equalToConstant: 30).isActive = true
+        // 7 pt past it, so it centres where the rows' Delete buttons do
+        let trail = UIView(); trail.widthAnchor.constraint(equalToConstant: 7).isActive = true
+        viewsHeader.addArrangedSubview(title); viewsHeader.addArrangedSubview(UIView()); viewsHeader.addArrangedSubview(close); viewsHeader.addArrangedSubview(trail)
         viewsAdd.isEnabled = enabled
         if state.views.isEmpty {
             let empty = UILabel(); empty.text = "No views yet"; empty.font = .preferredFont(forTextStyle: .footnote); empty.textColor = .secondaryLabel; empty.adjustsFontForContentSizeCategory = true
@@ -691,7 +718,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             let number = UILabel(); number.text = index < 9 ? "\(index + 1)" : ""; number.textAlignment = .center
             number.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular); number.textColor = active ? EditorAppearance.accent : .secondaryLabel
             number.widthAnchor.constraint(equalToConstant: 18).isActive = true
-            let name = UIButton(type: .system); var c = UIButton.Configuration.plain(); c.title = v.name; c.baseForegroundColor = active ? EditorAppearance.accent : .label
+            let name = UIButton(type: .system); var c = UIButton.Configuration.plain(); c.title = v.name; c.baseForegroundColor = .label
             c.titleLineBreakMode = .byTruncatingTail; c.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4)
             c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { var a = $0; a.font = .preferredFont(forTextStyle: .subheadline); return a }
             name.configuration = c; name.contentHorizontalAlignment = .leading; name.isEnabled = enabled
@@ -711,7 +738,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             let row = UIStackView(arrangedSubviews: [number, name, update, rename, delete]); row.axis = .horizontal; row.alignment = .center; row.spacing = 0
             row.isLayoutMarginsRelativeArrangement = true; row.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 5)
             row.heightAnchor.constraint(equalToConstant: 44).isActive = true; row.layer.cornerRadius = 10; row.layer.cornerCurve = .continuous
-            row.backgroundColor = active ? EditorAppearance.accentFill.withAlphaComponent(0.15) : .clear
+            row.backgroundColor = active ? EditorAppearance.selection : .clear
             viewsList.addArrangedSubview(row)
         }
     }

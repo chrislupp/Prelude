@@ -277,7 +277,7 @@ import WebKit
         let command = ((sent?["action"] as? [String: Any])?["intent"] as? [String: Any])?["command"] as? [String: Any]
         XCTAssertEqual(command?["kind"] as? String, "toggleViews")
         // Open, the panel docks beside the button and stays while views are chosen
-        editor["views"] = ["open": true, "canToggle": true]; raw["editor"] = editor
+        editor["views"] = ["open": true, "canToggle": true]; editor["canvas"] = ["zoom": 1, "activeViewId": "view-1"]; raw["editor"] = editor
         controller.complete("toggle", EditorResult(status: "applied", error: nil, state: try EditorFormsWire.decode(EditorState.self, raw)))
         controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
         let panel = try XCTUnwrap(find(controller.view, "native-editor-views")), palette = try XCTUnwrap(find(controller.view, "native-editor-secondary-palette"))
@@ -285,6 +285,10 @@ import WebKit
         XCTAssertEqual(panel.frame.maxY, round.frame.maxY, accuracy: 0.5)
         XCTAssertEqual(panel.frame.maxX, palette.frame.minX - 10, accuracy: 0.5)
         XCTAssertTrue(round.accessibilityTraits.contains(.selected))
+        // Liquid Glass colour: selection is a neutral highlight with a tinted symbol, never a teal fill
+        let current = try XCTUnwrap(find(panel, "native-editor-view-0") as? UIButton)
+        XCTAssertEqual(current.superview?.backgroundColor, EditorAppearance.selection); XCTAssertEqual(current.configuration?.baseForegroundColor, .label)
+        XCTAssertEqual(round.configuration?.background.backgroundColor?.cgColor.alpha ?? 0, 0)
         // Views, then Add View, then the zoom bar's row at the foot nearest the button
         let y = { (id: String) throws -> CGFloat in let v = try XCTUnwrap(self.find(panel, id), id); return v.convert(v.bounds, to: panel).midY }
         XCTAssertLessThan(try y("native-editor-view-0"), try y("native-editor-views-add"))
@@ -294,12 +298,12 @@ import WebKit
         let xs = row.compactMap { $0.map { $0.convert($0.bounds, to: panel).midX } }
         XCTAssertEqual(xs, xs.sorted())
         XCTAssertEqual((row[1] as? UIButton)?.configuration?.title, "100%")
-        // The close button keeps its 44 pt target but draws a 30 pt circle, 15 pt from the panel's
-        // top and right edges, in the same column as the rows' Delete buttons
+        // The close button is a 30 pt circle 15 pt from the panel's top and right edges, still
+        // taking a 44 pt touch, in the same column as the rows' Delete buttons
         let close = try XCTUnwrap(find(panel, "native-editor-views-close") as? UIButton), closeFrame = close.convert(close.bounds, to: panel)
-        XCTAssertEqual(closeFrame.size, CGSize(width: 44, height: 44))
-        XCTAssertEqual(close.configuration?.background.backgroundInsets, NSDirectionalEdgeInsets(top: 7, leading: 7, bottom: 7, trailing: 7))
-        XCTAssertEqual(closeFrame.minY + 7, 15, accuracy: 0.5); XCTAssertEqual(panel.bounds.maxX - (closeFrame.maxX - 7), 15, accuracy: 0.5)
+        XCTAssertEqual(closeFrame.size, CGSize(width: 30, height: 30))
+        XCTAssertEqual(closeFrame.minY, 15, accuracy: 0.5); XCTAssertEqual(panel.bounds.maxX - closeFrame.maxX, 15, accuracy: 0.5)
+        XCTAssertTrue(close.point(inside: CGPoint(x: -6.5, y: 36.5), with: nil)); XCTAssertFalse(close.point(inside: CGPoint(x: -8, y: 15), with: nil))
         let delete = try XCTUnwrap(find(panel, "native-editor-view-0")?.superview?.subviews.first { $0.accessibilityLabel == "Delete Overview" })
         XCTAssertEqual(delete.convert(delete.bounds, to: panel).midX, closeFrame.midX, accuracy: 0.5)
     }
