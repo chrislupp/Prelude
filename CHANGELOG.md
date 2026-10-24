@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- On iOS and iPadOS, the diagram editor's zoom bar, and the export panel and any bar beside it, sit higher above the bottom edge, clear of the display's rounded corner. The Views panel follows the desktop's: a Views header with Close, the numbered views with Update, Rename and Delete beside each, and Add View at the foot; tapping a view goes straight to it.
 - On iOS and iPadOS, the diagram editor's "Saved" notice no longer covers the export panel's buttons, and the export page moves clear of the panel so what is being exported stays in sight. Fit and reveal also keep the diagram clear of the zoom bar and of a selection or process bar.
 - Undo and Redo move into More together when the toolbar strip is too short for both, on every platform, instead of leaving Undo alone in the strip.
 - The native diagram controls use Prelude's teal for the current mode, selected controls, Add process and Export, and the unsaved dot, as the desktop does. The Home and Home view buttons use the desktop's two house icons rather than a counter-clockwise arrow that read as Undo, and the zoom percentage is plain text instead of a filled chip.

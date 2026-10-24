@@ -59,10 +59,22 @@ import WebKit
             // Nothing across the top; the zoom bar at the foot keeps the camera above it
             let zoom = try XCTUnwrap(find(controller.view, "native-editor-zoom"))
             XCTAssertEqual(top, 0); XCTAssertEqual(bottom, Double(controller.view.bounds.height - zoom.frame.minY + 8), accuracy: 0.5)
-            let palette = try XCTUnwrap(find(controller.view, "native-editor-palette")), panel = try XCTUnwrap(find(controller.view, "native-editor-panel"))
+            // Lifted 16 pt above the usual 10 pt inset, clear of the display's rounded corner
+            XCTAssertEqual(zoom.frame.maxY, controller.view.bounds.height - controller.view.safeAreaInsets.bottom - 26, accuracy: 0.5)
+            let palette = try XCTUnwrap(find(controller.view, "native-editor-palette")), panel = try XCTUnwrap(find(controller.view, "native-editor-views"))
             XCTAssertLessThanOrEqual(palette.frame.width, 60)
-            XCTAssertLessThanOrEqual(panel.frame.width, 320)
+            XCTAssertFalse(panel.isHidden); XCTAssertTrue(try XCTUnwrap(find(controller.view, "native-editor-panel")).isHidden)
+            XCTAssertLessThanOrEqual(panel.frame.width, 256)
             XCTAssertLessThan(panel.frame.height, controller.view.bounds.height * 0.65)
+            // Grows out of the zoom bar, kept clear of the palette column as the desktop's flyout is
+            XCTAssertGreaterThanOrEqual(panel.frame.minX, zoom.frame.minX); XCTAssertFalse(panel.frame.intersects(palette.frame))
+            XCTAssertEqual(panel.frame.maxY, zoom.frame.minY - 8, accuracy: 0.5)
+            // The desktop's order: the Views header and its close, the numbered views, then Add View
+            let close = try XCTUnwrap(find(panel, "native-editor-views-close")), row = try XCTUnwrap(find(panel, "native-editor-view-0") as? UIButton), add = try XCTUnwrap(find(panel, "native-editor-views-add"))
+            let y = { (v: UIView) in v.convert(v.bounds, to: panel).midY }
+            XCTAssertLessThan(y(close), y(row)); XCTAssertLessThan(y(row), y(add))
+            XCTAssertEqual(row.configuration?.title, "Overview")
+            XCTAssertNotNil(find(panel, "native-editor-view-0")?.superview?.subviews.first { $0.accessibilityLabel == "Delete Overview" })
             XCTAssertNil(find(controller.view, "native-editor-modes"))
             capture(controller.view, "Floating native controls width \(width)")
             host.overrideUserInterfaceStyle = .dark

@@ -46,6 +46,11 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     private var pendingSave = false
     private var saveNoticeDismissal: DispatchWorkItem?
     private let exportPanel = UIVisualEffectView(effect: EditorAppearance.floatingEffect()), exportStack = UIStackView()
+    /// The Views flyout, laid out as the desktop's: a titled header, the numbered
+    /// views, and Add View at the foot. It grows out of the zoom bar.
+    private let viewsPanel = UIVisualEffectView(effect: EditorAppearance.floatingEffect())
+    private let viewsHeader = UIStackView(), viewsScroll = UIScrollView(), viewsList = UIStackView(), viewsDivider = UIView()
+    private let viewsAdd = UIButton(type: .system)
     private var exportFields: [UITextField] = []
     private let table = UITableView(frame: .zero, style: .insetGrouped)
     private var anchorButtons: [String: UIButton] = [:]
@@ -102,6 +107,16 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         contextScroll.showsHorizontalScrollIndicator = false
         contextBar.accessibilityIdentifier = "native-editor-context"
         exportPanel.layer.cornerRadius = 26; exportPanel.layer.cornerCurve = .continuous; exportPanel.clipsToBounds = true; view.addSubview(exportPanel); exportPanel.contentView.addSubview(exportStack)
+        viewsPanel.layer.cornerRadius = 22; viewsPanel.layer.cornerCurve = .continuous; viewsPanel.clipsToBounds = true; viewsPanel.isHidden = true
+        viewsPanel.accessibilityIdentifier = "native-editor-views"; view.addSubview(viewsPanel)
+        viewsHeader.axis = .horizontal; viewsHeader.alignment = .center; viewsList.axis = .vertical; viewsList.spacing = 2
+        viewsScroll.addSubview(viewsList); viewsScroll.alwaysBounceVertical = false; viewsDivider.backgroundColor = .separator
+        for part in [viewsHeader, viewsScroll, viewsDivider, viewsAdd] as [UIView] { viewsPanel.contentView.addSubview(part) }
+        var add = UIButton.Configuration.plain(); add.title = "Add View"; add.image = UIImage(systemName: "plus"); add.imagePadding = 10; add.baseForegroundColor = .label
+        add.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15, weight: .regular)
+        add.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { var a = $0; a.font = .preferredFont(forTextStyle: .subheadline); return a }
+        viewsAdd.configuration = add; viewsAdd.contentHorizontalAlignment = .leading; viewsAdd.accessibilityIdentifier = "native-editor-views-add"
+        viewsAdd.addAction(UIAction { [weak self] _ in self?.perform(["kind": "captureView"]) }, for: .touchUpInside)
         exportPanel.accessibilityIdentifier = "native-editor-export"; exportStack.axis = .vertical; exportStack.spacing = 8
         view.addSubview(table); table.layer.cornerRadius = 22; table.layer.cornerCurve = .continuous; table.clipsToBounds = true
         search.delegate = self; search.placeholder = "Search elements and groups"; search.accessibilityIdentifier = "native-editor-search"
@@ -122,6 +137,9 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         }
     }
     private var safeBounds: CGRect { view.bounds.inset(by: view.safeAreaInsets).insetBy(dx: 10, dy: 10) }
+    /// Where the bars along the bottom stand: lifted clear of the display's
+    /// rounded corner rather than pressed into it.
+    private var footY: CGFloat { safeBounds.maxY - 16 }
     private var usesSystemStrip: Bool { state.canvas.strip != nil && (rightPalette ? view.safeAreaInsets.right : view.safeAreaInsets.left) >= 52 }
     private var railBounds: CGRect {
         var bounds = usesSystemStrip ? view.bounds : safeBounds
@@ -168,7 +186,8 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         secondaryStack.frame = secondaryPalette.bounds.insetBy(dx: 4, dy: 6)
         zoomBar.isHidden = state.editor.mode == "export"
         let zoom = fit(zoomStack), zoomX = rightPalette ? bounds.minX : (splitPalette ? palette.frame.maxX + 10 : bounds.minX)
-        zoomBar.frame = CGRect(x: zoomX, y: bounds.maxY - 54, width: min(zoom.width + 12, bounds.maxX - zoomX - (rightPalette && !usesSystemStrip ? 64 : 0)), height: 54)
+        let foot = footY
+        zoomBar.frame = CGRect(x: zoomX, y: foot - 54, width: min(zoom.width + 12, bounds.maxX - zoomX - (rightPalette && !usesSystemStrip ? 64 : 0)), height: 54)
         zoomStack.frame = zoomBar.bounds.insetBy(dx: 6, dy: 5)
         let context = fit(contextStack), actions = fit(contextActions)
         contextBar.isHidden = contextStack.arrangedSubviews.isEmpty && contextActions.arrangedSubviews.isEmpty
@@ -176,26 +195,38 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         let twoRows = !contextActions.arrangedSubviews.isEmpty && actions.width + min(context.width, 140) + 30 > available.width
         let cw = min(context.width + actions.width + 30, available.width), ch: CGFloat = twoRows ? 102 : 54
         let cx = max(available.minX, available.midX - cw / 2)
-        let atBottom = !CGRect(x: cx, y: bounds.maxY - ch, width: cw, height: ch).intersects(zoomBar.frame.insetBy(dx: -8, dy: 0))
-        contextBar.frame = CGRect(x: cx, y: atBottom ? bounds.maxY - ch : bounds.minY, width: cw, height: ch)
+        let atBottom = !CGRect(x: cx, y: foot - ch, width: cw, height: ch).intersects(zoomBar.frame.insetBy(dx: -8, dy: 0))
+        contextBar.frame = CGRect(x: cx, y: atBottom ? foot - ch : bounds.minY, width: cw, height: ch)
         contextActions.frame = CGRect(x: twoRows ? 10 : max(10, cw - actions.width - 10), y: twoRows ? 52 : 4, width: min(actions.width, cw - 20), height: 46)
         contextScroll.frame = CGRect(x: 10, y: 4, width: max(0, twoRows || contextActions.arrangedSubviews.isEmpty ? cw - 20 : contextActions.frame.minX - 18), height: 46)
         contextStack.frame = CGRect(origin: .zero, size: CGSize(width: context.width, height: 46)); contextScroll.contentSize = contextStack.bounds.size
         exportPanel.isHidden = state.editor.mode != "export"
         if !exportPanel.isHidden {
-            let width = min(300, available.width), height = min(fit(exportStack).height + 28, available.height)
-            exportPanel.frame = CGRect(x: available.maxX - width, y: available.maxY - height, width: width, height: height)
+            let width = min(300, available.width), height = min(fit(exportStack).height + 28, foot - available.minY)
+            exportPanel.frame = CGRect(x: available.maxX - width, y: foot - height, width: width, height: height)
             exportStack.frame = exportPanel.bounds.insetBy(dx: 14, dy: 14)
         }
         table.isHidden = rows.isEmpty
         if !table.isHidden {
             let width = min(panelKind == "group" ? 360 : 320, available.width), height = min(max(120, table.contentSize.height + (table.tableHeaderView?.frame.height ?? 0)), min(460, bounds.height - 74))
             var frame = CGRect(x: rightPalette ? palette.frame.minX - width - 10 : palette.frame.maxX + 10, y: max(bounds.minY, palette.frame.minY), width: width, height: height)
-            if panelKind == "views" { frame.origin = CGPoint(x: zoomBar.frame.minX, y: zoomBar.frame.minY - height - 8) }
             if let anchor = state.canvas.popup, ["insertion", "deletion"].contains(panelKind) { let p = point(anchor.x, anchor.y); frame.origin = CGPoint(x: p.x + 12, y: p.y + 12) }
             if panelKind == "group" { frame.origin = CGPoint(x: bounds.midX - width / 2, y: bounds.midY - height / 2) }
             table.frame = clamped(frame, to: available)
             if let header = table.tableHeaderView, header.frame.width != table.bounds.width { header.frame.size.width = table.bounds.width; table.tableHeaderView = header }
+        }
+        viewsPanel.isHidden = panelKind != "views"
+        if !viewsPanel.isHidden {
+            let width = min(256, available.width), inner = width - 16
+            let list = viewsList.systemLayoutSizeFitting(CGSize(width: inner, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+            let height = min(8 + 44 + min(list, 320) + 9 + 44 + 8, zoomBar.frame.minY - 8 - available.minY)
+            viewsPanel.frame = clamped(CGRect(x: zoomBar.frame.minX, y: zoomBar.frame.minY - height - 8, width: width, height: height), to: available)
+            let box = viewsPanel.bounds.insetBy(dx: 8, dy: 8)
+            viewsHeader.frame = CGRect(x: box.minX + 6, y: box.minY, width: box.width - 6, height: 44)
+            viewsAdd.frame = CGRect(x: box.minX, y: box.maxY - 44, width: box.width, height: 44)
+            viewsDivider.frame = CGRect(x: box.minX, y: viewsAdd.frame.minY - 5, width: box.width, height: 1 / max(1, view.traitCollection.displayScale))
+            viewsScroll.frame = CGRect(x: box.minX, y: viewsHeader.frame.maxY, width: box.width, height: max(0, viewsDivider.frame.minY - 4 - viewsHeader.frame.maxY))
+            viewsList.frame = CGRect(x: 0, y: 0, width: box.width, height: list); viewsScroll.contentSize = viewsList.bounds.size
         }
         // These are camera avoidance margins, not a request to shrink the canvas.
         var next = ["top": 0.0, "right": rightPalette ? Double(view.bounds.width - palette.frame.minX + 8) : 0, "bottom": 0.0, "left": rightPalette ? 0 : Double(palette.frame.maxX + 8)]
@@ -212,7 +243,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         if !saveNotice.isHidden {
             let width = min(280, available.width)
             let height = saveNoticeLabel.sizeThatFits(CGSize(width: max(1, width - 24), height: 1000)).height + 20
-            let bottom = !exportPanel.isHidden ? exportPanel.frame.minY - 8 : zoomBar.isHidden ? bounds.maxY : zoomBar.frame.minY - 8
+            let bottom = !exportPanel.isHidden ? exportPanel.frame.minY - 8 : zoomBar.isHidden ? foot : zoomBar.frame.minY - 8
             saveNotice.frame = CGRect(x: available.midX - width / 2, y: bottom - height, width: width, height: height)
             saveNoticeLabel.frame = saveNotice.bounds.insetBy(dx: 12, dy: 10)
         }
@@ -460,7 +491,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         else if state.tools.group != nil { panelKind = "group"; groupRows() }
         else if e.mode == "export" { /* Compact export controls have their own floating panel. */ }
         else if e.problems.open { panelKind = "problems"; problemRows() }
-        else if e.views.open { panelKind = "views"; viewRows() }
+        else if e.views.open { panelKind = "views"; rebuildViews() }
         table.reloadData(); view.setNeedsLayout()
     }
     private func rebuildContext() {
@@ -580,19 +611,46 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         alert.textFields?.first?.addAction(UIAction { [weak alert, weak done] _ in done?.isEnabled = (alert?.textFields?.first?.text?.utf16.count ?? 0) <= 10000 }, for: .editingChanged)
         alert.addAction(done); alert.addAction(UIAlertAction(title: "Cancel", style: .cancel)); present(alert, animated: true)
     }
-    private func viewRows() {
-        add("Capture View", symbol: "plus") { [weak self] in self?.perform(["kind": "captureView"]) }
-        if state.views.isEmpty { add("No saved views", "Capture the current camera and collapsed groups.", enabled: false) }
-        for v in state.views {
-            add(v.name, state.editor.canvas.activeViewId == v.id ? "Current view" : nil, symbol: "rectangle.on.rectangle") { [weak self] in
-                guard let self else { return }
-                self.choose(v.name, choices: [
-                    ("Go to View", false, { self.perform(["kind": "loadView", "id": v.id]) }),
-                    ("Update to Current View", false, { self.perform(["kind": "recaptureView", "id": v.id]) }),
-                    ("Rename", false, { self.textPrompt("View name", text: v.name) { name in self.envelope(["kind": "renameView", "id": v.id, "name": name]) } }),
-                    ("Delete", true, { self.perform(["kind": "deleteView", "id": v.id]) })
-                ])
+    private func rebuildViews() {
+        clear(viewsHeader); clear(viewsList)
+        let title = UILabel(); title.text = "Views"; title.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15, weight: .semibold)); title.adjustsFontForContentSizeCategory = true
+        let close = UIButton(type: .system); close.configuration = EditorAppearance.closeConfiguration(); close.accessibilityLabel = "Close Views"; close.accessibilityIdentifier = "native-editor-views-close"
+        close.addAction(UIAction { [weak self] _ in self?.editor(["kind": "toggleViews"]) }, for: .touchUpInside)
+        close.widthAnchor.constraint(equalToConstant: 44).isActive = true; close.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        viewsHeader.addArrangedSubview(title); viewsHeader.addArrangedSubview(UIView()); viewsHeader.addArrangedSubview(close)
+        viewsAdd.isEnabled = enabled
+        if state.views.isEmpty {
+            let empty = UILabel(); empty.text = "No views yet"; empty.font = .preferredFont(forTextStyle: .footnote); empty.textColor = .secondaryLabel; empty.adjustsFontForContentSizeCategory = true
+            let pad = UIStackView(arrangedSubviews: [empty]); pad.isLayoutMarginsRelativeArrangement = true; pad.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 4, leading: 6, bottom: 8, trailing: 6)
+            viewsList.addArrangedSubview(pad); return
+        }
+        for (index, v) in state.views.enumerated() {
+            let active = state.editor.canvas.activeViewId == v.id
+            let number = UILabel(); number.text = index < 9 ? "\(index + 1)" : ""; number.textAlignment = .center
+            number.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular); number.textColor = active ? EditorAppearance.accent : .secondaryLabel
+            number.widthAnchor.constraint(equalToConstant: 18).isActive = true
+            let name = UIButton(type: .system); var c = UIButton.Configuration.plain(); c.title = v.name; c.baseForegroundColor = active ? EditorAppearance.accent : .label
+            c.titleLineBreakMode = .byTruncatingTail; c.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4)
+            c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { var a = $0; a.font = .preferredFont(forTextStyle: .subheadline); return a }
+            name.configuration = c; name.contentHorizontalAlignment = .leading; name.isEnabled = enabled
+            name.accessibilityLabel = "Go to \(v.name)"; name.accessibilityIdentifier = "native-editor-view-\(index)"; if active { name.accessibilityTraits.insert(.selected) }
+            name.setContentHuggingPriority(.defaultLow, for: .horizontal); name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            name.addAction(UIAction { [weak self] _ in self?.perform(["kind": "loadView", "id": v.id]) }, for: .touchUpInside)
+            // The desktop shows these on hover; a finger has none, so they stay in view as they do there on touch
+            func action(_ label: String, _ symbol: String, _ run: @escaping () -> Void) -> UIButton {
+                let b = UIButton(type: .system); var a = UIButton.Configuration.plain(); a.image = UIImage(systemName: symbol); a.baseForegroundColor = .secondaryLabel
+                a.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 13, weight: .regular); b.configuration = a; b.isEnabled = enabled
+                b.accessibilityLabel = "\(label) \(v.name)"; b.widthAnchor.constraint(equalToConstant: 34).isActive = true
+                b.addAction(UIAction { _ in run() }, for: .touchUpInside); return b
             }
+            let update = action("Update", "arrow.counterclockwise") { [weak self] in self?.perform(["kind": "recaptureView", "id": v.id]) }
+            let rename = action("Rename", "pencil") { [weak self] in self?.textPrompt("View name", text: v.name) { [weak self] name in self?.envelope(["kind": "renameView", "id": v.id, "name": name]) } }
+            let delete = action("Delete", "xmark") { [weak self] in self?.perform(["kind": "deleteView", "id": v.id]) }
+            let row = UIStackView(arrangedSubviews: [number, name, update, rename, delete]); row.axis = .horizontal; row.alignment = .center; row.spacing = 0
+            row.isLayoutMarginsRelativeArrangement = true; row.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 0)
+            row.heightAnchor.constraint(equalToConstant: 44).isActive = true; row.layer.cornerRadius = 10; row.layer.cornerCurve = .continuous
+            row.backgroundColor = active ? EditorAppearance.accentFill.withAlphaComponent(0.15) : .clear
+            viewsList.addArrangedSubview(row)
         }
     }
     private func problemRows() {
