@@ -12,6 +12,7 @@ import { EditorProvider, useEditor } from "../context/EditorContext";
 import { NavigationProvider } from "../context/NavigationContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import N2Diagram from "./N2Diagram";
+import { EditorDraftProvider, useEditorDrafts } from "../context/EditorDraftContext";
 
 const save = vi.hoisted(() => vi.fn());
 vi.mock("../application/documentFiles", () => ({ saveDocumentSnapshot: save }));
@@ -89,5 +90,61 @@ describe.each([false, true])("editor scene replacement (StrictMode: %s)", strict
     fireEvent.click(container.querySelector(".edit-click-handle")!);
     expect(screen.getByDisplayValue("Replacement")).toBeInTheDocument();
     expect(screen.queryByDisplayValue("Original")).toBeNull();
+  });
+});
+
+describe("canvas shared form adapters", () => {
+  it("opens the root element controller from D3 and guards same-turn toolbar commands", () => {
+    let diagram!: ReturnType<typeof useDiagram>;
+    let editor!: ReturnType<typeof useEditor>;
+    let forms!: ReturnType<typeof useEditorDrafts>;
+    function Capture() { diagram = useDiagram(); editor = useEditor(); forms = useEditorDrafts(); return null; }
+    const { container } = render(<MemoryRouter initialEntries={["/diagram"]}><DiagramProvider><NavigationProvider><EditorProvider><EditorDraftProvider><ThemeProvider><DiagramStyleProvider>
+      <Capture /><N2Diagram />
+    </DiagramStyleProvider></ThemeProvider></EditorDraftProvider></EditorProvider></NavigationProvider></DiagramProvider></MemoryRouter>);
+    act(() => { diagram.setN2Data(model("Original")); });
+    act(() => { void editor.dispatch(editor.intent({ kind: "setMode", mode: "select" })); });
+    act(() => {
+      fireEvent.click(container.querySelector(".edit-click-handle")!);
+      expect(forms.element.getSnapshot()).toMatchObject({ open: true, elementId: "a", values: { name: "Original" } });
+      expect(editor.getSnapshot().modal).toBe(true);
+      void editor.dispatch(editor.intent({ kind: "setMode", mode: "pan" }));
+      expect(editor.getSnapshot().mode).toBe("select");
+    });
+    // A native presenter uses the identical controller without form callbacks.
+    act(() => {
+      forms.element.dispatch(forms.element.intent({ kind: "setName", value: "From shared controller" }));
+    });
+    expect(screen.getByTestId("element-name-input")).toHaveValue("From shared controller");
+    act(() => {
+      forms.element.dispatch(forms.element.intent({ kind: "commit" }));
+      expect(editor.getSnapshot().modal).toBe(false);
+    });
+    expect(screen.queryByTestId("add-element-backdrop")).toBeNull();
+    expect(diagram.getCurrentModel()!.findElement("a")!.name).toBe("From shared controller");
+  });
+
+  it("opens an existing process from D3 and refuses save/delete after an external index shift", () => {
+    let diagram!: ReturnType<typeof useDiagram>;
+    let editor!: ReturnType<typeof useEditor>;
+    let forms!: ReturnType<typeof useEditorDrafts>;
+    function Capture() { diagram = useDiagram(); editor = useEditor(); forms = useEditorDrafts(); return null; }
+    const { container } = render(<MemoryRouter initialEntries={["/diagram"]}><DiagramProvider><NavigationProvider><EditorProvider><EditorDraftProvider><ThemeProvider><DiagramStyleProvider>
+      <Capture /><N2Diagram />
+    </DiagramStyleProvider></ThemeProvider></EditorDraftProvider></EditorProvider></NavigationProvider></DiagramProvider></MemoryRouter>);
+    const data = model("A"); data.disciplines.push(new N2Element("B", "b", "explicit"));
+    data.processes = [{ steps: ["a", "b"], arrow: true }, { steps: ["b", "a"], arrow: false }];
+    act(() => { diagram.setN2Data(data); });
+    act(() => { void editor.dispatch(editor.intent({ kind: "setMode", mode: "processes" })); });
+    fireEvent.click(container.querySelectorAll(".process-hit-area")[1]);
+    expect(screen.getByTestId("process-modal-backdrop")).toBeInTheDocument();
+    expect(forms.process.getSnapshot().steps).toEqual(["b", "a"]);
+    act(() => { diagram.removeProcess(0); });
+    expect(screen.getByRole("alert")).toHaveTextContent("The document changed");
+    expect(screen.getAllByRole("button", { name: "Save" }).find(button => button.closest('[data-testid="process-modal-backdrop"]'))).toBeDisabled();
+    fireEvent.click(screen.getByTestId("delete-process-btn"));
+    expect(diagram.getCurrentModel()!.processes).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByTestId("process-modal-backdrop")).toBeNull();
   });
 });

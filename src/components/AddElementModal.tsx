@@ -1,185 +1,61 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useState, useEffect, useRef } from "react";
-import type { N2Template } from "mdo-n2";
-import { slugify } from "../utils/elementNaming";
+import { useEffect, useRef } from "react";
+import { ELEMENT_TYPES } from "../application/elementDraft";
+import type { ElementDraftController, ElementDraftCommand } from "../application/elementDraft";
+import { useDraftSnapshot } from "../context/EditorDraftContext";
 import { formatKey } from "../utils/shortcuts";
 
-const ELEMENT_TYPES: { value: string; label: string }[] = [
-  { value: "explicit", label: "Explicit Discipline" },
-  { value: "implicit", label: "Implicit Discipline" },
-  { value: "solver", label: "Solver" },
-  { value: "driver", label: "Driver" },
-  { value: "datablock", label: "Datablock" },
-  { value: "group", label: "Group" },
-  { value: "partition", label: "Partition" },
-];
-
-const IO_SUPPORTED_TYPES = new Set(["explicit", "implicit", "solver", "driver", "datablock"]);
-
-function uniqueId(base: string, existing: string[]): string {
-  if (!existing.includes(base)) return base;
-  let n = 2;
-  while (existing.includes(`${base}_${n}`)) n++;
-  return `${base}_${n}`;
-}
-
-export interface ElementValues {
-  name: string;
-  id: string;
-  type: string;
-  inputs?: string[];
-  outputs?: string[];
-  templateId?: string;
-  parentId?: string | null;
-}
-
 interface AddElementModalProps {
-  open: boolean;
+  controller: ElementDraftController;
   onClose: () => void;
-  onSubmit: (name: string, id: string, type: string, inputs: string[], outputs: string[], templateId?: string, parentId?: string | null) => void;
-  mode?: "add" | "edit";
-  initialValues?: ElementValues;
-  existingIds?: string[];
-  /** Edit mode only: used to name the type a linked element points at. */
-  templates?: N2Template[];
-  onUnlink?: (elementId: string) => void;
-  /** Group/partition elements this element may be placed inside (excluding itself and its subtree). */
-  containers?: { id: string; name: string }[];
-  /** Pre-selected parent in add mode (e.g. when adding via a gap button inside a container). */
-  defaultParentId?: string;
-  /** Live member management for containers (edit mode); changes apply immediately. */
-  memberEditing?: {
-    members: { id: string; name: string }[];
-    addable: { id: string; name: string }[];
-    onAdd: (elementId: string) => void;
-    onRemove: (elementId: string) => void;
-  };
+  onCommitted?: (id: string) => void;
 }
-
-export default function AddElementModal({ open, onClose, onSubmit, mode = "add", initialValues, existingIds = [], templates = [], onUnlink, containers = [], defaultParentId, memberEditing }: AddElementModalProps) {
-  const [name, setName] = useState("");
-  const [id, setId] = useState("");
-  const [type, setType] = useState<string>("explicit");
-  const [idManuallyEdited, setIdManuallyEdited] = useState(false);
-  const [inputs, setInputs] = useState<string[]>([]);
-  const [outputs, setOutputs] = useState<string[]>([]);
-  const [inputText, setInputText] = useState("");
-  const [outputText, setOutputText] = useState("");
-  const [isLinked, setIsLinked] = useState(false);
-  const [parentId, setParentId] = useState<string>("");
-  const [memberToAdd, setMemberToAdd] = useState("");
-  const nameInputRef = useRef<HTMLInputElement>(null);
-
-  const supportsIO = IO_SUPPORTED_TYPES.has(type);
-
-  // A linked element's type owns its I/O, so the fields are read-only until it
-  // is unlinked. Adding never lands here: a type is chosen from the add menu,
-  // which places the element outright.
+export default function AddElementModal({ controller, onClose, onCommitted }: AddElementModalProps) {
+  const state = useDraftSnapshot(controller);
+  const { open, mode, values, inputText, outputText, memberToAdd, supportsIO, parents: containers, canCommit: canSubmit } = state;
+  const { name, id, type, inputs, outputs } = values;
+  const parentId = values.parentId ?? "";
+  const isLinked = state.linkedType !== null;
   const isTemplateActive = isLinked;
-
-  // Reset state when modal opens
-  useEffect(() => {
-    if (open) {
-      if (mode === "edit" && initialValues) {
-        setName(initialValues.name);
-        setId(initialValues.id);
-        setType(initialValues.type);
-        setIdManuallyEdited(true);
-        setInputs(initialValues.inputs ? [...initialValues.inputs] : []);
-        setOutputs(initialValues.outputs ? [...initialValues.outputs] : []);
-        setIsLinked(!!initialValues.templateId);
-        setParentId(initialValues.parentId ?? "");
-      } else {
-        setName("");
-        setId("");
-        setType("explicit");
-        setIdManuallyEdited(false);
-        setInputs([]);
-        setOutputs([]);
-        setIsLinked(false);
-        setParentId(defaultParentId ?? "");
-      }
-      setInputText("");
-      setOutputText("");
-      setMemberToAdd("");
-      requestAnimationFrame(() => nameInputRef.current?.focus());
-    }
-  }, [open, mode, initialValues, defaultParentId]);
-
-  const handleTypeChange = (newType: string) => {
-    setType(newType);
-  };
-
-  const handleUnlink = () => {
-    if (initialValues?.id && onUnlink) {
-      onUnlink(initialValues.id);
-      setIsLinked(false);
-    }
-  };
-
-  const handleAddInput = () => {
-    const trimmed = inputText.trim();
-    if (trimmed && !inputs.includes(trimmed)) {
-      setInputs([...inputs, trimmed]);
-    }
-    setInputText("");
-  };
-
-  const handleRemoveInput = (val: string) => {
-    setInputs(inputs.filter((v) => v !== val));
-  };
-
-  const handleAddOutput = () => {
-    const trimmed = outputText.trim();
-    if (trimmed && !outputs.includes(trimmed)) {
-      setOutputs([...outputs, trimmed]);
-    }
-    setOutputText("");
-  };
-
-  const handleRemoveOutput = (val: string) => {
-    setOutputs(outputs.filter((v) => v !== val));
-  };
-
-  if (!open) return null;
-
-  const trimmedId = id.trim();
-  const isDuplicateId =
-    trimmedId !== "" &&
-    existingIds.some(
-      (existing) => existing === trimmedId && (mode !== "edit" || existing !== initialValues?.id),
-    );
-  const canSubmit = name.trim() !== "" && trimmedId !== "" && !isDuplicateId;
   const isEdit = mode === "edit";
-
-  // An edit keeps the element on its type unless the user unlinked it.
-  const submitTemplateId = isEdit && isLinked ? initialValues?.templateId : undefined;
-
+  const trimmedId = id.trim();
+  const isDuplicateId = !!state.fieldErrors.id && !!trimmedId;
+  const linkedTemplateName = state.linkedType?.name;
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const send = (command: ElementDraftCommand) => controller.dispatch(controller.intent(command));
+  const close = () => { send({ kind: "cancel" }); onClose(); };
+  const handleTypeChange = (value: string) => send({ kind: "setKind", value: value as typeof ELEMENT_TYPES[number]["value"] });
+  const handleUnlink = () => send({ kind: "unlink" });
+  const handleAddInput = () => send({ kind: "addPort", side: "input", name: inputText });
+  const handleAddOutput = () => send({ kind: "addPort", side: "output", name: outputText });
+  const handleRemoveInput = (name: string) => send({ kind: "removePort", side: "input", name });
+  const handleRemoveOutput = (name: string) => send({ kind: "removePort", side: "output", name });
+  const setInputText = (value: string) => send({ kind: "setInputText", value });
+  const setOutputText = (value: string) => send({ kind: "setOutputText", value });
+  const setMemberToAdd = (value: string) => send({ kind: "setMemberToAdd", value });
+  const setParentId = (parentId: string) => send({ kind: "setParent", parentId: parentId || null });
+  const memberEditing = state.isContainer ? {
+    members: state.members, addable: state.addableMembers,
+    onAdd: (memberId: string) => send({ kind: "moveMember", memberId, intoContainer: true }),
+    onRemove: (memberId: string) => send({ kind: "moveMember", memberId, intoContainer: false }),
+  } : null;
+  useEffect(() => { if (open) requestAnimationFrame(() => nameInputRef.current?.focus()); }, [open, state.draftId]);
   const handleSubmit = () => {
-    if (canSubmit) {
-      onSubmit(name.trim(), id.trim(), type, supportsIO ? inputs : [], supportsIO ? outputs : [], submitTemplateId, parentId || null);
-    }
+    const result = send({ kind: "commit" });
+    if (result.status === "applied") { onCommitted?.(id.trim()); onClose(); }
   };
-
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") {
-      onClose();
-    } else if (e.key === "Enter" && canSubmit) {
-      handleSubmit();
-    }
+    if (e.key === "Escape") close();
+    else if (e.key === "Enter" && canSubmit) handleSubmit();
   };
-
-  // Find the linked template name for display
-  const linkedTemplateName = isLinked && initialValues?.templateId
-    ? templates.find((t) => t.id === initialValues.templateId)?.name
-    : null;
+  if (!open) return null;
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
-      onClick={onClose}
+      onClick={close}
       onKeyDown={handleKeyDown}
       data-testid="add-element-backdrop"
     >
@@ -217,10 +93,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           className={`mb-3 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 ${isLinked ? "opacity-60" : ""}`}
           data-testid="element-type-select"
         >
-          {(memberEditing && memberEditing.members.length > 0
-            ? ELEMENT_TYPES.filter((t) => t.value === "group" || t.value === "partition")
-            : ELEMENT_TYPES
-          ).map((t) => (
+          {ELEMENT_TYPES.filter(t => state.legalKinds.includes(t.value)).map((t) => (
             <option key={t.value} value={t.value}>
               {t.label}
             </option>
@@ -232,13 +105,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           ref={nameInputRef}
           type="text"
           value={name}
-          onChange={(e) => {
-            const newName = e.target.value;
-            setName(newName);
-            if (!idManuallyEdited) {
-              setId(uniqueId(slugify(newName), existingIds));
-            }
-          }}
+          onChange={(e) => send({ kind: "setName", value: e.target.value })}
           placeholder="e.g. Aerodynamics"
           className="mb-3 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
           data-testid="element-name-input"
@@ -248,10 +115,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         <input
           type="text"
           value={id}
-          onChange={(e) => {
-            setId(e.target.value);
-            setIdManuallyEdited(true);
-          }}
+          onChange={(e) => send({ kind: "setId", value: e.target.value })}
           placeholder="e.g. aero"
           className={`w-full rounded-md border bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${isDuplicateId ? "border-red-500/70 focus:border-red-500 focus:ring-red-500" : "border-chrome-700 focus:border-accent-500 focus:ring-accent-500"} ${isDuplicateId ? "mb-1" : "mb-4"}`}
           data-testid="element-id-input"
@@ -494,9 +358,10 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           </>
         )}
 
+        {state.fieldErrors.document && <p role="alert" className="text-sm text-error-400">{state.fieldErrors.document}</p>}
         <div className="touch-roomy flex justify-end gap-2">
           <button
-            onClick={onClose}
+            onClick={close}
             title={`${isEdit ? "Close without saving" : "Close without adding"} (${formatKey("escape")})`}
             className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
           >

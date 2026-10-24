@@ -13,12 +13,12 @@ import { downloadFrameSVG, downloadFramePDF } from "../utils/exportDiagram";
 import ExportControls from "../components/ExportControls";
 import type { ExportFormat } from "../components/ExportControls";
 import AddElementModal from "../components/AddElementModal";
-import type { ElementValues } from "../components/AddElementModal";
+import { EditorDraftProvider, useOptionalEditorDrafts, useEditorDrafts, useDraftSnapshot } from "../context/EditorDraftContext";
+import { current, version } from "../application/editorDraft";
 import AddElementMenu from "../components/AddElementMenu";
 import type { N2Template } from "mdo-n2";
 import ConnectionPopover, { isDriverLike } from "../components/ConnectionPopover";
 import ProcessModal from "../components/ProcessModal";
-import type { ProcessValues } from "../components/ProcessModal";
 import ProcessDraftBar from "../components/ProcessDraftBar";
 import SelectionBar from "../components/SelectionBar";
 import SaveGroupModal from "../components/SaveGroupModal";
@@ -221,11 +221,21 @@ function problemBox(data: N2Data, target: NonNullable<ProblemTarget>): Box | nul
 /** Compatibility mount until App installs the root provider; an existing root always wins. */
 export default function N2Diagram() {
   const editor = useOptionalEditor();
-  return editor ? <EditorCanvas /> : <EditorProvider><EditorCanvas /></EditorProvider>;
+  return editor ? <DraftCanvas /> : <EditorProvider><DraftCanvas /></EditorProvider>;
+}
+function DraftCanvas() {
+  const drafts = useOptionalEditorDrafts();
+  return drafts ? <EditorCanvas /> : <EditorDraftProvider><EditorCanvas /></EditorDraftProvider>;
 }
 
 function EditorCanvas() {
   const editor = useEditor();
+  const drafts = useEditorDrafts();
+  const diagram = useDiagram();
+  const sceneVersion = version(diagram);
+  const elementDraft = useDraftSnapshot(drafts.element);
+  const connectionDraft = useDraftSnapshot(drafts.connection);
+  const processDraft = useDraftSnapshot(drafts.process);
   const editorState = useEditorSnapshot();
   const dispatch = (command: EditorCommand) => {
     const intent = editor.intent(command);
@@ -256,14 +266,35 @@ function EditorCanvas() {
   const [menuAnchor, setMenuAnchor, menuAnchorState] = useEditorSceneState<{ x: number; y: number } | null>(null);
   const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
   const dataRef = useRef<N2Data>(new N2Data());
-  const [editingElement, setEditingElement, editingElementState] = useEditorSceneState<{ id: string; values: ElementValues } | null>(null);
+  const [editingElement, setEditingElementState, editingElementState] = useEditorSceneState<{ id: string } | null>(null);
   const [pendingDelete, setPendingDelete, pendingDeleteState] = useEditorSceneState<{ id: string; name: string; count: number; x: number; y: number } | null>(null);
   const [savingGroup, setSavingGroup, savingGroupState] = useEditorSceneState<GroupSnapshot | null>(null);
   const [saveGroupError, setSaveGroupError] = useState<string | null>(null);
-  const [connCell, setConnCell, connCellState] = useEditorSceneState<{ sourceId: string; targetId: string; x: number; y: number } | null>(null);
+  const [connCell, setConnCellState, connCellState] = useEditorSceneState<{ sourceId: string; targetId: string; x: number; y: number } | null>(null);
   const [hoverConn, setHoverConn] = useState<{ x: number; y: number; sourceId: string; targetId: string; conns: { outputName: string; inputName: string }[] } | null>(null);
   const [pinnedConns, setPinnedConns] = useState<{ sourceId: string; targetId: string; dx?: number; dy?: number }[]>([]);
-  const [editingProcess, setEditingProcess, editingProcessState] = useEditorSceneState<ProcessValues | null>(null);
+  const [, setEditingProcessState, editingProcessState] = useEditorSceneState<{ index: number } | null>(null);
+  // Open through root controllers synchronously; refs still guard same-turn modality.
+  const setEditingElement = (value: { id: string } | null) => {
+    if (value && (!current(diagram, sceneVersion) || !drafts.element.begin({ elementId: value.id }))) return;
+    setEditingElementState(value);
+  };
+  const setConnCell = (value: { sourceId: string; targetId: string; x: number; y: number } | null, expected = sceneVersion) => {
+    if (value && (!current(diagram, expected) || !drafts.connection.begin(value.sourceId, value.targetId))) return;
+    setConnCellState(value);
+  };
+  const setEditingProcess = (value: { index: number } | null, expected = sceneVersion) => {
+    if (value && (!expected || !drafts.process.begin({ document: expected, index: value.index }))) return;
+    setEditingProcessState(value);
+  };
+  useLayoutEffect(() => {
+    if (!elementDraft.open) {
+      if (editingElementState.current) setEditingElementState(null);
+      if (insertIndexState.current !== null && menuAnchorState.current === null) { setInsertIndex(null); setInsertParentId(null); }
+    }
+    if (!connectionDraft.open && connCellState.current) setConnCellState(null);
+    if (!processDraft.open && editingProcessState.current) setEditingProcessState(null);
+  }, [elementDraft.open, connectionDraft.open, processDraft.open]);
   const [exportFrame, setExportFrame] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [figureWidth, setFigureWidth] = useState(6.5);
   const [figureHeight, setFigureHeight] = useState(4.5);
@@ -275,7 +306,7 @@ function EditorCanvas() {
   // included). When unlinked, text is counter-scaled to hold its point size.
   const [linkFontToScale, setLinkFontToScale] = useState(true);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
-  const { n2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, addElement, removeElementById, updateElementById, moveElement, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver, loopThroughSolver, declareVariables, removeProcess, updateProcess, unlinkElement, documentId } = useDiagram();
+  const { n2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, addElement, removeElementById, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver, loopThroughSolver, declareVariables, documentId } = diagram;
   const { theme, tokens } = useTheme();
   const { styleInput: diagramStyleInput, boundary: styleBoundary } = useDiagramStyle();
   const { library } = useTemplateLibrary();
@@ -461,12 +492,12 @@ function EditorCanvas() {
   canvasSummary.current = { zoom: zoomLevel, activeViewId };
   useLayoutEffect(() => editor.registerCanvas({
     documentId,
-    blocked: () => insertIndexState.current !== null || menuAnchorState.current !== null ||
-      editingElementState.current !== null || pendingDeleteState.current !== null ||
-      savingGroupState.current !== null || connCellState.current !== null || editingProcessState.current !== null,
+    blocked: () => drafts.isOpen() || menuAnchorState.current !== null || pendingDeleteState.current !== null ||
+      savingGroupState.current !== null,
     summary: () => canvasSummary.current,
     requestSaveGroup: snapshot => canvasCallbacks.current.presentSaveGroup(snapshot),
     reset: () => {
+      drafts.refresh();
       setInsertIndex(null); setInsertParentId(null); setMenuAnchor(null); setEditingElement(null);
       setPendingDelete(null); setSavingGroup(null); setSaveGroupError(null); setConnCell(null);
       setEditingProcess(null); setHoverConn(null); setPinnedConns([]); setActiveProblemKey(null);
@@ -511,7 +542,7 @@ function EditorCanvas() {
   };
 
   /** Opens the connection popover over a cell, as seen through `transform`. */
-  const openCellAt = (data: N2Data, sourceId: string, targetId: string, transform: d3.ZoomTransform) => {
+  const openCellAt = (data: N2Data, sourceId: string, targetId: string, transform: d3.ZoomTransform, expected = sceneVersion) => {
     const svg = svgRef.current;
     const src = data.findElement(sourceId);
     const tgt = data.findElement(targetId);
@@ -520,7 +551,7 @@ function EditorCanvas() {
     const [cx, cy] = transform.apply([tgt.x + tgt.width / 2, src.y + src.height / 2]);
     const panelRight = problemsPanelRef.current?.getBoundingClientRect().right ?? 0;
     openedFromPanelRef.current = true;
-    setConnCell({ sourceId, targetId, x: Math.max(rect.left + cx, panelRight + 8), y: rect.top + cy });
+    setConnCell({ sourceId, targetId, x: Math.max(rect.left + cx, panelRight + 8), y: rect.top + cy }, expected);
   };
 
   /**
@@ -540,13 +571,14 @@ function EditorCanvas() {
 
     const insets = panelInsets();
     const k = d3.zoomTransform(svg).k;
+    let revealVersion = sceneVersion;
     const land = (data: N2Data): d3.ZoomTransform | null => {
       const box = problemBox(data, target);
       if (!box) return null;
       const transform = toZoomTransform(
         fitTransform(box, { width: svg.clientWidth, height: svg.clientHeight }, { insetLeft: insets.left, insetRight: insets.right, padding: 48, maxScale: Math.max(k, 1) }),
       );
-      if (openCell) openCellAt(data, openCell.sourceId, openCell.targetId, transform);
+      if (openCell) openCellAt(data, openCell.sourceId, openCell.targetId, transform, revealVersion);
       return transform;
     };
 
@@ -563,6 +595,7 @@ function EditorCanvas() {
           .filter(({ el }) => isCollapsedContainer(el) && !hiding.has(el.id))
           .map(({ el }) => el.id);
         if (applyViewCollapse(keep)) {
+          revealVersion = version(diagram);
           morphDurationRef.current = 700;
           pendingCameraRef.current = land;
           return;
@@ -623,11 +656,13 @@ function EditorCanvas() {
   };
 
   const closeConnCell = () => {
+    if (drafts.connection.getSnapshot().open) drafts.connection.dispatch(drafts.connection.intent({ kind: "cancel" }));
     setConnCell(null);
     returnFocusToPanel();
   };
 
   const closeProcessEditor = () => {
+    if (drafts.process.getSnapshot().open) drafts.process.dispatch(drafts.process.intent({ kind: "cancel" }));
     setEditingProcess(null);
     returnFocusToPanel();
   };
@@ -639,7 +674,7 @@ function EditorCanvas() {
    */
   const openProblem = (problem: Problem) => {
     const open = problem.open;
-    if (!open || !n2Data) return;
+    if (!open || !n2Data || !current(diagram, sceneVersion)) return;
     if (open.kind === "connection") {
       revealProblem(problem, "full", { sourceId: open.sourceId, targetId: open.targetId });
       return;
@@ -648,7 +683,7 @@ function EditorCanvas() {
     if (!proc) return;
     revealProblem(problem, "full");
     openedFromPanelRef.current = true;
-    setEditingProcess({ index: open.processIndex, steps: [...proc.steps], arrow: proc.arrow !== false });
+    setEditingProcess({ index: open.processIndex }, version(diagram));
   };
 
   // Esc in the panel closes what the panel opened before the panel itself
@@ -1060,7 +1095,7 @@ function EditorCanvas() {
     const allElems = walkVisibleElements(data.disciplines);
     const toggleSelection = (id: string) => { void dispatch({ kind: "toggleSelection", elementId: id }); };
 
-    for (const { el: elem, parentId } of allElems) {
+    for (const { el: elem } of allElems) {
       // A long press stands in for Cmd+click on a bare tablet. Set by the
       // press timer and read by the click that follows, so the press does not
       // also open the editor.
@@ -1105,10 +1140,7 @@ function EditorCanvas() {
             toggleSelection(elem.id);
             return;
           }
-          setEditingElement({
-            id: elem.id,
-            values: { name: elem.name, id: elem.id, type: elem.type, inputs: [...elem.inputs], outputs: [...elem.outputs], templateId: elem.templateId, parentId },
-          });
+          setEditingElement({ id: elem.id });
         });
     }
 
@@ -1934,12 +1966,7 @@ function EditorCanvas() {
           })
           .on("click", (event: MouseEvent) => {
             event.stopPropagation();
-            const proc = processes[processIndex];
-            setEditingProcess({
-              index: processIndex,
-              steps: [...proc.steps],
-              arrow: proc.arrow !== false,
-            });
+            setEditingProcess({ index: processIndex });
           });
       }
       segmentOffset += segCount;
@@ -2538,21 +2565,8 @@ function EditorCanvas() {
     };
   };
 
-  const handleAddElement = (name: string, id: string, type: string, inputs: string[], outputs: string[], _templateId?: string, parentId?: string | null) => {
-    const effectiveParent = parentId ?? undefined;
-    // The clicked gap's index only applies if the user kept that placement
-    const index = effectiveParent === (insertParentId ?? undefined) ? insertIndex ?? undefined : undefined;
-    addElement(name, id, type, index, inputs, outputs, undefined, effectiveParent);
-    followNewElement(id);
-    setInsertIndex(null);
-    setInsertParentId(null);
-  };
-
-  // Only the custom path still needs the form; a type already answers every
-  // question it would ask.
-  const showAddModal = insertIndex !== null && menuAnchor === null;
-
   const handleMenuSelectCustom = () => {
+    if (!current(diagram, sceneVersion) || !drafts.element.begin({ index: insertIndex ?? undefined, parentId: insertParentId })) return;
     setMenuAnchor(null);
   };
 
@@ -2587,24 +2601,6 @@ function EditorCanvas() {
     setInsertParentId(null);
   };
 
-  const handleEditElement = (name: string, id: string, type: string, inputs: string[], outputs: string[], _templateId?: string, parentId?: string | null) => {
-    if (editingElement) {
-      updateElementById(editingElement.id, name, id, type, inputs, outputs, parentId);
-      setEditingElement(null);
-    }
-  };
-
-  const containerOptions = allElementEntries
-    .filter(({ el }) => CONTAINER_TYPES.has(el.type))
-    .map(({ el }) => ({ id: el.id, name: el.name }));
-  // When editing, an element can't be placed inside itself or its own subtree
-  const editContainerOptions = (() => {
-    if (!editingElement) return containerOptions;
-    const self = allElementEntries.find(({ el }) => el.id === editingElement.id);
-    const excluded = new Set(self ? [self.el.id, ...walkElements(self.el.children).map(({ el }) => el.id)] : []);
-    return containerOptions.filter((c) => !excluded.has(c.id));
-  })();
-
   const selectedElements = [...editorState.selection];
   const savableGroupId = editorState.canSaveGroup ? editorState.savableGroupId : null;
 
@@ -2637,23 +2633,6 @@ function EditorCanvas() {
     setInsertIndex(null);
     setInsertParentId(null);
   };
-
-  // Live member management for the container being edited (applies immediately)
-  const memberEditing = (() => {
-    if (!editingElement) return undefined;
-    const entry = allElementEntries.find(({ el }) => el.id === editingElement.id);
-    if (!entry || !CONTAINER_TYPES.has(entry.el.type)) return undefined;
-    const subtree = new Set([entry.el.id, ...walkElements(entry.el.children).map(({ el }) => el.id)]);
-    const ancestors = new Set(ancestorIds(n2Data?.disciplines ?? [], entry.el.id));
-    return {
-      members: entry.el.children.map((c) => ({ id: c.id, name: c.name })),
-      addable: allElementEntries
-        .filter(({ el }) => !subtree.has(el.id) && !ancestors.has(el.id))
-        .map(({ el }) => ({ id: el.id, name: el.name })),
-      onAdd: (childId: string) => moveElement(childId, entry.el.id),
-      onRemove: (childId: string) => moveElement(childId, entry.parentId),
-    };
-  })();
 
   const viewCanvas: EditorViewsCanvasAdapter = {
     capture: captureView, load: applySavedView, recapture: updateSavedView,
@@ -2745,40 +2724,13 @@ function EditorCanvas() {
         anchorY={menuAnchor?.y ?? 0}
       />
       <AddElementModal
-        open={showAddModal}
-        onClose={() => { setInsertIndex(null); setInsertParentId(null); }}
-        onSubmit={handleAddElement}
-        existingIds={allIds}
-        containers={containerOptions}
-        defaultParentId={insertParentId ?? undefined}
-      />
-      <AddElementModal
-        open={editingElement !== null}
-        onClose={() => setEditingElement(null)}
-        onSubmit={handleEditElement}
-        mode="edit"
-        initialValues={editingElement?.values}
-        existingIds={allIds}
-        templates={n2Data?.templates ?? []}
-        onUnlink={unlinkElement}
-        containers={editContainerOptions}
-        memberEditing={memberEditing}
+        controller={drafts.element}
+        onClose={() => { setEditingElement(null); setInsertIndex(null); setInsertParentId(null); }}
+        onCommitted={id => { if (elementDraft.mode === "add") followNewElement(id); }}
       />
       <ConnectionPopover
-        open={connCell !== null}
+        controller={drafts.connection}
         onClose={closeConnCell}
-        source={connCell ? n2Data?.findElement(connCell.sourceId) ?? null : null}
-        target={connCell ? n2Data?.findElement(connCell.targetId) ?? null : null}
-        connections={
-          connCell
-            ? (n2Data
-                ?.findElement(connCell.sourceId)
-                ?.conn.filter((c) => c.targetElementId === connCell.targetId)
-                .map((c) => ({ outputName: c.outputName, inputName: c.inputName })) ?? [])
-            : []
-        }
-        onAdd={(out, inp) => connCell && addConnectionAutoVars(connCell.sourceId, connCell.targetId, out, inp)}
-        onRemove={(out, inp) => connCell && removeConnection(connCell.sourceId, connCell.targetId, out, inp)}
         anchorX={connCell?.x ?? 0}
         anchorY={connCell?.y ?? 0}
       />
@@ -2819,14 +2771,7 @@ function EditorCanvas() {
           </div>
         );
       })()}
-      <ProcessModal
-        open={editingProcess !== null}
-        onClose={closeProcessEditor}
-        onUpdate={updateProcess}
-        onDelete={removeProcess}
-        initialValues={editingProcess ?? undefined}
-        elements={allElementEntries.map(({ el }) => el)}
-      />
+      <ProcessModal controller={drafts.process} onClose={closeProcessEditor} />
       {toolMode === "select" && editingElement === null && (
         <SelectionBar
           disabled={!editorState.enabled}

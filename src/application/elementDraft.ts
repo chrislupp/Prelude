@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { slugify } from "../utils/elementNaming";
+import { CONTAINER_TYPES, walkElements } from "../utils/elementTree";
+import { draftSession, initialMeta, elements, resolveElement, exact, string, kind, bool } from "./editorDraft";
+import type { DraftController, DraftDependencies, DraftMeta } from "./editorDraft";
+
+export const ELEMENT_TYPES = [
+  { value: "explicit", label: "Explicit Discipline" }, { value: "implicit", label: "Implicit Discipline" },
+  { value: "solver", label: "Solver" }, { value: "driver", label: "Driver" },
+  { value: "datablock", label: "Datablock" }, { value: "group", label: "Group" }, { value: "partition", label: "Partition" },
+] as const;
+export type ElementKind = typeof ELEMENT_TYPES[number]["value"];
+export interface DraftItem { id: string; name: string }
+export interface ElementDraftSnapshot extends DraftMeta {
+  mode: "add" | "edit";
+  elementId: string | null;
+  values: { name: string; id: string; type: string; inputs: string[]; outputs: string[]; parentId: string | null };
+  idManuallyEdited: boolean;
+  inputText: string; outputText: string; memberToAdd: string;
+  linkedType: DraftItem | null;
+  legalKinds: ElementKind[];
+  parents: DraftItem[]; members: DraftItem[]; addableMembers: DraftItem[];
+  supportsIO: boolean; isContainer: boolean;
+  fieldErrors: Partial<Record<"name" | "id" | "type" | "parentId" | "document", string>>;
+  canCommit: boolean;
+}
+export type ElementDraftCommand =
+  | { kind: "setName" | "setId" | "setInputText" | "setOutputText" | "setMemberToAdd"; value: string }
+  | { kind: "setKind"; value: ElementKind }
+  | { kind: "setParent"; parentId: string | null }
+  | { kind: "addPort" | "removePort"; side: "input" | "output"; name: string }
+  | { kind: "moveMember"; memberId: string; intoContainer: boolean }
+  | { kind: "unlink" | "commit" | "cancel" };
+export type ElementDraftTarget = { elementId: string } | { index?: number; parentId?: string | null };
+export interface ElementDraftController extends DraftController<ElementDraftSnapshot, ElementDraftCommand> {
+  begin(target: ElementDraftTarget): boolean;
+}
+export const isElementDraftCommand = (command: unknown) => {
+  const k = (command as { kind?: string } | null)?.kind;
+  if (["unlink", "commit", "cancel"].includes(k ?? "")) return exact(command, { kind: kind(k!) });
+  if (["setName", "setId", "setInputText", "setOutputText", "setMemberToAdd"].includes(k ?? "")) return exact(command, { kind: kind(k!), value: string });
+  if (k === "setKind") return exact(command, { kind: kind(k), value: kind(...ELEMENT_TYPES.map(t => t.value)) });
+  if (k === "setParent") return exact(command, { kind: kind(k), parentId: v => v === null || string(v) });
+  if (k === "addPort" || k === "removePort") return exact(command, { kind: kind(k), side: kind("input", "output"), name: string });
+  return k === "moveMember" && exact(command, { kind: kind(k), memberId: string, intoContainer: bool });
+};
+const empty = (): ElementDraftSnapshot => ({ ...initialMeta(), mode: "add", elementId: null,
+  values: { name: "", id: "", type: "explicit", inputs: [], outputs: [], parentId: null },
+  idManuallyEdited: false, inputText: "", outputText: "", memberToAdd: "", linkedType: null,
+  legalKinds: [], parents: [], members: [], addableMembers: [], supportsIO: true, isContainer: false, fieldErrors: {}, canCommit: false,
+});
+const uniqueId = (base: string, ids: string[]) => {
+  let result = base; let n = 2;
+  while (ids.includes(result)) result = `${base}_${n++}`;
+  return result;
+};
+export function createElementDraft(deps: DraftDependencies): ElementDraftController {
+  let insertion: { index?: number; parentId?: string | null } = {};
+  const derive = (s: ElementDraftSnapshot) => {
+    const rows = elements(deps);
+    const self = s.elementId ? resolveElement(deps, s.elementId)?.el : null;
+    const excluded = new Set(self ? [self.id, ...walkElements(self.children).map(r => r.el.id)] : []);
+    s.parents = rows.filter(r => CONTAINER_TYPES.has(r.el.type) && !excluded.has(r.el.id) && resolveElement(deps, r.el.id)).map(r => ({ id: r.el.id, name: r.el.name }));
+    s.members = self?.children.map(el => ({ id: el.id, name: el.name })) ?? [];
+    // Follow only unambiguous current parents; malformed duplicate IDs cannot make a loop.
+    const ancestors = new Set<string>();
+    let parent = s.elementId ? resolveElement(deps, s.elementId)?.parentId : null;
+    while (parent && !ancestors.has(parent)) { ancestors.add(parent); parent = resolveElement(deps, parent)?.parentId; }
+    s.addableMembers = rows.filter(r => !excluded.has(r.el.id) && !ancestors.has(r.el.id) && resolveElement(deps, r.el.id)).map(r => ({ id: r.el.id, name: r.el.name }));
+    s.isContainer = !!self && CONTAINER_TYPES.has(self.type);
+    s.legalKinds = ELEMENT_TYPES.map(t => t.value).filter(t => (!self?.children.length || CONTAINER_TYPES.has(t)) && (!self?.templateId || t === self.type));
+    s.supportsIO = !CONTAINER_TYPES.has(s.values.type);
+    s.linkedType = self?.templateId ? { id: self.templateId, name: deps.getCurrentModel()?.templates.find(t => t.id === self.templateId)?.name ?? self.templateId } : null;
+    const errors: ElementDraftSnapshot["fieldErrors"] = {};
+    if (!s.values.name.trim()) errors.name = "Enter an element name";
+    if (!s.values.id.trim()) errors.id = "Enter an element ID";
+    else if (rows.some(r => r.el.id === s.values.id.trim() && r.el !== self)) errors.id = "An element with this ID already exists";
+    if (!s.legalKinds.includes(s.values.type as ElementKind)) errors.type = "A populated container must remain a group or partition";
+    if (s.values.parentId !== null && !s.parents.some(p => p.id === s.values.parentId)) errors.parentId = "Choose an available parent container";
+    if (s.stale) errors.document = "The document changed. Close and reopen this form.";
+    s.fieldErrors = errors; s.canCommit = s.open && !s.stale && Object.keys(errors).length === 0;
+  };
+  const session = draftSession<ElementDraftSnapshot, ElementDraftCommand>(empty(), deps, derive, isElementDraftCommand, (s, c) => {
+    const v = s.values;
+    switch (c.kind) {
+      case "setName": v.name = c.value; if (!s.idManuallyEdited) v.id = uniqueId(slugify(c.value), elements(deps).map(r => r.el.id)); break;
+      case "setId": v.id = c.value; s.idManuallyEdited = true; break;
+      case "setKind": if (s.linkedType || !s.legalKinds.includes(c.value)) return { status: "invalid" }; v.type = c.value; break;
+      case "setParent": if (c.parentId !== null && !s.parents.some(p => p.id === c.parentId)) return { status: "invalid" }; v.parentId = c.parentId; break;
+      case "setInputText": if (s.linkedType || !s.supportsIO) return { status: "invalid" }; s.inputText = c.value; break;
+      case "setOutputText": if (s.linkedType || !s.supportsIO) return { status: "invalid" }; s.outputText = c.value; break;
+      case "setMemberToAdd": s.memberToAdd = c.value; break;
+      case "addPort": case "removePort": {
+        if (s.linkedType || !s.supportsIO) return { status: "invalid" };
+        const key = c.side === "input" ? "inputs" : "outputs";
+        const name = c.name.trim();
+        v[key] = c.kind === "removePort" ? v[key].filter(p => p !== c.name) : name && !v[key].includes(name) ? [...v[key], name] : v[key];
+        if (c.kind === "addPort") { if (c.side === "input") s.inputText = ""; else s.outputText = ""; }
+        break;
+      }
+      case "unlink":
+        if (!s.elementId || !s.linkedType || !resolveElement(deps, s.elementId)) return { status: "invalid" };
+        deps.unlinkElement(s.elementId); return { status: "applied", live: true };
+      case "moveMember": {
+        if (!s.isContainer || !s.elementId || !resolveElement(deps, c.memberId)) return { status: "invalid" };
+        const allowed = c.intoContainer ? s.addableMembers : s.members;
+        if (!allowed.some(m => m.id === c.memberId)) return { status: "invalid" };
+        const parent = resolveElement(deps, s.elementId)!.parentId;
+        if (!c.intoContainer && parent && !resolveElement(deps, parent)) return { status: "invalid" };
+        deps.moveElement(c.memberId, c.intoContainer ? s.elementId : parent);
+        s.memberToAdd = ""; return { status: "applied", live: true };
+      }
+      case "commit": {
+        derive(s); if (!s.canCommit) return { status: "invalid" };
+        const inputs = s.supportsIO ? [...v.inputs] : [], outputs = s.supportsIO ? [...v.outputs] : [];
+        if (s.mode === "edit") {
+          const self = s.elementId && resolveElement(deps, s.elementId);
+          if (!self) return { status: "stale" };
+          if (self.el.templateId && (v.type !== self.el.type || JSON.stringify(v.inputs) !== JSON.stringify(self.el.inputs) || JSON.stringify(v.outputs) !== JSON.stringify(self.el.outputs))) return { status: "invalid" };
+          deps.updateElementById(self.el.id, v.name.trim(), v.id.trim(), v.type, inputs, outputs, v.parentId);
+          s.elementId = v.id.trim();
+        } else {
+          const index = v.parentId === (insertion.parentId ?? null) ? insertion.index : undefined;
+          deps.addElement(v.name.trim(), v.id.trim(), v.type, index, inputs, outputs, undefined, v.parentId ?? undefined);
+          s.elementId = v.id.trim();
+        }
+        s.open = false; return { status: "applied", live: true };
+      }
+    }
+    return { status: "applied" };
+  });
+  return { ...session, begin: target => {
+    const s = empty();
+    if ("elementId" in target) {
+      const row = resolveElement(deps, target.elementId); if (!row) return false;
+      const el = row.el; s.mode = "edit"; s.elementId = el.id; s.idManuallyEdited = true;
+      s.values = { name: el.name, id: el.id, type: el.type, inputs: [...el.inputs], outputs: [...el.outputs], parentId: row.parentId };
+    } else {
+      if (target.index !== undefined && (!Number.isSafeInteger(target.index) || target.index < 0)) return false;
+      if (target.parentId && !CONTAINER_TYPES.has(resolveElement(deps, target.parentId)?.el.type ?? "")) return false;
+      insertion = { ...target }; s.values.parentId = target.parentId ?? null;
+    }
+    return session.begin(s);
+  } };
+}

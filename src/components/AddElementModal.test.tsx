@@ -2,15 +2,48 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import AddElementModal from "./AddElementModal";
 
+import { N2Data, N2Element } from "mdo-n2";
+import type { N2Template } from "mdo-n2";
+import { createElementDraft } from "../application/elementDraft";
+interface ElementValues { name: string; id: string; type: string; inputs?: string[]; outputs?: string[]; templateId?: string; parentId?: string | null }
+import { renderDraft } from "./editorDraftTestHarness";
+
 const noop = () => {};
 
-function renderModal(props: Partial<React.ComponentProps<typeof AddElementModal>> = {}) {
-  const defaultProps = { open: true, onClose: noop, onSubmit: noop, ...props };
-  return render(<AddElementModal {...defaultProps} />);
+interface FixtureProps {
+  open?: boolean; onClose?: () => void;
+  onSubmit?: (name: string, id: string, type: string, inputs: string[], outputs: string[], templateId?: string, parentId?: string | null) => void;
+  mode?: "add" | "edit"; initialValues?: ElementValues; existingIds?: string[]; templates?: N2Template[];
+  onUnlink?: (id: string) => void; containers?: { id: string; name: string }[]; defaultParentId?: string;
+  memberEditing?: { members: { id: string; name: string }[]; addable: { id: string; name: string }[]; onAdd: (id: string) => void; onRemove: (id: string) => void };
+}
+function renderModal(props: FixtureProps = {}) {
+  const model = new N2Data();
+  const initial = props.initialValues;
+  const self = initial ? new N2Element(initial.name, initial.id, initial.type) : null;
+  if (self && initial) { self.inputs = [...initial.inputs ?? []]; self.outputs = [...initial.outputs ?? []]; self.templateId = initial.templateId; model.disciplines.push(self); }
+  for (const id of props.existingIds ?? []) if (id !== self?.id) model.disciplines.push(new N2Element(id, id, "explicit"));
+  for (const c of props.containers ?? []) if (c.id !== self?.id) model.disciplines.push(new N2Element(c.name, c.id, "group"));
+  if (props.memberEditing && self) {
+    self.children = props.memberEditing.members.map(m => new N2Element(m.name, m.id, "explicit"));
+    model.disciplines.push(...props.memberEditing.addable.map(m => new N2Element(m.name, m.id, "explicit")));
+  }
+  model.templates = props.templates ?? [];
+  return renderDraft(model, deps => {
+    const submit = props.onSubmit ?? noop;
+    const controller = createElementDraft({ ...deps,
+      addElement: (name, id, type, index, inputs = [], outputs = [], template, parent) => { deps.addElement(name, id, type, index, inputs, outputs, template, parent); submit(name, id, type, inputs, outputs, undefined, parent ?? null); },
+      updateElementById: (target, name, id, type, inputs = [], outputs = [], parent) => { const templateId = deps.getCurrentModel()?.findElement(target)?.templateId; deps.updateElementById(target, name, id, type, inputs, outputs, parent); submit(name, id, type, inputs, outputs, templateId, parent); },
+      unlinkElement: id => { deps.unlinkElement(id); props.onUnlink?.(id); },
+      moveElement: (id, parent) => { deps.moveElement(id, parent); if (parent === self?.id) props.memberEditing?.onAdd(id); else props.memberEditing?.onRemove(id); },
+    });
+    if (props.open !== false) controller.begin(props.mode === "edit" && self ? { elementId: self.id } : { parentId: props.defaultParentId });
+    return <AddElementModal controller={controller} onClose={props.onClose ?? noop} />;
+  });
 }
 
 describe("AddElementModal", () => {
@@ -529,7 +562,7 @@ describe("AddElementModal", () => {
       expect(addBtn).toBeEnabled();
       await userEvent.click(addBtn);
       expect(onAdd).toHaveBeenCalledWith("prop");
-      expect((screen.getByTestId("member-add-select") as HTMLSelectElement).value).toBe("");
+      expect(screen.queryByTestId("member-add-select")).not.toBeInTheDocument();
     });
 
     it("shows the empty hint when the container has no members", () => {

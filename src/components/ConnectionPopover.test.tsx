@@ -2,11 +2,14 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { N2Element } from "mdo-n2";
+import { N2Data, N2Element } from "mdo-n2";
 import ConnectionPopover, { isDriverLike } from "./ConnectionPopover";
 import type { PairConnection } from "./ConnectionPopover";
+
+import { createConnectionDraft } from "../application/connectionDraft";
+import { renderDraft } from "./editorDraftTestHarness";
 
 function makeElements() {
   const source = new N2Element("Aerodynamics", "aero", "explicit");
@@ -18,7 +21,7 @@ function makeElements() {
   return { source, target };
 }
 
-function renderPopover(overrides: Partial<Parameters<typeof ConnectionPopover>[0]> = {}) {
+function renderPopover(overrides: Partial<{ open: boolean; onClose: () => void; source: N2Element | null; target: N2Element | null; connections: PairConnection[]; onAdd: (out: string, inp: string) => void; onRemove: (out: string, inp: string) => void; anchorX: number; anchorY: number }> = {}) {
   const { source, target } = makeElements();
   const props = {
     open: true,
@@ -32,7 +35,17 @@ function renderPopover(overrides: Partial<Parameters<typeof ConnectionPopover>[0
     anchorY: 100,
     ...overrides,
   };
-  render(<ConnectionPopover {...props} />);
+  const model = new N2Data();
+  model.disciplines = [props.source, props.target].filter((el): el is N2Element => el !== null);
+  props.connections.forEach(c => props.source?.addConnection(props.target!.id, c.outputName, c.inputName));
+  renderDraft(model, deps => {
+    const controller = createConnectionDraft({ ...deps,
+      addConnectionAutoVars: (src, tgt, out, inp) => { deps.addConnectionAutoVars(src, tgt, out, inp); props.onAdd(out, inp); },
+      removeConnections: (src, pairs) => { deps.removeConnections(src, pairs); pairs.forEach(p => props.onRemove(p.outputName, p.inputName)); },
+    });
+    if (props.open && props.source && props.target) controller.begin(props.source.id, props.target.id);
+    return <ConnectionPopover controller={controller} onClose={props.onClose} anchorX={props.anchorX} anchorY={props.anchorY} />;
+  });
   return props;
 }
 
