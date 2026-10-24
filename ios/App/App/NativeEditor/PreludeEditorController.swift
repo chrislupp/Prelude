@@ -2,6 +2,20 @@
 // Copyright 2026 Christopher Lupp
 import UIKit
 
+/// Presentation styling only; shared by the existing diagram controls and forms.
+@MainActor enum EditorAppearance {
+    static func floatingEffect() -> UIVisualEffect {
+        if #available(iOS 26.0, *) { return UIGlassEffect(style: .regular) }
+        return UIBlurEffect(style: .systemChromeMaterial)
+    }
+    static func closeConfiguration() -> UIButton.Configuration {
+        var config = UIButton.Configuration.gray()
+        config.cornerStyle = .capsule; config.baseForegroundColor = .secondaryLabel
+        config.image = UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold))
+        return config
+    }
+}
+
 private final class EditorPassthroughView: UIView {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
@@ -12,18 +26,18 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     private(set) var state: EditorState
     var send: (([String: Any]) -> String?)?
     var geometryChanged: (([String: Double]) -> Void)?
-    private let palette = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
-    private let secondaryPalette = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+    private let palette = UIVisualEffectView(effect: EditorAppearance.floatingEffect())
+    private let secondaryPalette = UIVisualEffectView(effect: EditorAppearance.floatingEffect())
     private let paletteStack = UIStackView(), secondaryStack = UIStackView()
-    private let zoomBar = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+    private let zoomBar = UIVisualEffectView(effect: EditorAppearance.floatingEffect())
     private let zoomStack = UIStackView()
-    private let contextBar = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+    private let contextBar = UIVisualEffectView(effect: EditorAppearance.floatingEffect())
     private let contextScroll = UIScrollView(), contextStack = UIStackView(), contextActions = UIStackView()
-    private let saveNotice = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+    private let saveNotice = UIVisualEffectView(effect: EditorAppearance.floatingEffect())
     private let saveNoticeLabel = UILabel()
     private var pendingSave = false
     private var saveNoticeDismissal: DispatchWorkItem?
-    private let exportPanel = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial)), exportStack = UIStackView()
+    private let exportPanel = UIVisualEffectView(effect: EditorAppearance.floatingEffect()), exportStack = UIStackView()
     private var exportFields: [UITextField] = []
     private let table = UITableView(frame: .zero, style: .insetGrouped)
     private var anchorButtons: [String: UIButton] = [:]
@@ -54,25 +68,25 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         super.viewDidLoad()
         leaders.fillColor = UIColor.clear.cgColor; leaders.strokeColor = UIColor.secondaryLabel.cgColor; leaders.lineWidth = 1; leaders.lineDashPattern = [3, 3]; view.layer.addSublayer(leaders)
         for (background, stack) in [(palette, paletteStack), (secondaryPalette, secondaryStack), (zoomBar, zoomStack)] {
-            background.layer.cornerRadius = 18; background.clipsToBounds = true
+            background.layer.cornerRadius = 26; background.layer.cornerCurve = .continuous; background.clipsToBounds = true
             view.addSubview(background); background.contentView.addSubview(stack)
             stack.axis = background === zoomBar ? .horizontal : .vertical; stack.spacing = 2
         }
         palette.accessibilityIdentifier = "native-editor-palette"
         secondaryPalette.accessibilityIdentifier = "native-editor-secondary-palette"
         zoomBar.accessibilityIdentifier = "native-editor-zoom"
-        view.addSubview(contextBar); contextBar.layer.cornerRadius = 16; contextBar.clipsToBounds = true
+        view.addSubview(contextBar); contextBar.layer.cornerRadius = 26; contextBar.layer.cornerCurve = .continuous; contextBar.clipsToBounds = true
         contextBar.contentView.addSubview(contextScroll); contextScroll.addSubview(contextStack); contextBar.contentView.addSubview(contextActions)
         contextActions.axis = .horizontal; contextActions.spacing = 6; contextActions.alignment = .center
         contextStack.axis = .horizontal; contextStack.spacing = 8; contextStack.alignment = .center
         contextScroll.showsHorizontalScrollIndicator = false
         contextBar.accessibilityIdentifier = "native-editor-context"
-        exportPanel.layer.cornerRadius = 18; exportPanel.clipsToBounds = true; view.addSubview(exportPanel); exportPanel.contentView.addSubview(exportStack)
+        exportPanel.layer.cornerRadius = 26; exportPanel.layer.cornerCurve = .continuous; exportPanel.clipsToBounds = true; view.addSubview(exportPanel); exportPanel.contentView.addSubview(exportStack)
         exportPanel.accessibilityIdentifier = "native-editor-export"; exportStack.axis = .vertical; exportStack.spacing = 8
-        view.addSubview(table); table.layer.cornerRadius = 16; table.clipsToBounds = true
+        view.addSubview(table); table.layer.cornerRadius = 22; table.layer.cornerCurve = .continuous; table.clipsToBounds = true
         search.delegate = self; search.placeholder = "Search elements and groups"; search.accessibilityIdentifier = "native-editor-search"
         table.dataSource = self; table.delegate = self; table.accessibilityIdentifier = "native-editor-panel"
-        saveNotice.isUserInteractionEnabled = false; saveNotice.layer.cornerRadius = 12; saveNotice.clipsToBounds = true
+        saveNotice.isUserInteractionEnabled = false; saveNotice.layer.cornerRadius = 20; saveNotice.layer.cornerCurve = .continuous; saveNotice.clipsToBounds = true
         saveNoticeLabel.font = .preferredFont(forTextStyle: .subheadline); saveNoticeLabel.adjustsFontForContentSizeCategory = true; saveNoticeLabel.numberOfLines = 0; saveNoticeLabel.textAlignment = .center
         saveNoticeLabel.accessibilityIdentifier = "native-editor-save-status"
         saveNotice.contentView.addSubview(saveNoticeLabel); saveNotice.isHidden = true; view.addSubview(saveNotice)
@@ -227,7 +241,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         guard ["Edit Mode", "Edit Connections", "Edit Processes", "Save", "Save changes", "Save As…"].contains(title) else { return nil }
         return UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { _ in
             UIColor.label.setStroke(); UIColor.label.setFill()
-            let path = UIBezierPath(); path.lineWidth = 2; path.lineJoinStyle = .round; path.lineCapStyle = .round
+            let path = UIBezierPath(); path.lineWidth = 1.8; path.lineJoinStyle = .round; path.lineCapStyle = .round
             if title.hasPrefix("Save") {
                 // Match the familiar floppy-disk Save pictogram used by the React toolbar.
                 path.move(to: CGPoint(x: 5, y: 3)); path.addLine(to: CGPoint(x: 17, y: 3)); path.addLine(to: CGPoint(x: 21, y: 7)); path.addLine(to: CGPoint(x: 21, y: 19))
@@ -243,15 +257,15 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         }.withRenderingMode(.alwaysTemplate)
     }
     private func icon(_ title: String, _ symbol: String, enabled: Bool = true, selected: Bool = false, run: @escaping () -> Void) -> UIButton {
-        let b = UIButton(type: .system); var config = UIButton.Configuration.plain(); config.image = toolbarImage(title) ?? UIImage(systemName: symbol); config.baseForegroundColor = selected ? .systemBlue : .label
-        config.background.backgroundColor = selected ? UIColor.systemBlue.withAlphaComponent(0.14) : .clear; config.background.cornerRadius = 10
+        let b = UIButton(type: .system); var config = UIButton.Configuration.plain(); config.image = toolbarImage(title) ?? UIImage(systemName: symbol); config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular); config.baseForegroundColor = selected ? .tintColor : .label
+        config.background.backgroundColor = selected ? .tertiarySystemFill : .clear; config.cornerStyle = .capsule; config.background.cornerRadius = 22
         b.configuration = config; b.accessibilityLabel = title; b.accessibilityIdentifier = "native-editor-" + title; b.isEnabled = enabled
         if selected { b.accessibilityTraits.insert(.selected) }
         b.widthAnchor.constraint(equalToConstant: 44).isActive = true; b.heightAnchor.constraint(equalToConstant: 44).isActive = true
         b.addAction(UIAction { _ in run() }, for: .touchUpInside); return b
     }
-    private func chip(_ title: String, enabled: Bool = true, run: @escaping () -> Void) -> UIButton {
-        let b = UIButton(type: .system); var c = UIButton.Configuration.tinted(); c.title = title; c.cornerStyle = .medium; c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in var result = incoming; result.font = UIFont.preferredFont(forTextStyle: .subheadline); return result }; c.titleLineBreakMode = .byTruncatingTail; c.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8); b.configuration = c; b.isEnabled = enabled; b.accessibilityLabel = title; b.accessibilityIdentifier = "native-editor-action-" + title; b.widthAnchor.constraint(lessThanOrEqualToConstant: 180).isActive = true; b.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+    private func chip(_ title: String, enabled: Bool = true, prominent: Bool = false, run: @escaping () -> Void) -> UIButton {
+        let b = UIButton(type: .system); var c = prominent ? UIButton.Configuration.filled() : UIButton.Configuration.gray(); c.title = title; c.cornerStyle = .capsule; if !prominent { c.baseForegroundColor = .label }; c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in var result = incoming; result.font = UIFont.preferredFont(forTextStyle: .subheadline); return result }; c.titleLineBreakMode = .byTruncatingTail; c.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8); b.configuration = c; b.isEnabled = enabled; b.accessibilityLabel = title; b.accessibilityIdentifier = "native-editor-action-" + title; b.widthAnchor.constraint(lessThanOrEqualToConstant: 180).isActive = true; b.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         b.addAction(UIAction { _ in run() }, for: .touchUpInside); return b
     }
     private func rebuild() {
@@ -328,7 +342,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     }
     private func rebuildContext() {
         let e = state.editor
-        func text(_ value: String) { let label = UILabel(); label.text = value; label.numberOfLines = 2; label.font = .preferredFont(forTextStyle: .caption1); label.widthAnchor.constraint(lessThanOrEqualToConstant: max(100, safeBounds.width - 96)).isActive = true; label.adjustsFontForContentSizeCategory = true; contextStack.addArrangedSubview(label) }
+        func text(_ value: String) { let label = UILabel(); label.text = value; label.numberOfLines = 2; label.font = .preferredFont(forTextStyle: .caption1); label.textColor = .secondaryLabel; label.widthAnchor.constraint(lessThanOrEqualToConstant: max(100, safeBounds.width - 96)).isActive = true; label.adjustsFontForContentSizeCategory = true; contextStack.addArrangedSubview(label) }
         guard state.tools.insertion == nil, state.tools.deletion == nil, state.tools.group == nil, !e.modal else { return }
         if e.mode == "select" {
             if e.selection.isEmpty { text("Tap an element to edit · Long-press to select") }
@@ -350,7 +364,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
                 let arrowsLabel = UILabel(); arrowsLabel.text = "Arrows"; arrowsLabel.setContentCompressionResistancePriority(.required, for: .horizontal); arrowsLabel.font = .preferredFont(forTextStyle: .caption1); contextActions.addArrangedSubview(arrowsLabel)
                 let toggle = UISwitch(); toggle.transform = CGAffineTransform(scaleX: 0.85, y: 0.85); toggle.isOn = draft.arrowheads; toggle.isEnabled = enabled; toggle.accessibilityLabel = "Process arrowheads"
                 toggle.addAction(UIAction { [weak self, weak toggle] _ in self?.editor(["kind": "setProcessArrowheads", "value": toggle?.isOn == true]) }, for: .valueChanged); contextActions.addArrangedSubview(toggle)
-                contextActions.addArrangedSubview(chip("Add process", enabled: enabled && draft.canCommit) { [weak self] in self?.editor(["kind": "commitProcess"]) })
+                contextActions.addArrangedSubview(chip("Add process", enabled: enabled && draft.canCommit, prominent: true) { [weak self] in self?.editor(["kind": "commitProcess"]) })
                 contextActions.addArrangedSubview(chip("Cancel", enabled: enabled) { [weak self] in self?.editor(["kind": "cancelProcess"]) })
             }
         } else if e.mode == "connections" { text("Tap a cell to connect row → column") }
@@ -368,7 +382,13 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
                 button.addAction(UIAction { [weak self] _ in self?.perform(["kind": "canvasAction", "id": id]) }, for: .touchUpInside)
                 view.insertSubview(button, belowSubview: palette); anchorButtons[id] = button
             }
-            var config = UIButton.Configuration.filled(); config.cornerStyle = .capsule; config.baseBackgroundColor = anchor.kind == "delete" ? .systemRed : .systemBlue
+            var config: UIButton.Configuration
+            if #available(iOS 26.0, *) { config = .glass() } else { config = .gray() }
+            button.role = anchor.kind == "delete" ? .destructive : .normal
+            config.cornerStyle = .capsule; config.baseForegroundColor = anchor.kind == "delete" ? .systemRed : .tintColor
+            config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)
+            let foreground: UIColor = enabled ? (anchor.kind == "delete" ? .systemRed : .label) : .tertiaryLabel
+            config.imageColorTransformer = UIConfigurationColorTransformer { _ in foreground }
             config.image = UIImage(systemName: ["insert": "plus", "delete": "xmark", "saveGroup": "bookmark", "collapse": anchor.label.hasPrefix("Expand") ? "chevron.right" : "chevron.left"][anchor.kind]!)
             config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8); button.configuration = config; button.accessibilityLabel = anchor.label
             let center = point(anchor.x, anchor.y)
@@ -520,7 +540,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
 
         if let error = message ?? x.error { let l = label(error); l.numberOfLines = 0; l.textColor = .systemRed; exportStack.addArrangedSubview(l) }
         if !x.available { let l = label("Add an element before exporting"); l.numberOfLines = 0; exportStack.addArrangedSubview(l) }
-        row([icon("Center horizontally", "align.horizontal.center", enabled: ready) { [weak self] in self?.perform(["kind": "alignH"]) }, icon("Center vertically", "align.vertical.center", enabled: ready) { [weak self] in self?.perform(["kind": "alignV"]) }, UIView(), chip("Cancel", enabled: enabled) { [weak self] in self?.editor(["kind": "setMode", "mode": "pan"]) }, chip(x.busy ? "Exporting…" : "Export", enabled: ready) { [weak self] in self?.view.endEditing(true); self?.perform(["kind": "export"]) }])
+        row([icon("Center horizontally", "align.horizontal.center", enabled: ready) { [weak self] in self?.perform(["kind": "alignH"]) }, icon("Center vertically", "align.vertical.center", enabled: ready) { [weak self] in self?.perform(["kind": "alignV"]) }, UIView(), chip("Cancel", enabled: enabled) { [weak self] in self?.editor(["kind": "setMode", "mode": "pan"]) }, chip(x.busy ? "Exporting…" : "Export", enabled: ready, prominent: true) { [weak self] in self?.view.endEditing(true); self?.perform(["kind": "export"]) }])
     }
     private func choose(_ title: String, choices: [(String, Bool, () -> Void)]) {
         guard presentedViewController == nil else { return }
@@ -597,11 +617,11 @@ private final class EditorInspectionCard: UIVisualEffectView {
     private(set) var dragging = false
     private var pinned = false, origin = CGPoint.zero
     init() {
-        super.init(effect: UIBlurEffect(style: .systemChromeMaterial)); layer.cornerRadius = 12; clipsToBounds = true
+        super.init(effect: UIBlurEffect(style: .systemMaterial)); layer.cornerRadius = 20; layer.cornerCurve = .continuous; clipsToBounds = true
         heading.font = .preferredFont(forTextStyle: .subheadline); heading.numberOfLines = 0
-        detail.font = .monospacedSystemFont(ofSize: 12, weight: .regular); detail.numberOfLines = 0
+        detail.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .monospacedSystemFont(ofSize: 12, weight: .regular)); detail.textColor = .secondaryLabel; detail.numberOfLines = 0
         for label in [heading, detail] { label.adjustsFontForContentSizeCategory = true }; contentView.addSubview(heading); contentView.addSubview(detailScroll); detailScroll.addSubview(detail)
-        closeButton.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal); closeButton.accessibilityLabel = "Close connection inspection"
+        closeButton.configuration = EditorAppearance.closeConfiguration(); closeButton.accessibilityLabel = "Close connection inspection"
         closeButton.addAction(UIAction { [weak self] _ in self?.close?() }, for: .touchUpInside); contentView.addSubview(closeButton)
         let pan = UIPanGestureRecognizer(target: self, action: #selector(drag(_:))); heading.isUserInteractionEnabled = true; heading.addGestureRecognizer(pan)
         detail.isUserInteractionEnabled = true; detail.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(pinCard)))

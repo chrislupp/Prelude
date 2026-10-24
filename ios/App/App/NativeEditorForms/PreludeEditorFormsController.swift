@@ -26,7 +26,7 @@ final class PreludeEditorFormsController: UIViewController, UITextFieldDelegate 
         outside.addAction(UIAction { [weak self] _ in self?.perform(["kind": "cancel"]) }, for: .touchUpInside)
         view.addSubview(outside); outside.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([outside.leadingAnchor.constraint(equalTo: view.leadingAnchor), outside.trailingAnchor.constraint(equalTo: view.trailingAnchor), outside.topAnchor.constraint(equalTo: view.topAnchor), outside.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
-        panel.backgroundColor = .systemBackground; panel.layer.cornerRadius = 18; panel.clipsToBounds = true
+        panel.backgroundColor = .systemBackground; panel.layer.cornerRadius = 26; panel.layer.cornerCurve = .continuous; panel.clipsToBounds = true
         panel.accessibilityIdentifier = "prelude.forms.sheet"
         view.addSubview(panel); panel.translatesAutoresizingMaskIntoConstraints = false
         let safe = view.safeAreaLayoutGuide
@@ -140,8 +140,9 @@ final class PreludeEditorFormsController: UIViewController, UITextFieldDelegate 
         l.setContentCompressionResistancePriority(.required, for: .vertical); return l
     }
     @discardableResult private func button(_ title: String, id: String, enabled: Bool = true, destructive: Bool = false, action: @escaping () -> Void) -> UIButton {
-        let b = UIButton(type: .system); var c = UIButton.Configuration.tinted(); c.title = title; c.baseForegroundColor = destructive ? .systemRed : .tintColor; c.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12); b.configuration = c
+        let b = UIButton(type: .system); var c = id == "save" ? UIButton.Configuration.filled() : UIButton.Configuration.gray(); c.cornerStyle = .capsule; c.title = title; if id != "save" { c.baseForegroundColor = destructive ? .systemRed : .label }; c.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12); b.configuration = c
         b.titleLabel?.numberOfLines = 0; b.titleLabel?.lineBreakMode = .byWordWrapping; b.titleLabel?.adjustsFontForContentSizeCategory = true; b.titleLabel?.font = .preferredFont(forTextStyle: .body)
+        b.role = destructive ? .destructive : .normal
         b.accessibilityIdentifier = "prelude.forms." + id; b.accessibilityLabel = title; b.isEnabled = enabled; b.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         // A delayed callback from removed controls may not apply to a replacement revision.
         let revision = state.draft.draftRevision, draftId = state.draft.draftId
@@ -182,7 +183,7 @@ final class PreludeEditorFormsController: UIViewController, UITextFieldDelegate 
         if state.form == "connection" {
             titleLabel.text = "\(state.draft.source?.name ?? "Source") → \(state.draft.target?.name ?? "Target")"; titleLabel.font = .preferredFont(forTextStyle: .headline)
             let close = button("Close", id: "cancel") { [weak self] in self?.perform(["kind": "cancel"]) }
-            close.configuration = .plain(); close.setTitle(nil, for: .normal); close.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal); close.widthAnchor.constraint(equalToConstant: 44).isActive = true
+            close.configuration = EditorAppearance.closeConfiguration(); close.widthAnchor.constraint(equalToConstant: 44).isActive = true
             stack.removeArrangedSubview(titleLabel); stack.removeArrangedSubview(close)
             let header = UIStackView(arrangedSubviews: [titleLabel, close]); header.axis = .horizontal; header.spacing = 8; header.alignment = .center; stack.addArrangedSubview(header)
         } else { button("Cancel", id: "cancel") { [weak self] in self?.perform(["kind": "cancel"]) } }
@@ -240,7 +241,7 @@ final class PreludeEditorFormsController: UIViewController, UITextFieldDelegate 
     }
     private func renderConnection() {
         let s = state.draft
-        let hint = label("Tap ports to connect · Tap a wire to disconnect"); hint.font = .preferredFont(forTextStyle: .caption1); stack.addArrangedSubview(hint)
+        let hint = label("Tap ports to connect · Tap a wire to disconnect"); hint.font = .preferredFont(forTextStyle: .caption1); hint.textColor = .secondaryLabel; stack.addArrangedSubview(hint)
         let bay = EditorPatchBay()
         bay.accessibilityIdentifier = "prelude.forms.patch-bay"
         func ports(_ side: String) -> [(String, UIButton)] {
@@ -251,7 +252,7 @@ final class PreludeEditorFormsController: UIViewController, UITextFieldDelegate 
             }
             return (side == "out" ? s.outputs ?? [] : s.inputs ?? []).map { port in
                 let b = button(port.name, id: "\(side).\(port.name)") { [weak self] in self?.perform(["kind": "selectPort", "side": side, "name": port.name]) }
-                if port.armed { b.configuration?.baseBackgroundColor = .systemBlue; b.configuration?.baseForegroundColor = .systemBlue; b.accessibilityTraits.insert(.selected) }
+                if port.armed { b.configuration?.baseBackgroundColor = .tertiarySystemFill; b.configuration?.baseForegroundColor = .tintColor; b.accessibilityTraits.insert(.selected) }
                 if port.undeclared { b.tintColor = .systemRed }
                 b.accessibilityLabel = "\(side == "out" ? "Output" : "Input") \(port.name), \(port.wireCount) connections"
                 stack.removeArrangedSubview(b); b.removeFromSuperview(); return (port.name, b)

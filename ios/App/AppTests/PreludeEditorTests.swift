@@ -44,6 +44,7 @@ import WebKit
         let host = UIViewController(), window = try show(host)
         defer { controller.invalidate(); window.isHidden = true; window.rootViewController = nil }
         host.addChild(controller); host.view.addSubview(controller.view); controller.didMove(toParent: host)
+        host.view.backgroundColor = .systemBackground
         for width: CGFloat in [390, 1024] {
             controller.view.frame = CGRect(x: 0, y: 0, width: width, height: 800); controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
             let top = controller.insets["top"]!, bottom = controller.insets["bottom"]!, right = controller.insets["right"]!, left = controller.insets["left"]!
@@ -55,6 +56,11 @@ import WebKit
             XCTAssertLessThan(panel.frame.height, controller.view.bounds.height * 0.65)
             XCTAssertNil(find(controller.view, "native-editor-modes"))
             capture(controller.view, "Floating native controls width \(width)")
+            host.overrideUserInterfaceStyle = .dark
+            controller.overrideUserInterfaceStyle = .dark
+            controller.view.layoutIfNeeded(); capture(controller.view, "Floating native controls dark width \(width)")
+            controller.overrideUserInterfaceStyle = .unspecified
+            host.overrideUserInterfaceStyle = .unspecified
         }
         controller.perform(["kind": "captureView"]); controller.perform(["kind": "captureView"]); XCTAssertEqual(count, 1)
         controller.complete("one", EditorResult(status: "stale", error: nil, state: controller.state))
@@ -214,6 +220,7 @@ import WebKit
         for format in ["svg", "pdf"] {
             editor.perform(["kind": "exportFormat", "format": format])
             try await until("Export format ready") { editor.state.exporting.format == format && editor.acceptsCommand }
+            content.view.layoutIfNeeded()
             let exportButton = try XCTUnwrap(find(editor.view, "native-editor-action-Export") as? UIButton)
             XCTAssertTrue(exportButton.isEnabled)
             let center = exportButton.convert(CGPoint(x: exportButton.bounds.midX, y: exportButton.bounds.midY), to: content.view)
