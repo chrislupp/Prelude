@@ -61,6 +61,30 @@ function deferred() {
 }
 
 describe("editor controller", () => {
+  it("publishes camera readouts without invalidating otherwise current commands", async () => {
+    const { service, adapter } = setup();
+    const intent = service.intent({ kind: "setMode", mode: "select" });
+    const before = service.getSnapshot();
+    vi.spyOn(adapter, "summary").mockReturnValue({ zoom: 1.25, activeViewId: null }); service.refresh();
+    expect(service.getSnapshot()).not.toBe(before);
+    expect(service.getSnapshot().canvas.zoom).toBe(1.25);
+    expect(service.getSnapshot().stateRevision).toBe(before.stateRevision);
+    expect((await service.dispatch(intent)).status).toBe("applied");
+    expect((await service.dispatch(intent)).status).toBe("stale");
+  });
+  it("refreshes a route acknowledgment missed before the first subscriber attaches", async () => {
+    const { service, navigation } = setup();
+    await navigation.request({ kind: "route", to: "/types" });
+    service.refresh();
+    expect(service.getSnapshot().enabled).toBe(false);
+    navigation.observe({ route: "/types", key: "types", settingsOrigin: null });
+    const unsubscribe = service.subscribe(vi.fn());
+    expect(service.getSnapshot().enabled).toBe(true);
+    const intent = service.intent({ kind: "navigate", to: "settings" });
+    expect((await service.dispatch(intent)).status).toBe("applied");
+    unsubscribe();
+  });
+
   it("freezes representative wire fixtures against the exported snapshot and intent contract", () => {
     const { service } = setup();
     expect(service.getSnapshot()).toEqual(contract.snapshots.ready);

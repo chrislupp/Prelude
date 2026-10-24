@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import type { DocumentVersion } from "../application/document";
+import { useNativeTypes } from "../hooks/useNativeTypes";
+import { useTheme } from "../context/ThemeContext";
+import { validateTemplateValues } from "../application/templateValues";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigation, useNavigationGuard } from "../context/NavigationContext";
 import { useDiagram } from "../context/DiagramContext";
@@ -9,7 +13,7 @@ import type { TemplateValues } from "../components/TemplateModal";
 import TemplateCard from "../components/TemplateCard";
 import TemplateDetailModal from "../components/TemplateDetailModal";
 import ConfirmDialog from "../components/ConfirmDialog";
-import { saveTemplate } from "../utils/savedTemplates";
+import { libraryMutations } from "../application/libraryMutations";
 import TypeFilterHeader from "../components/TypeFilterHeader";
 import type { TypeTab } from "../components/TypeFilterHeader";
 import { useTemplateLibrary } from "../hooks/useTemplateLibrary";
@@ -59,8 +63,23 @@ function EmptyMessage({ title, hint, testId, children }: {
 }
 
 export default function TypeEditor() {
+  const diagram = useDiagram();
+  return <TypeEditorContent key={diagram.documentId ?? "empty"} />;
+}
+function TypeEditorContent() {
   const navigation = useNavigation();
-  const { n2Data, addTemplate, updateTemplate, removeTemplate } = useDiagram();
+  const diagram = useDiagram();
+  const { n2Data, addTemplate, updateTemplate, removeTemplate } = diagram;
+  const { appearanceMode } = useTheme();
+  const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  const busyRef = useRef(false), mounted = useRef(true);
+  const draftTarget = useRef<{ key: string; document: DocumentVersion } | null>(null);
+  const draftStillCurrent = () => {
+    if (!draftTarget.current || diagram.isDocumentCurrent(draftTarget.current.document)) return true;
+    setError("The diagram changed. Cancel and reopen this type before applying changes."); return false;
+  };
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const [addValues, setAddValues] = useState<TemplateValues>({ name: "", type: "explicit", inputs: [], outputs: [] });
   const { savedIds, refresh: refreshSaved } = useTemplateLibrary();
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<{ id: string; values: TemplateValues } | null>(null);
@@ -68,12 +87,15 @@ export default function TypeEditor() {
   const [typeTab, setTypeTab] = useState<TypeTab>("all");
   const [search, setSearch] = useState("");
   const [newTemplateId, setNewTemplateId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<N2Template | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const detail = n2Data?.templates.find(t => t.id === detailId) ?? null;
+  const setDetail = (t: N2Template | null) => setDetailId(t?.id ?? null);
+  useEffect(() => { if (showAddModal) setAddValues({ name: "", type: "explicit", inputs: [], outputs: [] }); }, [showAddModal]);
   const diagramListRef = useRef<HTMLDivElement>(null);
 
   useNavigationGuard("types", {
     revision: () => null,
-    blocked: () => !!(showAddModal || editingTemplate || confirmDelete || detail),
+    blocked: () => busyRef.current || !!(showAddModal || editingTemplate || confirmDelete || detail),
   });
 
   // Escape key navigates back to diagram (unless a modal is open)
@@ -84,7 +106,7 @@ export default function TypeEditor() {
         e.target instanceof HTMLTextAreaElement ||
         e.target instanceof HTMLSelectElement
       ) return;
-      if (showAddModal || editingTemplate || confirmDelete || detail) return;
+      if (busyRef.current || showAddModal || editingTemplate || confirmDelete || detail) return;
       // Modifier combos belong to the chords, not to the single-key shortcuts.
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "Escape") void navigation.request({ kind: "back" });
@@ -97,7 +119,7 @@ export default function TypeEditor() {
   const templates = n2Data?.templates ?? [];
   const disciplines = n2Data?.disciplines ?? [];
   const existingNames = templates.map((t) => t.name);
-  const instanceCounts = useMemo(() => countInstances(disciplines), [disciplines]);
+  const instanceCounts = useMemo(() => countInstances(disciplines), [n2Data]);
 
   const query = search.trim().toLowerCase();
   const visibleTemplates = templates.filter(
@@ -122,12 +144,13 @@ export default function TypeEditor() {
   }, [newTemplateId]);
 
   const handleAdd = (name: string, type: string, inputs: string[], outputs: string[]) => {
+    if (!draftStillCurrent()) return;
     revealNew(addTemplate(name, type, inputs, outputs));
     setShowAddModal(false);
   };
 
   const handleEdit = (name: string, type: string, inputs: string[], outputs: string[]) => {
-    if (editingTemplate) {
+    if (editingTemplate && draftStillCurrent()) {
       updateTemplate(editingTemplate.id, name, type, inputs, outputs);
       setEditingTemplate(null);
     }
@@ -143,15 +166,23 @@ export default function TypeEditor() {
   };
 
   const handleConfirmDelete = () => {
-    if (confirmDelete) {
+    if (confirmDelete && draftStillCurrent()) {
       removeTemplate(confirmDelete.id);
       setConfirmDelete(null);
     }
   };
 
   const handleSave = async (tmpl: N2Template) => {
-    await saveTemplate(tmpl);
-    refreshSaved();
+    if (busyRef.current) return;
+    const expected = diagram.getDocumentState();
+    if (!expected) return;
+    busyRef.current = true; setBusy(true); setError(null);
+    try {
+      const result = await libraryMutations.execute({ kind: "storeDiagramType", template: { id: tmpl.id, name: tmpl.name, type: tmpl.type, inputs: [...tmpl.inputs], outputs: [...tmpl.outputs] } }, () => mounted.current && diagram.isDocumentCurrent(expected));
+      if (!mounted.current) return;
+      if (result.error) setError(result.error);
+      refreshSaved();
+    } finally { busyRef.current = false; if (mounted.current) setBusy(false); }
   };
 
   const renderDiagramCard = (tmpl: N2Template) => (
@@ -189,6 +220,7 @@ export default function TypeEditor() {
         Edit
       </button>
       <button
+        disabled={busy}
         onClick={() => handleSave(tmpl)}
         title={savedIds.has(tmpl.id) ? "Update the copy in your library" : "Save this type to your library"}
         className={`${actionClass} ${
@@ -214,8 +246,54 @@ export default function TypeEditor() {
     </>
   );
 
+  const documentState = diagram.getDocumentState();
+  const draftKey = editingTemplate ? `edit:${editingTemplate.id}` : showAddModal ? "add" : confirmDelete ? `delete:${confirmDelete.id}` : null;
+  if (draftTarget.current?.key !== draftKey) draftTarget.current = draftKey && documentState ? { key: draftKey, document: { documentId: documentState.documentId, revision: documentState.revision } } : null;
+  const nativeForm = editingTemplate ? { id: editingTemplate.id, values: editingTemplate.values } : showAddModal ? { id: null, values: addValues } : null;
+  const formErrors = nativeForm ? validateTemplateValues(nativeForm.values, templates.filter(t => t.id !== nativeForm.id).map(t => t.name)) : [];
+  if (nativeForm && draftTarget.current && !diagram.isDocumentCurrent(draftTarget.current.document)) formErrors.push("The diagram changed. Cancel and reopen this type before applying changes.");
+  const native = useNativeTypes({ surfaceId: documentState?.documentId ?? "empty", document: documentState ? { documentId: documentState.documentId, revision: documentState.revision } : null, appearance: appearanceMode,
+    templates: templates.map(t => ({ id: t.id, name: t.name, type: t.type, inputs: [...t.inputs], outputs: [...t.outputs], instances: instanceCounts.get(t.id) ?? 0, saved: savedIds.has(t.id) })),
+    detailId, form: nativeForm ? { ...nativeForm, errors: formErrors } : null, deletion: confirmDelete, busy, error,
+  }, async ({ document: expected, action }) => {
+    if (!diagram.isDocumentCurrent(expected)) return { status: "stale", error: null };
+    if (busyRef.current) return { status: "blocked", error: null };
+    setError(null);
+    if (action.kind === "cancel") { setShowAddModal(false); setEditingTemplate(null); setConfirmDelete(null); setDetail(null); return { status: "cancelled", error: null }; }
+    if (action.kind === "setValues") {
+      if (!nativeForm) return { status: "stale", error: null };
+      if (editingTemplate) setEditingTemplate({ ...editingTemplate, values: action.values }); else setAddValues(action.values);
+    } else if (action.kind === "commit") {
+      if (!nativeForm) return { status: "stale", error: null };
+      if (formErrors.length) return { status: "invalid", error: formErrors.join(". ") };
+      const v = nativeForm.values;
+      if (editingTemplate) handleEdit(v.name.trim(), v.type, v.inputs, v.outputs); else handleAdd(v.name.trim(), v.type, v.inputs, v.outputs);
+    } else if (action.kind === "confirmDelete") {
+      if (!confirmDelete || !draftStillCurrent()) return { status: "stale", error: null }; handleConfirmDelete();
+    } else if (action.kind === "back") {
+      if (nativeForm || confirmDelete || detail) return { status: "blocked", error: null };
+      const status = await navigation.request({ kind: "back" });
+      return { status: status === "committed" ? "applied" : status, error: null };
+    } else if (action.kind === "add") {
+      if (nativeForm || confirmDelete) return { status: "blocked", error: null };
+      setDetail(null); setShowAddModal(true);
+    } else {
+      if (!("id" in action)) return { status: "invalid", error: null };
+      const tmpl = diagram.getCurrentModel()?.templates.find(t => t.id === action.id);
+      if (!tmpl) return { status: "stale", error: null };
+      if (nativeForm || confirmDelete) return { status: "blocked", error: null };
+      if (action.kind === "detail") setDetail(tmpl);
+      if (action.kind === "edit") { setDetail(null); setEditingTemplate({ id: tmpl.id, values: { name: tmpl.name, type: tmpl.type, inputs: [...tmpl.inputs], outputs: [...tmpl.outputs] } }); }
+      if (action.kind === "delete") { setDetail(null); handleDeleteClick(tmpl.id, tmpl.name); }
+      if (action.kind === "save") await handleSave(tmpl);
+    }
+    return { status: "applied", error: null };
+  });
+  if (native.active) return null;
   return (
     <div className="safe-pt safe-pr safe-pb safe-pl flex h-full flex-col bg-chrome-950">
+      {error && <p role="alert" className="p-3 text-red-400">{error}</p>}
+      {busy && <p role="status" className="p-3">Saving to Library…</p>}
       {/* Inset by the safe areas on every edge: the iPhone Duo keeps its
           status items in a strip along one side, over whatever is drawn there */}
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-chrome-700 bg-chrome-900 px-6 py-4 max-sm:px-4">

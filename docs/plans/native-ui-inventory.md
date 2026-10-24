@@ -1,12 +1,12 @@
 # Native iOS/iPadOS UI inventory and service handoff
 
 Research baseline: `369432eba4e8d003d7e597c644151b19aa04c0f3` (2026-10-23).
-Status: research and proposed work breakdown; no production implementation or
-device verification in this document. Read alongside
-[native-apple-controls.md](native-apple-controls.md), `AGENTS.md`, and `CLAUDE.md`.
-The main implementation plan is unchanged. The concurrent native Home container
-proof owns its own feasibility and geometry findings; this inventory does not
-claim those findings or freeze its contract.
+Status: historical research inventory and proposed work breakdown. The delivered
+migration, replacement file map, architecture decisions and verification are in
+[native-ui-completion.md](native-ui-completion.md). The unchecked boxes below
+preserve the original proposals; they are not the current implementation status.
+In particular, proposed per-feature filenames and floating-overlay designs were
+consolidated into the feature-specific controllers documented there.
 
 ## Scope and completion rule
 
@@ -19,9 +19,10 @@ persistence orchestration, and navigation decisions. Diagram previews can use
 the shared renderer inside native containers. An SVG button is still an app
 button and must be replaced. The patch-bay form is not a diagram-canvas exception.
 
-Every unchecked item below needs native presentation, shared command/state
-coverage, fallback preservation, and feature acceptance evidence before it is
-complete. Checkboxes describe future work, not deficiencies this research fixed.
+The migration requires native presentation, shared command/state coverage,
+fallback preservation and feature acceptance evidence for the application
+surfaces below. The completion report maps those surfaces to the delivered code
+and records deviations from these initial implementation suggestions.
 Desktop/browser React presentation remains supported. Explicitly unsupported
 Apple shells need acknowledged, complete fallback for the affected feature.
 Do not report the full migration complete merely because Home's four actions

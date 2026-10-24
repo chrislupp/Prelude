@@ -1,10 +1,9 @@
 # Native iOS and iPadOS controls: implementation handoff
 
-Status: Home is integrated and independently reviewed. Shared navigation,
-document, Library, editor, Settings, and three editor-form controllers are
-integrated. Native Library is installed with portrait/landscape layout evidence;
-its edit-recovery fixes are in progress. Native Settings and editor forms are
-being implemented. The full native migration is not complete.
+Status: native presentation is implemented across all application screens and
+canvas actions. The final integrated simulator verification is recorded in
+[native-ui-completion.md](native-ui-completion.md). React/D3 retain the canvas;
+shared TypeScript controllers retain document, validation and persistence rules.
 Baseline: `423473a` on `feature/iphone-duo`.
 
 Task 0 evidence: [native Home feasibility proof](native-home-feasibility.md).
@@ -678,10 +677,9 @@ reopens and deletes a process. Settings verification includes nested color
 Cancel returning to its preset, preset Save/removal and navigation back Home.
 Only one shared Xcode build cache is used; no physical-device work was required.
 
-Full native UI migration remains incomplete. Next surfaces are editor toolbars,
-selection/process bars, Views/Problems/export panels, type/template/group sheets,
-Home recent/recovery/error presentation, and canvas-attached action buttons.
-Keep the full inventory and fallback/accessibility audit as completion criteria.
+This was an intermediate milestone. The remaining editor, type, group, Home
+shelf and global failure surfaces are now implemented; see the completion report
+for the final scope, consolidation decisions and validation limits.
 
 ## Sources and API verification
 

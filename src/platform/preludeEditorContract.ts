@@ -8,12 +8,26 @@ export interface NativeEditorState {
   surfaceId: string; revision: number; appearance: "light" | "dark" | "system";
   editor: EditorSnapshot;
   views: { id: string; name: string }[];
-  problems: { key: string; severity: "error" | "warning" | "note"; text: string; detail: string; fix: string | null; open: boolean }[];
+  problems: { key: string; source: "model" | "open"; removal: boolean; severity: "error" | "warning" | "note"; text: string; detail: string; fix: string | null; open: boolean }[];
   activeProblem: string | null;
-  exporting: { width: number; height: number; unit: "in" | "mm" | "cm"; format: "svg" | "pdf"; scale: number; font: number; linked: boolean; busy: boolean; error: string | null };
+  tools: {
+    elements: { id: string; name: string; container: boolean; collapsed: boolean }[];
+    insertion: { choices: { id: string; name: string; kind: "custom" | "template" | "group"; detail: string }[] } | null;
+    deletion: { id: string; name: string; count: number } | null;
+    group: { id: string; name: string; elements: number; connections: number; dropped: number; preview: string | null; error: string | null } | null;
+    inspections: { sourceId: string; targetId: string; title: string; lines: string[] }[];
+  };
+  exporting: { available: boolean; width: number; height: number; unit: "in" | "mm" | "cm"; format: "svg" | "pdf"; scale: number; font: number; linked: boolean; busy: boolean; error: string | null };
 }
 export type EditorSurfaceAction =
   | { kind: "editor"; intent: EditorIntent }
+  | { kind: "insert"; targetId: string | null; placement: "end" | "before" | "after" | "inside" }
+  | { kind: "chooseInsert"; id: string; choice: "custom" | "template" | "group" }
+  | { kind: "cancelTool" }
+  | { kind: "element"; id: string; action: "edit" | "delete" | "collapse" | "saveGroup" }
+  | { kind: "confirmDelete"; id: string; keepContents: boolean }
+  | { kind: "captureGroup" | "editGroup"; name: string; description: string }
+  | { kind: "closeInspection"; sourceId: string; targetId: string }
   | { kind: "captureView" | "homeView" | "fitView" | "dismissOpened" | "alignH" | "alignV" | "export" }
   | { kind: "loadView" | "recaptureView" | "deleteView"; id: string }
   | { kind: "renameView"; id: string; name: string }
@@ -40,12 +54,19 @@ export const editorUUID: Check = v => typeof v === "string" && /^[0-9a-f]{8}-[0-
 const document = shape({ documentId: string, revision: index });
 const item = shape({ id: string, name: string });
 const snapshot = shape({ schemaVersion: v => v === 1, stateRevision: index, document: nullable(shape({ documentId: string, revision: index, label: string, dirty: bool, savedRevision: nullable(index) })), mode: kind("pan", "select", "connections", "processes", "export"), enabled: bool, canvasAttached: bool, modal: bool, busy: bool, error: nullable(string), canSave: bool, canSaveAs: bool, canUndo: bool, canRedo: bool, canSetMode: bool, canNavigate: bool, selection: array(item), canWrapGroup: bool, canWrapPartition: bool, savableGroupId: nullable(string), canSaveGroup: bool, processDraft: shape({ steps: array(shape({ id: string, name: string, occurrence: index })), arrowheads: bool, canCommit: bool }), problems: shape({ open: bool, counts: shape({ error: index, warning: index, note: index }), canToggle: bool }), views: shape({ open: bool, canToggle: bool }), canvas: shape({ zoom: nullable(num(0, 1e6)), activeViewId: nullable(string) }) });
-export const isNativeEditorState = (v: unknown): v is NativeEditorState => shape({ surfaceId: string, revision: index, appearance: kind("light", "dark", "system"), editor: snapshot, views: array(item), problems: array(shape({ key: string, severity: kind("error", "warning", "note"), text: string, detail: string, fix: nullable(string), open: bool })), activeProblem: nullable(string), exporting: shape({ width: num(0.01, 100000), height: num(0.01, 100000), unit: kind("in", "mm", "cm"), format: kind("svg", "pdf"), scale: num(0.1, 2), font: num(0.01, 100000), linked: bool, busy: bool, error: nullable(string) }) })(v) && JSON.stringify(v).length <= 4_000_000;
+export const isNativeEditorState = (v: unknown): v is NativeEditorState => shape({ surfaceId: string, revision: index, appearance: kind("light", "dark", "system"), editor: snapshot, views: array(item), problems: array(shape({ key: string, source: kind("model", "open"), removal: bool, severity: kind("error", "warning", "note"), text: string, detail: string, fix: nullable(string), open: bool })), activeProblem: nullable(string), tools: shape({ elements: array(shape({ id: string, name: string, container: bool, collapsed: bool })), insertion: nullable(shape({ choices: array(shape({ id: string, name: string, kind: kind("custom", "template", "group"), detail: string })) })), deletion: nullable(shape({ id: string, name: string, count: index })), group: nullable(shape({ id: string, name: string, elements: index, connections: index, dropped: index, preview: nullable(v => typeof v === "string" && v.length <= 2_000_000 && /^[A-Za-z0-9+/=]+$/.test(v)), error: nullable(string) })), inspections: array(shape({ sourceId: string, targetId: string, title: string, lines: array(string) })) }), exporting: shape({ available: bool, width: num(0.01, 100000), height: num(0.01, 100000), unit: kind("in", "mm", "cm"), format: kind("svg", "pdf"), scale: num(0.1, 2), font: num(0.01, 100000), linked: bool, busy: bool, error: nullable(string) }) })(v) && JSON.stringify(v).length <= 4_000_000;
 export function isEditorSurfaceAction(v: unknown): v is EditorSurfaceAction {
   const k = (v as EditorSurfaceAction | null)?.kind;
   if (!k) return false;
   const base = { kind: kind(k) };
   switch (k) {
+    case "insert": return shape({ ...base, targetId: nullable(string), placement: kind("end", "before", "after", "inside") })(v);
+    case "chooseInsert": return shape({ ...base, id: string, choice: kind("custom", "template", "group") })(v);
+    case "cancelTool": return shape(base)(v);
+    case "element": return shape({ ...base, id: string, action: kind("edit", "delete", "collapse", "saveGroup") })(v);
+    case "confirmDelete": return shape({ ...base, id: string, keepContents: bool })(v);
+    case "captureGroup": case "editGroup": return shape({ ...base, name: string, description: string })(v);
+    case "closeInspection": return shape({ ...base, sourceId: string, targetId: string })(v);
     case "editor": return shape({ ...base, intent: isEditorIntent })(v);
     case "captureView": case "homeView": case "fitView": case "dismissOpened": case "alignH": case "alignV": case "export": return shape(base)(v);
     case "loadView": case "recaptureView": case "deleteView": return shape({ ...base, id: string })(v);

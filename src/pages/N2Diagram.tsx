@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { createIdentity } from "../utils/identity";
+import { libraryMutations } from "../application/libraryMutations";
+import { connectionInspectionPairs } from "../utils/connectionInspection";
+import { renderLibraryPNG } from "../platform/preludeLibraryPreview";
+import { uniqueGroupName } from "../utils/savedGroups";
+import { groupFileName, withGroupMeta } from "../utils/groupSnapshot";
 import { useNativeEditor } from "../hooks/useNativeEditor";
 import { problemText } from "../utils/diagnostics";
 import type { EditorSurfaceCommand } from "../platform/preludeEditorContract";
@@ -40,9 +46,8 @@ import { useDiagram } from "../context/DiagramContext";
 import { useTemplateLibrary, elementTypeChoices } from "../hooks/useTemplateLibrary";
 import { useGroupLibrary } from "../hooks/useGroupLibrary";
 import type { GroupSnapshot } from "../utils/groupSnapshot";
-import { createSavedGroup } from "../utils/savedGroups";
 import type { SavedGroup } from "../utils/savedGroups";
-import { hasFileStorage } from "../utils/desktop";
+import { canMountEditor, hasFileStorage } from "../utils/desktop";
 import { setMenuChecked } from "../utils/appMenu";
 import { CONTAINER_TYPES, ancestorIds, walkElements, walkVisibleElements } from "../utils/elementTree";
 import { numberedElementId } from "../utils/elementNaming";
@@ -272,6 +277,9 @@ function EditorCanvas() {
   const [editingElement, setEditingElementState, editingElementState] = useEditorSceneState<{ id: string } | null>(null);
   const [pendingDelete, setPendingDelete, pendingDeleteState] = useEditorSceneState<{ id: string; name: string; count: number; x: number; y: number } | null>(null);
   const [savingGroup, setSavingGroup, savingGroupState] = useEditorSceneState<GroupSnapshot | null>(null);
+  const [groupFields, setGroupFields] = useState({ name: "", description: "" });
+  const [groupPNG, setGroupPNG] = useState<string | null>(null);
+  const groupSession = useMemo(() => savingGroup ? createIdentity() : null, [savingGroup]);
   const [saveGroupError, setSaveGroupError] = useState<string | null>(null);
   const [connCell, setConnCellState, connCellState] = useEditorSceneState<{ sourceId: string; targetId: string; x: number; y: number } | null>(null);
   const [hoverConn, setHoverConn] = useState<{ x: number; y: number; sourceId: string; targetId: string; conns: { outputName: string; inputName: string }[] } | null>(null);
@@ -317,7 +325,12 @@ function EditorCanvas() {
   const { theme, tokens, appearanceMode } = useTheme();
   const { styleInput: diagramStyleInput, boundary: styleBoundary } = useDiagramStyle();
   const { library } = useTemplateLibrary();
-  const { groups, refresh: refreshGroups } = useGroupLibrary();
+  useEffect(() => {
+    let live = true; setGroupPNG(null);
+    if (savingGroup && canMountEditor()) void renderLibraryPNG(JSON.stringify(withGroupMeta(savingGroup.json, groupFields.name, groupFields.description)), { style: diagramStyleInput, container: { groupStroke: styleBoundary.groupStroke, groupDash: styleBoundary.groupDash }, background: tokens.chrome[950], dark: theme === "dark" }).then(value => { if (live) setGroupPNG(value); });
+    return () => { live = false; };
+  }, [savingGroup, groupFields, diagramStyleInput, styleBoundary, tokens, theme]);
+  const { groups } = useGroupLibrary();
   // The library is only reachable where there is somewhere to write it.
   const canUseGroupLibrary = hasFileStorage();
   // Keyed on n2Data rather than its templates array, which every commit mutates
@@ -481,6 +494,7 @@ function EditorCanvas() {
   // The service validates the document and container before invoking this local sheet seam.
   const presentSaveGroup = (snapshot: GroupSnapshot) => {
     setSaveGroupError(null);
+    setGroupFields({ name: uniqueGroupName(groupFileName(snapshot.json), groups), description: "" });
     setSavingGroup(snapshot);
   };
   const requestSaveGroup = (elementId: string) => { void dispatch({ kind: "saveGroup", elementId }); };
@@ -1652,36 +1666,8 @@ function EditorCanvas() {
     if (toolMode !== "pan") return;
 
     const data = dataRef.current;
-    // Walk the FULL tree — connections live on sources that may be hidden
-    // inside a collapsed group; those aggregate onto the group's coupling point.
-    const all = walkElements(data.disciplines).map(({ el }) => el);
-    const byId = new Map(all.map((el) => [el.id, el]));
-    const vis = buildVisibilityMap(data.disciplines);
-
-    type Pair = { src: N2Element; tgt: N2Element; conns: { outputName: string; inputName: string }[] };
-    const pairMap = new Map<string, Pair>();
-    for (const el of all) {
-      for (const c of el.conn) {
-        const srcRep = vis.get(el.id) ?? el.id;
-        const tgtRep = vis.get(c.targetElementId) ?? c.targetElementId;
-        if (srcRep === tgtRep) continue; // fully inside one collapsed group
-        const src = byId.get(srcRep);
-        const tgt = byId.get(tgtRep);
-        if (!src || !tgt) continue;
-        if (CONTAINER_TYPES.has(src.type) && !isCollapsedContainer(src)) continue;
-        if (CONTAINER_TYPES.has(tgt.type) && !isCollapsedContainer(tgt)) continue;
-        const key = `${srcRep}\u0000${tgtRep}`;
-        let pair = pairMap.get(key);
-        if (!pair) {
-          pair = { src, tgt, conns: [] };
-          pairMap.set(key, pair);
-        }
-        if (!pair.conns.some((q) => q.outputName === c.outputName && q.inputName === c.inputName)) {
-          pair.conns.push({ outputName: c.outputName, inputName: c.inputName });
-        }
-      }
-    }
-    const pairs = [...pairMap.values()];
+    const pairs = connectionInspectionPairs(data);
+    type Pair = (typeof pairs)[number];
 
     // The coupling point sits at the connection elbow: (target cx, source cy)
     const elbow = (p: Pair) => ({ x: p.tgt.x + p.tgt.width / 2, y: p.src.y + p.src.height / 2 });
@@ -2614,16 +2600,12 @@ function EditorCanvas() {
   const savableGroupId = editorState.canSaveGroup ? editorState.savableGroupId : null;
 
   const handleSaveGroup = async (name: string, description: string) => {
-    if (!savingGroup) return;
-    try {
-      await createSavedGroup(savingGroup.json, name, description, groups);
-      await refreshGroups();
-      setSavingGroup(null);
-      setSaveGroupError(null);
-    } catch (e) {
-      console.error("Failed to save the group:", e);
-      setSaveGroupError("Could not write the group to your library.");
-    }
+    const captured = savingGroupState.current, expected = diagram.getDocumentState();
+    if (!captured || !expected) return;
+    const result = await libraryMutations.execute({ kind: "captureGroup", json: captured.json, name, description }, () => savingGroupState.current === captured && diagram.isDocumentCurrent(expected));
+    if (savingGroupState.current !== captured || diagram.getDocumentState()?.documentId !== expected.documentId) return;
+    if (result.status === "written" || result.status === "written-refresh-failed") { setSavingGroup(null); setSaveGroupError(null); }
+    else setSaveGroupError(result.error ?? "Could not write the group to your library.");
   };
 
   /**
@@ -2656,16 +2638,64 @@ function EditorCanvas() {
   const nativeEditor = useNativeEditor({
     surfaceId: documentId ?? "empty", appearance: appearanceMode, editor: editorState,
     views: views.map(({ id, name }) => ({ id, name })),
-    problems: problems.map(p => ({ key: p.key, severity: p.severity, text: problemText(p), detail: p.detail ?? p.checkText ?? "", fix: p.fix ? p.fixText ?? "Apply fix" : null, open: !!p.open })),
+    problems: problems.map(p => ({ key: p.key, source: p.source, removal: !!p.fix && ["remove-connections", "remove-process-step", "dismiss-open-warning"].includes(p.fix.kind), severity: p.severity, text: problemText(p), detail: p.detail ?? p.checkText ?? "", fix: p.fix ? p.fixText ?? "Apply fix" : null, open: !!p.open })),
     activeProblem: activeProblemKey,
-    exporting: { width: figureWidth, height: figureHeight, unit: figureUnit, format: exportFormat, scale: diagramScale, font: displayFontPt, linked: linkFontToScale, busy: exportBusy, error: exportError },
+    tools: {
+      elements: allElementEntries.map(({ el }) => ({ id: el.id, name: el.name, container: CONTAINER_TYPES.has(el.type), collapsed: isCollapsedContainer(el) })),
+      insertion: menuAnchor ? { choices: [{ id: "custom", name: "Custom Element", kind: "custom", detail: "Choose a name, kind and ports" }, ...typeChoices.map(({ template, source }) => ({ id: template.id, name: template.name, kind: "template" as const, detail: `${source} · ${template.type}` })), ...groups.map(g => ({ id: g.id, name: g.name, kind: "group" as const, detail: g.description }))] } : null,
+      deletion: pendingDelete ? { id: pendingDelete.id, name: pendingDelete.name, count: pendingDelete.count } : null,
+      group: savingGroup ? { id: groupSession!, name: groupFields.name, elements: savingGroup.elementCount, connections: savingGroup.connectionCount, dropped: savingGroup.droppedConnections, preview: groupPNG, error: saveGroupError } : null,
+      inspections: toolMode === "pan" ? connectionInspectionPairs(dataRef.current).filter(p => pinnedConns.some(pin => pin.sourceId === p.src.id && pin.targetId === p.tgt.id) || (hoverConn?.sourceId === p.src.id && hoverConn.targetId === p.tgt.id)).map(p => ({ sourceId: p.src.id, targetId: p.tgt.id, title: `${p.src.name} → ${p.tgt.name}`, lines: p.conns.map(c => c.outputName === c.inputName ? c.outputName : `${c.outputName} → ${c.inputName}`) })) : [],
+    },
+    exporting: { available: exportFrame !== null, width: figureWidth, height: figureHeight, unit: figureUnit, format: exportFormat, scale: diagramScale, font: displayFontPt, linked: linkFontToScale, busy: exportBusy, error: exportError },
   }, async ({ document, action }: EditorSurfaceCommand) => {
     if (!diagram.isDocumentCurrent(document)) return { status: "stale", error: null };
+    const appliedTool = { status: "applied" as const, error: null };
+    if (action.kind === "cancelTool") { handleMenuClose(); setPendingDelete(null); setSavingGroup(null); setSaveGroupError(null); return appliedTool; }
+    if (action.kind === "chooseInsert") {
+      if (!menuAnchorState.current || drafts.isOpen()) return { status: "stale", error: null };
+      if (action.choice === "custom") handleMenuSelectCustom();
+      else if (action.choice === "template") { const choice = typeChoices.find(c => c.template.id === action.id); if (!choice) return { status: "stale", error: null }; handleMenuSelectTemplate(choice.template); }
+      else { const group = groups.find(g => g.id === action.id); if (!group) return { status: "stale", error: null }; handleMenuSelectGroup(group); }
+      return appliedTool;
+    }
+    if (action.kind === "confirmDelete") {
+      if (pendingDeleteState.current?.id !== action.id) return { status: "stale", error: null };
+      if (action.keepContents) unwrapContainer(action.id); else removeElementById(action.id);
+      setPendingDelete(null); return appliedTool;
+    }
+    if (action.kind === "editGroup") {
+      if (!savingGroupState.current) return { status: "stale", error: null };
+      setGroupFields({ name: action.name, description: action.description }); setSaveGroupError(null); return appliedTool;
+    }
+    if (action.kind === "captureGroup") {
+      if (!savingGroupState.current) return { status: "stale", error: null };
+      await handleSaveGroup(action.name, action.description); return appliedTool;
+    }
     if (action.kind === "editor") return editor.dispatch(action.intent);
     if (editor.isNavigationBlocked() || exportBusyRef.current) return { status: "blocked", error: null };
     const applied = { status: "applied" as const, error: null };
     if (["exportSize", "exportFormat", "exportScale", "exportFont", "exportLinked", "alignH", "alignV", "export"].includes(action.kind) && editor.getSnapshot().mode !== "export") return { status: "stale", error: null };
     switch (action.kind) {
+      case "insert": {
+        const entry = action.targetId ? walkElements(diagram.getCurrentModel()?.disciplines ?? []).find(({ el }) => el.id === action.targetId) : null;
+        if (action.targetId && !entry) return { status: "stale", error: null };
+        if (entry && action.placement === "inside" && !CONTAINER_TYPES.has(entry.el.type)) return { status: "invalid", error: null };
+        const parent = entry && action.placement === "inside" ? entry.el : (entry?.parentId ? diagram.getCurrentModel()?.findElement(entry.parentId) : null);
+        const siblings = parent ? parent.children : diagram.getCurrentModel()?.disciplines ?? [];
+        const index = !entry || action.placement === "end" || action.placement === "inside" ? siblings.length : siblings.findIndex(el => el.id === entry.el.id) + (action.placement === "after" ? 1 : 0);
+        setInsertIndex(index); setInsertParentId(parent?.id ?? null); setMenuAnchor({ x: 0, y: 0 }); break;
+      }
+      case "element": {
+        const el = diagram.getCurrentModel()?.findElement(action.id);
+        if (!el) return { status: "stale", error: null };
+        if (action.action === "edit") setEditingElement({ id: el.id });
+        if (action.action === "collapse") { if (!CONTAINER_TYPES.has(el.type)) return { status: "invalid", error: null }; toggleCollapsed(el.id); }
+        if (action.action === "saveGroup") return editor.dispatch(editor.intent({ kind: "saveGroup", elementId: el.id }));
+        if (action.action === "delete") { if (el.children.length) setPendingDelete({ id: el.id, name: el.name, count: el.children.length, x: 0, y: 0 }); else removeElementById(el.id); }
+        break;
+      }
+      case "closeInspection": setHoverConn(null); setPinnedConns(pins => pins.filter(p => p.sourceId !== action.sourceId || p.targetId !== action.targetId)); break;
       case "captureView": viewCanvas.capture(); break;
       case "homeView": viewCanvas.home(); break;
       case "fitView": viewCanvas.fit(); break;
@@ -2702,8 +2732,29 @@ function EditorCanvas() {
   nativeEditorActive.current = nativeEditor.active;
   const nativeInsets = nativeEditor.insets;
 
+  useLayoutEffect(() => {
+    const svg = svgRef.current;
+    if (!svg || typeof ResizeObserver === "undefined") return;
+    let previous = { width: svg.clientWidth, height: svg.clientHeight, native: nativeEditorActive.current };
+    const observer = new ResizeObserver(() => {
+      const next = { width: svg.clientWidth, height: svg.clientHeight, native: nativeEditorActive.current };
+      const zoom = zoomBehaviorRef.current;
+      if (zoom && (next.native || previous.native) && previous.width > 0 && previous.height > 0 && next.width > 0 && next.height > 0 && (next.width !== previous.width || next.height !== previous.height)) {
+        // A native panel or window resize changes the viewport, not the user's
+        // chosen diagram point. Keep that point at the center of the new canvas.
+        const camera = d3.zoomTransform(svg);
+        d3.select(svg).interrupt().call(zoom.transform, d3.zoomIdentity
+          .translate(camera.x + (next.width - previous.width) / 2, camera.y + (next.height - previous.height) / 2)
+          .scale(camera.k));
+      }
+      previous = next;
+    });
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <div className="relative h-full w-full">
+    <div className="relative h-full w-full" data-native-editor={nativeEditor.active || undefined}>
       <svg
         ref={svgRef}
         className="touch-canvas h-full w-full select-none"
@@ -2770,7 +2821,7 @@ function EditorCanvas() {
           onFitToScreen={viewCanvas.fit}
         />
       )}
-      <AddElementMenu
+      {!nativeEditor.active && <AddElementMenu
         open={menuAnchor !== null}
         onClose={handleMenuClose}
         onSelectCustom={handleMenuSelectCustom}
@@ -2780,7 +2831,7 @@ function EditorCanvas() {
         groups={groups}
         anchorX={menuAnchor?.x ?? 0}
         anchorY={menuAnchor?.y ?? 0}
-      />
+      />}
       <AddElementModal
         controller={drafts.element}
         onClose={() => { setEditingElement(null); setInsertIndex(null); setInsertParentId(null); }}
@@ -2792,7 +2843,7 @@ function EditorCanvas() {
         anchorX={connCell?.x ?? 0}
         anchorY={connCell?.y ?? 0}
       />
-      {toolMode === "pan" && hoverConn && n2Data && (() => {
+      {!nativeEditor.active && toolMode === "pan" && hoverConn && n2Data && (() => {
         const src = n2Data.findElement(hoverConn.sourceId);
         const tgt = n2Data.findElement(hoverConn.targetId);
         if (!src || !tgt) return null;
@@ -2842,7 +2893,7 @@ function EditorCanvas() {
           lanes={barLanes}
         />
       )}
-      <SaveGroupModal
+      {!nativeEditor.active && <SaveGroupModal
         snapshot={savingGroup}
         existing={groups}
         onCancel={() => {
@@ -2851,8 +2902,8 @@ function EditorCanvas() {
         }}
         onSave={handleSaveGroup}
         error={saveGroupError}
-      />
-      {pendingDelete && (
+      />}
+      {!nativeEditor.active && pendingDelete && (
         <div
           className="fixed inset-0 z-50"
           onClick={() => setPendingDelete(null)}

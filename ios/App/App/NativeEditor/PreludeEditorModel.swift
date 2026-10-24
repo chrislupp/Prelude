@@ -28,7 +28,13 @@ enum EditorWire {
         "problems": shape(["open": bool, "counts": shape(["error": integer, "warning": integer, "note": integer]), "canToggle": bool]), "views": shape(["open": bool, "canToggle": bool]), "canvas": shape(["zoom": nullable(number(0, 1e6)), "activeViewId": nullable(string)])
     ])
     static func state(_ raw: Any) -> Bool {
-        shape(["surfaceId": string, "revision": integer, "appearance": one(["light", "dark", "system"]), "editor": snapshot, "views": array(item), "problems": array(shape(["key": string, "severity": one(["error", "warning", "note"]), "text": string, "detail": string, "fix": nullable(string), "open": bool])), "activeProblem": nullable(string), "exporting": shape(["width": number(0.01, 100000), "height": number(0.01, 100000), "unit": one(["in", "mm", "cm"]), "format": one(["svg", "pdf"]), "scale": number(0.1, 2), "font": number(0.01, 100000), "linked": bool, "busy": bool, "error": nullable(string)])])(raw) && ((try? JSONSerialization.data(withJSONObject: raw).count).map { $0 <= 4_000_000 } ?? false)
+        shape(["surfaceId": string, "revision": integer, "appearance": one(["light", "dark", "system"]), "editor": snapshot, "views": array(item), "problems": array(shape(["key": string, "source": one(["model", "open"]), "removal": bool, "severity": one(["error", "warning", "note"]), "text": string, "detail": string, "fix": nullable(string), "open": bool])), "activeProblem": nullable(string), "tools": shape([
+            "elements": array(shape(["id": string, "name": string, "container": bool, "collapsed": bool])),
+            "insertion": nullable(shape(["choices": array(shape(["id": string, "name": string, "kind": one(["custom", "template", "group"]), "detail": string]))])),
+            "deletion": nullable(shape(["id": string, "name": string, "count": integer])),
+            "group": nullable(shape(["id": string, "name": string, "elements": integer, "connections": integer, "dropped": integer, "preview": nullable(LibraryWire.png), "error": nullable(string)])),
+            "inspections": array(shape(["sourceId": string, "targetId": string, "title": string, "lines": array(string)]))
+        ]), "exporting": shape(["available": bool, "width": number(0.01, 100000), "height": number(0.01, 100000), "unit": one(["in", "mm", "cm"]), "format": one(["svg", "pdf"]), "scale": number(0.1, 2), "font": number(0.01, 100000), "linked": bool, "busy": bool, "error": nullable(string)])])(raw) && ((try? JSONSerialization.data(withJSONObject: raw).count).map { $0 <= 4_000_000 } ?? false)
     }
     static func editorCommand(_ raw: Any) -> Bool {
         guard let raw = raw as? [String: Any], let k = raw["kind"] as? String else { return false }
@@ -49,6 +55,13 @@ enum EditorWire {
         guard let raw = raw as? [String: Any], let k = raw["kind"] as? String else { return false }
         var fields: [String: Check] = ["kind": one([k])]
         switch k {
+        case "insert": fields["targetId"] = nullable(string); fields["placement"] = one(["end", "before", "after", "inside"])
+        case "chooseInsert": fields["id"] = string; fields["choice"] = one(["custom", "template", "group"])
+        case "cancelTool": break
+        case "element": fields["id"] = string; fields["action"] = one(["edit", "delete", "collapse", "saveGroup"])
+        case "confirmDelete": fields["id"] = string; fields["keepContents"] = bool
+        case "captureGroup", "editGroup": fields["name"] = string; fields["description"] = string
+        case "closeInspection": fields["sourceId"] = string; fields["targetId"] = string
         case "editor": fields["intent"] = shape(["document": nullable(document), "stateRevision": integer, "command": editorCommand])
         case "captureView", "homeView", "fitView", "dismissOpened", "alignH", "alignV", "export": break
         case "loadView", "recaptureView", "deleteView": fields["id"] = string
@@ -82,11 +95,18 @@ struct EditorSnapshot: Decodable {
     let selection: [EditorItem]; let canWrapGroup: Bool; let canWrapPartition: Bool; let canSaveGroup: Bool; let savableGroupId: String?
     let processDraft: EditorDraft; let problems: EditorPanel; let views: EditorPanel; let canvas: EditorCamera
 }
-struct EditorProblem: Decodable { let key: String; let severity: String; let text: String; let detail: String; let fix: String?; let open: Bool }
-struct EditorExport: Decodable { let width: Double; let height: Double; let unit: String; let format: String; let scale: Double; let font: Double; let linked: Bool; let busy: Bool; let error: String? }
+struct EditorProblem: Decodable { let key: String; let source: String; let removal: Bool; let severity: String; let text: String; let detail: String; let fix: String?; let open: Bool }
+struct EditorExport: Decodable { let available: Bool; let width: Double; let height: Double; let unit: String; let format: String; let scale: Double; let font: Double; let linked: Bool; let busy: Bool; let error: String? }
+struct EditorToolElement: Decodable { let id: String; let name: String; let container: Bool; let collapsed: Bool }
+struct EditorInsertChoice: Decodable { let id: String; let name: String; let kind: String; let detail: String }
+struct EditorInsertion: Decodable { let choices: [EditorInsertChoice] }
+struct EditorDeletion: Decodable { let id: String; let name: String; let count: Int }
+struct EditorGroupCapture: Decodable { let id: String; let name: String; let elements: Int; let connections: Int; let dropped: Int; let preview: String?; let error: String? }
+struct EditorInspection: Decodable { let sourceId: String; let targetId: String; let title: String; let lines: [String] }
+struct EditorTools: Decodable { let elements: [EditorToolElement]; let insertion: EditorInsertion?; let deletion: EditorDeletion?; let group: EditorGroupCapture?; let inspections: [EditorInspection] }
 struct EditorState: Decodable {
     let surfaceId: String; let revision: Double; let appearance: String; let editor: EditorSnapshot
-    let views: [EditorItem]; let problems: [EditorProblem]; let activeProblem: String?; let exporting: EditorExport
+    let tools: EditorTools; let views: [EditorItem]; let problems: [EditorProblem]; let activeProblem: String?; let exporting: EditorExport
     func sameSession(_ other: EditorState) -> Bool { surfaceId == other.surfaceId && editor.document?.documentId == other.editor.document?.documentId }
 }
 struct EditorMutation {

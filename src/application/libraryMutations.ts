@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { parseGroupFile } from "../utils/groupSnapshot";
+import type { GroupFileJSON } from "../utils/groupSnapshot";
 import { N2Template } from "mdo-n2";
 import { templateCatalog, groupCatalog } from "./catalog";
 import type { TemplateDTO, GroupDTO } from "./catalog";
@@ -8,8 +10,8 @@ import { validateTemplateValues } from "./templateValues";
 import type { TemplateValues } from "./templateValues";
 import { hasFileStorage } from "../utils/desktop";
 import { isSafeFileId } from "../utils/safeFileId";
-import { createSavedTemplate, updateSavedTemplate, deleteSavedTemplate } from "../utils/savedTemplates";
-import { updateSavedGroupMeta, deleteSavedGroup, isDuplicateGroupName } from "../utils/savedGroups";
+import { saveTemplate, createSavedTemplate, updateSavedTemplate, deleteSavedTemplate } from "../utils/savedTemplates";
+import { createSavedGroup, updateSavedGroupMeta, deleteSavedGroup, isDuplicateGroupName } from "../utils/savedGroups";
 
 export type LibraryCatalogs = { templateCatalog: typeof templateCatalog; groupCatalog: typeof groupCatalog };
 export type LibraryTarget = { source: "saved" | "builtin"; id: string; revision: string };
@@ -17,6 +19,8 @@ export type LibraryTarget = { source: "saved" | "builtin"; id: string; revision:
 export const libraryTargetRevision = (value: TemplateDTO | GroupDTO): string => JSON.stringify(value);
 export type LibraryMutation =
   | { kind: "createType"; values: TemplateValues }
+  | { kind: "storeDiagramType"; template: TemplateDTO }
+  | { kind: "captureGroup"; json: GroupFileJSON; name: string; description: string }
   | { kind: "saveType"; target: LibraryTarget; values: TemplateValues }
   | { kind: "duplicateType"; target: LibraryTarget }
   | { kind: "deleteType"; target: LibraryTarget }
@@ -28,7 +32,7 @@ export type LibraryWriteOutcome =
 
 const plainType = (t: N2Template): TemplateDTO => ({ id: t.id, name: t.name, type: t.type, inputs: [...t.inputs], outputs: [...t.outputs] });
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
-export const defaultLibraryStorage = { createSavedTemplate, updateSavedTemplate, deleteSavedTemplate, updateSavedGroupMeta, deleteSavedGroup };
+export const defaultLibraryStorage = { saveTemplate, createSavedGroup, createSavedTemplate, updateSavedTemplate, deleteSavedTemplate, updateSavedGroupMeta, deleteSavedGroup };
 
 /** One queue per injected scope; the exported singleton is the renderer's write → refresh boundary. */
 export function createLibraryMutations(deps: {
@@ -40,7 +44,7 @@ export function createLibraryMutations(deps: {
   const execute = async (command: LibraryMutation, current: () => boolean): Promise<LibraryWriteOutcome> => {
     if (!current()) return { status: "stale", error: "The draft changed before execution" };
     if (!deps.writable()) return { status: "unsupported", error: "Your library needs file storage" };
-    const isGroup = command.kind === "saveGroup" || command.kind === "deleteGroup";
+    const isGroup = command.kind === "captureGroup" || command.kind === "saveGroup" || command.kind === "deleteGroup";
     const catalog = isGroup ? deps.catalogs.groupCatalog : deps.catalogs.templateCatalog;
     // Read inside the serialized boundary, including before name/ID allocation.
     await catalog.refresh();
@@ -50,7 +54,7 @@ export function createLibraryMutations(deps: {
     const types = deps.catalogs.templateCatalog.getDTOSnapshot().data;
     const groups = deps.catalogs.groupCatalog.getDTOSnapshot().data.groups;
     let target: TemplateDTO | GroupDTO | undefined;
-    if (command.kind !== "createType") {
+    if ("target" in command) {
       if (!isSafeFileId(command.target.id)) return { status: "invalid", error: "Invalid library ID" };
       target = isGroup
         ? groups.find((g) => g.id === command.target.id)
@@ -61,6 +65,18 @@ export function createLibraryMutations(deps: {
     let entity: TemplateDTO | GroupDTO | null = null;
     try {
       switch (command.kind) {
+        case "captureGroup": {
+          const json = parseGroupFile(JSON.stringify(command.json));
+          if (!json || !command.name.trim() || isDuplicateGroupName(command.name, groups)) return { status: "invalid", error: "Use a valid group and a unique nonempty name" };
+          entity = copy(await deps.storage.createSavedGroup(json, command.name.trim(), command.description.trim(), groups));
+          break;
+        }
+        case "storeDiagramType": {
+          const t = command.template, errors = validateTemplateValues(t, []);
+          if (!isSafeFileId(t.id) || errors.length) return { status: "invalid", error: errors.join(". ") || "Invalid type ID" };
+          const template = new N2Template(t.id, t.name.trim(), t.type); template.inputs = [...t.inputs]; template.outputs = [...t.outputs];
+          await deps.storage.saveTemplate(template); entity = plainType(template); break;
+        }
         case "createType":
         case "saveType": {
           const values = copy(command.values);

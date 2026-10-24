@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
+import { useLayoutEffect, useState } from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useNativeEditor } from "./useNativeEditor";
@@ -19,6 +20,35 @@ function Fixture({ state: s = state }: { state?: NativeEditorState }) {
 const command = (revision = 1): EditorSurfaceCommand => ({ surfaceId: state.surfaceId, revision, document: { documentId: "doc-1", revision: 1 }, action: { kind: "captureView" } });
 beforeEach(() => { native.capable.mockReset().mockReturnValue(true); native.mount.mockReset().mockImplementation(async s => session(s)); execute.mockClear(); });
 describe("native editor acquisition", () => {
+  it("coalesces child renders with the document revision reconciled by parent layout effects", async () => {
+    const acquired = session(state); native.mount.mockResolvedValue(acquired);
+    function Parent({ change = false }: { change?: boolean }) {
+      const [revision, setRevision] = useState(1);
+      useLayoutEffect(() => { if (change) setRevision(2); }, [change]);
+      return <Fixture state={{ ...state, views: change ? [] : state.views, editor: { ...state.editor, document: { ...state.editor.document!, revision } } }} />;
+    }
+    const view = render(<Parent />);
+    await waitFor(() => expect(screen.getByText("native:88")).toBeInTheDocument());
+    vi.mocked(acquired.update).mockClear();
+    view.rerender(<Parent change />);
+    await waitFor(() => expect(acquired.update).toHaveBeenCalled());
+    expect(vi.mocked(acquired.update).mock.calls.every(([snapshot]) => snapshot.editor.document?.revision === 2)).toBe(true);
+    view.unmount();
+  });
+  it("does not expire displayed commands when only the camera readout changes", async () => {
+    const view = render(<Fixture />); await waitFor(() => expect(screen.getByText("native:88")).toBeInTheDocument());
+    const old = callbacks();
+    view.rerender(<Fixture state={{ ...state, editor: { ...state.editor, canvas: { ...state.editor.canvas, zoom: 1.25 } } }} />);
+    await act(async () => { expect((await old.onCommand(command())).status).toBe("applied"); });
+    view.unmount();
+  });
+  it("projects domain results into the exact native completion envelope", async () => {
+    execute.mockResolvedValueOnce({ status: "applied", error: null, document: { documentId: "doc-1", revision: 1 }, stateRevision: 9 } as never);
+    const view = render(<Fixture />);
+    await waitFor(() => expect(screen.getByText("native:88")).toBeInTheDocument());
+    await act(async () => { expect(Object.keys(await callbacks().onCommand(command())).sort()).toEqual(["error", "state", "status"]); });
+    view.unmount();
+  });
   it("keeps fallback until acknowledged and returns it on presentation loss", async () => {
     let resolve!: (s: NativeEditorSession) => void;
     native.mount.mockReturnValue(new Promise<NativeEditorSession>(r => { resolve = r; }));

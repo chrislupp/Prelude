@@ -48,6 +48,12 @@
 		D60000000000000000000006 = {isa = PBXBuildFile; fileRef = D60000000000000000000005; };
 		D60000000000000000000102 = {isa = PBXBuildFile; fileRef = D60000000000000000000101; };
 		D60000000000000000000104 = {isa = PBXBuildFile; fileRef = D60000000000000000000103; };
+		D70000000000000000000002 = {isa = PBXBuildFile; fileRef = D70000000000000000000001; };
+		D70000000000000000000004 = {isa = PBXBuildFile; fileRef = D70000000000000000000003; };
+		D70000000000000000000006 = {isa = PBXBuildFile; fileRef = D70000000000000000000005; };
+		D80000000000000000000002 = {isa = PBXBuildFile; fileRef = D80000000000000000000001; };
+		D80000000000000000000004 = {isa = PBXBuildFile; fileRef = D80000000000000000000003; };
+		D80000000000000000000006 = {isa = PBXBuildFile; fileRef = D80000000000000000000005; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -95,6 +101,12 @@
 		D60000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeEditor/PreludeEditorPlugin.swift; sourceTree = "<group>"; };
 		D60000000000000000000101 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PreludeEditorTests.swift"; sourceTree = "<group>"; };
 		D60000000000000000000103 = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../../../docs/plans/fixtures/native-editor-surface.json"; sourceTree = "<group>"; };
+		D70000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTypes/PreludeTypesModel.swift; sourceTree = "<group>"; };
+		D70000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTypes/PreludeTypesController.swift; sourceTree = "<group>"; };
+		D70000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTypes/PreludeTypesPlugin.swift; sourceTree = "<group>"; };
+		D80000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeHomeShelf/PreludeHomeShelfModel.swift; sourceTree = "<group>"; };
+		D80000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeHomeShelf/PreludeHomeShelfController.swift; sourceTree = "<group>"; };
+		D80000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeHomeShelf/PreludeHomeShelfPlugin.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -139,6 +151,12 @@
 				D40000000000000000000007,
 				D40000000000000000000005,
 				D40000000000000000000003,
+				D80000000000000000000001,
+				D80000000000000000000003,
+				D80000000000000000000005,
+				D70000000000000000000001,
+				D70000000000000000000003,
+				D70000000000000000000005,
 				D60000000000000000000001,
 				D60000000000000000000003,
 				D60000000000000000000005,
@@ -275,6 +293,12 @@
 				D40000000000000000000008,
 				D40000000000000000000006,
 				D40000000000000000000004,
+				D80000000000000000000002,
+				D80000000000000000000004,
+				D80000000000000000000006,
+				D70000000000000000000002,
+				D70000000000000000000004,
+				D70000000000000000000006,
 				D60000000000000000000002,
 				D60000000000000000000004,
 				D60000000000000000000006,

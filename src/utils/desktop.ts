@@ -162,3 +162,11 @@ export const mountEditorForms: import("../platform/preludeEditorFormsContract").
 export const canMountEditor = (): boolean => typeof getPlatform().mountEditor === "function";
 export const mountEditor: import("../platform/preludeEditorContract").MountNativeEditor =
   (state, callbacks) => getPlatform().mountEditor?.(state, callbacks) ?? Promise.resolve(null);
+
+export const canMountTypes = (): boolean => typeof getPlatform().mountTypes === "function";
+export const mountTypes: import("../platform/preludeTypesContract").MountNativeTypes =
+  (state, callbacks) => getPlatform().mountTypes?.(state, callbacks) ?? Promise.resolve(null);
+
+export const canMountHomeShelf = (): boolean => typeof getPlatform().mountHomeShelf === "function";
+export const mountHomeShelf: import("../platform/preludeHomeShelfContract").MountNativeHomeShelf =
+  (state, callbacks) => getPlatform().mountHomeShelf?.(state, callbacks) ?? Promise.resolve(null);

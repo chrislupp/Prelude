@@ -194,7 +194,10 @@ export function createEditorService(deps: EditorDependencies): EditorService {
         canvas: adapter ? { ...adapter.summary() } : { zoom: null, activeViewId: null },
       };
       if (snapshot && JSON.stringify(body) === JSON.stringify({ ...snapshot, stateRevision: undefined })) return;
-      snapshot = freeze({ ...body, stateRevision: ++revision });
+      // Camera readouts are presentation updates, not a new command target.
+      // Native round trips must remain usable while a pan/morph is settling.
+      const changedCommandState = !snapshot || JSON.stringify({ ...body, canvas: undefined }) !== JSON.stringify({ ...snapshot, stateRevision: undefined, canvas: undefined });
+      snapshot = freeze({ ...body, stateRevision: changedCommandState ? ++revision : revision });
     } finally { refreshing = false; }
     [...listeners].forEach(listener => listener());
   };
@@ -214,6 +217,9 @@ export function createEditorService(deps: EditorDependencies): EditorService {
       if (disposed) return () => {};
       listeners.add(listener);
       unsubscribeNavigation ??= deps.navigation.subscribe(refresh);
+      // Router layout effects can acknowledge a transition before React installs
+      // this external-store subscription. Publish that missed state now.
+      refresh();
       return () => {
         listeners.delete(listener);
         if (listeners.size === 0) { unsubscribeNavigation?.(); unsubscribeNavigation = null; }
@@ -275,7 +281,7 @@ export function createEditorService(deps: EditorDependencies): EditorService {
           case "requestSaveGroup": case "saveGroup": {
             const id = c.kind === "saveGroup" ? c.elementId : snapshot.savableGroupId;
             const adapter = currentCanvas();
-            if (mode !== "select" || !id || !deps.canSaveGroup() || !adapter?.requestSaveGroup || !CONTAINER_TYPES.has(deps.readModel()?.findElement(id)?.type ?? "")) return result("blocked");
+            if ((c.kind === "requestSaveGroup" && mode !== "select") || mode === "export" || !id || !deps.canSaveGroup() || !adapter?.requestSaveGroup || !CONTAINER_TYPES.has(deps.readModel()?.findElement(id)?.type ?? "")) return result("blocked");
             const group = snapshotGroup(deps.readModel()!, id);
             if (!group) return result("stale");
             adapter.requestSaveGroup(group); return result("applied");

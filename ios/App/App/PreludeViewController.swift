@@ -19,9 +19,42 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
 
     private let menuPlugin = PreludeMenuPlugin()
     private let barsPlugin = PreludeBarsPlugin()
+    private var recoveryObservation: NSKeyValueObservation?
+    private var rendererRecovery: UIView?
+    private var recoveryGeneration = 0
+
+    /// Independent of JavaScript: retained if WebKit cannot restart the renderer.
+    private func showRendererRecovery() {
+        recoveryGeneration += 1
+        guard rendererRecovery == nil else { return }
+        let cover = UIView(); cover.backgroundColor = .systemBackground; cover.accessibilityIdentifier = "native-renderer-recovery"
+        let title = UILabel(); title.text = "Reopening Prelude…"; title.font = .preferredFont(forTextStyle: .title2); title.adjustsFontForContentSizeCategory = true; title.numberOfLines = 0
+        let detail = UILabel(); detail.text = "The app screen is restarting. Saved recovery snapshots will be available on Home."; detail.font = .preferredFont(forTextStyle: .body); detail.adjustsFontForContentSizeCategory = true; detail.numberOfLines = 0
+        let reload = UIButton(type: .system, primaryAction: UIAction(title: "Try Again") { [weak self] _ in self?.webView?.reload() }); reload.accessibilityLabel = "Reload Prelude"
+        let stack = UIStackView(arrangedSubviews: [title, detail, reload]); stack.axis = .vertical; stack.spacing = 16
+        cover.translatesAutoresizingMaskIntoConstraints = false; stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(cover); cover.addSubview(stack)
+        NSLayoutConstraint.activate([cover.leadingAnchor.constraint(equalTo: view.leadingAnchor), cover.trailingAnchor.constraint(equalTo: view.trailingAnchor), cover.topAnchor.constraint(equalTo: view.topAnchor), cover.bottomAnchor.constraint(equalTo: view.bottomAnchor), stack.centerYAnchor.constraint(equalTo: cover.safeAreaLayoutGuide.centerYAnchor), stack.centerXAnchor.constraint(equalTo: cover.safeAreaLayoutGuide.centerXAnchor), stack.widthAnchor.constraint(lessThanOrEqualToConstant: 460), stack.leadingAnchor.constraint(greaterThanOrEqualTo: cover.safeAreaLayoutGuide.leadingAnchor, constant: 24), stack.trailingAnchor.constraint(lessThanOrEqualTo: cover.safeAreaLayoutGuide.trailingAnchor, constant: -24)])
+        rendererRecovery = cover
+    }
+    private func checkRendererRecovery() {
+        guard rendererRecovery != nil else { return }
+        let generation = recoveryGeneration
+        for delay in [0.2, 0.8, 2.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, generation == self.recoveryGeneration, self.rendererRecovery != nil, self.webView?.isLoading == false else { return }
+                self.webView?.evaluateJavaScript("!!document.getElementById('root')?.firstElementChild") { [weak self] value, _ in
+                    guard let self, generation == self.recoveryGeneration, value as? Bool == true else { return }
+                    self.rendererRecovery?.removeFromSuperview(); self.rendererRecovery = nil
+                }
+            }
+        }
+    }
     let homeControlsPlugin = PreludeHomeControlsPlugin()
     let libraryPlugin = PreludeLibraryPlugin()
     let settingsPlugin = PreludeSettingsPlugin()
+    let homeShelfPlugin = PreludeHomeShelfPlugin()
+    let typesPlugin = PreludeTypesPlugin()
     let editorPlugin = PreludeEditorPlugin()
     let editorFormsPlugin = PreludeEditorFormsPlugin()
 
@@ -42,6 +75,10 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
         bridge?.registerPluginInstance(libraryPlugin)
         settingsPlugin.attach(to: self)
         bridge?.registerPluginInstance(settingsPlugin)
+        homeShelfPlugin.attach(to: self)
+        bridge?.registerPluginInstance(homeShelfPlugin)
+        typesPlugin.attach(to: self)
+        bridge?.registerPluginInstance(typesPlugin)
         editorPlugin.attach(to: self)
         bridge?.registerPluginInstance(editorPlugin)
         editorFormsPlugin.attach(to: self)
@@ -56,6 +93,12 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
             self?.settingsPlugin.rendererWillReload()
             self?.editorFormsPlugin.rendererWillReload()
             self?.editorPlugin.rendererWillReload()
+            self?.typesPlugin.rendererWillReload()
+            self?.homeShelfPlugin.rendererWillReload()
+            self?.showRendererRecovery()
+        }
+        recoveryObservation = webView.observe(\.isLoading, options: [.new]) { [weak self] _, change in
+            if change.newValue == false { self?.checkRendererRecovery() }
         }
         return webView
     }
@@ -81,11 +124,11 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
 
     override func willMove(toParent parent: UIViewController?) {
         // Clear the old container while it is still reachable through parent.
-        if parent == nil { homeControlsPlugin.controllerDidTearDown(); libraryPlugin.controllerDidTearDown(); settingsPlugin.controllerDidTearDown(); editorFormsPlugin.controllerDidTearDown(); editorPlugin.controllerDidTearDown() }
+        if parent == nil { homeControlsPlugin.controllerDidTearDown(); libraryPlugin.controllerDidTearDown(); settingsPlugin.controllerDidTearDown(); editorFormsPlugin.controllerDidTearDown(); editorPlugin.controllerDidTearDown(); typesPlugin.controllerDidTearDown(); homeShelfPlugin.controllerDidTearDown() }
         super.willMove(toParent: parent)
     }
 
-    deinit { homeControlsPlugin.controllerDidTearDown(); libraryPlugin.controllerDidTearDown(); settingsPlugin.controllerDidTearDown(); editorFormsPlugin.controllerDidTearDown(); editorPlugin.controllerDidTearDown() }
+    deinit { homeControlsPlugin.controllerDidTearDown(); libraryPlugin.controllerDidTearDown(); settingsPlugin.controllerDidTearDown(); editorFormsPlugin.controllerDidTearDown(); editorPlugin.controllerDidTearDown(); typesPlugin.controllerDidTearDown(); homeShelfPlugin.controllerDidTearDown() }
 
     // MARK: Vertical bar
 
@@ -144,8 +187,14 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
     /// Every command in the renderer's menu ends here: this controller sits
     /// on the responder chain behind the web view, whichever element of the
     /// page has focus.
+    private func nativeTextEntryActive(_ view: UIView?) -> Bool {
+        guard let view else { return false }
+        if view.isFirstResponder && (view is UITextField || view is UITextView) { return true }
+        return view.subviews.contains { nativeTextEntryActive($0) }
+    }
+
     @objc func performPreludeMenuCommand(_ sender: UICommand) {
-        guard let id = sender.propertyList as? String else { return }
+        guard let id = sender.propertyList as? String, !nativeTextEntryActive(view.window) else { return }
         if let url = PreludeMenuModel.shared.urls[id] {
             UIApplication.shared.open(url)
         } else {
@@ -156,7 +205,7 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         if action == PreludeMenuModel.action {
             guard let id = (sender as? UICommand)?.propertyList as? String else { return false }
-            return PreludeMenuModel.shared.canPerform(id)
+            return !nativeTextEntryActive(view.window) && PreludeMenuModel.shared.canPerform(id)
         }
         return super.canPerformAction(action, withSender: sender)
     }

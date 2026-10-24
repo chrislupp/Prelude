@@ -27,6 +27,7 @@ const mockDeleteSavedTemplate = vi.fn(async () => {});
 const mockDuplicateTemplateToLibrary = vi.fn(async (): Promise<N2Template | null> => null);
 
 vi.mock("../utils/savedTemplates", () => ({
+  saveTemplate: vi.fn(),
   loadSavedTemplates: () => mockLoadSavedTemplates(),
   updateSavedTemplate: (...a: unknown[]) => mockUpdateSavedTemplate(...(a as [N2Template])),
   createSavedTemplate: (...a: unknown[]) => mockCreateSavedTemplate(...(a as [never])),

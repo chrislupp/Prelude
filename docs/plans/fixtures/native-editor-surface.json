@@ -65,7 +65,9 @@
       "text": "Undeclared variable",
       "detail": "x",
       "fix": "Declare variable",
-      "open": true
+      "open": true,
+      "source": "model",
+      "removal": false
     }
   ],
   "activeProblem": null,
@@ -78,6 +80,14 @@
     "font": 14,
     "linked": true,
     "busy": false,
-    "error": null
+    "error": null,
+    "available": true
+  },
+  "tools": {
+    "elements": [],
+    "insertion": null,
+    "deletion": null,
+    "group": null,
+    "inspections": []
   }
 }

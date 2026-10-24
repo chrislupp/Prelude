@@ -107,11 +107,16 @@ final class PreludeEditorFormsTests: XCTestCase {
         }
         UIButton(type: .system, primaryAction: content.toolbarItems!.first!.primaryAction).sendActions(for: .touchUpInside)
         try await until("Editor route ready") { (try? await web.evaluateJavaScript("location.hash === '#/diagram' && !!document.querySelector('svg')")) as? Bool == true }
-        _ = try await web.evaluateJavaScript("document.dispatchEvent(new KeyboardEvent('keydown',{key:'a',bubbles:true})); true")
-        try await until("Canvas insertion affordance") { (try? await web.evaluateJavaScript("!!document.querySelector('.add-element-btn')")) as? Bool == true }
-        _ = try await web.evaluateJavaScript("document.querySelector('.add-element-btn').dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:180,clientY:200})); true")
-        try await until("Custom element choice") { (try? await web.evaluateJavaScript("!!document.querySelector('[data-testid=add-custom-element]')")) as? Bool == true }
-        _ = try await web.evaluateJavaScript("document.querySelector('[data-testid=add-custom-element]').click(); true")
+        func openCustom() async throws {
+            try await until("Native insertion ready") { content.editorPlugin.controller?.acceptsCommand == true }
+            let chrome = try XCTUnwrap(content.editorPlugin.controller)
+            try await until("Editor DOM relinquished") { (try? await web.evaluateJavaScript("!document.querySelector('[data-testid=view-controls]')")) as? Bool == true }
+            try await Task.sleep(nanoseconds: 150_000_000)
+            chrome.perform(["kind": "insert", "targetId": NSNull(), "placement": "end"])
+            try await until("Native insertion choices") { chrome.state.tools.insertion != nil && chrome.acceptsCommand }
+            chrome.perform(["kind": "chooseInsert", "id": "custom", "choice": "custom"])
+        }
+        try await openCustom()
         try await until("Native element form active") { content.editorFormsPlugin.controller != nil }
         let form = try XCTUnwrap(content.editorFormsPlugin.controller)
         try await until("Acknowledged form hides DOM") { (try? await web.evaluateJavaScript("!document.querySelector('[data-testid=add-element-backdrop]')")) as? Bool == true }
@@ -127,9 +132,7 @@ final class PreludeEditorFormsTests: XCTestCase {
         try await until("One Undo removes the committed element") { (try? await web.evaluateJavaScript("!document.querySelector('svg')?.textContent.includes('Native element final')")) as? Bool == true }
         _ = try await web.evaluateJavaScript("document.dispatchEvent(new KeyboardEvent('keydown',{key:'z',metaKey:true,shiftKey:true,bubbles:true})); true")
         try await until("Redo restores source") { (try? await web.evaluateJavaScript("document.querySelector('svg')?.textContent.includes('Native element final')")) as? Bool == true }
-        _ = try await web.evaluateJavaScript("document.querySelector('.add-element-btn').dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:180,clientY:200})); true")
-        try await until("Second custom choice") { (try? await web.evaluateJavaScript("!!document.querySelector('[data-testid=add-custom-element]')")) as? Bool == true }
-        _ = try await web.evaluateJavaScript("document.querySelector('[data-testid=add-custom-element]').click(); true")
+        try await openCustom()
         try await until("Native target form") { content.editorFormsPlugin.controller != nil }
         let target = try XCTUnwrap(content.editorFormsPlugin.controller)
         let targetName = try XCTUnwrap(find(target.view, "prelude.forms.setName") as? UITextField)
@@ -171,6 +174,41 @@ final class PreludeEditorFormsTests: XCTestCase {
         try await until("Reordered process persisted") { content.editorFormsPlugin.controller?.state.draft.steps == Array(originalSteps.reversed()) }
         content.editorFormsPlugin.controller?.perform(["kind": "delete"])
         try await until("Native process delete closes") { content.editorFormsPlugin.controller == nil }
+        try await until("Editor available for grouping") { chrome.acceptsCommand }
+        func edit(_ command: [String: Any]) {
+            chrome.perform(["kind": "editor", "intent": ["document": chrome.state.editor.document!.wire, "stateRevision": chrome.state.editor.stateRevision, "command": command]])
+        }
+        edit(["kind": "setMode", "mode": "select"])
+        try await until("Selection mode ready") { chrome.state.editor.mode == "select" && chrome.acceptsCommand }
+        for element in chrome.state.tools.elements {
+            edit(["kind": "toggleSelection", "elementId": element.id])
+            try await until("Element selected") { chrome.state.editor.selection.contains(where: { $0.id == element.id }) && chrome.acceptsCommand }
+        }
+        edit(["kind": "wrap", "type": "group"])
+        try await until("Native group created") { chrome.state.tools.elements.contains(where: { $0.container }) && chrome.acceptsCommand }
+        let groupId = chrome.state.tools.elements.first(where: { $0.container })!.id
+        chrome.perform(["kind": "element", "id": groupId, "action": "saveGroup"])
+        try await until("Native captured group preview") { chrome.state.tools.group?.preview != nil && chrome.acceptsCommand }
+        let hiddenGroupDOM = try await web.evaluateJavaScript("!document.querySelector('[data-testid=save-group-backdrop]')") as? Bool
+        XCTAssertEqual(hiddenGroupDOM, true)
+        let firstPreview = chrome.state.tools.group?.preview
+        let savedName = "native_group_" + UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "_")
+        let groupFile = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("Prelude/groups/\(savedName).json")
+        defer { try? FileManager.default.removeItem(at: groupFile) }
+        chrome.perform(["kind": "editGroup", "name": savedName, "description": "Native save verification"])
+        try await until("Group name changes the renderer preview") { chrome.state.tools.group?.name == savedName && chrome.state.tools.group?.preview != nil && chrome.state.tools.group?.preview != firstPreview && chrome.acceptsCommand }
+        chrome.perform(["kind": "captureGroup", "name": savedName, "description": "Native save verification"])
+        try await until("Group persisted through shared queue") { chrome.state.tools.group == nil && chrome.acceptsCommand && FileManager.default.fileExists(atPath: groupFile.path) }
+        chrome.perform(["kind": "element", "id": groupId, "action": "saveGroup"])
+        try await until("Capture reopened") { chrome.state.tools.group?.preview != nil && chrome.acceptsCommand }
+        chrome.perform(["kind": "cancelTool"])
+        try await until("Group capture cancelled") { chrome.state.tools.group == nil && chrome.acceptsCommand }
+        chrome.perform(["kind": "element", "id": groupId, "action": "collapse"])
+        try await until("Native collapse") { chrome.state.tools.elements.first(where: { $0.id == groupId })?.collapsed == true && chrome.acceptsCommand }
+        chrome.perform(["kind": "element", "id": groupId, "action": "delete"])
+        try await until("Native group delete choices") { chrome.state.tools.deletion?.id == groupId && chrome.acceptsCommand }
+        chrome.perform(["kind": "confirmDelete", "id": groupId, "keepContents": true])
+        try await until("Ungroup preserves children") { chrome.state.tools.elements.count == 2 && chrome.state.tools.deletion == nil && chrome.acceptsCommand }
         let plugin = content.editorFormsPlugin
         let mutation: [String: Any] = ["ownerId": owner, "revision": 1, "state": try raw("connection")]
         let ack = try await web.callAsyncJavaScript("return await window.Capacitor.nativePromise('PreludeEditorForms','activate',payload)", arguments: ["payload": mutation], in: nil, contentWorld: .page) as? [String: Any]

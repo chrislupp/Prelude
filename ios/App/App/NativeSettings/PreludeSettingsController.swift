@@ -159,7 +159,7 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
             let font = (cells["font"] as? SettingsFieldCell) ?? SettingsFieldCell(style: .default, reuseIdentifier: nil); cells["font"] = font; font.field.accessibilityIdentifier = "prelude.settings.font"; font.label.text = "Font family"; font.field.accessibilityLabel = "Font family"; font.stepper.isHidden = true; if !font.field.isFirstResponder { font.field.text = state.style.fontFamily }; font.changed = { [weak self] in self?.command(["kind": "set-font-family", "value": $0]) }; next.append(Row(id: "font", section: "Diagram Dimensions & Text", cell: font, action: nil))
         } else {
             let u = state.updates, status = u.state
-            add("version", "Version & Updates", "Prelude \(u.version)", enabled: false)
+            add("version", "Version & Updates", "Prelude \(u.version.isEmpty ? (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") : u.version)", enabled: false)
             let descriptions = ["idle": "Ready to check for updates", "checking": "Checking for updates…", "available": "Update available", "downloading": "Downloading update…", "downloaded": "Update ready to install", "up-to-date": "You’re up to date", "unavailable": "Updates unavailable", "error": "Update failed", "unsupported": "In-app updates are not supported on this platform."]
             add("update-status", "Version & Updates", descriptions[status.status] ?? status.status, status.message, enabled: false)
             if let version = status.availableVersion { add("available-version", "Version & Updates", "Available version: \(version)", enabled: false) }
@@ -175,7 +175,7 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
                 else if status.status == "downloaded" { add("install", "Actions", "Restart and Install", enabled: !u.busy) { [weak self] in self?.command(["kind": "install-update"]) } }
                 else { add("check", "Actions", "Check for Updates", enabled: !u.busy) { [weak self] in self?.command(["kind": "check-updates"]) } }
             }
-            add("releases", "Actions", "View Releases") { [weak self] in self?.command(["kind": "open-releases"]) }
+            if u.supported { add("releases", "Actions", "View Releases") { [weak self] in self?.command(["kind": "open-releases"]) } }
             if let e = u.error { add("update-error", "Version & Updates", e.message, enabled: false) }
         }
         let oldIDs = rows.map { $0.map(\.id) }

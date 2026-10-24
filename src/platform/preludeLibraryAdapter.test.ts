@@ -12,7 +12,7 @@ async function fixture() {
   const groups: SavedGroup[] = [{ id: "private-file-stem", name: "Analysis", description: "Coupled", elementCount: 2, json: { prelude: { kind: "group", version: 1 }, disciplines: [{ id: "g", name: "Analysis", type: "group", disciplines: [{ id: "a", name: "Aero", type: "explicit" }] }] }, content: "private renderer content" }];
   const types = [new N2Template("private-type-stem", "Aero", "explicit")];
   const catalogs = createLibraryCatalogs({ templates: async () => types, groups: async () => groups, builtins: [] });
-  const storage = { createSavedTemplate: vi.fn(async () => types[0]), updateSavedTemplate: vi.fn(async () => {}), deleteSavedTemplate: vi.fn(async () => {}), updateSavedGroupMeta: vi.fn(async () => groups[0]), deleteSavedGroup: vi.fn(async () => {}) };
+  const storage = { saveTemplate: vi.fn(async () => {}), createSavedGroup: vi.fn(async () => groups[0]), createSavedTemplate: vi.fn(async () => types[0]), updateSavedTemplate: vi.fn(async () => {}), deleteSavedTemplate: vi.fn(async () => {}), updateSavedGroupMeta: vi.fn(async () => groups[0]), deleteSavedGroup: vi.fn(async () => {}) };
   const mutations = createLibraryMutations({ catalogs, writable: () => true, storage });
   const commit = vi.fn();
   const navigation = createNavigationService({ route: "/library", key: "first", settingsOrigin: null }, commit);

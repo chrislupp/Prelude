@@ -3,7 +3,8 @@
 This bounded extraction follows the editor/canvas sections of
 [native-ui-inventory.md](native-ui-inventory.md) and the existing
 [navigation foundation](native-navigation-foundation.md). It supplies shared
-editor authority and React parity; it does not install native editor controls.
+editor authority and React parity. Native presentation and canvas actions are now
+implemented in the final sections below; see [migration completion](native-ui-completion.md).
 
 ## Root wiring (parent integration)
 
@@ -111,8 +112,9 @@ and hover behavior. A snapshot contains:
   `views: {open, canToggle}`. Only errors/warnings light the toolbar badge.
 - `canvas: {zoom, activeViewId}`; each value is null without a matching adapter.
 
-`stateRevision` advances synchronously on any published feature change,
-including modal/operation/camera summaries. Native callers must use the document
+`stateRevision` advances synchronously on command-relevant feature changes; camera
+readout updates publish without expiring otherwise current commands. Modal and
+operation changes still advance the revision. Native callers must use the document
 version and feature revision from the snapshot they actually presented. Never
 rebase a delayed native intent by calling `intent()` on receipt: that helper is
 for immediate local UI commands. `isEditorIntent(unknown)` validates exact JSON
@@ -303,5 +305,20 @@ Export completion is awaited, its content is captured before a picker, and failu
 Validation includes exact transport/lifecycle tests, the existing N2 regression suite, and
 `PreludeEditorTests` production-app simulator checks of Views, export units, viewport bounds,
 overlay ordering, and fallback. The native form production test now commits its process draft
-through the native editor. Insertion choices, group capture, canvas buttons/inspection, and the
-Types route are subsequent inventory items, not completed by this contract.
+through the native editor. The `tools` snapshot also covers searchable insertion, named element actions (including
+before/after/inside placement), container deletion choices, group capture/PNG preview, and
+connection inspections. Their D3 button drawings and DOM counterparts are hidden only after
+native acknowledgment; direct D3 hit targets, diagram rendering, and camera gestures remain.
+Group captures and diagram type saves share `libraryMutations` write/refresh serialization.
+The Types route itself remains a subsequent presentation item.
+
+
+Final integration also refreshes the editor on subscription to capture router
+acknowledgments that occur before React attaches its listener. Native completion
+payloads contain only status/error/state. Problems snapshots include source and
+removal classification; export publishes availability while a frame is absent.
+Group name edits regenerate the renderer preview before the shared queued save.
+
+Native state publication coalesces child renders with parent layout reconciliation,
+so a document mutation cannot display updated tools with the preceding document
+revision. Stale command rejection still uses the exact committed surface revision.

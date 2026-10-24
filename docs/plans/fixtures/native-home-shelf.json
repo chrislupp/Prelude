@@ -1,0 +1,19 @@
+{
+  "surfaceId": "home-1",
+  "revision": 1,
+  "appearance": "system",
+  "crash": null,
+  "recent": [
+    {
+      "id": "recent-1",
+      "name": "Diagram.json",
+      "detail": "Documents",
+      "status": "empty",
+      "preview": null
+    }
+  ],
+  "recovery": [],
+  "loading": false,
+  "busy": false,
+  "error": null
+}

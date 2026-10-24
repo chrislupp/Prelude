@@ -152,7 +152,7 @@ final class PreludeSettingsTests: XCTestCase {
         try await until("Near-red native text preview acknowledged") { screen.state.style.colors["explicit"] == "#ff0001" }
         XCTAssertEqual(hex.text, "#ff0001"); capture(h.window, "Settings native color form with keyboard")
         sheet.cancel(); try await until("Cancel closes shared color draft") { screen.state.modal == nil }
-        XCTAssertEqual(screen.state.style.colors["explicit"], original)
+        XCTAssertEqual(screen.state.style.colors["explicit"]?.lowercased(), original.lowercased(), "Cancel restores the color regardless of hex letter casing")
         try await until("Cancel dismisses native color sheet") { screen.presentedViewController == nil }
         _ = try await command(screen, ["kind": "begin-preset"])
         try await until("Native preset sheet") { screen.presentedViewController is SettingsDraftController }

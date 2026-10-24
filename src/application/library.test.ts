@@ -33,6 +33,8 @@ async function fixture() {
     builtins: [type("builtin", "Built in")],
   });
   const storage = {
+    saveTemplate: vi.fn(async (t: N2Template) => { types = [...types.filter(old => old.id !== t.id), t]; }),
+    createSavedGroup: vi.fn(async (json: SavedGroup["json"], name: string, description: string, existing: readonly SavedGroup[]) => { const g = { ...group(slugTemplateId(name, existing.map(g => g.id)), name), json, description }; groups = [...groups, g]; return g; }),
     createSavedTemplate: vi.fn(async (v: TemplateValues, existing: readonly N2Template[]) => {
       const t = type(slugTemplateId(v.name, existing.map((t) => t.id)), v.name);
       t.type = v.type; t.inputs = [...v.inputs]; t.outputs = [...v.outputs]; types = [...types, t]; return t;
@@ -399,5 +401,29 @@ describe("Library controller", () => {
     expect(f.storage.deleteSavedGroup).not.toHaveBeenCalled();
     action(f.service, "groups", "delete"); expect(await answer(f.service, true)).toMatchObject({ status: "written" });
     expect(f.service.getSnapshot().groupSelection).toBeNull(); f.disconnect();
+  });
+});
+
+describe("diagram-originated library writes", () => {
+  it("serializes capture with catalog writes and checks names after the first write", async () => {
+    const f = await fixture(), gate = deferred(), original = f.storage.createSavedGroup.getMockImplementation()!;
+    f.storage.createSavedGroup.mockImplementationOnce(async (...args) => { await gate.promise; return original(...args); });
+    const json = group("captured", "Captured").json;
+    const first = f.mutations.execute({ kind: "captureGroup", json, name: "Captured", description: "One" });
+    await vi.waitFor(() => expect(f.storage.createSavedGroup).toHaveBeenCalledTimes(1));
+    const second = f.mutations.execute({ kind: "captureGroup", json, name: "Captured", description: "Two" });
+    gate.resolve(); expect((await first).status).toBe("written"); expect((await second).status).toBe("invalid");
+    expect(f.storage.createSavedGroup).toHaveBeenCalledTimes(1); f.disconnect();
+  });
+  it("captures diagram type values and rejects a queued operation whose source is obsolete", async () => {
+    const f = await fixture(), gate = deferred(); let current = true;
+    f.storage.saveTemplate.mockImplementationOnce(async () => { await gate.promise; });
+    const template = { id: "diagram-type", ...values("Diagram type") };
+    const first = f.mutations.execute({ kind: "storeDiagramType", template });
+    await vi.waitFor(() => expect(f.storage.saveTemplate).toHaveBeenCalledTimes(1));
+    const queued = f.mutations.execute({ kind: "captureGroup", json: group("c", "C").json, name: "C", description: "" }, () => current);
+    template.name = "Newer draft"; current = false; gate.resolve();
+    expect((await first).status).toBe("written"); expect(f.storage.saveTemplate.mock.calls[0][0].name).toBe("Diagram type");
+    expect((await queued).status).toBe("stale"); expect(f.storage.createSavedGroup).not.toHaveBeenCalled(); f.disconnect();
   });
 });

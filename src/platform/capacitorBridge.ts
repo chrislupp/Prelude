@@ -1,3 +1,5 @@
+import { createHomeShelfTransport } from "./preludeHomeShelf";
+import { createTypesTransport } from "./preludeTypes";
 import { createEditorTransport } from "./preludeEditor";
 import { createEditorFormsTransport } from "./preludeEditorForms";
 import { createSettingsTransport } from "./preludeSettings";
@@ -235,6 +237,8 @@ export function createCapacitorBridge(): PlatformBridge {
     mountSettings: createSettingsTransport(),
     mountEditorForms: createEditorFormsTransport(),
     mountEditor: createEditorTransport(),
+    mountTypes: createTypesTransport(),
+    mountHomeShelf: createHomeShelfTransport(),
     mountLibrary: createLibraryTransport(),
 
     // Drawn natively; a failure leaves the system's own menus, which is a

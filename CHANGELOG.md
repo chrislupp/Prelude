@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
+- Complete native iOS/iPadOS presentation with diagram type management, Home recent/recovery previews and errors, crash/reload screens, and native canvas action menus; retain the React/D3 diagram and desktop/browser UI.
+
+- Native diagram controls now include searchable insertion choices, element actions, collapse and deletion, group capture with renderer previews, and connection inspection; diagram-originated Library writes use the shared serialized queue.
+
 - iOS and iPadOS diagram editing uses native toolbars, mode controls, Views and Problems panels, selection and process actions, and export settings, with canvas space reserved for the native controls.
 
 - iOS and iPadOS element, connection, and process editors use native forms with shared validation, revision-safe editing, keyboard dismissal, and process-step reordering.
@@ -39,6 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On the unfolded iPhone Duo, the editor's toolbar follows the system's own bar layout: a strip along the trailing edge, standing in the column the system keeps for it, beneath the status bar. Home, Undo, Redo, and Save sit at the top with a More button holding Export, Element Types, and Settings; the tools and Problems sit at the bottom, by the thumb. Where the strip is too short, tools move into More one at a time — Redo first — rather than the toolbar wrapping into a second column, and More lights up while the current mode is one of them. On the folded display in landscape, where the camera and status items sit at the foot of the strip instead of its head, the toolbar keeps clear of them there. The strip stays on the same edge in portrait, the Problems panel opens beside it, fitting the diagram centers it in the space left of the strip, and the selection and process bars sit between the zoom bar and the strip, or along the top where they don't fit. iPad, desktop, and the web keep the toolbar on the left.
 
 ### Bug Fixes
+
+- Keep native editor commands synchronized after route changes and camera animation, publish consistent document snapshots, preserve canvas centering when native panels resize it, and reject outdated diagram-type drafts without losing input.
 
 - Figure export changes units atomically, captures the figure before a save picker opens, and displays busy and failure states.
 
@@ -82,6 +88,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated Electron to 43.7.7, which fixes four advisories in the runtime: a window opened from a sandboxed document escaped the sandbox, file and HTTP protocol handlers allowed cross-origin reads, `<webview>` could enable Node.js in Web Workers, and a compromised renderer could poison the sandboxed preload's code cache.
 
 ### Documentation & Infrastructure
+
+- Record the completed native Apple UI migration, final feature contracts, simulator verification and retained platform constraints.
 
 - Updated native migration progress with recovered Library, Settings and editor-form implementations, direct implementation without subagents, and simulator-first verification that reserves physical devices for final tuning.
 

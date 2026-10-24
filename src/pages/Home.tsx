@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { useHomeShelf } from "../hooks/useHomeShelf";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { NavigationRoute } from "../application/navigation";
 import { useNavigation, useNavigationGuard } from "../context/NavigationContext";
@@ -199,6 +200,7 @@ export default function Home() {
   const { setN2Data, setFilePath, markUnsaved } = useDiagram();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [recentFiles, setRecentFiles] = useState<string[]>([]);
+  const [loadingRecent, setLoadingRecent] = useState(true), [loadingRecovery, setLoadingRecovery] = useState(true);
   const [recoveries, setRecoveries] = useState<RecoveryEntry[]>([]);
   const [fileError, setFileErrorState] = useState<FileError | null>(null);
   const fileErrorRef = useRef<FileError | null>(null);
@@ -272,10 +274,10 @@ export default function Home() {
     const visit = visitRef.current;
     loadRecentFiles().then((files) => {
       if (visitRef.current === visit) setRecentFiles(files);
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => { if (visitRef.current === visit) setLoadingRecent(false); });
     listRecoveries().then((entries) => {
       if (visitRef.current === visit) setRecoveries(entries);
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => { if (visitRef.current === visit) setLoadingRecovery(false); });
   }, []);
 
   /**
@@ -321,14 +323,16 @@ export default function Home() {
     } finally { finish(operation); }
   };
 
-  const handleDiscardRecovery = (entry: RecoveryEntry) => {
+  const handleDiscardRecovery = async (entry: RecoveryEntry) => {
     const operation = begin();
     if (!operation) return;
     try {
       if (!window.confirm(`Discard the unsaved changes to “${recoveryName(entry)}”? This can’t be undone.`)) return;
       if (!isCurrent(operation)) return;
-      setRecoveries((current) => current.filter((e) => e.id !== entry.id));
-      void discardRecovery(entry.id).catch(() => {});
+      await discardRecovery(entry.id);
+      if (isCurrent(operation)) setRecoveries((current) => current.filter((e) => e.id !== entry.id));
+    } catch (error) {
+      if (isCurrent(operation)) setFileError({ title: "Could not discard recovery", message: "The unsaved changes are still available. Try again.", detail: error instanceof Error ? error.message : String(error) });
     } finally { finish(operation); }
   };
 
@@ -494,6 +498,8 @@ export default function Home() {
     e.target.value = "";
   };
 
+  const shelf = useHomeShelf(native.active, recentFiles, recoveries, { busy, loading: loadingRecent || loadingRecovery, error: fileError ? { title: fileError.title ?? "Could not open diagram", message: fileError.message, detail: fileError.detail ?? "" } : null }, { open: handleOpenRecent, restore: handleRestore, discard: handleDiscardRecovery, dismiss: () => setFileError(null) });
+
   return (
     // Two panes, each scrolling itself: the rail holds what you can do, the
     // shelf holds what you have already done. Below `md` the rail stacks on top
@@ -502,7 +508,7 @@ export default function Home() {
     // than a third of the screen. The screen edges each pane meets change with
     // it, so the insets do too.
     <div data-testid="home-root" style={nativeInsets} className="relative flex h-full w-full flex-col overflow-hidden bg-chrome-950 md:flex-row">
-      {fileError && (
+      {!shelf.active && fileError && (
         <ErrorDialog
           title={fileError.title}
           message={fileError.message}
@@ -613,7 +619,7 @@ export default function Home() {
         />
       )}
 
-      <main className="min-h-0 flex-1">
+      {!shelf.active && <main className="min-h-0 flex-1">
         <div data-testid="home-shelf" className={`safe-pb safe-pr h-full overflow-y-auto ${native.active || strip ? "safe-pt safe-pl" : "max-md:safe-pl md:safe-pt"}`}>
           <div className="px-6 py-7 md:px-8 md:py-8">
             <RecoveredDiagrams entries={recoveries} onRestore={handleRestore} onDiscard={handleDiscardRecovery} />
@@ -667,7 +673,7 @@ export default function Home() {
             )}
           </div>
         </div>
-      </main>
+      </main>}
 
       <input
         ref={fileInputRef}

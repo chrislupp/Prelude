@@ -6,6 +6,7 @@ import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NavigationProvider } from "../context/NavigationContext";
 import { MemoryRouter, Routes, Route } from "react-router";
+import { ThemeProvider } from "../context/ThemeContext";
 import TypeEditor from "./TypeEditor";
 import { N2Data, N2Template, N2Element } from "mdo-n2";
 import { BUILTIN_ELEMENT_TEMPLATES } from "../utils/builtinTemplates";
@@ -17,15 +18,22 @@ const mockAddTemplate = vi.fn(
 const mockUpdateTemplate = vi.fn();
 const mockRemoveTemplate = vi.fn();
 let mockN2Data: N2Data | null = null;
+let mockRevision = 1;
 
 vi.mock("../context/DiagramContext", () => ({
   useDiagram: () => ({
     n2Data: mockN2Data,
+    documentId: "test-document",
+    getDocumentState: () => mockN2Data ? { documentId: "test-document", revision: mockRevision, dirty: false, filePath: null, savedRevision: 1 } : null,
+    getCurrentModel: () => mockN2Data,
+    isDocumentCurrent: (version: { revision: number }) => version.revision === mockRevision,
     addTemplate: mockAddTemplate,
     updateTemplate: mockUpdateTemplate,
     removeTemplate: mockRemoveTemplate,
   }),
 }));
+
+vi.mock("../application/libraryMutations", () => ({ libraryMutations: { execute: async (command: { template: N2Template }) => { await mockSaveTemplate(...([command.template] as unknown as [])); return { status: "written", error: null }; } } }));
 
 // The user library is filesystem-backed; stub it so tests drive only the UI.
 const mockLoadSavedTemplates = vi.fn(async (): Promise<N2Template[]> => []);
@@ -39,7 +47,7 @@ vi.mock("../utils/savedTemplates", () => ({
 function renderPage() {
   return render(
     <MemoryRouter><NavigationProvider>
-      <TypeEditor />
+      <ThemeProvider><TypeEditor /></ThemeProvider>
     </NavigationProvider></MemoryRouter>,
   );
 }
@@ -57,9 +65,20 @@ const openDetail = (i = 0) =>
 // implements no layout. These tests pin down the contract around it.
 
 describe("TypeEditor", () => {
+  it("rejects a type form whose document changed before commit and still allows Cancel", async () => {
+    mockN2Data = new N2Data(); mockN2Data.templates = [new N2Template("t1", "Original", "explicit")];
+    renderPage(); await openDetail();
+    await userEvent.click(screen.getByTestId("edit-type-btn"));
+    mockRevision++;
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(mockUpdateTemplate).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("The diagram changed");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByTestId("template-modal-backdrop")).toBeNull();
+  });
   beforeEach(() => {
     vi.clearAllMocks();
-    mockN2Data = null;
+    mockN2Data = null; mockRevision = 1;
     mockAddTemplate.mockReturnValue("new_id");
     mockLoadSavedTemplates.mockResolvedValue([]);
   });
@@ -233,7 +252,7 @@ describe("TypeEditor", () => {
     render(
       <MemoryRouter initialEntries={["/types"]}><NavigationProvider>
         <Routes>
-          <Route path="/types" element={<TypeEditor />} />
+          <Route path="/types" element={<ThemeProvider><TypeEditor /></ThemeProvider>} />
           <Route path="/diagram" element={<p>the diagram</p>} />
         </Routes>
       </NavigationProvider></MemoryRouter>,
