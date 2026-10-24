@@ -179,6 +179,21 @@ import WebKit
         for id in ["Add process", "Cancel"] { let action = try XCTUnwrap(find(bar, "native-editor-action-" + id)); let rect = action.convert(action.bounds, to: bar); XCTAssertGreaterThanOrEqual(rect.minX, 0); XCTAssertLessThanOrEqual(rect.maxX, bar.bounds.width + 1); XCTAssertLessThanOrEqual(rect.maxY, bar.bounds.height + 1) }
         capture(controller.view, "Short Duo rail and visible process actions")
     }
+    func testStripPaletteStandsOnTheStatusItemsAxis() throws {
+        var raw = try raw(), canvas = raw["canvas"] as! [String: Any]
+        canvas["strip"] = ["side": "right", "top": 174, "bottom": 0]; raw["canvas"] = canvas
+        let controller = PreludeEditorController(state: try EditorFormsWire.decode(EditorState.self, raw)), window = try show(controller)
+        defer { controller.invalidate(); window.isHidden = true; window.rootViewController = nil }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5)); controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
+        let inset = controller.view.safeAreaInsets.right
+        try XCTSkipIf(inset < 52, "No system strip on this device")
+        let strip = CGRect(x: controller.view.bounds.maxX - inset, y: 0, width: inset, height: controller.view.bounds.height)
+        guard #available(iOS 27.1, *), let camera = controller.view.reservedRegions(kind: .occlusion).filter({ $0.isActive && strip.contains($0.frame) && $0.frame.width < strip.width - 1 }).first else { throw XCTSkip("No camera region in the strip") }
+        for id in ["native-editor-palette", "native-editor-secondary-palette"] {
+            XCTAssertEqual(try XCTUnwrap(find(controller.view, id)).frame.midX, camera.frame.midX, accuracy: 0.5, id)
+        }
+        XCTAssertNotEqual(camera.frame.midX, strip.midX, accuracy: 1)
+    }
     func testContextBarShowsNoInstructionsWithoutSomethingToActOn() throws {
         for mode in ["select", "connections", "processes", "pan"] {
             var raw = try raw(), editor = raw["editor"] as! [String: Any]; editor["mode"] = mode; raw["editor"] = editor

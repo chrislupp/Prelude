@@ -113,10 +113,12 @@ describe("Toolbar in a strip", () => {
     expect(screen.queryByTestId("toolbar")).toBeNull();
   });
 
+  // Centered on the status items' axis, 6pt inward of the strip's midpoint
   it("stands in the system's strip, beneath its status items", () => {
     renderStrip();
     const top = screen.getByTestId("toolbar-strip-top").parentElement!;
-    expect(top.style.right).toBe("0px");
+    expect(top.style.right).toBe("12px");
+    expect(top.style.width).toBe("calc(var(--safe-right) - 12px)");
     expect(top.style.top).toBe("132px");
     expect(top).toHaveAttribute("data-tooltip-side", "left");
   });

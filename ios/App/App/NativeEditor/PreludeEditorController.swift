@@ -120,6 +120,16 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         return bounds
     }
     private var rightPalette: Bool { state.canvas.strip?.side == "right" }
+    /// The axis the system stands its status items on: the camera's, which on
+    /// the Duo sits 6pt inward from the strip's midpoint, not on it.
+    private var stripCenterX: CGFloat {
+        let inset = rightPalette ? view.safeAreaInsets.right : view.safeAreaInsets.left
+        let strip = CGRect(x: rightPalette ? view.bounds.maxX - inset : 0, y: 0, width: inset, height: view.bounds.height)
+        if #available(iOS 27.1, *), let camera = view.reservedRegions(kind: .occlusion)
+            .filter({ $0.isActive && strip.contains($0.frame) && $0.frame.width < strip.width - 1 })
+            .min(by: { $0.frame.width < $1.frame.width }) { return camera.frame.midX }
+        return strip.midX + (rightPalette ? -6 : 6)
+    }
     private var splitPalette: Bool { state.canvas.strip != nil || safeBounds.height < 660 || state.editor.mode == "export" && safeBounds.width < 500 }
     private func fit(_ stack: UIStackView) -> CGSize { stack.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize) }
     private func clear(_ stack: UIStackView) { stack.arrangedSubviews.forEach { stack.removeArrangedSubview($0); $0.removeFromSuperview() } }
@@ -138,9 +148,9 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         let nextClass = "\(splitPalette):\(rightPalette):\(Int(rail.height / 46))"
         if nextClass != layoutClass { layoutClass = nextClass; rebuild() }
         let size = fit(paletteStack)
-        // The Duo reserves a side strip for controls. Center inside that strip,
-        // matching the original palette, rather than subtracting its safe inset twice.
-        let x = usesSystemStrip ? (rightPalette ? view.bounds.maxX - view.safeAreaInsets.right / 2 - 26 : view.safeAreaInsets.left / 2 - 26) : (rightPalette ? bounds.maxX - 52 : bounds.minX)
+        // The Duo reserves a side strip for controls. Line up with its status
+        // items, rather than subtracting its safe inset twice.
+        let x = usesSystemStrip ? stripCenterX - 26 : (rightPalette ? bounds.maxX - 52 : bounds.minX)
         palette.frame = CGRect(x: x, y: splitPalette ? rail.minY : max(bounds.minY, bounds.midY - (size.height + 12) / 2), width: 52, height: size.height + 12)
         paletteStack.frame = palette.bounds.insetBy(dx: 4, dy: 6)
         let second = fit(secondaryStack)

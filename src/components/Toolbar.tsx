@@ -378,10 +378,11 @@ function StripToolbar({ strip, rootRef, tool, shown, active }: StripToolbarProps
 
   const system = strip.systemTop !== null;
   const edge = strip.side;
-  // In the system's strip: across its whole width, so the group centers in it.
-  // Drawn by the app: inset from the edge like any other chrome.
+  // In the system's strip: on the axis of its status items, which sits 6pt
+  // inward from the strip's midpoint. Drawn by the app: inset from the edge
+  // like any other chrome.
   const column: CSSProperties = system
-    ? { [edge]: 0, width: `var(--safe-${edge})` }
+    ? { [edge]: 12, width: `calc(var(--safe-${edge}) - 12px)` }
     : { [edge]: `calc(var(--safe-${edge}) + 1rem)` };
   // Clear of the system's items at whichever end of the strip holds them. The
   // home indicator sits mid-edge, clear of a side strip.

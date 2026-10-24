@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- On iPhone Duo, the diagram editor's toolbar groups now line up with the status items in the system strip instead of sitting about 6pt toward the screen edge.
 - Native diagram palettes keep their buttons in place and smoothly slide the mode highlight between selections, respecting Reduce Motion.
 
 - Refine existing native diagram controls with Apple glass materials, consistent symbols and rounded buttons, semantic colors, and clearer primary actions; preserve their types, placement, and behavior.
