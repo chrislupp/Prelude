@@ -1,7 +1,7 @@
 # Native iOS and iPadOS controls: implementation handoff
 
 Status: native presentation is implemented across all application screens and
-canvas actions. The final integrated simulator verification is recorded in
+canvas actions, preserving the original floating and diagram-anchored interface. The final integrated simulator verification is recorded in
 [native-ui-completion.md](native-ui-completion.md). React/D3 retain the canvas;
 shared TypeScript controllers retain document, validation and persistence rules.
 Baseline: `423473a` on `feature/iphone-duo`.

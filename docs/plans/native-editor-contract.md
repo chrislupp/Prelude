@@ -292,12 +292,12 @@ the parent checkout's existing dependencies; no install was performed.
 `PreludeEditor` implements `activate/update/complete/deactivate` with listener-before-activation,
 owner replacement, monotonic transport and surface revisions, and renderer lifecycle cleanup.
 `src/platform/preludeEditorContract.ts` and `fixtures/native-editor-surface.json` are the exact
-bounded contracts. UIKit owns bars, Views, Problems, selection/process rows, and export fields;
+bounded contracts. UIKit owns floating palettes, Views/Problems popovers, selection/process chips, and inline export fields;
 TypeScript owns every operation. Canvas commands include the captured document and surface
 revision. Saved-view/problem targets are stable IDs resolved against the current scene immediately
 before execution. Input alerts and action sheets cannot retarget a newer revision.
 
-The acknowledged geometry reserves actual native occupied bounds in the SVG viewport. Touches
+The acknowledged geometry describes camera-avoidance margins. The SVG viewport remains full-size. Touches
 outside controls pass through to D3. The overlay sits above Capacitor's nested web host and below
 native element/connection/process forms. Inactive/lost presentation restores the existing DOM.
 Export completion is awaited, its content is captured before a picker, and failures remain visible.
@@ -310,7 +310,7 @@ before/after/inside placement), container deletion choices, group capture/PNG pr
 connection inspections. Their D3 button drawings and DOM counterparts are hidden only after
 native acknowledgment; direct D3 hit targets, diagram rendering, and camera gestures remain.
 Group captures and diagram type saves share `libraryMutations` write/refresh serialization.
-The Types route itself remains a subsequent presentation item.
+The Types route uses the integrated native Types presentation.
 
 
 Final integration also refreshes the editor on subscription to capture router
@@ -322,3 +322,22 @@ Group name edits regenerate the renderer preview before the shared queued save.
 Native state publication coalesces child renders with parent layout reconciliation,
 so a document mutation cannot display updated tools with the preceding document
 revision. Stale command rejection still uses the exact committed surface revision.
+
+
+## Canvas controls and retained presentation
+
+The `canvas` DTO carries bounded CSS-viewport dimensions, the remembered bar strip,
+visible control anchors, connection-card positions and a connection/popover anchor.
+`useNativeCanvas` observes the existing D3 reveal/position data, coalesces measurement
+with animation frames, and excludes geometry-only publications from command revisions.
+It never accepts native selectors, scripts or file paths. `canvasAction` resolves a
+currently visible opaque anchor ID to an existing insertion/element command; obsolete
+gaps are not retargeted. `moveInspection` translates a native drag back through the
+current zoom; pin/close remain scene-local operations.
+
+UIKit preserves the original floating palette, compact zoom/selection/process bars,
+anchored insertion/deletion popovers, draggable inspection cards, two-column native
+port/wire patch bay and compact export panel. Export fields commit on keyboard Done;
+other export controls wait for that value to be acknowledged. Oversized names scroll
+without pushing process Add/Cancel offscreen. The Duo strip uses its actual unobscured
+height for overflow, leaving a gap between tool groups.

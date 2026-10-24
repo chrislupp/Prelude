@@ -12,13 +12,23 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     private(set) var state: EditorState
     var send: (([String: Any]) -> String?)?
     var geometryChanged: (([String: Double]) -> Void)?
-    private let navigationBar = UINavigationBar()
-    private let modes = UISegmentedControl(items: ["Pan", "Select", "Connect", "Process", "Export"])
-    private let modeBackground = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
-    private let toolbar = UIToolbar()
+    private let palette = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+    private let secondaryPalette = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+    private let paletteStack = UIStackView(), secondaryStack = UIStackView()
+    private let zoomBar = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+    private let zoomStack = UIStackView()
+    private let contextBar = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+    private let contextScroll = UIScrollView(), contextStack = UIStackView(), contextActions = UIStackView()
+    private let exportPanel = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial)), exportStack = UIStackView()
+    private var exportFields: [UITextField] = []
     private let table = UITableView(frame: .zero, style: .insetGrouped)
-    private var compactBars = true
-    private var showElements = false
+    private var anchorButtons: [String: UIButton] = [:]
+    private var inspectionCards: [String: EditorInspectionCard] = [:]
+    private let leaders = CAShapeLayer()
+    var canvasFrame: (() -> CGRect)?
+    private var controlSignature = ""
+    private var layoutClass = ""
+    private var panelKind = ""
     private var notesOpen = false
     private var problemRowsByIndex: [Int: EditorProblem] = [:]
     private let search = UISearchBar()
@@ -38,48 +48,107 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     override func loadView() { view = EditorPassthroughView() }
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.addSubview(navigationBar); view.addSubview(modeBackground); modeBackground.contentView.addSubview(modes); view.addSubview(toolbar); view.addSubview(table)
+        leaders.fillColor = UIColor.clear.cgColor; leaders.strokeColor = UIColor.secondaryLabel.cgColor; leaders.lineWidth = 1; leaders.lineDashPattern = [3, 3]; view.layer.addSublayer(leaders)
+        for (background, stack) in [(palette, paletteStack), (secondaryPalette, secondaryStack), (zoomBar, zoomStack)] {
+            background.layer.cornerRadius = 18; background.clipsToBounds = true
+            view.addSubview(background); background.contentView.addSubview(stack)
+            stack.axis = background === zoomBar ? .horizontal : .vertical; stack.spacing = 2
+        }
+        palette.accessibilityIdentifier = "native-editor-palette"
+        secondaryPalette.accessibilityIdentifier = "native-editor-secondary-palette"
+        zoomBar.accessibilityIdentifier = "native-editor-zoom"
+        view.addSubview(contextBar); contextBar.layer.cornerRadius = 16; contextBar.clipsToBounds = true
+        contextBar.contentView.addSubview(contextScroll); contextScroll.addSubview(contextStack); contextBar.contentView.addSubview(contextActions)
+        contextActions.axis = .horizontal; contextActions.spacing = 6; contextActions.alignment = .center
+        contextStack.axis = .horizontal; contextStack.spacing = 8; contextStack.alignment = .center
+        contextScroll.showsHorizontalScrollIndicator = false
+        contextBar.accessibilityIdentifier = "native-editor-context"
+        exportPanel.layer.cornerRadius = 18; exportPanel.clipsToBounds = true; view.addSubview(exportPanel); exportPanel.contentView.addSubview(exportStack)
+        exportPanel.accessibilityIdentifier = "native-editor-export"; exportStack.axis = .vertical; exportStack.spacing = 8
+        view.addSubview(table); table.layer.cornerRadius = 16; table.clipsToBounds = true
         search.delegate = self; search.placeholder = "Search elements and groups"; search.accessibilityIdentifier = "native-editor-search"
         table.dataSource = self; table.delegate = self; table.accessibilityIdentifier = "native-editor-panel"
-        navigationBar.accessibilityIdentifier = "native-editor-navigation"
-        modes.accessibilityIdentifier = "native-editor-modes"
-        modes.addAction(UIAction { [weak self] _ in
-            guard let self else { return }; let index = self.modes.selectedSegmentIndex
-            guard index >= 0, index < 5 else { return }
-            self.editor(["kind": "setMode", "mode": ["pan", "select", "connections", "processes", "export"][index]])
-        }, for: .valueChanged)
         rebuild()
+    }
+    private var safeBounds: CGRect { view.bounds.inset(by: view.safeAreaInsets).insetBy(dx: 10, dy: 10) }
+    private var usesSystemStrip: Bool { state.canvas.strip != nil && (rightPalette ? view.safeAreaInsets.right : view.safeAreaInsets.left) >= 52 }
+    private var railBounds: CGRect {
+        var bounds = usesSystemStrip ? view.bounds : safeBounds
+        if let strip = state.canvas.strip { let bottom = bounds.maxY; bounds.origin.y = max(bounds.minY, strip.top + 8); bounds.size.height = max(0, min(bottom, view.bounds.height - strip.bottom - 12) - bounds.minY) }
+        return bounds
+    }
+    private var rightPalette: Bool { state.canvas.strip?.side == "right" }
+    private var splitPalette: Bool { state.canvas.strip != nil || safeBounds.height < 660 || state.editor.mode == "export" && safeBounds.width < 500 }
+    private func fit(_ stack: UIStackView) -> CGSize { stack.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize) }
+    private func clear(_ stack: UIStackView) { stack.arrangedSubviews.forEach { stack.removeArrangedSubview($0); $0.removeFromSuperview() } }
+    private func point(_ x: Double, _ y: Double) -> CGPoint {
+        let frame = canvasFrame?() ?? view.bounds
+        return CGPoint(x: frame.minX + x * frame.width / max(1, state.canvas.width), y: frame.minY + y * frame.height / max(1, state.canvas.height))
+    }
+    var connectionPoint: CGPoint? { state.canvas.connection.map { point($0.x, $0.y) } }
+    private func clamped(_ rect: CGRect, to bounds: CGRect) -> CGRect {
+        var r = rect; r.size.width = min(r.width, bounds.width); r.size.height = min(r.height, bounds.height)
+        r.origin.x = min(max(r.minX, bounds.minX), bounds.maxX - r.width); r.origin.y = min(max(r.minY, bounds.minY), bounds.maxY - r.height); return r
     }
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let safe = view.safeAreaInsets, width = max(0, view.bounds.width - safe.left - safe.right)
-        if compactBars != (width < 500) { compactBars = width < 500; rebuild() }
-        navigationBar.frame = CGRect(x: safe.left, y: safe.top, width: width, height: 44)
-        modeBackground.frame = CGRect(x: safe.left, y: navigationBar.frame.maxY, width: width, height: 44)
-        modes.frame = modeBackground.bounds.insetBy(dx: 8, dy: 5)
-        toolbar.frame = CGRect(x: safe.left, y: max(modeBackground.frame.maxY, view.bounds.height - safe.bottom - 50), width: width, height: 50)
-        var next = ["top": Double(modeBackground.frame.maxY), "right": Double(safe.right), "bottom": Double(safe.bottom + 50), "left": Double(safe.left)]
+        let bounds = safeBounds, rail = railBounds
+        let nextClass = "\(splitPalette):\(rightPalette):\(Int(rail.height / 46))"
+        if nextClass != layoutClass { layoutClass = nextClass; rebuild() }
+        let size = fit(paletteStack)
+        // The Duo reserves a side strip for controls. Center inside that strip,
+        // matching the original palette, rather than subtracting its safe inset twice.
+        let x = usesSystemStrip ? (rightPalette ? view.bounds.maxX - view.safeAreaInsets.right / 2 - 26 : view.safeAreaInsets.left / 2 - 26) : (rightPalette ? bounds.maxX - 52 : bounds.minX)
+        palette.frame = CGRect(x: x, y: splitPalette ? rail.minY : max(bounds.minY, bounds.midY - (size.height + 12) / 2), width: 52, height: size.height + 12)
+        paletteStack.frame = palette.bounds.insetBy(dx: 4, dy: 6)
+        let second = fit(secondaryStack)
+        secondaryPalette.isHidden = !splitPalette
+        secondaryPalette.frame = CGRect(x: x, y: rail.maxY - second.height - 12, width: 52, height: second.height + 12)
+        secondaryStack.frame = secondaryPalette.bounds.insetBy(dx: 4, dy: 6)
+        zoomBar.isHidden = state.editor.mode == "export"
+        let zoom = fit(zoomStack), zoomX = rightPalette ? bounds.minX : (splitPalette ? palette.frame.maxX + 10 : bounds.minX)
+        zoomBar.frame = CGRect(x: zoomX, y: bounds.maxY - 54, width: min(zoom.width + 12, bounds.maxX - zoomX - (rightPalette && !usesSystemStrip ? 64 : 0)), height: 54)
+        zoomStack.frame = zoomBar.bounds.insetBy(dx: 6, dy: 5)
+        let context = fit(contextStack), actions = fit(contextActions)
+        contextBar.isHidden = contextStack.arrangedSubviews.isEmpty && contextActions.arrangedSubviews.isEmpty
+        let available = usesSystemStrip ? bounds : CGRect(x: rightPalette ? bounds.minX : palette.frame.maxX + 10, y: bounds.minY, width: max(0, bounds.width - 64), height: bounds.height)
+        let twoRows = !contextActions.arrangedSubviews.isEmpty && actions.width + min(context.width, 140) + 30 > available.width
+        let cw = min(context.width + actions.width + 30, available.width), ch: CGFloat = twoRows ? 102 : 54
+        let cx = max(available.minX, available.midX - cw / 2)
+        let atBottom = !CGRect(x: cx, y: bounds.maxY - ch, width: cw, height: ch).intersects(zoomBar.frame.insetBy(dx: -8, dy: 0))
+        contextBar.frame = CGRect(x: cx, y: atBottom ? bounds.maxY - ch : bounds.minY, width: cw, height: ch)
+        contextActions.frame = CGRect(x: twoRows ? 10 : max(10, cw - actions.width - 10), y: twoRows ? 52 : 4, width: min(actions.width, cw - 20), height: 46)
+        contextScroll.frame = CGRect(x: 10, y: 4, width: max(0, twoRows || contextActions.arrangedSubviews.isEmpty ? cw - 20 : contextActions.frame.minX - 18), height: 46)
+        contextStack.frame = CGRect(origin: .zero, size: CGSize(width: context.width, height: 46)); contextScroll.contentSize = contextStack.bounds.size
+        exportPanel.isHidden = state.editor.mode != "export"
+        if !exportPanel.isHidden {
+            let width = min(300, available.width), height = min(fit(exportStack).height + 28, available.height)
+            exportPanel.frame = CGRect(x: available.maxX - width, y: available.maxY - height, width: width, height: height)
+            exportStack.frame = exportPanel.bounds.insetBy(dx: 14, dy: 14)
+        }
         table.isHidden = rows.isEmpty
         if !table.isHidden {
-            let available = max(0, toolbar.frame.minY - modeBackground.frame.maxY)
-            if width >= 700 {
-                table.frame = CGRect(x: safe.left + width - 320, y: modeBackground.frame.maxY, width: 320, height: available)
-                next["right"] = Double(safe.right + 320)
-            } else {
-                let height = min(available * 0.5, 300)
-                table.frame = CGRect(x: safe.left, y: toolbar.frame.minY - height, width: width, height: height)
-                next["bottom"] = Double(safe.bottom + 50 + height)
-            }
+            let width = min(panelKind == "group" ? 360 : 320, available.width), height = min(max(120, table.contentSize.height + (table.tableHeaderView?.frame.height ?? 0)), min(460, bounds.height - 74))
+            var frame = CGRect(x: rightPalette ? palette.frame.minX - width - 10 : palette.frame.maxX + 10, y: max(bounds.minY, palette.frame.minY), width: width, height: height)
+            if panelKind == "views" { frame.origin = CGPoint(x: zoomBar.frame.minX, y: zoomBar.frame.minY - height - 8) }
+            if let anchor = state.canvas.popup, ["insertion", "deletion"].contains(panelKind) { let p = point(anchor.x, anchor.y); frame.origin = CGPoint(x: p.x + 12, y: p.y + 12) }
+            if panelKind == "group" { frame.origin = CGPoint(x: bounds.midX - width / 2, y: bounds.midY - height / 2) }
+            table.frame = clamped(frame, to: available)
+            if let header = table.tableHeaderView, header.frame.width != table.bounds.width { header.frame.size.width = table.bounds.width; table.tableHeaderView = header }
         }
+        // These are camera avoidance margins, not a request to shrink the canvas.
+        var next = ["top": 0.0, "right": rightPalette ? Double(view.bounds.width - palette.frame.minX + 8) : 0, "bottom": 0.0, "left": rightPalette ? 0 : Double(palette.frame.maxX + 8)]
+        if !table.isHidden && panelKind == "problems" { next[rightPalette ? "right" : "left"] = rightPalette ? Double(view.bounds.width - table.frame.minX + 8) : Double(table.frame.maxX + 8) }
         if next != insets { insets = next; geometryChanged?(next) }
+        layoutCanvasControls()
     }
     func apply(_ next: EditorState) {
         guard valid, next.sameSession(state), next.revision >= state.revision else { return }
         if next.tools.group?.id != groupIdentity { groupIdentity = next.tools.group?.id; groupName = next.tools.group?.name ?? ""; groupDescription = "" }
         if next.tools.insertion == nil { query = ""; search.text = "" }
-        if next.editor.mode != state.editor.mode { showElements = false }
+        let oldControls = controlsSignature(state), newControls = controlsSignature(next)
         state = next
-        if isViewLoaded { rebuild() }
+        if isViewLoaded { if oldControls != newControls { rebuild() } else { view.setNeedsLayout() } }
     }
     func invalidate() {
         valid = false; send = nil; geometryChanged = nil; pending = nil
@@ -118,65 +187,175 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     private func add(_ title: String, _ subtitle: String? = nil, symbol: String? = nil, enabled: Bool? = nil, _ handler: @escaping () -> Void = {}) {
         rows.append((title, subtitle, symbol, enabled ?? self.enabled, handler))
     }
+    private func controlsSignature(_ value: EditorState) -> String {
+        // Geometry/camera publications move controls without rebuilding input views.
+        "\(value.revision):\(value.editor.canvas.zoom.map { Int(($0 * 100).rounded()) } ?? 100):\(value.tools.group?.preview?.hashValue ?? 0)"
+    }
+    private func diagramModeImage(_ title: String) -> UIImage? {
+        guard ["Edit Mode", "Edit Connections", "Edit Processes"].contains(title) else { return nil }
+        return UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { _ in
+            UIColor.label.setStroke(); UIColor.label.setFill()
+            let path = UIBezierPath(); path.lineWidth = 2; path.lineJoinStyle = .round; path.lineCapStyle = .round
+            if title == "Edit Mode" { path.move(to: CGPoint(x: 3, y: 3)); for p in [CGPoint(x: 10.07, y: 19.97), CGPoint(x: 12.58, y: 12.58), CGPoint(x: 19.97, y: 10.07)] { path.addLine(to: p) }; path.close(); path.move(to: CGPoint(x: 13, y: 13)); path.addLine(to: CGPoint(x: 19, y: 19)) }
+            else { path.move(to: CGPoint(x: 4, y: 8)); path.addLine(to: CGPoint(x: 14, y: 8)); path.addLine(to: CGPoint(x: 14, y: 20)); if title == "Edit Connections" { UIBezierPath(ovalIn: CGRect(x: 11.5, y: 5.5, width: 5, height: 5)).fill() } else { path.move(to: CGPoint(x: 11, y: 17)); path.addLine(to: CGPoint(x: 14, y: 20)); path.addLine(to: CGPoint(x: 17, y: 17)) } }
+            path.stroke()
+        }.withRenderingMode(.alwaysTemplate)
+    }
+    private func icon(_ title: String, _ symbol: String, enabled: Bool = true, selected: Bool = false, run: @escaping () -> Void) -> UIButton {
+        let b = UIButton(type: .system); var config = UIButton.Configuration.plain(); config.image = diagramModeImage(title) ?? UIImage(systemName: symbol); config.baseForegroundColor = selected ? .systemBlue : .label
+        config.background.backgroundColor = selected ? UIColor.systemBlue.withAlphaComponent(0.14) : .clear; config.background.cornerRadius = 10
+        b.configuration = config; b.accessibilityLabel = title; b.accessibilityIdentifier = "native-editor-" + title; b.isEnabled = enabled
+        if selected { b.accessibilityTraits.insert(.selected) }
+        b.widthAnchor.constraint(equalToConstant: 44).isActive = true; b.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        b.addAction(UIAction { _ in run() }, for: .touchUpInside); return b
+    }
+    private func chip(_ title: String, enabled: Bool = true, run: @escaping () -> Void) -> UIButton {
+        let b = UIButton(type: .system); var c = UIButton.Configuration.tinted(); c.title = title; c.cornerStyle = .medium; c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in var result = incoming; result.font = UIFont.preferredFont(forTextStyle: .subheadline); return result }; c.titleLineBreakMode = .byTruncatingTail; c.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8); b.configuration = c; b.isEnabled = enabled; b.accessibilityLabel = title; b.accessibilityIdentifier = "native-editor-action-" + title; b.widthAnchor.constraint(lessThanOrEqualToConstant: 180).isActive = true; b.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        b.addAction(UIAction { _ in run() }, for: .touchUpInside); return b
+    }
     private func rebuild() {
         guard isViewLoaded else { return }
         let e = state.editor, ready = enabled
-        let item = UINavigationItem(title: e.document?.label ?? "Diagram")
-        item.leftBarButtonItems = [bar("Home", "house", enabled: ready && e.canNavigate) { [weak self] in self?.editor(["kind": "navigate", "to": "home"]) }, bar("Add Element", "plus", enabled: ready && e.mode != "export") { [weak self] in self?.perform(["kind": "insert", "targetId": NSNull(), "placement": "end"]) }]
-        let more = UIMenu(children: [
-            action("Redo", symbol: "arrow.uturn.forward", enabled: ready && e.canRedo) { [weak self] in self?.editor(["kind": "redo"]) },
-            action("Elements", symbol: "list.bullet", enabled: ready && e.mode != "export") { [weak self] in guard let self else { return }; self.showElements.toggle(); self.rebuild() },
-            action("Save As…", symbol: "square.and.arrow.down", enabled: ready && e.canSaveAs) { [weak self] in self?.editor(["kind": "saveAs"]) },
-            action("Diagram Types", symbol: "square.stack.3d.up", enabled: ready && e.canNavigate) { [weak self] in self?.editor(["kind": "navigate", "to": "types"]) },
-            action("Settings", symbol: "gearshape", enabled: ready && e.canNavigate) { [weak self] in self?.editor(["kind": "navigate", "to": "settings"]) }
-        ])
-        let moreItem = UIBarButtonItem(title: nil, image: UIImage(systemName: "ellipsis.circle"), menu: more); moreItem.accessibilityLabel = "More"
-        item.rightBarButtonItems = [moreItem,
-            bar(e.document?.dirty == true ? "Save changes" : "Save", "square.and.arrow.down", enabled: ready && e.canSave) { [weak self] in self?.editor(["kind": "save"]) },
-            bar("Undo", "arrow.uturn.backward", enabled: ready && e.canUndo) { [weak self] in self?.editor(["kind": "undo"]) }
-        ]
-        if !compactBars { item.rightBarButtonItems?.insert(bar("Redo", "arrow.uturn.forward", enabled: ready && e.canRedo) { [weak self] in self?.editor(["kind": "redo"]) }, at: 2) }
-        navigationBar.setItems([item], animated: false)
-        modes.selectedSegmentIndex = ["pan", "select", "connections", "processes", "export"].firstIndex(of: e.mode) ?? 0
-        modes.isEnabled = ready && e.canSetMode
+        clear(paletteStack); clear(secondaryStack); clear(zoomStack); clear(contextStack); clear(contextActions)
+        let definitions: [(String, String, String)] = [("pan", "Pan", "cursorarrow"), ("select", "Edit Mode", "cursorarrow.click"), ("connections", "Edit Connections", "point.3.connected.trianglepath.dotted"), ("processes", "Edit Processes", "arrow.triangle.branch"), ("export", "Export", "square.and.arrow.up")]
+        func tool(_ id: String) -> UIButton {
+            if let d = definitions.first(where: { $0.0 == id }) { return icon(d.1, d.2, enabled: ready && e.canSetMode, selected: e.mode == id) { [weak self] in self?.editor(["kind": "setMode", "mode": id]) } }
+            switch id {
+            case "home": return icon("Home", "house", enabled: ready && e.canNavigate) { [weak self] in self?.editor(["kind": "navigate", "to": "home"]) }
+            case "types": return icon("Element Types", "square.grid.2x2", enabled: ready && e.canNavigate) { [weak self] in self?.editor(["kind": "navigate", "to": "types"]) }
+            case "settings": return icon("Settings", "gearshape", enabled: ready && e.canNavigate) { [weak self] in self?.editor(["kind": "navigate", "to": "settings"]) }
+            case "undo", "redo": return icon(id.capitalized, id == "undo" ? "arrow.uturn.backward" : "arrow.uturn.forward", enabled: ready && (id == "undo" ? e.canUndo : e.canRedo)) { [weak self] in self?.editor(["kind": id]) }
+            case "save":
+                let b = icon(e.document?.dirty == true ? "Save changes" : "Save", e.document?.dirty == true ? "square.and.arrow.down.fill" : "square.and.arrow.down", enabled: ready && e.canSave) { [weak self] in self?.editor(["kind": "save"]) }
+                b.menu = UIMenu(children: [action("Save As…", enabled: ready && e.canSaveAs) { [weak self] in self?.editor(["kind": "saveAs"]) }]); return b
+            case "problems":
+                let count = state.problems.filter { $0.severity != "note" }.count
+                let b = icon("Problems (\(count))", "exclamationmark.triangle", enabled: ready && e.problems.canToggle, selected: e.problems.open) { [weak self] in self?.editor(["kind": "toggleProblems"]) }
+                if count > 0 { let badge = UILabel(frame: CGRect(x: 27, y: 0, width: 20, height: 18)); badge.text = count > 99 ? "99+" : String(count); badge.font = .systemFont(ofSize: 10, weight: .semibold); badge.textAlignment = .center; badge.textColor = .white; badge.backgroundColor = state.problems.contains { $0.severity == "error" } ? .systemRed : .systemOrange; badge.layer.cornerRadius = 9; badge.clipsToBounds = true; b.addSubview(badge) }; return b
+            default: return icon("More", "ellipsis") {}
+            }
+        }
+        if splitPalette {
+            var top = ["home", "undo", "redo", "save"], bottom = ["pan", "select", "connections", "processes", "problems"], overflow: [String] = []
+            for id in ["redo", "undo", "processes", "connections", "save", "select", "pan"] {
+                if CGFloat(top.count + bottom.count + 1) * 46 + 40 <= railBounds.height { break }
+                top.removeAll { $0 == id }; bottom.removeAll { $0 == id }; overflow.append(id)
+            }
+            for id in top { paletteStack.addArrangedSubview(tool(id)) }
+            let more = tool("more")
+            var menu: [UIAction] = [action("Element Types", symbol: "square.grid.2x2", enabled: ready) { [weak self] in self?.editor(["kind": "navigate", "to": "types"]) }, action("Export", symbol: "square.and.arrow.up", enabled: ready) { [weak self] in self?.editor(["kind": "setMode", "mode": "export"]) }, action("Settings", symbol: "gearshape", enabled: ready) { [weak self] in self?.editor(["kind": "navigate", "to": "settings"]) }, action("Save As…", enabled: ready && e.canSaveAs) { [weak self] in self?.editor(["kind": "saveAs"]) }]
+            for id in overflow {
+                if let d = definitions.first(where: { $0.0 == id }) { menu.append(action(d.1, symbol: d.2, enabled: ready) { [weak self] in self?.editor(["kind": "setMode", "mode": id]) }) }
+                else { menu.append(action(id.capitalized, enabled: ready && (id == "undo" ? e.canUndo : id == "redo" ? e.canRedo : e.canSave)) { [weak self] in self?.editor(["kind": id]) }) }
+            }
+            more.menu = UIMenu(children: menu); more.showsMenuAsPrimaryAction = true; paletteStack.addArrangedSubview(more)
+            for id in bottom { secondaryStack.addArrangedSubview(tool(id)) }
+        } else {
+            for id in ["home", "types", "pan", "select", "connections", "processes", "undo", "redo", "save", "export", "problems", "settings"] { paletteStack.addArrangedSubview(tool(id)) }
+        }
         let zoom = e.canvas.zoom ?? 1
-        let percent = UIBarButtonItem(title: "\(Int((zoom * 100).rounded()))%", primaryAction: action("Zoom percentage", enabled: ready) { [weak self] in
-            self?.numberPrompt("Zoom percentage", value: zoom * 100, min: 30, max: 500) { [weak self] value in self?.envelope(["kind": "zoom", "value": value / 100]) }
-        }); percent.isEnabled = ready
-        toolbar.items = [
-            bar("Zoom out", "minus.magnifyingglass", enabled: ready) { [weak self] in self?.perform(["kind": "zoom", "value": max(0.3, zoom / 1.2)]) }, percent,
-            bar("Zoom in", "plus.magnifyingglass", enabled: ready) { [weak self] in self?.perform(["kind": "zoom", "value": min(5, zoom * 1.2)]) },
-            bar("Home view", "arrow.counterclockwise", enabled: ready) { [weak self] in self?.perform(["kind": "homeView"]) },
-            bar("Fit to screen", "arrow.up.left.and.arrow.down.right", enabled: ready) { [weak self] in self?.perform(["kind": "fitView"]) },
-            UIBarButtonItem(systemItem: .flexibleSpace),
-            bar("Views", "rectangle.on.rectangle", enabled: ready && e.views.canToggle) { [weak self] in self?.editor(["kind": "toggleViews"]) },
-            bar("Problems (\(state.problems.count))", "exclamationmark.triangle", enabled: ready && e.problems.canToggle) { [weak self] in self?.editor(["kind": "toggleProblems"]) }
-        ]
+        zoomStack.addArrangedSubview(icon("Zoom out", "minus.magnifyingglass", enabled: ready) { [weak self] in self?.perform(["kind": "zoom", "value": max(0.3, zoom / 1.2)]) })
+        let percent = chip("\(Int((zoom * 100).rounded()))%", enabled: ready) { [weak self] in self?.numberPrompt("Zoom percentage", value: zoom * 100, min: 30, max: 500) { [weak self] value in self?.envelope(["kind": "zoom", "value": value / 100]) } }
+        percent.widthAnchor.constraint(equalToConstant: 64).isActive = true
+        zoomStack.addArrangedSubview(percent)
+        zoomStack.addArrangedSubview(icon("Zoom in", "plus.magnifyingglass", enabled: ready) { [weak self] in self?.perform(["kind": "zoom", "value": min(5, zoom * 1.2)]) })
+        zoomStack.addArrangedSubview(icon("Home view", "arrow.counterclockwise", enabled: ready) { [weak self] in self?.perform(["kind": "homeView"]) })
+        zoomStack.addArrangedSubview(icon("Fit to screen", "arrow.up.left.and.arrow.down.right", enabled: ready) { [weak self] in self?.perform(["kind": "fitView"]) })
+        zoomStack.addArrangedSubview(icon("Views", "rectangle.on.rectangle", enabled: ready && e.views.canToggle, selected: e.views.open) { [weak self] in self?.editor(["kind": "toggleViews"]) })
+        rebuildContext()
+        if e.mode == "export" { rebuildExport() }
         rows = []; problemRowsByIndex = [:]
-        if let error = message ?? e.error ?? state.exporting.error { add(error, symbol: "exclamationmark.triangle", enabled: false) }
-        if state.exporting.busy { add("Exporting…", enabled: false) }
+        if let error = message ?? e.error ?? (e.mode == "export" ? nil : state.exporting.error), e.mode != "export" { add(error, symbol: "exclamationmark.triangle", enabled: false) }
         if state.tools.insertion == nil { table.tableHeaderView = nil }
-        if state.tools.insertion != nil { insertionRows() }
+        panelKind = ""
+        if state.tools.insertion != nil { panelKind = "insertion"; insertionRows() }
         else if let deletion = state.tools.deletion {
+            panelKind = "deletion"
             add("Delete \(deletion.name)?", "Contains \(deletion.count) elements.", enabled: false)
             add("Ungroup", "Keep its contents", enabled: pending == nil) { [weak self] in self?.perform(["kind": "confirmDelete", "id": deletion.id, "keepContents": true]) }
             add("Delete All", "Remove the container and its contents", enabled: pending == nil) { [weak self] in self?.perform(["kind": "confirmDelete", "id": deletion.id, "keepContents": false]) }
             cancelToolRow()
         }
-        else if state.tools.group != nil { groupRows() }
-        else if showElements { elementsRows() }
-        else if e.mode == "export" { exportRows() }
-        else if e.problems.open { problemRows() }
-        else if e.views.open { viewRows() }
-        else if e.mode == "select" { selectionRows() }
-        else if e.mode == "processes" { processRows() }
-        else if e.mode == "connections" { add("Tap a cell to connect row → column", enabled: false) }
-        if state.tools.insertion == nil && state.tools.deletion == nil && state.tools.group == nil && e.mode == "pan" {
-            for inspection in state.tools.inspections {
-                add(inspection.title, inspection.lines.joined(separator: "\n"), symbol: "arrow.turn.down.right") { [weak self] in self?.perform(["kind": "closeInspection", "sourceId": inspection.sourceId, "targetId": inspection.targetId]) }
-            }
-        }
+        else if state.tools.group != nil { panelKind = "group"; groupRows() }
+        else if e.mode == "export" { /* Compact export controls have their own floating panel. */ }
+        else if e.problems.open { panelKind = "problems"; problemRows() }
+        else if e.views.open { panelKind = "views"; viewRows() }
         table.reloadData(); view.setNeedsLayout()
+    }
+    private func rebuildContext() {
+        let e = state.editor
+        func text(_ value: String) { let label = UILabel(); label.text = value; label.numberOfLines = 2; label.font = .preferredFont(forTextStyle: .caption1); label.widthAnchor.constraint(lessThanOrEqualToConstant: max(100, safeBounds.width - 96)).isActive = true; label.adjustsFontForContentSizeCategory = true; contextStack.addArrangedSubview(label) }
+        guard state.tools.insertion == nil, state.tools.deletion == nil, state.tools.group == nil, !e.modal else { return }
+        if e.mode == "select" {
+            if e.selection.isEmpty { text("Tap an element to edit · Long-press to select") }
+            else {
+                for item in e.selection { contextStack.addArrangedSubview(chip(item.name + " ×", enabled: enabled) { [weak self] in self?.editor(["kind": "deselect", "elementId": item.id]) }) }
+                contextActions.addArrangedSubview(chip("Group", enabled: enabled && e.canWrapGroup) { [weak self] in self?.editor(["kind": "wrap", "type": "group"]) })
+                contextActions.addArrangedSubview(chip("Partition", enabled: enabled && e.canWrapPartition) { [weak self] in self?.editor(["kind": "wrap", "type": "partition"]) })
+                if e.canSaveGroup { contextActions.addArrangedSubview(chip("Save Group", enabled: enabled) { [weak self] in self?.editor(["kind": "requestSaveGroup"]) }) }
+                contextActions.addArrangedSubview(chip("Clear", enabled: enabled) { [weak self] in self?.editor(["kind": "clearSelection"]) })
+            }
+        } else if e.mode == "processes" {
+            let draft = e.processDraft
+            if draft.steps.isEmpty { text("Tap elements in order to define a process") }
+            else {
+                for step in draft.steps {
+                    if step.occurrence > 0 { text("→") }
+                    contextStack.addArrangedSubview(chip("\(step.occurrence + 1). \(step.name) ×", enabled: enabled) { [weak self] in self?.editor(["kind": "removeProcessStep", "occurrence": step.occurrence]) })
+                }
+                let arrowsLabel = UILabel(); arrowsLabel.text = "Arrows"; arrowsLabel.setContentCompressionResistancePriority(.required, for: .horizontal); arrowsLabel.font = .preferredFont(forTextStyle: .caption1); contextActions.addArrangedSubview(arrowsLabel)
+                let toggle = UISwitch(); toggle.transform = CGAffineTransform(scaleX: 0.85, y: 0.85); toggle.isOn = draft.arrowheads; toggle.isEnabled = enabled; toggle.accessibilityLabel = "Process arrowheads"
+                toggle.addAction(UIAction { [weak self, weak toggle] _ in self?.editor(["kind": "setProcessArrowheads", "value": toggle?.isOn == true]) }, for: .valueChanged); contextActions.addArrangedSubview(toggle)
+                contextActions.addArrangedSubview(chip("Add process", enabled: enabled && draft.canCommit) { [weak self] in self?.editor(["kind": "commitProcess"]) })
+                contextActions.addArrangedSubview(chip("Cancel", enabled: enabled) { [weak self] in self?.editor(["kind": "cancelProcess"]) })
+            }
+        } else if e.mode == "connections" { text("Tap a cell to connect row → column") }
+    }
+    private func layoutCanvasControls() {
+        let anchors = state.canvas.anchors, current = Set(anchors.map(\.id))
+        for id in Array(anchorButtons.keys) where !current.contains(id) { anchorButtons.removeValue(forKey: id)?.removeFromSuperview() }
+        var placed: [CGRect] = []
+        for anchor in anchors {
+            let button: UIButton
+            if let existing = anchorButtons[anchor.id] { button = existing }
+            else {
+                button = UIButton(type: .system); button.accessibilityIdentifier = "native-canvas-" + anchor.id
+                let id = anchor.id
+                button.addAction(UIAction { [weak self] _ in self?.perform(["kind": "canvasAction", "id": id]) }, for: .touchUpInside)
+                view.insertSubview(button, belowSubview: palette); anchorButtons[id] = button
+            }
+            var config = UIButton.Configuration.filled(); config.cornerStyle = .capsule; config.baseBackgroundColor = anchor.kind == "delete" ? .systemRed : .systemBlue
+            config.image = UIImage(systemName: ["insert": "plus", "delete": "xmark", "saveGroup": "bookmark", "collapse": anchor.label.hasPrefix("Expand") ? "chevron.right" : "chevron.left"][anchor.kind]!)
+            config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8); button.configuration = config; button.accessibilityLabel = anchor.label
+            let center = point(anchor.x, anchor.y)
+            var frame = CGRect(x: center.x - 18, y: center.y - 18, width: 36, height: 36)
+            if anchor.kind == "saveGroup" { while placed.contains(where: { $0.insetBy(dx: -3, dy: -3).intersects(frame) }) { frame.origin.x -= 8 } }
+            button.frame = frame; placed.append(frame); button.isEnabled = enabled
+            button.isHidden = !view.bounds.insetBy(dx: -18, dy: -18).contains(center) || state.editor.modal
+        }
+        let keys = Set(state.canvas.inspections.map { "\($0.sourceId)\u{0}\($0.targetId)" })
+        for key in Array(inspectionCards.keys) where !keys.contains(key) { inspectionCards.removeValue(forKey: key)?.removeFromSuperview() }
+        let path = UIBezierPath()
+        for geometry in state.canvas.inspections {
+            guard let inspection = state.tools.inspections.first(where: { $0.sourceId == geometry.sourceId && $0.targetId == geometry.targetId }) else { continue }
+            let key = "\(geometry.sourceId)\u{0}\(geometry.targetId)", card = inspectionCards[key] ?? EditorInspectionCard()
+            if card.superview == nil { view.insertSubview(card, belowSubview: palette); inspectionCards[key] = card }
+            card.configure(title: inspection.title, lines: inspection.lines, pinned: geometry.pinned)
+            card.close = { [weak self] in self?.perform(["kind": "closeInspection", "sourceId": geometry.sourceId, "targetId": geometry.targetId]) }
+            card.pin = { [weak self] in self?.perform(["kind": "pinInspection", "sourceId": geometry.sourceId, "targetId": geometry.targetId]) }
+            card.moved = { [weak self] delta in
+                guard let self else { return }; let frame = self.canvasFrame?() ?? self.view.bounds
+                self.perform(["kind": "moveInspection", "sourceId": geometry.sourceId, "targetId": geometry.targetId, "dx": delta.x * self.state.canvas.width / max(1, frame.width), "dy": delta.y * self.state.canvas.height / max(1, frame.height)])
+            }
+            var cardBounds = safeBounds
+            if rightPalette { cardBounds.size.width = max(100, palette.frame.minX - 8 - cardBounds.minX) }
+            else { let left = palette.frame.maxX + 8; cardBounds.size.width = max(100, cardBounds.maxX - left); cardBounds.origin.x = left }
+            let origin = point(geometry.x, geometry.y), size = card.preferredSize(maxWidth: min(320, cardBounds.width))
+            if !card.dragging { card.frame = clamped(CGRect(origin: origin, size: size), to: cardBounds) }
+            card.isUserInteractionEnabled = pending == nil
+            if geometry.pinned { path.move(to: point(geometry.originX, geometry.originY)); path.addLine(to: CGPoint(x: card.frame.midX, y: card.frame.midY)) }
+        }
+        leaders.path = path.cgPath
     }
     private func cancelToolRow() {
         add("Cancel", enabled: pending == nil) { [weak self] in self?.perform(["kind": "cancelTool"]) }
@@ -192,26 +371,6 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     }
     func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) { query = searchText; rebuild() }
     func searchBarSearchButtonClicked(_ searchBar: UISearchBar) { searchBar.resignFirstResponder() }
-    private func elementsRows() {
-        add("Done", symbol: "checkmark") { [weak self] in self?.showElements = false; self?.rebuild() }
-        if state.tools.elements.isEmpty { add("No elements yet", "Use Add Element to start the diagram.", enabled: false) }
-        for element in state.tools.elements { add(element.name, element.container ? (element.collapsed ? "Collapsed container" : "Container") : nil) { [weak self] in self?.elementActions(element) } }
-    }
-    private func elementActions(_ element: EditorToolElement) {
-        var choices: [(String, Bool, () -> Void)] = [
-            ("Edit", false, { [weak self] in self?.perform(["kind": "element", "id": element.id, "action": "edit"]) }),
-            ("Insert Before", false, { [weak self] in self?.perform(["kind": "insert", "targetId": element.id, "placement": "before"]) }),
-            ("Insert After", false, { [weak self] in self?.perform(["kind": "insert", "targetId": element.id, "placement": "after"]) })
-        ]
-        if element.container {
-            choices.append(("Insert Inside", false, { [weak self] in self?.perform(["kind": "insert", "targetId": element.id, "placement": "inside"]) }))
-            choices.append((element.collapsed ? "Expand" : "Collapse", false, { [weak self] in self?.perform(["kind": "element", "id": element.id, "action": "collapse"]) }))
-            choices.append(("Save Group to Library", false, { [weak self] in self?.perform(["kind": "element", "id": element.id, "action": "saveGroup"]) }))
-        }
-        if state.editor.selection.contains(where: { $0.id == element.id }) { choices.append(("Remove from Selection", false, { [weak self] in self?.editor(["kind": "deselect", "elementId": element.id]) })) }
-        choices.append(("Delete", true, { [weak self] in self?.perform(["kind": "element", "id": element.id, "action": "delete"]) }))
-        choose(element.name, choices: choices)
-    }
     private func groupRows() {
         guard let group = state.tools.group else { return }
         if groupIdentity != group.id { groupIdentity = group.id; groupName = group.name; groupDescription = "" }
@@ -276,41 +435,48 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         }
         if state.problems.contains(where: { $0.source == "open" }) { add("Dismiss File-opening Notes") { [weak self] in self?.perform(["kind": "dismissOpened"]) } }
     }
-    private func selectionRows() {
-        let e = state.editor
-        if e.selection.isEmpty { add("Select elements", "Tap or long-press elements to select them.", enabled: false) }
-        for item in e.selection { add(item.name, "Element actions", symbol: "checkmark.circle") { [weak self] in guard let self, let element = self.state.tools.elements.first(where: { $0.id == item.id }) else { return }; self.elementActions(element) } }
-        add("Wrap in Group", enabled: enabled && e.canWrapGroup) { [weak self] in self?.editor(["kind": "wrap", "type": "group"]) }
-        add("Wrap in Partition", enabled: enabled && e.canWrapPartition) { [weak self] in self?.editor(["kind": "wrap", "type": "partition"]) }
-        add("Save Group to Library", enabled: enabled && e.canSaveGroup) { [weak self] in self?.editor(["kind": "requestSaveGroup"]) }
-        add("Clear Selection", enabled: enabled && !e.selection.isEmpty) { [weak self] in self?.editor(["kind": "clearSelection"]) }
-    }
-    private func processRows() {
-        let d = state.editor.processDraft
-        if d.steps.isEmpty { add("Build a process", "Tap elements in execution order, or tap an existing process to edit it.", enabled: false) }
-        for step in d.steps { add("\(step.occurrence + 1). \(step.name)", "Remove this step", symbol: "minus.circle") { [weak self] in self?.editor(["kind": "removeProcessStep", "occurrence": step.occurrence]) } }
-        add(d.arrowheads ? "Arrowheads: On" : "Arrowheads: Off", symbol: d.arrowheads ? "checkmark" : nil) { [weak self] in self?.editor(["kind": "setProcessArrowheads", "value": !d.arrowheads]) }
-        add("Create Process", enabled: enabled && d.canCommit) { [weak self] in self?.editor(["kind": "commitProcess"]) }
-        add("Clear Process", enabled: enabled && !d.steps.isEmpty) { [weak self] in self?.editor(["kind": "cancelProcess"]) }
-    }
-    private func exportRows() {
-        let x = state.exporting
-        if !x.available { add("Add an element before exporting", enabled: false) }
-        add("Format", x.format.uppercased()) { [weak self] in self?.choose("Format", choices: ["svg", "pdf"].map { format in (format.uppercased(), false, { self?.perform(["kind": "exportFormat", "format": format]) }) }) }
-        for (label, value, width) in [("Width", x.width, true), ("Height", x.height, false)] {
-            add(label, "\(value.formatted()) \(x.unit)") { [weak self] in self?.numberPrompt(label, value: value, min: 0.01, max: 100000) { [weak self] value in self?.envelope(["kind": "exportSize", "width": width ? value : x.width, "height": width ? x.height : value, "unit": x.unit]) } }
+    private func rebuildExport() {
+        guard !exportFields.contains(where: \.isFirstResponder) else { return }
+        exportFields = []; clear(exportStack)
+        let x = state.exporting, ready = enabled && x.available
+        func row(_ views: [UIView]) { let r = UIStackView(arrangedSubviews: views); r.axis = .horizontal; r.spacing = 8; r.alignment = .center; r.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true; exportStack.addArrangedSubview(r) }
+        func label(_ title: String) -> UILabel { let l = UILabel(); l.text = title; l.font = .preferredFont(forTextStyle: .caption1); l.textColor = .secondaryLabel; return l }
+        func field(_ title: String, value: Double, apply: @escaping (Double) -> [String: Any]) -> UITextField {
+            let f = UITextField(); f.text = value.formatted(.number.grouping(.never).precision(.fractionLength(0...2))); f.borderStyle = .roundedRect; f.keyboardType = .decimalPad; f.font = .preferredFont(forTextStyle: .body); f.adjustsFontForContentSizeCategory = true; f.accessibilityLabel = title; f.accessibilityIdentifier = "native-export-" + title; f.isEnabled = ready
+            f.widthAnchor.constraint(greaterThanOrEqualToConstant: 62).isActive = true; f.heightAnchor.constraint(equalToConstant: 44).isActive = true
+            let accessory = UIToolbar(); accessory.sizeToFit(); accessory.items = [UIBarButtonItem(systemItem: .flexibleSpace), UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak f] _ in f?.resignFirstResponder() })]; f.inputAccessoryView = accessory
+            f.addAction(UIAction { [weak self, weak f] _ in
+                guard let self, let f else { return }
+                func disable(_ view: UIView) { if let control = view as? UIControl, control !== f { control.isEnabled = false }; view.subviews.forEach(disable) }
+                disable(self.exportPanel)
+            }, for: .editingDidBegin)
+            let original = envelope([:])
+            f.addAction(UIAction { [weak self, weak f] _ in
+                guard let self, let f else { return }
+                guard let value = Double((f.text ?? "").replacingOccurrences(of: ",", with: ".")), value.isFinite, value > 0, var command = original else { self.message = "Enter a positive number."; self.rebuild(); return }
+                command["action"] = apply(value); self.perform([:], captured: command)
+            }, for: .editingDidEnd)
+            f.addAction(UIAction { [weak f] _ in f?.resignFirstResponder() }, for: .editingDidEndOnExit)
+            exportFields.append(f); return f
         }
-        add("Units", x.unit) { [weak self] in self?.choose("Units", choices: ["in", "mm", "cm"].map { unit in
-            let factors = ["in": 1.0, "mm": 1 / 25.4, "cm": 1 / 2.54], ratio = factors[x.unit]! / factors[unit]!
-            return (unit, false, { self?.perform(["kind": "exportSize", "width": x.width * ratio, "height": x.height * ratio, "unit": unit]) })
-        }) }
-        add("Diagram scale", "\(Int((x.scale * 100).rounded()))%") { [weak self] in self?.numberPrompt("Diagram scale (%)", value: x.scale * 100, min: 10, max: 200) { [weak self] v in self?.envelope(["kind": "exportScale", "value": v / 100]) } }
-        add("Font size", "\(x.font.formatted()) pt") { [weak self] in self?.numberPrompt("Font size (pt)", value: x.font, min: 4, max: 100000) { [weak self] v in self?.envelope(["kind": "exportFont", "value": v]) } }
-        add(x.linked ? "Font linked to scale" : "Font independent of scale", symbol: x.linked ? "link" : "link.badge.plus") { [weak self] in self?.perform(["kind": "exportLinked", "value": !x.linked]) }
-        add("Center Horizontally") { [weak self] in self?.perform(["kind": "alignH"]) }
-        add("Center Vertically") { [weak self] in self?.perform(["kind": "alignV"]) }
-        add("Export \(x.format.uppercased())", symbol: "square.and.arrow.up", enabled: enabled && x.available) { [weak self] in self?.perform(["kind": "export"]) }
-        add("Done") { [weak self] in self?.editor(["kind": "setMode", "mode": "pan"]) }
+        let format = UISegmentedControl(items: ["SVG", "PDF"]); format.selectedSegmentIndex = x.format == "svg" ? 0 : 1; format.isEnabled = ready; format.accessibilityLabel = "Export format"
+        format.heightAnchor.constraint(equalToConstant: 40).isActive = true
+        format.addAction(UIAction { [weak self, weak format] _ in self?.perform(["kind": "exportFormat", "format": format?.selectedSegmentIndex == 0 ? "svg" : "pdf"]) }, for: .valueChanged); exportStack.addArrangedSubview(format)
+        let width = field("Figure width", value: x.width) { [x] value in ["kind": "exportSize", "width": value, "height": x.height, "unit": x.unit] }
+        let height = field("Figure height", value: x.height) { [x] value in ["kind": "exportSize", "width": x.width, "height": value, "unit": x.unit] }
+        let unit = chip(x.unit, enabled: ready) {}; unit.showsMenuAsPrimaryAction = true
+        unit.menu = UIMenu(children: ["in", "mm", "cm"].map { unit in action(unit, enabled: ready) { [weak self] in let factors = ["in": 1.0, "mm": 1 / 25.4, "cm": 1 / 2.54], ratio = factors[x.unit]! / factors[unit]!; self?.perform(["kind": "exportSize", "width": x.width * ratio, "height": x.height * ratio, "unit": unit]) } })
+        row([width, label("×"), height, unit])
+        let scale = UISlider(); scale.minimumValue = 0.1; scale.maximumValue = 2; scale.value = Float(x.scale); scale.isContinuous = false; scale.isEnabled = ready; scale.accessibilityLabel = "Diagram scale"
+        scale.addAction(UIAction { [weak self, weak scale] _ in self?.perform(["kind": "exportScale", "value": Double(scale?.value ?? 1)]) }, for: .valueChanged)
+        row([label("Scale"), scale, label("\(Int((x.scale * 100).rounded()))%")])
+        let font = field("Font size", value: x.font) { value in ["kind": "exportFont", "value": max(4, value)] }
+        let link = icon("Link font to scale", "link", enabled: ready, selected: x.linked) { [weak self] in self?.perform(["kind": "exportLinked", "value": !x.linked]) }
+        row([label("Font"), font, label("pt"), link])
+
+        if let error = message ?? x.error { let l = label(error); l.numberOfLines = 0; l.textColor = .systemRed; exportStack.addArrangedSubview(l) }
+        if !x.available { let l = label("Add an element before exporting"); l.numberOfLines = 0; exportStack.addArrangedSubview(l) }
+        row([icon("Center horizontally", "align.horizontal.center", enabled: ready) { [weak self] in self?.perform(["kind": "alignH"]) }, icon("Center vertically", "align.vertical.center", enabled: ready) { [weak self] in self?.perform(["kind": "alignV"]) }, UIView(), chip("Cancel", enabled: enabled) { [weak self] in self?.editor(["kind": "setMode", "mode": "pan"]) }, chip(x.busy ? "Exporting…" : "Export", enabled: ready) { [weak self] in self?.view.endEditing(true); self?.perform(["kind": "export"]) }])
     }
     private func choose(_ title: String, choices: [(String, Bool, () -> Void)]) {
         guard presentedViewController == nil else { return }
@@ -376,5 +542,41 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         guard rows.indices.contains(indexPath.row), rows[indexPath.row].3 else { return }; rows[indexPath.row].4()
+    }
+}
+
+/// A pinned card stays attached to its coupling point while the canvas pans/zooms.
+private final class EditorInspectionCard: UIVisualEffectView {
+    let heading = UILabel(), detail = UILabel(), closeButton = UIButton(type: .system)
+    private let detailScroll = UIScrollView()
+    var close: (() -> Void)?, pin: (() -> Void)?, moved: ((CGPoint) -> Void)?
+    private(set) var dragging = false
+    private var pinned = false, origin = CGPoint.zero
+    init() {
+        super.init(effect: UIBlurEffect(style: .systemChromeMaterial)); layer.cornerRadius = 12; clipsToBounds = true
+        heading.font = .preferredFont(forTextStyle: .subheadline); heading.numberOfLines = 0
+        detail.font = .monospacedSystemFont(ofSize: 12, weight: .regular); detail.numberOfLines = 0
+        for label in [heading, detail] { label.adjustsFontForContentSizeCategory = true }; contentView.addSubview(heading); contentView.addSubview(detailScroll); detailScroll.addSubview(detail)
+        closeButton.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal); closeButton.accessibilityLabel = "Close connection inspection"
+        closeButton.addAction(UIAction { [weak self] _ in self?.close?() }, for: .touchUpInside); contentView.addSubview(closeButton)
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(drag(_:))); heading.isUserInteractionEnabled = true; heading.addGestureRecognizer(pan)
+        detail.isUserInteractionEnabled = true; detail.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(pinCard)))
+        accessibilityIdentifier = "native-connection-inspection"
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) unavailable") }
+    func configure(title: String, lines: [String], pinned: Bool) { heading.text = title; detail.text = (lines + (pinned ? [] : ["Tap to pin"])).joined(separator: "\n"); self.pinned = pinned; setNeedsLayout() }
+    func preferredSize(maxWidth: CGFloat) -> CGSize {
+        let width = min(maxWidth, max(200, max(heading.sizeThatFits(CGSize(width: 280, height: 1000)).width + 52, detail.sizeThatFits(CGSize(width: 296, height: 1000)).width + 24)))
+        return CGSize(width: width, height: min(300, heading.sizeThatFits(CGSize(width: width - 52, height: 1000)).height + detail.sizeThatFits(CGSize(width: width - 24, height: 1000)).height + 28))
+    }
+    override func layoutSubviews() { super.layoutSubviews(); let h = heading.sizeThatFits(CGSize(width: bounds.width - 52, height: 1000)).height; heading.frame = CGRect(x: 12, y: 10, width: bounds.width - 52, height: max(24, h)); closeButton.frame = CGRect(x: bounds.width - 40, y: 4, width: 36, height: 36); detailScroll.frame = CGRect(x: 12, y: heading.frame.maxY + 6, width: bounds.width - 24, height: max(0, bounds.height - heading.frame.maxY - 16)); detail.frame = CGRect(origin: .zero, size: detail.sizeThatFits(CGSize(width: detailScroll.bounds.width, height: 100000))); detailScroll.contentSize = detail.bounds.size }
+    @objc private func pinCard() { if !pinned { pin?() } }
+    @objc private func drag(_ gesture: UIPanGestureRecognizer) {
+        guard pinned else { return }
+        if gesture.state == .began { origin = frame.origin; dragging = true }
+        let delta = gesture.translation(in: superview)
+        if gesture.state == .changed { frame.origin = CGPoint(x: origin.x + delta.x, y: origin.y + delta.y) }
+        if gesture.state == .ended { dragging = false; moved?(delta) }
+        if gesture.state == .cancelled { dragging = false; frame.origin = origin }
     }
 }

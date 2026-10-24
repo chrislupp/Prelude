@@ -45,6 +45,7 @@ public final class PreludeEditorPlugin: CAPPlugin, CAPBridgedPlugin {
                     removeOverlay()
                     let screen = PreludeEditorController(state: mutation.state)
                     controller = screen
+                    screen.canvasFrame = { [weak content, weak screen] in guard let web = content?.webView, let view = screen?.view else { return .zero }; return web.convert(web.bounds, to: view) }
                     screen.send = { [weak self, weak screen] command in
                         guard let self, self.controller === screen, self.model.ownerId == mutation.ownerId,
                               let request = self.model.request(command), let id = request["requestId"] as? String else { return nil }
@@ -69,6 +70,7 @@ public final class PreludeEditorPlugin: CAPPlugin, CAPBridgedPlugin {
                     try model.apply(mutation, activation: false)
                     controller?.apply(mutation.state)
                 }
+                content.editorFormsPlugin.controller?.view.setNeedsLayout()
                 controller?.overrideUserInterfaceStyle = mutation.state.appearance == "dark" ? .dark : mutation.state.appearance == "light" ? .light : .unspecified
                 content.view.layoutIfNeeded()
                 let active = controller?.view.window != nil

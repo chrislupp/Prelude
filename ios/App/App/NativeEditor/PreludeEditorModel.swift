@@ -27,8 +27,10 @@ enum EditorWire {
         "processDraft": shape(["steps": array(shape(["id": string, "name": string, "occurrence": integer])), "arrowheads": bool, "canCommit": bool]),
         "problems": shape(["open": bool, "counts": shape(["error": integer, "warning": integer, "note": integer]), "canToggle": bool]), "views": shape(["open": bool, "canToggle": bool]), "canvas": shape(["zoom": nullable(number(0, 1e6)), "activeViewId": nullable(string)])
     ])
+    static let point = shape(["x": number(-1e7, 1e7), "y": number(-1e7, 1e7)])
+    static let canvas = shape(["width": number(0, 10000), "height": number(0, 10000), "strip": nullable(shape(["side": one(["left", "right"]), "top": number(0, 10000), "bottom": number(0, 10000)])), "anchors": array(shape(["id": string, "x": number(-1e7, 1e7), "y": number(-1e7, 1e7), "label": string, "kind": one(["insert", "delete", "saveGroup", "collapse"])])), "inspections": array(shape(["sourceId": string, "targetId": string, "x": number(-1e7, 1e7), "y": number(-1e7, 1e7), "originX": number(-1e7, 1e7), "originY": number(-1e7, 1e7), "pinned": bool])), "connection": nullable(point), "popup": nullable(point)])
     static func state(_ raw: Any) -> Bool {
-        shape(["surfaceId": string, "revision": integer, "appearance": one(["light", "dark", "system"]), "editor": snapshot, "views": array(item), "problems": array(shape(["key": string, "source": one(["model", "open"]), "removal": bool, "severity": one(["error", "warning", "note"]), "text": string, "detail": string, "fix": nullable(string), "open": bool])), "activeProblem": nullable(string), "tools": shape([
+        shape(["canvas": canvas, "surfaceId": string, "revision": integer, "appearance": one(["light", "dark", "system"]), "editor": snapshot, "views": array(item), "problems": array(shape(["key": string, "source": one(["model", "open"]), "removal": bool, "severity": one(["error", "warning", "note"]), "text": string, "detail": string, "fix": nullable(string), "open": bool])), "activeProblem": nullable(string), "tools": shape([
             "elements": array(shape(["id": string, "name": string, "container": bool, "collapsed": bool])),
             "insertion": nullable(shape(["choices": array(shape(["id": string, "name": string, "kind": one(["custom", "template", "group"]), "detail": string]))])),
             "deletion": nullable(shape(["id": string, "name": string, "count": integer])),
@@ -55,6 +57,9 @@ enum EditorWire {
         guard let raw = raw as? [String: Any], let k = raw["kind"] as? String else { return false }
         var fields: [String: Check] = ["kind": one([k])]
         switch k {
+        case "canvasAction": fields["id"] = string
+        case "pinInspection": fields["sourceId"] = string; fields["targetId"] = string
+        case "moveInspection": fields["sourceId"] = string; fields["targetId"] = string; fields["dx"] = number(-1e7, 1e7); fields["dy"] = number(-1e7, 1e7)
         case "insert": fields["targetId"] = nullable(string); fields["placement"] = one(["end", "before", "after", "inside"])
         case "chooseInsert": fields["id"] = string; fields["choice"] = one(["custom", "template", "group"])
         case "cancelTool": break
@@ -104,7 +109,13 @@ struct EditorDeletion: Decodable { let id: String; let name: String; let count: 
 struct EditorGroupCapture: Decodable { let id: String; let name: String; let elements: Int; let connections: Int; let dropped: Int; let preview: String?; let error: String? }
 struct EditorInspection: Decodable { let sourceId: String; let targetId: String; let title: String; let lines: [String] }
 struct EditorTools: Decodable { let elements: [EditorToolElement]; let insertion: EditorInsertion?; let deletion: EditorDeletion?; let group: EditorGroupCapture?; let inspections: [EditorInspection] }
+struct EditorCanvasPoint: Decodable { let x: Double; let y: Double }
+struct EditorCanvasStrip: Decodable { let side: String; let top: Double; let bottom: Double }
+struct EditorCanvasAnchor: Decodable { let id: String; let x: Double; let y: Double; let label: String; let kind: String }
+struct EditorCanvasInspection: Decodable { let sourceId: String; let targetId: String; let x: Double; let y: Double; let originX: Double; let originY: Double; let pinned: Bool }
+struct EditorCanvasGeometry: Decodable { let width: Double; let height: Double; let strip: EditorCanvasStrip?; let anchors: [EditorCanvasAnchor]; let inspections: [EditorCanvasInspection]; let connection: EditorCanvasPoint?; let popup: EditorCanvasPoint? }
 struct EditorState: Decodable {
+    let canvas: EditorCanvasGeometry
     let surfaceId: String; let revision: Double; let appearance: String; let editor: EditorSnapshot
     let tools: EditorTools; let views: [EditorItem]; let problems: [EditorProblem]; let activeProblem: String?; let exporting: EditorExport
     func sameSession(_ other: EditorState) -> Bool { surfaceId == other.surfaceId && editor.document?.documentId == other.editor.document?.documentId }

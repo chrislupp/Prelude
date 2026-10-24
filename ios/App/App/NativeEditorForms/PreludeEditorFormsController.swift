@@ -15,11 +15,12 @@ final class PreludeEditorFormsController: UIViewController, UITextFieldDelegate 
     private var recovery: String?
     private var buttons: [UIButton] = []
     private var saveButton: UIButton?
+    private var centerX: NSLayoutConstraint?, centerY: NSLayoutConstraint?, panelHeight: NSLayoutConstraint?
     init(state: EditorFormsState) { self.state = state; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor.black.withAlphaComponent(0.45)
+        view.backgroundColor = state.form == "connection" ? .clear : UIColor.black.withAlphaComponent(0.25)
         view.accessibilityViewIsModal = true
         let outside = UIButton(type: .custom); outside.accessibilityLabel = "Close form"; outside.accessibilityIdentifier = "prelude.forms.outside"
         outside.addAction(UIAction { [weak self] _ in self?.perform(["kind": "cancel"]) }, for: .touchUpInside)
@@ -29,15 +30,13 @@ final class PreludeEditorFormsController: UIViewController, UITextFieldDelegate 
         panel.accessibilityIdentifier = "prelude.forms.sheet"
         view.addSubview(panel); panel.translatesAutoresizingMaskIntoConstraints = false
         let safe = view.safeAreaLayoutGuide
-        let preferredWidth = panel.widthAnchor.constraint(equalToConstant: 640); preferredWidth.priority = UILayoutPriority(998)
-        let compactWidth = panel.widthAnchor.constraint(equalTo: safe.widthAnchor, constant: -16); compactWidth.priority = UILayoutPriority(999)
-        let preferredHeight = panel.heightAnchor.constraint(equalToConstant: 780); preferredHeight.priority = .defaultHigh
-        NSLayoutConstraint.activate([panel.centerXAnchor.constraint(equalTo: safe.centerXAnchor), panel.centerYAnchor.constraint(equalTo: safe.centerYAnchor), panel.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: 8), panel.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -8), panel.topAnchor.constraint(greaterThanOrEqualTo: safe.topAnchor, constant: 8), panel.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor, constant: -8), preferredWidth, compactWidth, panel.widthAnchor.constraint(lessThanOrEqualToConstant: 640), preferredHeight])
-        // Keyboard can leave less height than the safe area's center. Keep the sheet above it.
-        let center = panel.centerYAnchor.constraint(equalTo: safe.centerYAnchor); center.priority = .defaultLow
-        // Replace the required center created above with a preference below.
-        for c in view.constraints where c.firstItem === panel && c.firstAttribute == .centerY { c.isActive = false }
-        center.isActive = true
+        let width: CGFloat = state.form == "connection" ? 500 : 600
+        let preferredWidth = panel.widthAnchor.constraint(equalToConstant: width); preferredWidth.priority = UILayoutPriority(998)
+        let compactWidth = panel.widthAnchor.constraint(equalTo: safe.widthAnchor, constant: -16); compactWidth.priority = UILayoutPriority(999); compactWidth.isActive = true
+        let preferredHeight = panel.heightAnchor.constraint(equalToConstant: state.form == "connection" ? 400 : 600); preferredHeight.priority = .defaultHigh; panelHeight = preferredHeight
+        centerX = panel.centerXAnchor.constraint(equalTo: safe.centerXAnchor); centerX?.priority = .defaultLow
+        centerY = panel.centerYAnchor.constraint(equalTo: safe.centerYAnchor); centerY?.priority = .defaultLow
+        NSLayoutConstraint.activate([centerX!, centerY!, panel.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: 8), panel.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -8), panel.topAnchor.constraint(greaterThanOrEqualTo: safe.topAnchor, constant: 8), panel.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor, constant: -8), panel.widthAnchor.constraint(lessThanOrEqualToConstant: width), preferredWidth, preferredHeight])
         panel.addSubview(scroll); scroll.translatesAutoresizingMaskIntoConstraints = false; scroll.keyboardDismissMode = .interactive
         NSLayoutConstraint.activate([scroll.leadingAnchor.constraint(equalTo: panel.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: panel.trailingAnchor), scroll.topAnchor.constraint(equalTo: panel.topAnchor), scroll.bottomAnchor.constraint(equalTo: panel.bottomAnchor)])
         stack.axis = .vertical; stack.spacing = 12; stack.isLayoutMarginsRelativeArrangement = true; stack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 20, leading: 20, bottom: 20, trailing: 20)
@@ -45,6 +44,19 @@ final class PreludeEditorFormsController: UIViewController, UITextFieldDelegate 
         NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor), stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor), stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor), stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor), stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor)])
         let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swiped)); swipe.direction = .down; titleLabel.isUserInteractionEnabled = true; titleLabel.addGestureRecognizer(swipe)
         render()
+    }
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard state.form == "connection" else { return }
+        let safe = view.safeAreaLayoutGuide.layoutFrame
+        let fitting = stack.systemLayoutSizeFitting(CGSize(width: max(1, panel.bounds.width), height: UIView.layoutFittingCompressedSize.height), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+        panelHeight?.constant = min(max(200, fitting), max(200, safe.height - 16))
+        if let point = (parent as? PreludeViewController)?.editorPlugin.controller?.connectionPoint {
+            let w = panel.bounds.width, h = panel.bounds.height
+            let x = min(max(point.x + 12 + w / 2, safe.minX + 8 + w / 2), safe.maxX - 8 - w / 2)
+            let y = min(max(point.y + 12 + h / 2, safe.minY + 8 + h / 2), safe.maxY - 8 - h / 2)
+            centerX?.constant = x - safe.midX; centerY?.constant = y - safe.midY
+        }
     }
     override func viewDidAppear(_ animated: Bool) { super.viewDidAppear(animated); UIAccessibility.post(notification: .screenChanged, argument: titleLabel) }
     override var keyCommands: [UIKeyCommand]? {
@@ -167,7 +179,13 @@ final class PreludeEditorFormsController: UIViewController, UITextFieldDelegate 
         stack.arrangedSubviews.forEach { stack.removeArrangedSubview($0); if !inputViews.contains(ObjectIdentifier($0)) { $0.removeFromSuperview() } }; buttons.removeAll(); saveButton = nil
         titleLabel.text = state.form == "element" ? (state.draft.mode == "edit" ? "Edit Element" : "Add Element") : state.form == "connection" ? "Connections" : "Edit Process"
         titleLabel.font = .preferredFont(forTextStyle: .title2); titleLabel.adjustsFontForContentSizeCategory = true; titleLabel.numberOfLines = 0; titleLabel.accessibilityTraits = .header; stack.addArrangedSubview(titleLabel)
-        button(state.form == "connection" ? "Close" : "Cancel", id: "cancel") { [weak self] in self?.perform(["kind": "cancel"]) }
+        if state.form == "connection" {
+            titleLabel.text = "\(state.draft.source?.name ?? "Source") → \(state.draft.target?.name ?? "Target")"; titleLabel.font = .preferredFont(forTextStyle: .headline)
+            let close = button("Close", id: "cancel") { [weak self] in self?.perform(["kind": "cancel"]) }
+            close.configuration = .plain(); close.setTitle(nil, for: .normal); close.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal); close.widthAnchor.constraint(equalToConstant: 44).isActive = true
+            stack.removeArrangedSubview(titleLabel); stack.removeArrangedSubview(close)
+            let header = UIStackView(arrangedSubviews: [titleLabel, close]); header.axis = .horizontal; header.spacing = 8; header.alignment = .center; stack.addArrangedSubview(header)
+        } else { button("Cancel", id: "cancel") { [weak self] in self?.perform(["kind": "cancel"]) } }
         switch state.form { case "element": renderElement(); case "connection": renderConnection(); default: renderProcess() }
         for field in fields.values where !stack.arrangedSubviews.contains(field) { field.removeFromSuperview() }
         for key in state.draft.fieldErrors.keys.sorted() { stack.addArrangedSubview(label(state.draft.fieldErrors[key]!, error: true)) }
@@ -222,37 +240,48 @@ final class PreludeEditorFormsController: UIViewController, UITextFieldDelegate 
     }
     private func renderConnection() {
         let s = state.draft
-        stack.addArrangedSubview(label("\(s.source?.name ?? "Missing source") → \(s.target?.name ?? "Missing target")", title: true))
-        stack.addArrangedSubview(label("Changes apply immediately. Select either side, then the opposite side to toggle a connection. The first selection stays armed for fan-out. Escape disarms before closing."))
-        if let selected = s.selected { stack.addArrangedSubview(label("Armed \(selected.side == "out" ? "output" : "input"): \(selected.name)")) }
-        // Vertical sections remain readable at every width and Dynamic Type size.
-        for side in ["out", "in"] {
-            let endpoint = side == "out" ? s.source : s.target
-            stack.addArrangedSubview(label("\(side == "out" ? "Outputs" : "Inputs") — \(endpoint?.name ?? "Unavailable")", title: true))
-            if s.driverSide == side { stack.addArrangedSubview(label("\(endpoint?.type.capitalized ?? "Driver"): \(endpoint?.name ?? "Unavailable") · \(s.connections?.count ?? 0) connections")); continue }
-            let ports = side == "out" ? s.outputs ?? [] : s.inputs ?? []
-            if ports.isEmpty { stack.addArrangedSubview(label("No \(side == "out" ? "outputs" : "inputs")")) }
-            for p in ports {
-                let title = "\(p.armed ? "Armed · " : "")\(p.name) · \(p.wireCount) connections\(p.undeclared ? " · Undeclared" : "")"
-                let b = button(title, id: "\(side).\(p.name)") { [weak self] in self?.perform(["kind": "selectPort", "side": side, "name": p.name]) }
-                if p.undeclared { b.tintColor = .systemRed }; if p.armed { b.accessibilityTraits.insert(.selected) }
+        let hint = label("Tap ports to connect · Tap a wire to disconnect"); hint.font = .preferredFont(forTextStyle: .caption1); stack.addArrangedSubview(hint)
+        let bay = EditorPatchBay()
+        bay.accessibilityIdentifier = "prelude.forms.patch-bay"
+        func ports(_ side: String) -> [(String, UIButton)] {
+            if s.driverSide == side {
+                let endpoint = side == "out" ? s.source : s.target
+                let b = button(endpoint?.name ?? "Driver", id: "driver." + side, enabled: false) {}
+                stack.removeArrangedSubview(b); b.removeFromSuperview(); return [("\u{0}driver", b)]
+            }
+            return (side == "out" ? s.outputs ?? [] : s.inputs ?? []).map { port in
+                let b = button(port.name, id: "\(side).\(port.name)") { [weak self] in self?.perform(["kind": "selectPort", "side": side, "name": port.name]) }
+                if port.armed { b.configuration?.baseBackgroundColor = .systemBlue; b.configuration?.baseForegroundColor = .systemBlue; b.accessibilityTraits.insert(.selected) }
+                if port.undeclared { b.tintColor = .systemRed }
+                b.accessibilityLabel = "\(side == "out" ? "Output" : "Input") \(port.name), \(port.wireCount) connections"
+                stack.removeArrangedSubview(b); b.removeFromSuperview(); return (port.name, b)
             }
         }
-        stack.addArrangedSubview(label("Existing connections", title: true))
-        if s.connections?.isEmpty == true { stack.addArrangedSubview(label("No connections")) }
-        for p in s.connections ?? [] { button("Remove \(p.outputName) → \(p.inputName)", id: "pair.\(p.outputName).\(p.inputName)", destructive: true) { [weak self] in self?.perform(["kind": "removePair", "outputName": p.outputName, "inputName": p.inputName]) } }
+        bay.configure(outputs: ports("out"), inputs: ports("in"), connections: s.connections ?? [], driverSide: s.driverSide)
+        let revision = s.draftRevision
+        bay.remove = { [weak self] pair in guard let self, self.state.draft.draftRevision == revision else { return }; self.perform(["kind": "removePair", "outputName": pair.outputName, "inputName": pair.inputName]) }
+        stack.addArrangedSubview(bay)
+        // Explicit wire controls remain accessible with VoiceOver and a keyboard.
+        for pair in s.connections ?? [] {
+            let b = button("Disconnect \(pair.outputName) → \(pair.inputName)", id: "pair.\(pair.outputName).\(pair.inputName)", destructive: true) { [weak self] in self?.perform(["kind": "removePair", "outputName": pair.outputName, "inputName": pair.inputName]) }
+            stack.removeArrangedSubview(b); b.removeFromSuperview(); bay.addWireControl(b, pair: pair)
+        }
     }
     private func renderProcess() {
         let s = state.draft, rows = s.rows ?? []
         stack.addArrangedSubview(label("Ordered steps", title: true))
         for (i, row) in rows.enumerated() {
             let name = s.choices?.first { $0.id == row.id }?.name ?? row.container?.name ?? (row.id.isEmpty ? "Choose element" : row.id)
-            button("\(i + 1). \(name)", id: "step.\(i)") { [weak self] in guard let self else { return }; self.choose("Step \(i + 1)", rows: [("", "Choose element")] + (self.state.draft.choices ?? []).map { ($0.id, $0.name) }, selected: row.id) { [weak self] in self?.perform(["kind": "setStep", "occurrence": i, "elementId": $0]) } }
+            let stepButton = button("\(i + 1). \(name)", id: "step.\(i)") { [weak self] in guard let self else { return }; self.choose("Step \(i + 1)", rows: [("", "Choose element")] + (self.state.draft.choices ?? []).map { ($0.id, $0.name) }, selected: row.id) { [weak self] in self?.perform(["kind": "setStep", "occurrence": i, "elementId": $0]) } }
             if let issue = row.issue { stack.addArrangedSubview(label(issue == "missing" ? "Missing element: \(row.id). Choose an available element or remove this step." : issue == "container" ? "Legacy \(row.container?.type ?? "container"): expand into its elements." : issue == "adjacent-repeat" ? "Choose a different element from the preceding step." : "Choose an element for this step.", error: true)) }
             if let c = row.container { button(c.memberCount == 0 ? "Remove empty container" : "Expand into \(c.memberCount) elements", id: "expand.\(i)") { [weak self] in self?.perform(["kind": "expandStep", "occurrence": i]) } }
-            button("Move step \(i + 1) up", id: "up.\(i)", enabled: i > 0) { [weak self] in self?.perform(["kind": "moveStep", "occurrence": i, "to": i - 1]) }
-            button("Move step \(i + 1) down", id: "down.\(i)", enabled: i + 1 < rows.count) { [weak self] in self?.perform(["kind": "moveStep", "occurrence": i, "to": i + 1]) }
-            button("Remove step \(i + 1)", id: "remove.\(i)", enabled: rows.count > 2, destructive: true) { [weak self] in self?.perform(["kind": "removeStep", "occurrence": i]) }
+            let upButton = button("Move step \(i + 1) up", id: "up.\(i)", enabled: i > 0) { [weak self] in self?.perform(["kind": "moveStep", "occurrence": i, "to": i - 1]) }
+            let downButton = button("Move step \(i + 1) down", id: "down.\(i)", enabled: i + 1 < rows.count) { [weak self] in self?.perform(["kind": "moveStep", "occurrence": i, "to": i + 1]) }
+            let removeButton = button("Remove step \(i + 1)", id: "remove.\(i)", enabled: rows.count > 2, destructive: true) { [weak self] in self?.perform(["kind": "removeStep", "occurrence": i]) }
+            let rowStack = UIStackView(); rowStack.axis = .horizontal; rowStack.spacing = 4; rowStack.alignment = .center
+            for b in [stepButton, upButton, downButton, removeButton] { stack.removeArrangedSubview(b); b.removeFromSuperview(); rowStack.addArrangedSubview(b) }
+            for (b, symbol) in [(upButton, "arrow.up"), (downButton, "arrow.down"), (removeButton, "minus.circle")] { b.configuration = .plain(); b.setTitle(nil, for: .normal); b.setImage(UIImage(systemName: symbol), for: .normal); b.widthAnchor.constraint(equalToConstant: 44).isActive = true }
+            stack.addArrangedSubview(rowStack)
         }
         button("Add Step", id: "step.add") { [weak self] in self?.perform(["kind": "addStep"]) }
         let arrow = UISwitch(); arrow.isOn = s.arrow == true; arrow.isEnabled = !s.stale; arrow.accessibilityIdentifier = "prelude.forms.arrow"; arrow.accessibilityLabel = "Show arrowheads"
@@ -273,4 +302,58 @@ private final class EditorFormsChoicesController: UITableViewController, UISearc
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { filtered.count }
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell { let cell = UITableViewCell(style: .default, reuseIdentifier: nil); cell.textLabel?.text = filtered[indexPath.row].1; cell.textLabel?.numberOfLines = 0; cell.textLabel?.font = .preferredFont(forTextStyle: .body); cell.textLabel?.adjustsFontForContentSizeCategory = true; cell.accessoryType = filtered[indexPath.row].0 == selected ? .checkmark : .none; return cell }
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) { let value = filtered[indexPath.row].0; dismiss(animated: true) { [choose] in choose(value) } }
+}
+
+/// The original output → input patch bay, using native port buttons and tappable wires.
+private final class EditorPatchBay: UIView, UIGestureRecognizerDelegate {
+    var remove: ((EditorFormsPair) -> Void)?
+    private var outputs: [(String, UIButton)] = [], inputs: [(String, UIButton)] = [], pairs: [EditorFormsPair] = []
+    private var wireControls: [(UIButton, EditorFormsPair)] = []
+    private var wirePaths: [(CGPath, EditorFormsPair)] = []
+    private var driverSide: String?
+    private let wires = CAShapeLayer(), outputHeading = UILabel(), inputHeading = UILabel()
+    override init(frame: CGRect) {
+        super.init(frame: frame); layer.addSublayer(wires); wires.fillColor = UIColor.clear.cgColor; wires.strokeColor = UIColor.systemBlue.cgColor; wires.lineWidth = 2
+        outputHeading.text = "Outputs"; inputHeading.text = "Inputs"
+        for heading in [outputHeading, inputHeading] { heading.font = .preferredFont(forTextStyle: .caption1); heading.textColor = .secondaryLabel; addSubview(heading) }
+        inputHeading.textAlignment = .right
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapWire(_:))); tap.delegate = self; addGestureRecognizer(tap)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) unavailable") }
+    func configure(outputs: [(String, UIButton)], inputs: [(String, UIButton)], connections: [EditorFormsPair], driverSide: String?) {
+        self.outputs = outputs; self.inputs = inputs; pairs = connections; self.driverSide = driverSide
+        for (_, button) in outputs + inputs { addSubview(button) }
+        heightAnchor.constraint(equalToConstant: CGFloat(max(1, max(outputs.count, inputs.count))) * 52 + 28).isActive = true
+    }
+    func addWireControl(_ button: UIButton, pair: EditorFormsPair) {
+        // The visible wire's midpoint is the native disconnect button's hit target.
+        button.configuration = .plain(); button.setTitle(nil, for: .normal); button.setImage(UIImage(systemName: "circle.fill"), for: .normal)
+        button.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 6), forImageIn: .normal)
+        addSubview(button); wireControls.append((button, pair))
+    }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let portWidth = max(70, (bounds.width - 86) / 2)
+        outputHeading.frame = CGRect(x: 0, y: 0, width: portWidth, height: 22); inputHeading.frame = CGRect(x: bounds.width - portWidth, y: 0, width: portWidth, height: 22)
+        for (column, x) in [(outputs, CGFloat(0)), (inputs, bounds.width - portWidth)] {
+            for (i, row) in column.enumerated() { row.1.frame = CGRect(x: x, y: 28 + CGFloat(i) * 52, width: portWidth, height: 44) }
+        }
+        let path = UIBezierPath()
+        func ends(_ pair: EditorFormsPair) -> (CGPoint, CGPoint)? {
+            guard let out = outputs.first(where: { $0.0 == (driverSide == "out" ? "\u{0}driver" : pair.outputName) })?.1,
+                  let input = inputs.first(where: { $0.0 == (driverSide == "in" ? "\u{0}driver" : pair.inputName) })?.1 else { return nil }
+            return (CGPoint(x: out.frame.maxX, y: out.frame.midY), CGPoint(x: input.frame.minX, y: input.frame.midY))
+        }
+        wirePaths = []
+        for pair in pairs { if let (a, b) = ends(pair) { let wire = UIBezierPath(); wire.move(to: a); let mid = (a.x + b.x) / 2; wire.addCurve(to: b, controlPoint1: CGPoint(x: mid, y: a.y), controlPoint2: CGPoint(x: mid, y: b.y)); path.append(wire); wirePaths.append((wire.cgPath.copy(strokingWithWidth: 22, lineCap: .round, lineJoin: .round, miterLimit: 0), pair)) } }
+        wires.path = path.cgPath
+        for (button, pair) in wireControls { if let (a, b) = ends(pair) { button.frame = CGRect(x: (a.x + b.x) / 2 - 16, y: (a.y + b.y) / 2 - 22, width: 32, height: 44) } }
+    }
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        var target = touch.view
+        while let view = target, view !== self { if view is UIControl { return false }; target = view.superview }
+        return true
+    }
+    @objc private func tapWire(_ gesture: UITapGestureRecognizer) { let point = gesture.location(in: self); if let pair = wirePaths.first(where: { $0.0.contains(point) })?.1 { remove?(pair) } }
+
 }

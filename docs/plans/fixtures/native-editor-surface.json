@@ -89,5 +89,14 @@
     "deletion": null,
     "group": null,
     "inspections": []
+  },
+  "canvas": {
+    "width": 1024,
+    "height": 768,
+    "strip": null,
+    "anchors": [],
+    "inspections": [],
+    "connection": null,
+    "popup": null
   }
 }

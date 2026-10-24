@@ -7,7 +7,7 @@ const empty = { top: 0, right: 0, bottom: 0, left: 0 };
 export function useNativeEditor(state: Omit<NativeEditorState, "revision">, execute: (command: EditorSurfaceCommand) => Promise<Omit<EditorSurfaceResult, "state">>) {
   const revision = useRef({ json: "", value: 0 });
   const json = JSON.stringify(state);
-  const semantic = JSON.stringify({ ...state, editor: { ...state.editor, canvas: undefined }, tools: { ...state.tools, group: state.tools.group && { ...state.tools.group, preview: undefined } } });
+  const semantic = JSON.stringify({ ...state, canvas: undefined, editor: { ...state.editor, canvas: undefined }, tools: { ...state.tools, group: state.tools.group && { ...state.tools.group, preview: undefined } } });
   if (semantic !== revision.current.json) revision.current = { json: semantic, value: revision.current.value + 1 };
   const current: NativeEditorState = { ...state, revision: revision.current.value };
   const latest = useRef(current); latest.current = current;

@@ -4,7 +4,16 @@ import { exact, string, index, bool, kind } from "../application/editorDraft";
 import { isEditorIntent } from "../application/editor";
 import type { EditorIntent, EditorSnapshot } from "../application/editor";
 import type { DocumentVersion } from "../application/document";
+export interface EditorCanvasGeometry {
+  width: number; height: number;
+  strip: { side: "left" | "right"; top: number; bottom: number } | null;
+  anchors: { id: string; x: number; y: number; label: string; kind: "insert" | "delete" | "saveGroup" | "collapse" }[];
+  inspections: { sourceId: string; targetId: string; x: number; y: number; originX: number; originY: number; pinned: boolean }[];
+  connection: { x: number; y: number } | null;
+  popup: { x: number; y: number } | null;
+}
 export interface NativeEditorState {
+  canvas: EditorCanvasGeometry;
   surfaceId: string; revision: number; appearance: "light" | "dark" | "system";
   editor: EditorSnapshot;
   views: { id: string; name: string }[];
@@ -20,6 +29,9 @@ export interface NativeEditorState {
   exporting: { available: boolean; width: number; height: number; unit: "in" | "mm" | "cm"; format: "svg" | "pdf"; scale: number; font: number; linked: boolean; busy: boolean; error: string | null };
 }
 export type EditorSurfaceAction =
+  | { kind: "canvasAction"; id: string }
+  | { kind: "moveInspection"; sourceId: string; targetId: string; dx: number; dy: number }
+  | { kind: "pinInspection"; sourceId: string; targetId: string }
   | { kind: "editor"; intent: EditorIntent }
   | { kind: "insert"; targetId: string | null; placement: "end" | "before" | "after" | "inside" }
   | { kind: "chooseInsert"; id: string; choice: "custom" | "template" | "group" }
@@ -54,12 +66,17 @@ export const editorUUID: Check = v => typeof v === "string" && /^[0-9a-f]{8}-[0-
 const document = shape({ documentId: string, revision: index });
 const item = shape({ id: string, name: string });
 const snapshot = shape({ schemaVersion: v => v === 1, stateRevision: index, document: nullable(shape({ documentId: string, revision: index, label: string, dirty: bool, savedRevision: nullable(index) })), mode: kind("pan", "select", "connections", "processes", "export"), enabled: bool, canvasAttached: bool, modal: bool, busy: bool, error: nullable(string), canSave: bool, canSaveAs: bool, canUndo: bool, canRedo: bool, canSetMode: bool, canNavigate: bool, selection: array(item), canWrapGroup: bool, canWrapPartition: bool, savableGroupId: nullable(string), canSaveGroup: bool, processDraft: shape({ steps: array(shape({ id: string, name: string, occurrence: index })), arrowheads: bool, canCommit: bool }), problems: shape({ open: bool, counts: shape({ error: index, warning: index, note: index }), canToggle: bool }), views: shape({ open: bool, canToggle: bool }), canvas: shape({ zoom: nullable(num(0, 1e6)), activeViewId: nullable(string) }) });
-export const isNativeEditorState = (v: unknown): v is NativeEditorState => shape({ surfaceId: string, revision: index, appearance: kind("light", "dark", "system"), editor: snapshot, views: array(item), problems: array(shape({ key: string, source: kind("model", "open"), removal: bool, severity: kind("error", "warning", "note"), text: string, detail: string, fix: nullable(string), open: bool })), activeProblem: nullable(string), tools: shape({ elements: array(shape({ id: string, name: string, container: bool, collapsed: bool })), insertion: nullable(shape({ choices: array(shape({ id: string, name: string, kind: kind("custom", "template", "group"), detail: string })) })), deletion: nullable(shape({ id: string, name: string, count: index })), group: nullable(shape({ id: string, name: string, elements: index, connections: index, dropped: index, preview: nullable(v => typeof v === "string" && v.length <= 2_000_000 && /^[A-Za-z0-9+/=]+$/.test(v)), error: nullable(string) })), inspections: array(shape({ sourceId: string, targetId: string, title: string, lines: array(string) })) }), exporting: shape({ available: bool, width: num(0.01, 100000), height: num(0.01, 100000), unit: kind("in", "mm", "cm"), format: kind("svg", "pdf"), scale: num(0.1, 2), font: num(0.01, 100000), linked: bool, busy: bool, error: nullable(string) }) })(v) && JSON.stringify(v).length <= 4_000_000;
+const point = shape({ x: num(-1e7, 1e7), y: num(-1e7, 1e7) });
+const canvas = shape({ width: num(0, 10000), height: num(0, 10000), strip: nullable(shape({ side: kind("left", "right"), top: num(0, 10000), bottom: num(0, 10000) })), anchors: array(shape({ id: string, x: num(-1e7, 1e7), y: num(-1e7, 1e7), label: string, kind: kind("insert", "delete", "saveGroup", "collapse") })), inspections: array(shape({ sourceId: string, targetId: string, x: num(-1e7, 1e7), y: num(-1e7, 1e7), originX: num(-1e7, 1e7), originY: num(-1e7, 1e7), pinned: bool })), connection: nullable(point), popup: nullable(point) });
+export const isNativeEditorState = (v: unknown): v is NativeEditorState => shape({ canvas, surfaceId: string, revision: index, appearance: kind("light", "dark", "system"), editor: snapshot, views: array(item), problems: array(shape({ key: string, source: kind("model", "open"), removal: bool, severity: kind("error", "warning", "note"), text: string, detail: string, fix: nullable(string), open: bool })), activeProblem: nullable(string), tools: shape({ elements: array(shape({ id: string, name: string, container: bool, collapsed: bool })), insertion: nullable(shape({ choices: array(shape({ id: string, name: string, kind: kind("custom", "template", "group"), detail: string })) })), deletion: nullable(shape({ id: string, name: string, count: index })), group: nullable(shape({ id: string, name: string, elements: index, connections: index, dropped: index, preview: nullable(v => typeof v === "string" && v.length <= 2_000_000 && /^[A-Za-z0-9+/=]+$/.test(v)), error: nullable(string) })), inspections: array(shape({ sourceId: string, targetId: string, title: string, lines: array(string) })) }), exporting: shape({ available: bool, width: num(0.01, 100000), height: num(0.01, 100000), unit: kind("in", "mm", "cm"), format: kind("svg", "pdf"), scale: num(0.1, 2), font: num(0.01, 100000), linked: bool, busy: bool, error: nullable(string) }) })(v) && JSON.stringify(v).length <= 4_000_000;
 export function isEditorSurfaceAction(v: unknown): v is EditorSurfaceAction {
   const k = (v as EditorSurfaceAction | null)?.kind;
   if (!k) return false;
   const base = { kind: kind(k) };
   switch (k) {
+    case "canvasAction": return shape({ ...base, id: string })(v);
+    case "pinInspection": return shape({ ...base, sourceId: string, targetId: string })(v);
+    case "moveInspection": return shape({ ...base, sourceId: string, targetId: string, dx: num(-1e7, 1e7), dy: num(-1e7, 1e7) })(v);
     case "insert": return shape({ ...base, targetId: nullable(string), placement: kind("end", "before", "after", "inside") })(v);
     case "chooseInsert": return shape({ ...base, id: string, choice: kind("custom", "template", "group") })(v);
     case "cancelTool": return shape(base)(v);

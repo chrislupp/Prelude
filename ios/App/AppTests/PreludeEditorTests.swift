@@ -15,6 +15,8 @@ import WebKit
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene); window.rootViewController = controller; window.makeKeyAndVisible(); controller.view.layoutIfNeeded(); return window
     }
+    private func find(_ view: UIView, _ id: String) -> UIView? { if view.accessibilityIdentifier == id { return view }; return view.subviews.lazy.compactMap { self.find($0, id) }.first }
+    private func capture(_ view: UIView, _ name: String) { let image = UIGraphicsImageRenderer(size: view.bounds.size).image { _ in view.drawHierarchy(in: view.bounds, afterScreenUpdates: true) }; let attachment = XCTAttachment(image: image); attachment.name = name; attachment.lifetime = .keepAlways; add(attachment) }
     private func until(_ message: String, _ check: () async throws -> Bool) async throws {
         for _ in 0..<200 { if try await check() { return }; try await Task.sleep(nanoseconds: 50_000_000) }
         XCTFail(message); throw NSError(domain: "EditorTests", code: 1)
@@ -34,7 +36,7 @@ import WebKit
         XCTAssertFalse(model.deactivate(UUID().uuidString)); XCTAssertTrue(model.deactivate(owner))
         XCTAssertThrowsError(try model.apply(mutation, activation: true))
     }
-    func testPanelsReserveCanvasAndPendingRequestsCannotRepeat() throws {
+    func testFloatingPaletteAndPanelsKeepCanvasUnchangedAndPendingRequestsCannotRepeat() throws {
         var raw = try raw(), editor = raw["editor"] as! [String: Any]
         editor["views"] = ["open": true, "canToggle": true]; raw["editor"] = editor
         let controller = PreludeEditorController(state: try EditorFormsWire.decode(EditorState.self, raw))
@@ -46,12 +48,32 @@ import WebKit
             controller.view.frame = CGRect(x: 0, y: 0, width: width, height: 800); controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
             let top = controller.insets["top"]!, bottom = controller.insets["bottom"]!, right = controller.insets["right"]!, left = controller.insets["left"]!
             XCTAssertLessThan(top + bottom, 800); XCTAssertLessThan(right + left, Double(width))
-            if width < 700 { XCTAssertGreaterThan(bottom, 50) } else { XCTAssertGreaterThanOrEqual(right, 320) }
+            XCTAssertEqual(top, 0); XCTAssertEqual(bottom, 0)
+            let palette = try XCTUnwrap(find(controller.view, "native-editor-palette")), panel = try XCTUnwrap(find(controller.view, "native-editor-panel"))
+            XCTAssertLessThanOrEqual(palette.frame.width, 60)
+            XCTAssertLessThanOrEqual(panel.frame.width, 320)
+            XCTAssertLessThan(panel.frame.height, controller.view.bounds.height * 0.65)
+            XCTAssertNil(find(controller.view, "native-editor-modes"))
+            capture(controller.view, "Floating native controls width \(width)")
         }
         controller.perform(["kind": "captureView"]); controller.perform(["kind": "captureView"]); XCTAssertEqual(count, 1)
         controller.complete("one", EditorResult(status: "stale", error: nil, state: controller.state))
         controller.perform(["kind": "captureView"]); XCTAssertEqual(count, 2)
         controller.invalidate(); controller.perform(["kind": "captureView"]); XCTAssertEqual(count, 2)
+    }
+    func testShortDuoRailDoesNotOverlapAndProcessActionsStayVisible() throws {
+        var raw = try raw(), editor = raw["editor"] as! [String: Any], canvas = raw["canvas"] as! [String: Any]
+        editor["mode"] = "processes"; editor["processDraft"] = ["steps": [["id": "a", "name": "A long first element name", "occurrence": 0], ["id": "b", "name": "Another long element name", "occurrence": 1]], "arrowheads": true, "canCommit": true]; raw["editor"] = editor
+        canvas["strip"] = ["side": "right", "top": 170, "bottom": 10]; raw["canvas"] = canvas
+        let controller = PreludeEditorController(state: try EditorFormsWire.decode(EditorState.self, raw)), host = UIViewController(), window = try show(host)
+        defer { controller.invalidate(); window.isHidden = true; window.rootViewController = nil }
+        host.addChild(controller); host.view.addSubview(controller.view); controller.didMove(toParent: host)
+        controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 600); controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
+        let top = try XCTUnwrap(find(controller.view, "native-editor-palette")), bottom = try XCTUnwrap(find(controller.view, "native-editor-secondary-palette"))
+        XCTAssertLessThanOrEqual(top.frame.maxY + 16, bottom.frame.minY)
+        let bar = try XCTUnwrap(find(controller.view, "native-editor-context"))
+        for id in ["Add process", "Cancel"] { let action = try XCTUnwrap(find(bar, "native-editor-action-" + id)); let rect = action.convert(action.bounds, to: bar); XCTAssertGreaterThanOrEqual(rect.minX, 0); XCTAssertLessThanOrEqual(rect.maxX, bar.bounds.width + 1); XCTAssertLessThanOrEqual(rect.maxY, bar.bounds.height + 1) }
+        capture(controller.view, "Short Duo rail and visible process actions")
     }
     func testProductionEditorViewsExportGeometryAndFallback() async throws {
         let content = PreludeViewController(), container = PreludeNavigationController()
@@ -72,13 +94,29 @@ import WebKit
             editor.perform(["kind": "editor", "intent": ["document": editor.state.editor.document!.wire, "stateRevision": editor.state.editor.stateRevision, "command": value]])
         }
         try await until("Native insertion enabled") { editor.acceptsCommand && editor.state.editor.enabled }
-        editor.perform(["kind": "insert", "targetId": NSNull(), "placement": "end"])
+        let editMode = try XCTUnwrap(find(editor.view, "native-editor-Edit Mode") as? UIButton)
+        editMode.sendActions(for: .touchUpInside)
+        try await until("Canvas insertion anchor appears") { editor.state.editor.mode == "select" && editor.state.canvas.anchors.contains(where: { $0.kind == "insert" }) && editor.acceptsCommand }
+        let anchor = try XCTUnwrap(editor.state.canvas.anchors.first(where: { $0.kind == "insert" }))
+        let plus = try XCTUnwrap(find(editor.view, "native-canvas-" + anchor.id) as? UIButton)
+        XCTAssertEqual(plus.center.x, anchor.x, accuracy: 1); XCTAssertEqual(plus.center.y, anchor.y, accuracy: 1)
+        plus.sendActions(for: .touchUpInside)
         try await until("Insertion catalog") { editor.state.tools.insertion?.choices.contains(where: { $0.kind == "template" }) == true && editor.acceptsCommand }
         let choice = try XCTUnwrap(editor.state.tools.insertion?.choices.first(where: { $0.kind == "template" }))
         editor.perform(["kind": "chooseInsert", "id": choice.id, "choice": "template"])
         try await until("Element ready for export") { !editor.state.tools.elements.isEmpty && editor.state.tools.insertion == nil && editor.acceptsCommand && editor.state.editor.enabled }
         // Insertion follows the new element with a 700 ms camera animation.
         try await Task.sleep(nanoseconds: 850_000_000)
+        _ = try await web.evaluateJavaScript("(()=>{const s=document.querySelector('svg.touch-canvas'),r=s.querySelector('.edit-click-handle').getBoundingClientRect();s.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:r.right,clientY:r.bottom}));return true})()")
+        try await until("Native element actions stay on the diagram") { editor.state.canvas.anchors.contains(where: { $0.kind == "delete" }) }
+        let deleteAnchor = try XCTUnwrap(editor.state.canvas.anchors.first(where: { $0.kind == "delete" }))
+        let deleteButton = try XCTUnwrap(find(editor.view, "native-canvas-" + deleteAnchor.id))
+        XCTAssertEqual(deleteButton.center.x, deleteAnchor.x, accuracy: 1); XCTAssertEqual(deleteButton.center.y, deleteAnchor.y, accuracy: 1)
+        if editor.state.canvas.strip?.side == "right", editor.view.safeAreaInsets.right >= 52 {
+            let palette = try XCTUnwrap(find(editor.view, "native-editor-palette"))
+            XCTAssertEqual(palette.frame.midX, editor.view.bounds.maxX - editor.view.safeAreaInsets.right / 2, accuracy: 1)
+        }
+        capture(content.view, "Native restored diagram editing")
         editor.perform(["kind": "captureView"])
         try await until("View captured") { editor.state.views.count == 1 }
         // Completion follows the state update; wait for the next run-loop turn before the next native event.
@@ -97,13 +135,19 @@ import WebKit
         XCTAssertEqual(beforePanel["y"]!, afterPanel["y"]!, accuracy: 1)
         let metrics = try await web.evaluateJavaScript("(()=>{const s=document.querySelector('svg.touch-canvas'),r=s.getBoundingClientRect();return {width:r.width,height:r.height,top:r.top,left:r.left,windowWidth:innerWidth,windowHeight:innerHeight}})()") as! [String: Double]
         XCTAssertGreaterThan(metrics["width"]!, 0); XCTAssertGreaterThan(metrics["height"]!, 0)
-        XCTAssertEqual(metrics["top"]!, editor.insets["top"]!, accuracy: 1)
-        XCTAssertEqual(metrics["height"]!, metrics["windowHeight"]! - editor.insets["top"]! - editor.insets["bottom"]!, accuracy: 1)
+        XCTAssertEqual(metrics["top"]!, 0, accuracy: 1)
+        XCTAssertEqual(metrics["height"]!, metrics["windowHeight"]!, accuracy: 1)
+        XCTAssertEqual(metrics["width"]!, metrics["windowWidth"]!, accuracy: 1)
         command(["kind": "setMode", "mode": "export"])
         try await until("Export ready") { editor.state.editor.mode == "export" && editor.state.exporting.available }
         try await Task.sleep(nanoseconds: 150_000_000)
         editor.perform(["kind": "exportSize", "width": 165.1, "height": 114.3, "unit": "mm"])
         try await until("Unit and dimensions acknowledged atomically") { editor.state.exporting.unit == "mm" && editor.state.exporting.width == 165.1 }
+        let widthField = try XCTUnwrap(find(editor.view, "native-export-Figure width") as? UITextField)
+        XCTAssertTrue(widthField.becomeFirstResponder()); widthField.text = "180"
+        XCTAssertFalse((find(editor.view, "native-editor-action-Export") as? UIButton)?.isEnabled ?? true, "Finish the active dimension before exporting")
+        widthField.resignFirstResponder()
+        try await until("Native dimension accepted") { editor.state.exporting.width == 180 && editor.acceptsCommand && (self.find(editor.view, "native-editor-action-Export") as? UIButton)?.isEnabled == true }
         try await Task.sleep(nanoseconds: 250_000_000)
         XCTAssertTrue(content.view.subviews.last === editor.view, "Native chrome must be above Capacitor’s web host")
         let image = UIGraphicsImageRenderer(size: content.view.bounds.size).image { _ in content.view.drawHierarchy(in: content.view.bounds, afterScreenUpdates: true) }
@@ -123,9 +167,20 @@ import WebKit
             try await until("Cancelled export releases busy state") { content.presentedViewController == nil && !editor.state.exporting.busy && editor.acceptsCommand }
             XCTAssertNil(editor.state.exporting.error); XCTAssertFalse(FileManager.default.fileExists(atPath: staged.path))
         }
+        command(["kind": "setMode", "mode": "select"])
+        try await until("Return to diagram editing") { editor.state.editor.mode == "select" && editor.acceptsCommand }
+        try await Task.sleep(nanoseconds: 250_000_000)
+        let visibleDiagram = "(()=>{const n=document.querySelector('svg.touch-canvas g#n2'),r=n?.getBoundingClientRect();return !!r && r.width>0 && r.height>0 && r.right>0 && r.left<innerWidth && r.bottom>0 && r.top<innerHeight})()"
+        let visibleNative = try await web.evaluateJavaScript(visibleDiagram) as? Bool
+        XCTAssertEqual(visibleNative, true)
+        capture(content.view, "Native diagram comparison")
         content.editorPlugin.rendererWillReload()
         try await until("Fallback returns after loss of native presentation") { (try? await web.evaluateJavaScript("!!document.querySelector('button[aria-label=Pan]') || !!document.querySelector('[data-testid=toolbar]') || !!document.querySelector('input[aria-label=\"Figure width\"]')")) as? Bool == true }
         XCTAssertNil(content.editorPlugin.controller)
+        try await Task.sleep(nanoseconds: 850_000_000)
+        let visibleFallback = try await web.evaluateJavaScript(visibleDiagram) as? Bool
+        XCTAssertEqual(visibleFallback, true)
+        capture(content.view, "Original React diagram reference")
     }
     func testProductionNativeTypesAddEditDeleteAndBack() async throws {
         let content = PreludeViewController(), container = PreludeNavigationController()

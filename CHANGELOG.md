@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Native diagram controls now include searchable insertion choices, element actions, collapse and deletion, group capture with renderer previews, and connection inspection; diagram-originated Library writes use the shared serialized queue.
 
-- iOS and iPadOS diagram editing uses native toolbars, mode controls, Views and Problems panels, selection and process actions, and export settings, with canvas space reserved for the native controls.
+- iOS and iPadOS diagram editing uses native toolbars, mode controls, Views and Problems panels, selection and process actions, and export settings, with floating controls over the full-size canvas.
 
 - iOS and iPadOS element, connection, and process editors use native forms with shared validation, revision-safe editing, keyboard dismissal, and process-step reordering.
 - iOS and iPadOS Settings uses native appearance controls, diagram-style previews and fields, color and preset sheets, and update information backed by the shared Settings controller.
@@ -44,7 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
-- Keep native editor commands synchronized after route changes and camera animation, publish consistent document snapshots, preserve canvas centering when native panels resize it, and reject outdated diagram-type drafts without losing input.
+- Preserve the original diagram interface on iOS/iPadOS: floating tool and zoom palettes, diagram-anchored native insertion/element buttons, draggable connection cards, a two-column connection patch bay, compact selection/process bars, and inline export controls. Keep the canvas full-size and prevent compact tool groups from overlapping.
+
+- Keep native editor commands synchronized after route changes and camera animation, publish consistent document snapshots, preserve canvas centering when the viewport resizes, and reject outdated diagram-type drafts without losing input.
 
 - Figure export changes units atomically, captures the figure before a save picker opens, and displays busy and failure states.
 

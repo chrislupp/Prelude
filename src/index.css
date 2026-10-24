@@ -295,5 +295,6 @@ body,
 /* Native editor controls replace these affordances; invisible D3 hit targets stay. */
 [data-native-editor] :is(.add-element-btn, .delete-element-btn, .save-group-btn, .collapse-toggle-btn),
 [data-native-editor] .connection-inspect:not(.connection-inspect-target) {
-  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
 }

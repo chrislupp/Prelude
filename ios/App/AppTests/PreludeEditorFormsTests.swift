@@ -85,7 +85,7 @@ final class PreludeEditorFormsTests: XCTestCase {
             for width: CGFloat in [390, 1024] {
                 window.frame = CGRect(x: 0, y: 0, width: width, height: 850); controller.view.frame = window.bounds; controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
                 let panel = try XCTUnwrap(find(controller.view, "prelude.forms.sheet")); let safe = controller.view.safeAreaLayoutGuide.layoutFrame
-                XCTAssertEqual(panel.bounds.width, min(640, safe.width - 16), accuracy: 1)
+                XCTAssertEqual(panel.bounds.width, min(form == "connection" ? 500 : 600, safe.width - 16), accuracy: 1)
                 XCTAssertGreaterThanOrEqual(panel.frame.minX, safe.minX); XCTAssertLessThanOrEqual(panel.frame.maxX, safe.maxX)
                 let image = UIGraphicsImageRenderer(size: controller.view.bounds.size).image { _ in controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true) }
                 let attachment = XCTAttachment(image: image); attachment.name = "Native \(form) form width \(width)"; attachment.lifetime = .keepAlways; add(attachment)
@@ -152,8 +152,25 @@ final class PreludeEditorFormsTests: XCTestCase {
         try await until("Output armed") { connection.state.draft.selected?.name == "x" && (self.find(connection.view, "prelude.forms.in.y") as? UIButton)?.isEnabled == true }
         (find(connection.view, "prelude.forms.in.y") as! UIButton).sendActions(for: .touchUpInside)
         try await until("Native connection created") { connection.state.draft.connections?.count == 1 }
+        connection.view.layoutIfNeeded()
+        let output = try XCTUnwrap(find(connection.view, "prelude.forms.out.x")), input = try XCTUnwrap(find(connection.view, "prelude.forms.in.y"))
+        XCTAssertLessThan(output.convert(output.bounds, to: connection.view).maxX, input.convert(input.bounds, to: connection.view).minX)
+        let bayImage = UIGraphicsImageRenderer(size: content.view.bounds.size).image { _ in content.view.drawHierarchy(in: content.view.bounds, afterScreenUpdates: true) }
+        let bayAttachment = XCTAttachment(image: bayImage); bayAttachment.name = "Native anchored connection patch bay"; bayAttachment.lifetime = .keepAlways; add(bayAttachment)
         connection.escapePressed(); try await until("Escape disarms") { connection.state.draft.selected == nil }
         connection.escapePressed(); try await until("Second Escape closes") { content.editorFormsPlugin.controller == nil }
+        _ = try await web.evaluateJavaScript("document.dispatchEvent(new KeyboardEvent('keydown',{key:'v',bubbles:true})); true")
+        try await until("Connection inspection targets ready") { (try? await web.evaluateJavaScript("!!document.querySelector('.connection-inspect-target')")) as? Bool == true }
+        _ = try await web.evaluateJavaScript("document.querySelector('.connection-inspect-target').dispatchEvent(new MouseEvent('click',{bubbles:true})); true")
+        let inspector = try XCTUnwrap(content.editorPlugin.controller)
+        try await until("Native pinned inspection follows the canvas") { !inspector.state.canvas.inspections.isEmpty && self.find(inspector.view, "native-connection-inspection") != nil && inspector.acceptsCommand }
+        let pin = inspector.state.canvas.inspections[0]
+        inspector.perform(["kind": "moveInspection", "sourceId": pin.sourceId, "targetId": pin.targetId, "dx": 30, "dy": 20])
+        try await until("Dragged card retains its diagram-relative offset") { guard let next = inspector.state.canvas.inspections.first else { return false }; return abs(next.x - pin.x - 30) < 1 && abs(next.y - pin.y - 20) < 1 && inspector.acceptsCommand }
+        let pinImage = UIGraphicsImageRenderer(size: content.view.bounds.size).image { _ in content.view.drawHierarchy(in: content.view.bounds, afterScreenUpdates: true) }
+        let pinAttachment = XCTAttachment(image: pinImage); pinAttachment.name = "Native pinned connection inspection"; pinAttachment.lifetime = .keepAlways; add(pinAttachment)
+        inspector.perform(["kind": "closeInspection", "sourceId": pin.sourceId, "targetId": pin.targetId])
+        try await until("Inspection closes") { inspector.state.canvas.inspections.isEmpty && inspector.acceptsCommand }
         _ = try await web.evaluateJavaScript("document.dispatchEvent(new KeyboardEvent('keydown',{key:'x',bubbles:true})); true")
         try await until("Process targets ready") { (try? await web.evaluateJavaScript("document.querySelectorAll('.process-step-target').length === 2")) as? Bool == true }
         _ = try await web.evaluateJavaScript("document.querySelectorAll('.process-step-target')[0].dispatchEvent(new MouseEvent('click',{bubbles:true})); true")
@@ -161,6 +178,8 @@ final class PreludeEditorFormsTests: XCTestCase {
         _ = try await web.evaluateJavaScript("document.querySelectorAll('.process-step-target')[1].dispatchEvent(new MouseEvent('click',{bubbles:true})); true")
         try await until("Process can commit") { content.editorPlugin.controller?.state.editor.processDraft.canCommit == true }
         let chrome = try XCTUnwrap(content.editorPlugin.controller)
+        let draftImage = UIGraphicsImageRenderer(size: content.view.bounds.size).image { _ in content.view.drawHierarchy(in: content.view.bounds, afterScreenUpdates: true) }
+        let draftAttachment = XCTAttachment(image: draftImage); draftAttachment.name = "Native compact process draft"; draftAttachment.lifetime = .keepAlways; add(draftAttachment)
         chrome.perform(["kind": "editor", "intent": ["document": chrome.state.editor.document!.wire, "stateRevision": chrome.state.editor.stateRevision, "command": ["kind": "commitProcess"]]])
         try await until("Process path created") { (try? await web.evaluateJavaScript("!!document.querySelector('.process-hit-area')")) as? Bool == true }
         _ = try await web.evaluateJavaScript("document.querySelector('.process-hit-area').dispatchEvent(new MouseEvent('click',{bubbles:true})); true")

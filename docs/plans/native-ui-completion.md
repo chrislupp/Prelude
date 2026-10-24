@@ -5,6 +5,36 @@ React/D3 continue to draw and manipulate the diagram; TypeScript owns document
 mutations, validation, history, navigation decisions, recovery and file writes.
 Desktop and browser retain their React presentation.
 
+## Diagram presentation correction — 2026-10-24
+
+The first native editor presentation changed the interaction design too far.
+The renderer-backed diagram retains its original composition, with UIKit replacing
+the controls in place: floating tool palettes and zoom pill; insertion at the
+revealed diagonal gap; delete/save/collapse at the element; draggable pinned
+connection cards with leader lines; and an anchored, two-column port/wire patch bay.
+Selection and ordered process chips use compact floating bars. Their actions stay
+visible while the names scroll. Export uses inline dimensions, format, scale,
+font/link, alignment and Export/Cancel controls in a compact floating panel.
+
+The SVG remains full-size. Native occupied bounds are camera-avoidance margins,
+not a smaller viewport. D3 owns anchor geometry and hover/touch reveal; bounded
+screen-coordinate DTOs position native buttons. A command resolves the still-visible
+anchor and checks the captured document before applying its existing TS action.
+Camera/reveal geometry updates do not invalidate otherwise-current commands.
+
+Validation for this correction: production build, **1,584 tests across 104 files**,
+15 affected native tests on the Duo simulator, and production editing/export flows
+on iPhone/iPad simulators. Tests cover actual UIKit insertion-button activation,
+anchor positions, unchanged canvas size, compact palette separation, visible
+process actions, patch-bay connections, dragged inspection offsets, export-field
+editing and real SVG/PDF picker cancellation. Screenshots of native editing and
+the retained React presentation were inspected; this is distinct from functional
+coverage. Final logs are `/tmp/prelude-restore-final-tests.log`,
+`/tmp/prelude-restore-final-build.log`, `/tmp/prelude-restore-duo-final.log`,
+`/tmp/prelude-restore-ipad-final.log`, `/tmp/prelude-restore-review.log` and
+`/tmp/prelude-restored-strip.log`. The Duo palette is centered in its system side
+strip, with the reported top/bottom occlusions kept clear.
+
 ## Delivered surfaces
 
 | Surface | Native implementation | Shared authority and integration |
@@ -25,7 +55,7 @@ Desktop and browser retain their React presentation.
 The editor hides its HTML toolbars, contextual instructions, forms and D3-created
 application buttons only after native presentation is acknowledged. D3 element,
 connection and process hit testing, group tab dragging, export-frame dragging,
-pan, zoom and pinch stay on the canvas. Native bars reserve space in its viewport.
+pan, zoom and pinch stay on the canvas. Native floating controls leave the viewport full-size; fit/reveal use their occupied margins.
 All other routes likewise retain complete React fallback until acknowledgment.
 
 ## Final implementation decisions
@@ -35,10 +65,9 @@ All other routes likewise retain complete React fallback until acknowledgment.
   editor contract, not a generic JSON widget schema. Home and Types retain mounted
   TS page controllers while native presentation replaces their DOM. Root shared
   services and draft providers remain above routes and ErrorBoundary.
-- Canvas buttons are presented through native Add and element menus, including
-  insert before/after/inside, collapse/expand, edit, save group and delete/ungroup.
-  Connection information uses a native scrollable inspector instead of draggable
-  HTML/SVG cards. Existing canvas pins still select which connections are shown.
+- Native canvas buttons follow the same insertion gaps and element corners as
+  the D3 affordances. Native connection cards retain pinning, dragging and leader
+  lines. The connection editor preserves its two-column patch-bay interaction.
 - Native type fields use UIKit input alerts and port rows. Search/filter/count,
   new-item reveal, full detail, validation and retry/discard for stale field edits
   are preserved. Live element membership/unlink and connection edits retain
@@ -82,12 +111,13 @@ service outcomes into the exact wire result instead of spreading internal fields
 Editor subscriptions refresh immediately to cover route changes acknowledged
 before React attaches its listener. Camera readouts and completed preview images
 publish without expiring otherwise current editor commands; document, draft,
-mode and selection changes still invalidate their targets. Native viewport size
-changes preserve the same diagram point at the center of the canvas. Publication
+mode and selection changes still invalidate their targets. Actual viewport resizing
+preserves the same diagram point at its center; opening floating controls does not
+resize the SVG. Publication
 coalesces child renders with parent layout reconciliation, so a changed canvas
 cannot be sent with the preceding document revision.
 
-## Verification
+## Earlier migration verification
 
 The final production build and iOS sync passed. The final JavaScript suite passed
 **1,581 tests across 103 files**. The publication regression failed before its fix

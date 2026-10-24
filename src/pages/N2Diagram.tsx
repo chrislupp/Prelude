@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { useNativeCanvas, canvasControl } from "../hooks/useNativeCanvas";
 import { createIdentity } from "../utils/identity";
 import { libraryMutations } from "../application/libraryMutations";
 import { connectionInspectionPairs } from "../utils/connectionInspection";
@@ -307,6 +308,7 @@ function EditorCanvas() {
     if (!processDraft.open && editingProcessState.current) setEditingProcessState(null);
   }, [elementDraft.open, connectionDraft.open, processDraft.open]);
   const nativeEditorActive = useRef(false);
+  const nativeCameraInsets = useRef({ left: 0, right: 0 });
   const exportBusyRef = useRef(false);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -534,7 +536,7 @@ function EditorCanvas() {
 
   /** The strip's width on its side, where the toolbar stands in one. */
   const stripInsets = (): Insets | null => {
-    if (nativeEditorActive.current) return NO_INSETS;
+    if (nativeEditorActive.current) return nativeCameraInsets.current;
     const side = stripRef.current?.side;
     const width = stripInsetRef.current;
     if (!side || width === undefined) return null;
@@ -1275,6 +1277,9 @@ function EditorCanvas() {
       // so every materialization reads as the button growing from its center
       const grow = !addVisible || activeGap !== gap;
       activeGap = gap;
+      const siblings = gap.parentId ? data.findElement(gap.parentId)?.children ?? [] : elems;
+      const insertTarget = siblings[gap.index] ?? siblings[siblings.length - 1];
+      addBtn.attr("data-native-control", canvasControl(JSON.stringify(["insert", gap.parentId, gap.index]), "insert", "Insert element here", { kind: "insert", targetId: insertTarget?.id ?? gap.parentId, placement: insertTarget ? gap.index < siblings.length ? "before" : "after" : gap.parentId ? "inside" : "end" }));
       addBtn.attr("transform", `translate(${gap.x}, ${gap.y})`).style("display", null);
       if (grow) {
         addVisible = true;
@@ -1394,6 +1399,7 @@ function EditorCanvas() {
       const delGroup = n2
         .append("g")
         .attr("class", "delete-element-btn")
+        .attr("data-native-control", canvasControl(`delete:${elem.id}`, "delete", `Delete ${elem.name}`, { kind: "element", id: elem.id, action: "delete" }))
         .attr("transform", `translate(${elem.x + elem.width - delSize / 2}, ${elem.y - delSize / 2})`)
         .style("cursor", "pointer")
         .style("opacity", 0)
@@ -1453,6 +1459,7 @@ function EditorCanvas() {
         const saveGroup = n2
           .append("g")
           .attr("class", "save-group-btn")
+          .attr("data-native-control", canvasControl(`save:${elem.id}`, "saveGroup", `Save ${elem.name} to Library`, { kind: "element", id: elem.id, action: "saveGroup" }))
           .attr("transform", `translate(${saveCx - delSize / 2}, ${elem.y - delSize / 2})`)
           .style("cursor", "pointer")
           .style("opacity", 0)
@@ -1708,6 +1715,7 @@ function EditorCanvas() {
       const card = n2
         .append("g")
         .attr("class", "connection-inspect")
+        .attr("data-native-inspection", JSON.stringify({ sourceId: pair.src.id, targetId: pair.tgt.id, x, y }))
         .attr("transform", `translate(${x + cdx}, ${y + cdy})`);
       card.style("cursor", "grab").call(
         d3
@@ -1823,6 +1831,7 @@ function EditorCanvas() {
       const tglGroup = n2
         .append("g")
         .attr("class", "collapse-toggle-btn")
+        .attr("data-native-control", canvasControl(`collapse:${el.id}`, "collapse", `${collapsed ? "Expand" : "Collapse"} ${el.name}`, { kind: "element", id: el.id, action: "collapse" }))
         .attr("transform", `translate(${el.x + el.width - btnSize / 2}, ${el.y - btnSize / 2})`)
         .style("cursor", "pointer")
         .style("opacity", 0)
@@ -2635,7 +2644,14 @@ function EditorCanvas() {
   };
   const exportCanvas: EditorExportCanvasAdapter = { requestExport: () => { void handleExport().catch(() => {}); }, resize: handleExportSizeChange };
 
+  const nativeCanvas = useNativeCanvas(svgRef, `${diagram.documentId}:${diagram.revision}:${toolMode}`);
   const nativeEditor = useNativeEditor({
+    canvas: { ...nativeCanvas.geometry,
+      strip: deviceStrip ? { side: deviceStrip.side, top: deviceStrip.systemTop ?? 0, bottom: deviceStrip.systemBottom ?? 0 } : null,
+      connection: connCell ? { x: connCell.x, y: connCell.y } : null,
+      popup: menuAnchor ?? (pendingDelete ? { x: pendingDelete.x, y: pendingDelete.y } : null),
+      inspections: [...nativeCanvas.geometry.inspections, ...(hoverConn && !pinnedConns.some(p => p.sourceId === hoverConn.sourceId && p.targetId === hoverConn.targetId) ? [{ sourceId: hoverConn.sourceId, targetId: hoverConn.targetId, x: hoverConn.x + 14, y: hoverConn.y + 14, originX: hoverConn.x, originY: hoverConn.y, pinned: false }] : [])],
+    },
     surfaceId: documentId ?? "empty", appearance: appearanceMode, editor: editorState,
     views: views.map(({ id, name }) => ({ id, name })),
     problems: problems.map(p => ({ key: p.key, source: p.source, removal: !!p.fix && ["remove-connections", "remove-process-step", "dismiss-open-warning"].includes(p.fix.kind), severity: p.severity, text: problemText(p), detail: p.detail ?? p.checkText ?? "", fix: p.fix ? p.fixText ?? "Apply fix" : null, open: !!p.open })),
@@ -2648,9 +2664,14 @@ function EditorCanvas() {
       inspections: toolMode === "pan" ? connectionInspectionPairs(dataRef.current).filter(p => pinnedConns.some(pin => pin.sourceId === p.src.id && pin.targetId === p.tgt.id) || (hoverConn?.sourceId === p.src.id && hoverConn.targetId === p.tgt.id)).map(p => ({ sourceId: p.src.id, targetId: p.tgt.id, title: `${p.src.name} → ${p.tgt.name}`, lines: p.conns.map(c => c.outputName === c.inputName ? c.outputName : `${c.outputName} → ${c.inputName}`) })) : [],
     },
     exporting: { available: exportFrame !== null, width: figureWidth, height: figureHeight, unit: figureUnit, format: exportFormat, scale: diagramScale, font: displayFontPt, linked: linkFontToScale, busy: exportBusy, error: exportError },
-  }, async ({ document, action }: EditorSurfaceCommand) => {
+  }, async ({ document, action: requested }: EditorSurfaceCommand) => {
+    const anchor = requested.kind === "canvasAction" ? nativeCanvas.resolve(requested.id) : null;
+    if (requested.kind === "canvasAction" && !anchor) return { status: "stale", error: null };
+    const action = anchor?.action ?? requested;
     if (!diagram.isDocumentCurrent(document)) return { status: "stale", error: null };
     const appliedTool = { status: "applied" as const, error: null };
+    if (action.kind === "pinInspection") { setPinnedConns(pins => pins.some(p => p.sourceId === action.sourceId && p.targetId === action.targetId) ? pins : [...pins, { sourceId: action.sourceId, targetId: action.targetId }]); setHoverConn(null); return appliedTool; }
+    if (action.kind === "moveInspection") { const k = svgRef.current ? d3.zoomTransform(svgRef.current).k : 1; setPinnedConns(pins => pins.map(p => p.sourceId === action.sourceId && p.targetId === action.targetId ? { ...p, dx: (p.dx ?? 12) + action.dx / k, dy: (p.dy ?? 12) + action.dy / k } : p)); return appliedTool; }
     if (action.kind === "cancelTool") { handleMenuClose(); setPendingDelete(null); setSavingGroup(null); setSaveGroupError(null); return appliedTool; }
     if (action.kind === "chooseInsert") {
       if (!menuAnchorState.current || drafts.isOpen()) return { status: "stale", error: null };
@@ -2684,7 +2705,7 @@ function EditorCanvas() {
         const parent = entry && action.placement === "inside" ? entry.el : (entry?.parentId ? diagram.getCurrentModel()?.findElement(entry.parentId) : null);
         const siblings = parent ? parent.children : diagram.getCurrentModel()?.disciplines ?? [];
         const index = !entry || action.placement === "end" || action.placement === "inside" ? siblings.length : siblings.findIndex(el => el.id === entry.el.id) + (action.placement === "after" ? 1 : 0);
-        setInsertIndex(index); setInsertParentId(parent?.id ?? null); setMenuAnchor({ x: 0, y: 0 }); break;
+        setInsertIndex(index); setInsertParentId(parent?.id ?? null); setMenuAnchor(anchor ? { x: anchor.x, y: anchor.y } : { x: window.innerWidth / 2, y: window.innerHeight / 2 }); break;
       }
       case "element": {
         const el = diagram.getCurrentModel()?.findElement(action.id);
@@ -2692,7 +2713,7 @@ function EditorCanvas() {
         if (action.action === "edit") setEditingElement({ id: el.id });
         if (action.action === "collapse") { if (!CONTAINER_TYPES.has(el.type)) return { status: "invalid", error: null }; toggleCollapsed(el.id); }
         if (action.action === "saveGroup") return editor.dispatch(editor.intent({ kind: "saveGroup", elementId: el.id }));
-        if (action.action === "delete") { if (el.children.length) setPendingDelete({ id: el.id, name: el.name, count: el.children.length, x: 0, y: 0 }); else removeElementById(el.id); }
+        if (action.action === "delete") { if (el.children.length) setPendingDelete({ id: el.id, name: el.name, count: el.children.length, x: anchor?.x ?? window.innerWidth / 2, y: anchor?.y ?? window.innerHeight / 2 }); else removeElementById(el.id); }
         break;
       }
       case "closeInspection": setHoverConn(null); setPinnedConns(pins => pins.filter(p => p.sourceId !== action.sourceId || p.targetId !== action.targetId)); break;
@@ -2730,7 +2751,7 @@ function EditorCanvas() {
     return applied;
   });
   nativeEditorActive.current = nativeEditor.active;
-  const nativeInsets = nativeEditor.insets;
+  nativeCameraInsets.current = nativeEditor.insets;
 
   useLayoutEffect(() => {
     const svg = svgRef.current;
@@ -2758,7 +2779,7 @@ function EditorCanvas() {
       <svg
         ref={svgRef}
         className="touch-canvas h-full w-full select-none"
-        style={{ ...(nativeEditor.active ? { position: "absolute", top: nativeInsets.top, left: nativeInsets.left, width: `calc(100% - ${nativeInsets.left + nativeInsets.right}px)`, height: `calc(100% - ${nativeInsets.top + nativeInsets.bottom}px)` } : {}), cursor, background: toolMode === "export" ? tokens.chrome[800] : tokens.chrome[950] }}
+        style={{ cursor, background: toolMode === "export" ? tokens.chrome[800] : tokens.chrome[950] }}
       />
       {!nativeEditor.active && <Toolbar
         activeMode={toolMode}

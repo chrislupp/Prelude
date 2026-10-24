@@ -5,8 +5,8 @@ Status: historical research inventory and proposed work breakdown. The delivered
 migration, replacement file map, architecture decisions and verification are in
 [native-ui-completion.md](native-ui-completion.md). The unchecked boxes below
 preserve the original proposals; they are not the current implementation status.
-In particular, proposed per-feature filenames and floating-overlay designs were
-consolidated into the feature-specific controllers documented there.
+Per-feature implementations are grouped into feature-specific controllers. The
+original floating-overlay and diagram-anchored interaction designs are retained.
 
 ## Scope and completion rule
 
