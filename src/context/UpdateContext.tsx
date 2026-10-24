@@ -62,6 +62,8 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
   const current = useRef({ state, settings });
   const confirmedSettings = useRef(settings);
   const settingsRevision = useRef(0);
+  const hasConfirmedSettingsWrite = useRef(false);
+  const pendingSettingsWrites = useRef(0);
   const stateRevision = useRef(0);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const getCurrent = useCallback(() => ({ ...current.current, supported: desktop.canAutoUpdate() && current.current.state.status !== "unsupported" }), []);
@@ -75,7 +77,15 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
       .then(([nextState, nextSettings]) => {
         if (!alive) return;
         if (stateRevision.current === 0) { current.current.state = nextState; setState(nextState); }
-        if (settingsRevision.current === 0) { confirmedSettings.current = nextSettings; current.current.settings = nextSettings; setSettings(nextSettings); }
+        // Hydration remains the rollback baseline until a write succeeds.
+        // Pending optimistic edits must not hide that baseline or be replaced by it.
+        if (!hasConfirmedSettingsWrite.current) {
+          confirmedSettings.current = nextSettings;
+          if (pendingSettingsWrites.current === 0) {
+            current.current.settings = nextSettings;
+            setSettings(nextSettings);
+          }
+        }
       })
       .catch(() => {
         // Bridge unavailable — leave the inert state in place.
@@ -110,6 +120,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
   const updateSettings = useCallback(async (patch: Partial<UpdateSettings>) => {
     if (!desktop.canAutoUpdate()) return;
     const revision = ++settingsRevision.current;
+    pendingSettingsWrites.current++;
     const previous = current.current.settings;
     const optimistic = { ...previous, ...patch };
     current.current.settings = optimistic;
@@ -118,11 +129,14 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
     queue.current = pending;
     try {
       const next = await pending;
+      hasConfirmedSettingsWrite.current = true;
       confirmedSettings.current = next;
       if (settingsRevision.current === revision) { current.current.settings = next; setSettings(next); }
     } catch (error) {
       if (settingsRevision.current === revision) { current.current.settings = confirmedSettings.current; setSettings(confirmedSettings.current); }
       throw error;
+    } finally {
+      pendingSettingsWrites.current--;
     }
   }, []);
 

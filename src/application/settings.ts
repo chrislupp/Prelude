@@ -127,10 +127,10 @@ export function isSettingsCommand(v: unknown): v is SettingsCommand {
       const c = v.color;
       if (c.space === "hex") return typeof c.value === "string";
       if (!record(c.value)) return false;
-      const bounds = c.space === "rgb" ? { r: 255, g: 255, b: 255 } : c.space === "cmyk" ? { c: 100, m: 100, y: 100, k: 100 } : c.space === "hsv" ? { h: 359, s: 1, v: 1 } : null;
+      const bounds = c.space === "rgb" ? { r: 255, g: 255, b: 255 } : c.space === "cmyk" ? { c: 100, m: 100, y: 100, k: 100 } : c.space === "hsv" ? { h: 360, s: 1, v: 1 } : null;
       return bounds !== null && exact(c.value, Object.keys(bounds)) && Object.entries(bounds).every(([key, max]) => {
         const n = (c.value as Record<string, unknown>)[key];
-        return typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= max;
+        return typeof n === "number" && Number.isFinite(n) && n >= 0 && (c.space === "hsv" && key === "h" ? n < max : n <= max);
       });
     }
     default: return false;

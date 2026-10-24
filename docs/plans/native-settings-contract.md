@@ -149,7 +149,7 @@ coupling-point stroke, and process line. `SettingsColorValue` is exactly one of:
 {"space":"hsv","value":{"h":210,"s":0.79,"v":0.34}}
 ```
 
-RGB channels accept 0…255, CMYK 0…100, hue 0…359, saturation/value 0…1.
+RGB channels accept 0…255, CMYK 0…100, finite hue in [0, 360), saturation/value 0…1.
 Conversions and canonical `#rrggbb` storage use existing `color.ts`. Numeric
 channels round through those helpers. The color draft exposes original/current
 hex, RGB, CMYK, HSV, field ID/label, draft ID/revision, field revision, and

@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Settings color editing accepts fractional hues near red, and failed update-preference changes during startup restore saved preferences instead of defaults.
+
 - Editor controls now reenable when an external close-save is cancelled or fails after an edit, without waiting for another document change.
 - Library duplication now blocks dirty source drafts without losing edits, and route-exit questions settle when the router changes visits so returning to Library keeps drafts and Back working.
 - Replacing a diagram now closes the previous editor forms even when element IDs are reused. Cancelled or failed close-saves release navigation, and same-turn editor reads preserve valid process draft steps in irregular models.

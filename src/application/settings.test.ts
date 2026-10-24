@@ -101,6 +101,24 @@ describe("Settings draft transactions and asynchronous owners", () => {
     expect(c.getSnapshot().style.colors.boundary).toBe("#ff0000");
     await c.dispatch({ kind: "cancel-color", ...draft() }); expect(c.getSnapshot().style.colors.boundary).toBe("#123456");
   });
+  it("accepts the fractional near-red hue returned by the color draft", async () => {
+    const { controller: c, draft } = fixture();
+    await c.dispatch({ kind: "set-color", field: "boundary", value: "#ff0001" });
+    await c.dispatch({ kind: "begin-color", field: "boundary" });
+    const modal = c.getSnapshot().modal;
+    if (modal?.kind !== "color") throw Error("Expected color draft");
+    expect(modal.hsv.h).toBeGreaterThan(359);
+    expect(modal.hsv.h).toBeLessThan(360);
+    expect((await c.dispatch({ kind: "preview-color", ...draft(), color: {
+      space: "hsv", value: { ...modal.hsv, s: 0.5 },
+    } })).status).toBe("applied");
+    expect(c.getSnapshot().style.colors.boundary).not.toBe("#ff0001");
+    for (const h of [-1, 360, Infinity, NaN]) {
+      expect(isSettingsCommand({ kind: "preview-color", ...draft(), color: {
+        space: "hsv", value: { h, s: 1, v: 1 },
+      } })).toBe(false);
+    }
+  });
   it("never restores over a newer external color edit, even an ABA edit", async () => {
     const { controller: c, d, draft } = fixture(); await c.dispatch({ kind: "begin-color", field: "boundary" });
     await c.dispatch({ kind: "preview-color", ...draft(), color: { space: "hex", value: "red" } });

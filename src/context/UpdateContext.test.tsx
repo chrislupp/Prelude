@@ -3,7 +3,7 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, renderHook, screen, waitFor, act } from "@testing-library/react";
-import type { UpdateState } from "../utils/desktop";
+import type { UpdateSettings, UpdateState } from "../utils/desktop";
 import { UpdateProvider, useUpdates } from "./UpdateContext";
 
 let canAutoUpdateValue = true;
@@ -191,6 +191,37 @@ describe("UpdateContext", () => {
     });
     expect(result.current.state.status).toBe("available");
     expect(result.current.settings.autoCheck).toBe(false);
+  });
+
+  it.each(["before", "after"])("restores persisted preferences when hydration arrives %s a failed startup edit", async (order) => {
+    let hydrate!: (settings: UpdateSettings) => void;
+    let rejectWrite!: (error: Error) => void;
+    desktopMocks.getUpdateSettings.mockReturnValueOnce(new Promise<UpdateSettings>((resolve) => { hydrate = resolve; }));
+    desktopMocks.setUpdateSettings.mockReturnValueOnce(new Promise<UpdateSettings>((_resolve, reject) => { rejectWrite = reject; }));
+    const { result } = renderHook(() => useUpdates(), { wrapper: UpdateProvider });
+    let edit!: Promise<void>;
+    await act(async () => { edit = result.current.updateSettings({ autoCheck: false }).catch(() => {}); });
+    const persisted = { autoCheck: false, allowPrerelease: true };
+    if (order === "before") {
+      await act(async () => { hydrate(persisted); });
+      expect(result.current.settings).toEqual({ autoCheck: false, allowPrerelease: false });
+    }
+    await act(async () => { rejectWrite(Error("disk")); await edit; });
+    if (order === "after") await act(async () => { hydrate(persisted); });
+    expect(result.current.settings).toEqual(persisted);
+    expect(result.current.getCurrent!().settings).toEqual(persisted);
+  });
+
+  it("does not replace a successful preference write with late startup preferences", async () => {
+    let hydrate!: (settings: UpdateSettings) => void;
+    desktopMocks.getUpdateSettings.mockReturnValueOnce(new Promise<UpdateSettings>((resolve) => { hydrate = resolve; }));
+    const { result } = renderHook(() => useUpdates(), { wrapper: UpdateProvider });
+    await act(async () => { await result.current.updateSettings({ autoCheck: false }); });
+    await act(async () => { hydrate({ autoCheck: true, allowPrerelease: true }); });
+    expect(result.current.settings).toEqual({ autoCheck: false, allowPrerelease: false });
+    desktopMocks.setUpdateSettings.mockRejectedValueOnce(Error("disk"));
+    await act(async () => { await result.current.updateSettings({ allowPrerelease: true }).catch(() => {}); });
+    expect(result.current.settings).toEqual({ autoCheck: false, allowPrerelease: false });
   });
 
   it("serializes preference writes and rolls concurrent failures back to confirmed settings", async () => {
