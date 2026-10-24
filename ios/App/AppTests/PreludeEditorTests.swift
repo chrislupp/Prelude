@@ -287,7 +287,12 @@ import WebKit
         XCTAssertTrue(round.accessibilityTraits.contains(.selected))
         // Liquid Glass colour: selection is a neutral highlight with a tinted symbol, never a teal fill
         let current = try XCTUnwrap(find(panel, "native-editor-view-0") as? UIButton)
-        XCTAssertEqual(current.superview?.backgroundColor, EditorAppearance.selection); XCTAssertEqual(current.configuration?.baseForegroundColor, .label)
+        XCTAssertNotNil(current.superview.flatMap { find($0, "native-editor-view-lens") }); XCTAssertEqual(current.configuration?.baseForegroundColor, .label)
+        if #available(iOS 26.0, *) {
+            XCTAssertTrue(current.superview?.subviews.first is UIVisualEffectView)
+            XCTAssertTrue((find(controller.view, "native-editor-mode-highlight") as? UIVisualEffectView)?.effect is UIGlassEffect)
+            XCTAssertEqual(((palette as? UIVisualEffectView)?.effect as? UIGlassEffect)?.isInteractive, true)
+        }
         XCTAssertEqual(round.configuration?.background.backgroundColor?.cgColor.alpha ?? 0, 0)
         // Views, then Add View, then the zoom bar's row at the foot nearest the button
         let y = { (id: String) throws -> CGFloat in let v = try XCTUnwrap(self.find(panel, id), id); return v.convert(v.bounds, to: panel).midY }

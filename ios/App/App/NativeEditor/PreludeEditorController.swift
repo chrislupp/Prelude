@@ -4,9 +4,25 @@ import UIKit
 
 /// Presentation styling only; shared by the existing diagram controls and forms.
 @MainActor enum EditorAppearance {
+    /// Panels that carry text — Views, export, notices — keep the regular glass,
+    /// which the system uses for popovers and sidebars for legibility.
     static func floatingEffect() -> UIVisualEffect {
         if #available(iOS 26.0, *) { return UIGlassEffect(style: .regular) }
         return UIBlurEffect(style: .systemChromeMaterial)
+    }
+    /// The control bars: clear glass, which refracts what passes beneath it, and
+    /// reacts to a touch the way the system's bars do.
+    static func controlEffect() -> UIVisualEffect {
+        if #available(iOS 26.0, *) { let glass = UIGlassEffect(style: .clear); glass.isInteractive = true; return glass }
+        return UIBlurEffect(style: .systemChromeMaterial)
+    }
+    /// A selection lens: a piece of glass over the bar, as the system's tab bar
+    /// marks its selected item, rather than a fill.
+    static func lens() -> UIView {
+        if #available(iOS 26.0, *) {
+            let lens = UIVisualEffectView(effect: UIGlassEffect(style: .clear)); lens.cornerConfiguration = .capsule(); lens.isUserInteractionEnabled = false; return lens
+        }
+        let fill = UIView(); fill.backgroundColor = selection; fill.layer.cornerRadius = 22; fill.layer.cornerCurve = .continuous; fill.isUserInteractionEnabled = false; return fill
     }
     /// Prelude's partition teal: the desktop's `accent-400` for selected symbols
     /// and marks, and `accent-500` behind the primary action where glass is
@@ -60,10 +76,10 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     private(set) var state: EditorState
     var send: (([String: Any]) -> String?)?
     var geometryChanged: (([String: Double]) -> Void)?
-    private let palette = UIVisualEffectView(effect: EditorAppearance.floatingEffect())
-    private let secondaryPalette = UIVisualEffectView(effect: EditorAppearance.floatingEffect())
+    private let palette = UIVisualEffectView(effect: EditorAppearance.controlEffect())
+    private let secondaryPalette = UIVisualEffectView(effect: EditorAppearance.controlEffect())
     private let paletteStack = UIStackView(), secondaryStack = UIStackView()
-    private let zoomBar = UIVisualEffectView(effect: EditorAppearance.floatingEffect())
+    private let zoomBar = UIVisualEffectView(effect: EditorAppearance.controlEffect())
     private let zoomStack = UIStackView()
     private let contextBar = UIVisualEffectView(effect: EditorAppearance.floatingEffect())
     private let contextScroll = UIScrollView(), contextStack = UIStackView(), contextActions = UIStackView()
@@ -90,7 +106,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     private let leaders = CAShapeLayer()
     var canvasFrame: (() -> CGRect)?
     private var paletteButtons: [String: UIButton] = [:]
-    private let selection = UIView(), secondarySelection = UIView()
+    private let selection = EditorAppearance.lens(), secondarySelection = EditorAppearance.lens()
     private var selectionAnimations: [UIViewPropertyAnimator?] = [nil, nil]
     private var selectionMode: String?
     private var selectionLayout = ""
@@ -124,8 +140,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             stack.axis = background === zoomBar ? .horizontal : .vertical; stack.spacing = 2
         }
         for (background, stack, marker) in [(palette, paletteStack, selection), (secondaryPalette, secondaryStack, secondarySelection)] {
-            marker.backgroundColor = EditorAppearance.selection; marker.layer.cornerRadius = 22
-            marker.layer.cornerCurve = .continuous; marker.isUserInteractionEnabled = false; marker.isHidden = true
+            marker.isHidden = true
             marker.accessibilityIdentifier = "native-editor-mode-highlight"
             background.contentView.insertSubview(marker, belowSubview: stack)
         }
@@ -465,8 +480,12 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     }
     private func icon(_ title: String, _ symbol: String, key: String? = nil, enabled: Bool = true, selected: Bool = false, movingSelection: Bool = false, run: @escaping () -> Void) -> UIButton {
         let (b, created) = button(key)
-        var config = UIButton.Configuration.plain(); config.image = toolbarImage(title) ?? UIImage(systemName: symbol); config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular); config.baseForegroundColor = selected ? .tintColor : .label
-        config.background.backgroundColor = selected && !movingSelection ? EditorAppearance.selection : .clear; config.cornerStyle = .capsule; config.background.cornerRadius = 22
+        let lensed = selected && !movingSelection
+        var config: UIButton.Configuration = .plain()
+        if lensed, #available(iOS 26.0, *) { config = .clearGlass() }
+        config.image = toolbarImage(title) ?? UIImage(systemName: symbol); config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular); config.baseForegroundColor = selected ? .tintColor : .label
+        if #unavailable(iOS 26.0) { config.background.backgroundColor = lensed ? EditorAppearance.selection : .clear }
+        config.cornerStyle = .capsule; config.background.cornerRadius = 22
         b.configuration = config; b.accessibilityLabel = title; b.accessibilityIdentifier = "native-editor-" + title; b.isEnabled = enabled
         if selected { b.accessibilityTraits.insert(.selected) } else { b.accessibilityTraits.remove(.selected) }
         if created { b.widthAnchor.constraint(equalToConstant: 44).isActive = true; b.heightAnchor.constraint(equalToConstant: 44).isActive = true }
@@ -540,7 +559,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         zoomButtons.append(icon("Views", "rectangle.on.rectangle", key: "zoom.views", enabled: ready && e.views.canToggle, selected: e.views.open) { [weak self] in self?.editor(["kind": "toggleViews"]) })
         reconcile(paletteStack, topButtons); reconcile(secondaryStack, bottomButtons); reconcile(zoomStack, zoomButtons)
         var round: UIButton.Configuration
-        if #available(iOS 26.0, *) { round = .glass() } else { round = .gray() }
+        if #available(iOS 26.0, *) { round = .clearGlass() } else { round = .gray() }
         round.cornerStyle = .capsule; round.baseForegroundColor = e.views.open ? EditorAppearance.accent : .label
         round.title = "\(Int((zoom * 100).rounded()))%"; round.contentInsets = .zero
         round.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { var a = $0; a.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold); return a }
@@ -738,7 +757,12 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             let row = UIStackView(arrangedSubviews: [number, name, update, rename, delete]); row.axis = .horizontal; row.alignment = .center; row.spacing = 0
             row.isLayoutMarginsRelativeArrangement = true; row.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 5)
             row.heightAnchor.constraint(equalToConstant: 44).isActive = true; row.layer.cornerRadius = 10; row.layer.cornerCurve = .continuous
-            row.backgroundColor = active ? EditorAppearance.selection : .clear
+            if active {
+                // The current view sits under a glass lens, as a selected tab does
+                let lens = EditorAppearance.lens(); lens.translatesAutoresizingMaskIntoConstraints = false; lens.accessibilityIdentifier = "native-editor-view-lens"
+                row.insertSubview(lens, at: 0)
+                NSLayoutConstraint.activate([lens.leadingAnchor.constraint(equalTo: row.leadingAnchor), lens.trailingAnchor.constraint(equalTo: row.trailingAnchor), lens.topAnchor.constraint(equalTo: row.topAnchor), lens.bottomAnchor.constraint(equalTo: row.bottomAnchor)])
+            }
             viewsList.addArrangedSubview(row)
         }
     }
