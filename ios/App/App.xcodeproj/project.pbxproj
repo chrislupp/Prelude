@@ -21,6 +21,12 @@
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
+		B1EE00000000000000000002 /* PreludeNavigationController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EE00000000000000000001 /* PreludeNavigationController.swift */; };
+		B1EE00000000000000000004 /* PreludeHomeControlsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EE00000000000000000003 /* PreludeHomeControlsPlugin.swift */; };
+		B1EE00000000000000000006 /* PreludeHomeControlsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EE00000000000000000005 /* PreludeHomeControlsModel.swift */; };
+		B1EE00000000000000000008 /* PreludeHomeGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EE00000000000000000007 /* PreludeHomeGeometry.swift */; };
+		B1EE00000000000000000013 = {isa = PBXBuildFile; fileRef = B1EE00000000000000000012; };
+		B1EE00000000000000000015 = {isa = PBXBuildFile; fileRef = B1EE00000000000000000014; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -40,6 +46,13 @@
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
+		B1EE00000000000000000001 /* PreludeNavigationController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreludeNavigationController.swift; sourceTree = "<group>"; };
+		B1EE00000000000000000003 /* PreludeHomeControlsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreludeHomeControlsPlugin.swift; sourceTree = "<group>"; };
+		B1EE00000000000000000005 /* PreludeHomeControlsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreludeHomeControlsModel.swift; sourceTree = "<group>"; };
+		B1EE00000000000000000007 /* PreludeHomeGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreludeHomeGeometry.swift; sourceTree = "<group>"; };
+		B1EE0000000000000000000A /* HomeControlsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = HomeControlsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B1EE00000000000000000012 /* PreludeHomeControlsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreludeHomeControlsTests.swift; sourceTree = "<group>"; };
+		B1EE00000000000000000014 /* native-home-controls.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = "native-home-controls.json"; path = "../../../docs/plans/fixtures/native-home-controls.json"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -51,6 +64,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B1EE0000000000000000000E = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -60,6 +74,7 @@
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
 				504EC3051FED79650016851F /* Products */,
+				B1EE0000000000000000000B /* AppTests */,
 			);
 			sourceTree = "<group>";
 		};
@@ -67,6 +82,7 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+				B1EE0000000000000000000A /* HomeControlsTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -88,11 +104,24 @@
 				504EC3131FED79650016851F /* Info.plist */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
+				B1EE00000000000000000001 /* PreludeNavigationController.swift */,
+				B1EE00000000000000000003 /* PreludeHomeControlsPlugin.swift */,
+				B1EE00000000000000000005 /* PreludeHomeControlsModel.swift */,
+				B1EE00000000000000000007 /* PreludeHomeGeometry.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
 		};
+		B1EE0000000000000000000B /* AppTests */ = {isa = PBXGroup; children = (B1EE00000000000000000012, B1EE00000000000000000014,); path = AppTests; sourceTree = "<group>"; };
 /* End PBXGroup section */
+
+/* Begin PBXContainerItemProxy section */
+		B1EE00000000000000000080 = {isa = PBXContainerItemProxy; containerPortal = 504EC2FC1FED79650016851F; proxyType = 1; remoteGlobalIDString = 504EC3031FED79650016851F; remoteInfo = App; };
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXTargetDependency section */
+		B1EE00000000000000000081 = {isa = PBXTargetDependency; target = 504EC3031FED79650016851F; targetProxy = B1EE00000000000000000080; };
+/* End PBXTargetDependency section */
 
 /* Begin PBXNativeTarget section */
 		504EC3031FED79650016851F /* App */ = {
@@ -114,6 +143,17 @@
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
 			productType = "com.apple.product-type.application";
+		};
+		B1EE00000000000000000009 /* HomeControlsTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B1EE0000000000000000000F;
+			buildPhases = (B1EE0000000000000000000C, B1EE0000000000000000000E, B1EE0000000000000000000D,);
+			buildRules = ();
+			dependencies = (B1EE00000000000000000081,);
+			name = HomeControlsTests;
+			productName = HomeControlsTests;
+			productReference = B1EE0000000000000000000A;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -148,6 +188,7 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+				B1EE00000000000000000009 /* HomeControlsTests */,
 			);
 		};
 /* End PBXProject section */
@@ -166,6 +207,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B1EE0000000000000000000D = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (B1EE00000000000000000015,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -180,9 +222,14 @@
 				AA11BB22CC33DD44EE55FF07 /* PreludeMenuPlugin.swift in Sources */,
 				AA11BB22CC33DD44EE55FF09 /* PreludeBarsPlugin.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
+				B1EE00000000000000000002 /* PreludeNavigationController.swift in Sources */,
+				B1EE00000000000000000004 /* PreludeHomeControlsPlugin.swift in Sources */,
+				B1EE00000000000000000006 /* PreludeHomeControlsModel.swift in Sources */,
+				B1EE00000000000000000008 /* PreludeHomeGeometry.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B1EE0000000000000000000C = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B1EE00000000000000000013,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXVariantGroup section */
@@ -362,6 +409,42 @@
 			};
 			name = Release;
 		};
+		B1EE00000000000000000010 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEVELOPMENT_TEAM = 9FSCH3LXP9;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/App.app/App";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.clupp.prelude.HomeControlsTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		B1EE00000000000000000011 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEVELOPMENT_TEAM = 9FSCH3LXP9;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/App.app/App";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.clupp.prelude.HomeControlsTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -383,6 +466,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		B1EE0000000000000000000F = {isa = XCConfigurationList; buildConfigurations = (B1EE00000000000000000010, B1EE00000000000000000011,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */

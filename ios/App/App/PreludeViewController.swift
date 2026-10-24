@@ -19,6 +19,7 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
 
     private let menuPlugin = PreludeMenuPlugin()
     private let barsPlugin = PreludeBarsPlugin()
+    let homeControlsPlugin = PreludeHomeControlsPlugin()
 
     /// Capacitor only auto-registers plugins named in the generated
     /// capacitor.config.json, which `cap sync` fills from installed npm
@@ -31,13 +32,49 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
         bridge?.registerPluginInstance(PreludeAppIconPlugin())
         bridge?.registerPluginInstance(menuPlugin)
         bridge?.registerPluginInstance(barsPlugin)
+        homeControlsPlugin.attach(to: self)
+        bridge?.registerPluginInstance(homeControlsPlugin)
     }
+
+    override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
+        let webView = PreludeHomeWebView(frame: frame, configuration: configuration)
+        webView.onReload = { [weak self] in self?.homeControlsPlugin.rendererWillReload() }
+        return webView
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        homeControlsPlugin.layoutDidChange()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        homeControlsPlugin.viewportBecameReady()
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        let generation = homeControlsPlugin.transitionWillBegin()
+        super.viewWillTransition(to: size, with: coordinator)
+        let scheduled = coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+            self?.homeControlsPlugin.transitionDidEnd(generation)
+        }
+        if !scheduled { homeControlsPlugin.transitionDidEnd(generation) }
+    }
+
+    override func willMove(toParent parent: UIViewController?) {
+        // Clear the old container while it is still reachable through parent.
+        if parent == nil { homeControlsPlugin.controllerDidTearDown() }
+        super.willMove(toParent: parent)
+    }
+
+    deinit { homeControlsPlugin.controllerDidTearDown() }
 
     // MARK: Vertical bar
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         reportVerticalBar()
+        homeControlsPlugin.layoutDidChange()
     }
 
     /// The edge the system keeps its vertical bar on, and how far its own
@@ -114,6 +151,8 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        edgesForExtendedLayout = .all
+        extendedLayoutIncludesOpaqueBars = true
 
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
         pinch.delegate = self
@@ -132,6 +171,7 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
         if #available(iOS 27.1, *) {
             registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (self: Self, _) in
                 self.reportVerticalBar()
+                self.homeControlsPlugin.layoutDidChange()
             }
         }
     }
