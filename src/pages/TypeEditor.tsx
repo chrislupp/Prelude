@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { useState, useEffect, useMemo, useRef } from "react";
-import { useNavigate } from "react-router";
+import { useNavigation, useNavigationGuard } from "../context/NavigationContext";
 import { useDiagram } from "../context/DiagramContext";
 import TemplateModal from "../components/TemplateModal";
 import type { TemplateValues } from "../components/TemplateModal";
@@ -59,7 +59,7 @@ function EmptyMessage({ title, hint, testId, children }: {
 }
 
 export default function TypeEditor() {
-  const navigate = useNavigate();
+  const navigation = useNavigation();
   const { n2Data, addTemplate, updateTemplate, removeTemplate } = useDiagram();
   const { savedIds, refresh: refreshSaved } = useTemplateLibrary();
   const [showAddModal, setShowAddModal] = useState(false);
@@ -70,6 +70,11 @@ export default function TypeEditor() {
   const [newTemplateId, setNewTemplateId] = useState<string | null>(null);
   const [detail, setDetail] = useState<N2Template | null>(null);
   const diagramListRef = useRef<HTMLDivElement>(null);
+
+  useNavigationGuard("types", {
+    revision: () => null,
+    blocked: () => !!(showAddModal || editingTemplate || confirmDelete || detail),
+  });
 
   // Escape key navigates back to diagram (unless a modal is open)
   useEffect(() => {
@@ -82,12 +87,12 @@ export default function TypeEditor() {
       if (showAddModal || editingTemplate || confirmDelete || detail) return;
       // Modifier combos belong to the chords, not to the single-key shortcuts.
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "Escape") navigate("/diagram");
+      if (e.key === "Escape") void navigation.request({ kind: "back" });
       if (e.key === "n") setShowAddModal(true);
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [navigate, showAddModal, editingTemplate, confirmDelete, detail]);
+  }, [navigation, showAddModal, editingTemplate, confirmDelete, detail]);
 
   const templates = n2Data?.templates ?? [];
   const disciplines = n2Data?.disciplines ?? [];
@@ -217,7 +222,7 @@ export default function TypeEditor() {
         <h1 className="truncate text-xl font-semibold text-chrome-100">Element Types</h1>
         <div className="flex shrink-0 gap-2">
           <button
-            onClick={() => navigate("/diagram")}
+            onClick={() => void navigation.request({ kind: "back" })}
             title={`Return to the diagram (${formatKey("escape")})`}
             className="whitespace-nowrap rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100 max-sm:px-3"
           >

@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent, cleanup, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { N2Data } from "mdo-n2";
+import { NavigationProvider } from "../context/NavigationContext";
 import { MemoryRouter, Routes, Route, useNavigate } from "react-router";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
@@ -89,14 +90,14 @@ function renderHome(onData?: (data: unknown) => void) {
         <DiagramStyleProvider>
           <DiagramProvider>
             <ContextProbe />
-            <Routes>
+            <NavigationProvider><Routes>
               <Route path="/" element={<Home />} />
               <Route path="/diagram" element={
                 onData ? <DiagramPageSpy onData={onData} /> : <div data-testid="diagram-page" />
               } />
               <Route path="/library" element={<div data-testid="library-page" />} />
               <Route path="/settings" element={<div data-testid="settings-page" />} />
-            </Routes>
+            </Routes></NavigationProvider>
           </DiagramProvider>
         </DiagramStyleProvider>
       </ThemeProvider>
@@ -392,10 +393,10 @@ describe("Home", () => {
         <ThemeProvider>
           <DiagramStyleProvider>
             <DiagramProvider>
-              <Routes>
+              <NavigationProvider><Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/diagram" element={<WarningsSpy />} />
-              </Routes>
+              </Routes></NavigationProvider>
             </DiagramProvider>
           </DiagramStyleProvider>
         </ThemeProvider>

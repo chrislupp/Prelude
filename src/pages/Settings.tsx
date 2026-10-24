@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useNavigation, useNavigationSnapshot } from "../context/NavigationContext";
 import type { ReactElement } from "react";
 import AppearancePanel from "../components/AppearancePanel";
 import DiagramStylePanel from "../components/DiagramStylePanel";
@@ -29,11 +29,6 @@ const PANELS: Record<SettingsSection, ReactElement> = {
   updates: <UpdatesPanel />,
 };
 
-/** Where the settings page was opened from, carried on the navigation itself. */
-interface SettingsLocationState {
-  from?: string;
-}
-
 /**
  * Settings as a screen rather than a dialog. Every panel here is something you
  * come to look at — a theme, a diagram style and the drawing it produces — and
@@ -55,16 +50,16 @@ interface SettingsLocationState {
  * make a look at the color controls cost an unsaved diagram.
  */
 export default function Settings() {
-  const navigate = useNavigate();
-  const location = useLocation();
+  const navigation = useNavigation();
+  const snapshot = useNavigationSnapshot();
   const [section, setSection] = useState<SettingsSection>("appearance");
 
-  const cameFromDiagram = (location.state as SettingsLocationState | null)?.from === "/diagram";
+  const cameFromDiagram = snapshot.settingsOrigin === "/diagram";
   const back = cameFromDiagram
     ? { path: "/diagram", label: "Back to Diagram" }
     : { path: "/", label: "Back to Home" };
 
-  const leave = () => navigate(back.path);
+  const leave = () => { void navigation.request({ kind: "back" }); };
   const leaveRef = useRef(leave);
   leaveRef.current = leave;
 

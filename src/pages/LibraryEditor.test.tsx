@@ -2,8 +2,10 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within, waitFor, fireEvent } from "@testing-library/react";
+import { act, render, screen, within, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { NavigationProvider, useNavigation } from "../context/NavigationContext";
+import type { NavigationService } from "../application/navigation";
 import { MemoryRouter, Routes, Route } from "react-router";
 import LibraryEditor from "./LibraryEditor";
 import { N2Template } from "mdo-n2";
@@ -35,14 +37,20 @@ vi.mock("../utils/savedTemplates", () => ({
 let hasFileStorageValue = true;
 vi.mock("../utils/desktop", () => ({ hasFileStorage: () => hasFileStorageValue }));
 
+let navigation: NavigationService;
+function NavigationProbe() {
+  navigation = useNavigation();
+  return null;
+}
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={["/library"]}>
+    <MemoryRouter initialEntries={["/library"]}><NavigationProvider>
+      <NavigationProbe />
       <Routes>
         <Route path="/library" element={<LibraryEditor />} />
         <Route path="/" element={<p>home screen</p>} />
       </Routes>
-    </MemoryRouter>,
+    </NavigationProvider></MemoryRouter>,
   );
 }
 
@@ -298,6 +306,89 @@ describe("LibraryEditor", () => {
 
       await userEvent.click(screen.getByTestId("confirm-discard-btn"));
       expect(screen.getByText("home screen")).toBeInTheDocument();
+    });
+
+    it("uses the same guard for typed callers, rejects a repeated request, and keeps edits on Cancel", async () => {
+      renderPage();
+      await selectCard("Aero");
+      fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Aero changed" } });
+      let result!: ReturnType<NavigationService["request"]>;
+      act(() => { result = navigation.request({ kind: "back" }); });
+      expect(await navigation.request({ kind: "back" })).toBe("blocked");
+      await userEvent.click(screen.getByText("Cancel"));
+      expect(await result).toBe("cancelled");
+      expect(screen.getByTestId("template-name-input")).toHaveValue("Aero changed");
+      expect(mockUpdateSavedTemplate).not.toHaveBeenCalled();
+    });
+
+    it("checks a newly dirty draft synchronously when edit and exit share an event turn", async () => {
+      renderPage();
+      await selectCard("Aero");
+      let result!: ReturnType<NavigationService["request"]>;
+      act(() => {
+        fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Same-turn edit" } });
+        result = navigation.request({ kind: "back" });
+      });
+      expect(screen.getByTestId("discard-changes-backdrop")).toBeInTheDocument();
+      expect(screen.queryByText("home screen")).toBeNull();
+      await userEvent.click(screen.getByText("Cancel"));
+      expect(await result).toBe("cancelled");
+      expect(screen.getByTestId("template-name-input")).toHaveValue("Same-turn edit");
+    });
+
+    it("an old route decision cannot discard a changed draft, including an edit in the same event turn", async () => {
+      renderPage();
+      await selectCard("Aero");
+      fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "First edit" } });
+      let result!: ReturnType<NavigationService["request"]>;
+      act(() => { result = navigation.request({ kind: "back" }); });
+      await act(async () => {
+        fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Newer edit" } });
+        fireEvent.click(screen.getByTestId("confirm-discard-btn"));
+        expect(await result).toBe("stale");
+      });
+      expect(screen.queryByText("home screen")).toBeNull();
+      expect(screen.getByTestId("template-name-input")).toHaveValue("Newer edit");
+      expect(screen.getByTestId("unsaved-indicator")).toBeInTheDocument();
+    });
+
+    it("an old selection decision cannot discard a newer draft", async () => {
+      renderPage();
+      await selectCard("Aero");
+      fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "First edit" } });
+      await selectCard("Mass");
+      fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Newer edit" } });
+      await userEvent.click(screen.getByTestId("confirm-discard-btn"));
+      expect(screen.getByTestId("template-name-input")).toHaveValue("Newer edit");
+      expect(screen.getByTestId("unsaved-indicator")).toBeInTheDocument();
+    });
+
+    it("unmount settles the route question and removes only its owned guard", async () => {
+      const view = renderPage();
+      await selectCard("Aero");
+      fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Unsaved edit" } });
+      let result!: ReturnType<NavigationService["request"]>;
+      act(() => { result = navigation.request({ kind: "back" }); });
+      view.unmount();
+      expect(await result).toBe("stale");
+      expect(mockUpdateSavedTemplate).not.toHaveBeenCalled();
+    });
+
+    it("Save blocks concurrent exits and repeated saves, and completion preserves edits made during I/O", async () => {
+      let finish!: () => void;
+      mockUpdateSavedTemplate.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+      renderPage();
+      await selectCard("Aero");
+      fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Saved edit" } });
+      fireEvent.click(screen.getByTestId("save-library-type-btn"));
+      fireEvent.click(screen.getByTestId("save-library-type-btn"));
+      expect(await navigation.request({ kind: "back" })).toBe("blocked");
+      expect(mockUpdateSavedTemplate).toHaveBeenCalledTimes(1);
+      fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Newer edit" } });
+      await act(async () => { finish(); });
+      expect(screen.getByTestId("template-name-input")).toHaveValue("Newer edit");
+      expect(screen.getByTestId("unsaved-indicator")).toBeInTheDocument();
+      expect(screen.queryByText("home screen")).toBeNull();
     });
   });
 

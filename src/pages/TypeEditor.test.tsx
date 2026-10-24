@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { NavigationProvider } from "../context/NavigationContext";
 import { MemoryRouter, Routes, Route } from "react-router";
 import TypeEditor from "./TypeEditor";
 import { N2Data, N2Template, N2Element } from "mdo-n2";
@@ -37,9 +38,9 @@ vi.mock("../utils/savedTemplates", () => ({
 
 function renderPage() {
   return render(
-    <MemoryRouter>
+    <MemoryRouter><NavigationProvider>
       <TypeEditor />
-    </MemoryRouter>,
+    </NavigationProvider></MemoryRouter>,
   );
 }
 
@@ -230,12 +231,12 @@ describe("TypeEditor", () => {
     mockN2Data = new N2Data();
     mockN2Data.templates = [new N2Template("t1", "Solver", "solver")];
     render(
-      <MemoryRouter initialEntries={["/types"]}>
+      <MemoryRouter initialEntries={["/types"]}><NavigationProvider>
         <Routes>
           <Route path="/types" element={<TypeEditor />} />
           <Route path="/diagram" element={<p>the diagram</p>} />
         </Routes>
-      </MemoryRouter>,
+      </NavigationProvider></MemoryRouter>,
     );
 
     await userEvent.keyboard("{Escape}");

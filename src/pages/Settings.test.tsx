@@ -4,6 +4,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { NavigationProvider } from "../context/NavigationContext";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { ThemeProvider } from "../context/ThemeContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
@@ -18,7 +19,7 @@ import Settings from "./Settings";
  */
 function renderSettings(state?: { from: string }) {
   render(
-    <MemoryRouter initialEntries={[{ pathname: "/settings", state }]}>
+    <MemoryRouter initialEntries={[{ pathname: "/settings", state }]}><NavigationProvider>
       <ThemeProvider>
         <UpdateProvider>
           <DiagramStyleProvider>
@@ -30,7 +31,7 @@ function renderSettings(state?: { from: string }) {
           </DiagramStyleProvider>
         </UpdateProvider>
       </ThemeProvider>
-    </MemoryRouter>,
+    </NavigationProvider></MemoryRouter>,
   );
 }
 

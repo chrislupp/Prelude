@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useState, useEffect, useMemo } from "react";
-import { useNavigate } from "react-router";
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from "react";
+import type { Dispatch, SetStateAction } from "react";
+import { useNavigation, useNavigationGuard } from "../context/NavigationContext";
 import TemplateCard from "../components/TemplateCard";
 import TemplateFields, { isDuplicateTemplateName } from "../components/TemplateFields";
 import type { TemplateValues } from "../components/TemplateFields";
@@ -58,6 +59,19 @@ function sameValues(a: TemplateValues, b: TemplateValues): boolean {
   );
 }
 
+/** Advance draft identity synchronously, before React publishes the next render. */
+function useDraftState<T>(initial: T, revision: { current: number }): [T, Dispatch<SetStateAction<T>>, () => T] {
+  const [value, setValue] = useState(initial);
+  const latest = useRef(initial);
+  const set = useCallback<Dispatch<SetStateAction<T>>>((next) => {
+    revision.current++;
+    latest.current = typeof next === "function" ? (next as (previous: T) => T)(latest.current) : next;
+    setValue(latest.current);
+  }, [revision]);
+  const read = useCallback(() => latest.current, []);
+  return [value, set, read];
+}
+
 /**
  * Everything the user has saved for reuse, without a diagram open: the element
  * type catalog, and the groups saved out of diagrams.
@@ -67,17 +81,21 @@ function sameValues(a: TemplateValues, b: TemplateValues): boolean {
  * and the selected entry on the right.
  */
 export default function LibraryEditor() {
-  const navigate = useNavigate();
+  const navigation = useNavigation();
+  const revisionRef = useRef(0);
   const { savedTemplates, library, refresh } = useTemplateLibrary();
   const [typeTab, setTypeTab] = useState<TypeTab>("all");
   const [search, setSearch] = useState("");
-  const [selection, setSelection] = useState<Selection>(null);
-  const [draft, setDraft] = useState<TemplateValues>(EMPTY);
-  const [baseline, setBaseline] = useState<TemplateValues>(EMPTY);
-  const [tab, setTab] = useState<LibraryTab>("types");
-  const [groupsDirty, setGroupsDirty] = useState(false);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<{ id: string; name: string } | null>(null);
-  const [pending, setPending] = useState<(() => void) | null>(null);
+  const [selection, setSelection, readSelection] = useDraftState<Selection>(null, revisionRef);
+  const [draft, setDraft, readDraft] = useDraftState<TemplateValues>(EMPTY, revisionRef);
+  const [baseline, setBaseline, readBaseline] = useDraftState<TemplateValues>(EMPTY, revisionRef);
+  const [tab, setTab, readTab] = useDraftState<LibraryTab>("types", revisionRef);
+  const [groupsDirty, setGroupsDirty, readGroupsDirty] = useDraftState(false, revisionRef);
+  const [confirmDeleteId, setConfirmDeleteId, readConfirmDeleteId] = useDraftState<{ id: string; name: string } | null>(null, revisionRef);
+  const [pending, setPending] = useState<{ settle: (approved: boolean) => void; isCurrent: () => boolean } | null>(null);
+  const pendingRef = useRef(pending);
+  const savingRef = useRef(false);
+  const mountedRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const editable = hasFileStorage();
 
@@ -95,6 +113,9 @@ export default function LibraryEditor() {
 
   const typesDirty = selection !== null && !sameValues(draft, baseline);
   const dirty = tab === "types" ? typesDirty : groupsDirty;
+  const isDirty = () => readTab() === "types"
+    ? readSelection() !== null && !sameValues(readDraft(), readBaseline())
+    : readGroupsDirty();
 
   const otherNames = useMemo(
     () =>
@@ -105,10 +126,45 @@ export default function LibraryEditor() {
   );
   const duplicateName = isDuplicateTemplateName(draft.name, otherNames);
   const canSave = editable && draft.name.trim() !== "" && !duplicateName && typesDirty;
+  const showPending = (next: typeof pending) => {
+    pendingRef.current = next;
+    setPending(next);
+  };
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      pendingRef.current?.settle(false);
+      pendingRef.current = null;
+    };
+  }, []);
+
+  useNavigationGuard("library", {
+    revision: () => revisionRef.current,
+    blocked: () => savingRef.current || !!readConfirmDeleteId() || pendingRef.current !== null,
+    decide: ({ isCurrent }) => {
+      if (!isDirty()) return true;
+      return new Promise<boolean>((resolve) => {
+        showPending({ settle: resolve, isCurrent });
+      });
+    },
+  });
 
   /** Selection changes are gated so a dirty draft is never silently dropped. */
   const guard = (change: () => void) => {
-    if (dirty) setPending(() => change);
+    if (savingRef.current || pendingRef.current || readConfirmDeleteId() || navigation.getSnapshot().busy) return;
+    if (isDirty()) {
+      const captured = revisionRef.current;
+      showPending({
+        isCurrent: () => mountedRef.current && revisionRef.current === captured,
+        settle: (approved) => {
+          if (!approved) return;
+          setBaseline(readDraft());
+          setGroupsDirty(false);
+          change();
+        },
+      });
+    }
     else change();
   };
 
@@ -138,7 +194,15 @@ export default function LibraryEditor() {
     });
 
   const handleSave = async () => {
-    if (!canSave || !selection) return;
+    const selection = readSelection();
+    const draft = readDraft();
+    const names = savedTemplates.filter((t) => !(selection?.kind === "saved" && t.id === selection.id)).map((t) => t.name);
+    if (!editable || !selection || !draft.name.trim() || isDuplicateTemplateName(draft.name, names) || !isDirty() ||
+      savingRef.current || pendingRef.current || readConfirmDeleteId() || navigation.getSnapshot().busy) return;
+    savingRef.current = true;
+    const captured = revisionRef.current;
+    const isCurrent = () => mountedRef.current && revisionRef.current === captured;
+    const isSameSelection = () => mountedRef.current && readSelection() === selection;
     const values = { ...draft, name: draft.name.trim() };
     try {
       if (selection.kind === "saved") {
@@ -146,19 +210,24 @@ export default function LibraryEditor() {
         tmpl.inputs = [...values.inputs];
         tmpl.outputs = [...values.outputs];
         await updateSavedTemplate(tmpl);
-        setDraft(values);
+        if (!isSameSelection()) return;
+        if (isCurrent()) setDraft(values);
         setBaseline(values);
       } else {
         const created = await createSavedTemplate(values, savedTemplates);
+        if (!isSameSelection()) return;
+        if (isCurrent()) setDraft(values);
         setSelection({ kind: "saved", id: created.id });
-        setDraft(values);
         setBaseline(values);
       }
       setError(null);
       await refresh();
     } catch (e) {
+      if (!isCurrent()) return;
       console.error("Failed to save the type:", e);
       setError("Could not write the type to your library.");
+    } finally {
+      savingRef.current = false;
     }
   };
 
@@ -210,7 +279,7 @@ export default function LibraryEditor() {
         // group half has no such step, so it goes straight for the door —
         // through the same guard, which is what asks about unsaved edits.
         if (dirty && tab === "types") closePane();
-        else guard(() => navigate("/"));
+        else void navigation.request({ kind: "back" });
       }
       if (e.key === "n" && editable && tab === "types") startNew();
     };
@@ -372,7 +441,7 @@ export default function LibraryEditor() {
           </div>
         </div>
         <button
-          onClick={() => guard(() => navigate("/"))}
+          onClick={() => void navigation.request({ kind: "back" })}
           title={dirty && tab === "types" ? "Return to Home" : `Return to Home (${formatKey("escape")})`}
           className="shrink-0 whitespace-nowrap rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100 max-sm:px-3"
         >
@@ -500,15 +569,18 @@ export default function LibraryEditor() {
           title="Discard changes?"
           message={`This ${tab === "types" ? "type" : "group"} has edits that have not been saved. Leaving now loses them.`}
           confirmLabel="Discard"
-          onCancel={() => setPending(null)}
+          onCancel={() => {
+            if (pendingRef.current !== pending) return;
+            const decision = pending;
+            showPending(null);
+            decision?.settle(false);
+          }}
           onConfirm={() => {
-            const change = pending;
-            setPending(null);
-            // Clear the draft first so `guard` sees a clean form and runs. The
-            // group panel has no draft to clear here — leaving unmounts it.
-            setBaseline(draft);
-            setGroupsDirty(false);
-            change();
+            if (pendingRef.current !== pending) return;
+            const decision = pending;
+            const approved = decision?.isCurrent() ?? false;
+            showPending(null);
+            decision?.settle(approved);
           }}
           backdropTestId="discard-changes-backdrop"
           confirmTestId="confirm-discard-btn"

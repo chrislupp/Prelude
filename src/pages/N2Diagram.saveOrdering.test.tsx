@@ -3,6 +3,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
+import { NavigationProvider, NavigationDocumentGuard } from "../context/NavigationContext";
 import { MemoryRouter } from "react-router";
 import { N2Data } from "mdo-n2";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
@@ -51,9 +52,9 @@ function deferred<T = void>() {
   return { promise, resolve, reject };
 }
 function setup(path: string | null = "/d/diagram.json") {
-  render(<MemoryRouter><ThemeProvider><DiagramStyleProvider><DiagramProvider>
+  render(<MemoryRouter><NavigationProvider><ThemeProvider><DiagramStyleProvider><DiagramProvider><NavigationDocumentGuard />
     <Capture /><DocumentGuard /><N2Diagram />
-  </DiagramProvider></DiagramStyleProvider></ThemeProvider></MemoryRouter>);
+  </DiagramProvider></DiagramStyleProvider></ThemeProvider></NavigationProvider></MemoryRouter>);
   act(() => {
     diagram.setN2Data(new N2Data());
     diagram.setFilePath(path);

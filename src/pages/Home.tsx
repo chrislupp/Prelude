@@ -2,7 +2,8 @@
 // Copyright 2026 Christopher Lupp
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { useNavigate } from "react-router";
+import type { NavigationRoute } from "../application/navigation";
+import { useNavigation, useNavigationGuard } from "../context/NavigationContext";
 import { validateInput, convert, N2Data } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { useDiagram } from "../context/DiagramContext";
@@ -194,7 +195,7 @@ function HomeStrip({ strip, disabled, onNew, onOpen, onLibrary, onSettings }: Ho
 }
 
 export default function Home() {
-  const navigate = useNavigate();
+  const navigation = useNavigation();
   const { setN2Data, setFilePath, markUnsaved } = useDiagram();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [recentFiles, setRecentFiles] = useState<string[]>([]);
@@ -230,11 +231,21 @@ export default function Home() {
     busyRef.current = false;
     setBusy(false);
   };
-  const leave = (operation: HomeOperation, path: string) => {
+  const leave = (operation: HomeOperation, path: NavigationRoute) => {
     if (!isCurrent(operation)) return;
     operation.leaving = true;
-    navigate(path);
+    void navigation.request({ kind: "route", to: path }).then((result) => {
+      if (result !== "committed" && isCurrent(operation)) {
+        operation.leaving = false;
+        finish(operation);
+      }
+    });
   };
+
+  useNavigationGuard("home", {
+    revision: () => visitRef.current,
+    blocked: () => (busyRef.current && !operationRef.current?.leaving) || fileErrorRef.current !== null,
+  });
 
   useLayoutEffect(() => {
     visitRef.current = Symbol("Home visit");

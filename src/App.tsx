@@ -16,6 +16,7 @@ import N2Diagram from "./pages/N2Diagram";
 import TypeEditor from "./pages/TypeEditor";
 import LibraryEditor from "./pages/LibraryEditor";
 import Settings from "./pages/Settings";
+import { NavigationProvider, NavigationDocumentGuard } from "./context/NavigationContext";
 
 function App() {
   return (
@@ -24,21 +25,24 @@ function App() {
         <UpdateProvider>
           <DiagramStyleProvider>
             <DiagramProvider>
-              <main className="h-screen w-screen">
-                <ErrorBoundary>
-                  <Routes>
-                    <Route path="/" element={<Home />} />
-                    <Route path="/diagram" element={<N2Diagram />} />
-                    <Route path="/types" element={<TypeEditor />} />
-                    <Route path="/library" element={<LibraryEditor />} />
-                    <Route path="/settings" element={<Settings />} />
-                  </Routes>
-                </ErrorBoundary>
-                <DocumentGuard />
-                <AppMenuBridge />
-                <UpdateNotice />
-                <TooltipLayer />
-              </main>
+              <NavigationProvider>
+                <NavigationDocumentGuard />
+                <main className="h-screen w-screen">
+                  <ErrorBoundary>
+                    <Routes>
+                      <Route path="/" element={<Home />} />
+                      <Route path="/diagram" element={<N2Diagram />} />
+                      <Route path="/types" element={<TypeEditor />} />
+                      <Route path="/library" element={<LibraryEditor />} />
+                      <Route path="/settings" element={<Settings />} />
+                    </Routes>
+                  </ErrorBoundary>
+                  <DocumentGuard />
+                  <AppMenuBridge />
+                  <UpdateNotice />
+                  <TooltipLayer />
+                </main>
+              </NavigationProvider>
             </DiagramProvider>
           </DiagramStyleProvider>
         </UpdateProvider>

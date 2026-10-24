@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useNavigation } from "../context/NavigationContext";
 import * as d3 from "d3";
 import { N2Data, isCollapsedContainer, buildVisibilityMap, remapProcessSteps } from "mdo-n2";
 import type { N2StyleInput, N2Element } from "mdo-n2";
@@ -219,7 +219,7 @@ function problemBox(data: N2Data, target: NonNullable<ProblemTarget>): Box | nul
 }
 
 export default function N2Diagram() {
-  const navigate = useNavigate();
+  const navigation = useNavigation();
   const svgRef = useRef<SVGSVGElement>(null);
   const zoomBehaviorRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const [cursor, setCursor] = useState<CursorStyle>("default");
@@ -383,15 +383,14 @@ export default function N2Diagram() {
   handleSaveRef.current = handleSave;
 
   const handleHome = () => {
-    if (dirty && !window.confirm("You have unsaved changes. Leave anyway?")) return;
-    navigate("/");
+    void navigation.request({ kind: "route", to: "/" });
   };
   const handleHomeRef = useRef(handleHome);
   handleHomeRef.current = handleHome;
 
   // No unsaved-changes prompt: settings is a detour, not an exit. The diagram
   // stays in context and the page says where to come back to.
-  const openSettings = () => navigate("/settings", { state: { from: "/diagram" } });
+  const openSettings = () => { void navigation.request({ kind: "route", to: "/settings" }); };
   const openSettingsRef = useRef(openSettings);
   openSettingsRef.current = openSettings;
 
@@ -812,7 +811,7 @@ export default function N2Diagram() {
       if (e.key === "c") setToolMode("connections");
       if (e.key === "x") setToolMode("processes");
       if (e.key === "e") setToolMode("export");
-      if (e.key === "t") navigate("/types");
+      if (e.key === "t") void navigation.request({ kind: "route", to: "/types" });
       // Shift alone zooms too: no modifier claims it on any host.
       if (e.shiftKey && (e.key === "+" || e.key === "=")) {
         e.preventDefault();
