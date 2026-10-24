@@ -73,6 +73,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- Recorded native Library integration checks and the Duo installation handoff, including the remaining physical-device verification.
+
 - Mounted the shared editor form controllers at the application root so native and React presenters retain one draft owner across route changes.
 
 - Mounted the shared editor controller outside route presentation so document-preserving Settings and Types visits can retain editor state for native controls.

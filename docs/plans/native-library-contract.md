@@ -316,3 +316,23 @@ truncating a catalog or silently weakening validation. These are transport
 limits, not additional persistence rules. As in the existing foundation, raw
 HashRouter/history changes are observed rather than preflight-guarded; there is
 no new cross-scene filesystem locking or diagram structural editing.
+
+## Integrated validation and device handoff
+
+The native Library implementation is integrated as `8b7cdf1`. The combined
+application at `1844fac` also mounts Settings and editor draft controllers at
+the root, preserving their shared ownership when presentation changes.
+
+- Library integration checks: 55 focused tests passed; production build and
+  all 1,490 tests passed before editor draft integration.
+- Combined editor draft integration: 118 focused tests, production build,
+  and all 1,513 tests across 92 files passed.
+- The implementation owner verified 8 Library simulator tests, including
+  real plugin/root/PNG preview roundtrips, plus the existing 25 Home tests.
+- The combined iOS bundle synced and the signed physical-device build passed.
+  It was installed successfully on the connected Duo on 2026-10-23. iOS
+  denied launch because the device was locked; physical Library geometry,
+  interaction, rotation/folding, and accessibility remain unverified.
+- Independent integrated Library and shared editor draft reviews are pending.
+
+This handoff does not complete native Settings or native editor presentation.
