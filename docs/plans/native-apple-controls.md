@@ -1,7 +1,7 @@
 # Native iOS and iPadOS controls: implementation handoff
 
-Status: Task 0 geometry accepted; Task 1 platform contract/session transport
-implemented. Swift presentation and React Home integration remain Tasks 2 and 3.
+Status: Tasks 0–3 implemented and integrated. Task 4 physical-device verification
+and final integrated review are in progress. The full-app phases remain pending.
 Baseline: `423473a` on `feature/iphone-duo`.
 
 Task 0 evidence: [native Home feasibility proof](native-home-feasibility.md).
@@ -9,6 +9,22 @@ The disposable public-API prototype compiled and measured Duo outer-display
 vertical controls and conventional horizontal controls. No native migration code
 is shipped by that proof; inner-display/fold and the remaining integration matrix
 still need verification.
+
+## Integrated Home milestone evidence
+
+- Integrated implementation: `9409518`, including transport `21fd1dd`, React
+  integration `f78df74`, and recovery ordering fix `1214ecb`.
+- Parent checks: `bun run sync:ios`, all 1,318 Vitest tests across 77 files,
+  and signed Debug build for the physical Duo passed.
+- Native implementation checks: 25 XCTest cases passed on each of iPhone,
+  Duo, and iPad simulators; generic arm64 and x86_64 simulator compilation passed.
+- Independent TypeScript review is clean, including five additional recovery
+  probes with `DocumentGuard`. Integrated Swift/TypeScript review is underway.
+- Physical installation was attempted on `00008160-00195CD20C30000A` but failed
+  with CoreDevice error 3002 / `kAMDRemoteConnectError`. Installation and visual
+  verification await the device connection. No physical native Home result is
+  claimed yet; fold/unfold, rotations/resizing, accessibility, and integrated
+  picker/editor workflows remain to be verified.
 
 ## Decision and scope
 
@@ -44,8 +60,9 @@ Retain the existing web controls as the fallback and for desktop/browser use.
 
 ## Repository facts to preserve
 
-- `ios/App/App/SceneDelegate.swift` creates `PreludeViewController` directly.
-  Changing `Main.storyboard` does not change the running controller hierarchy.
+- `ios/App/App/SceneDelegate.swift` constructs `PreludeNavigationController`
+  with one `PreludeViewController` child. Changing `Main.storyboard` does not
+  change the running controller hierarchy.
 - `PreludeViewController` registers app-local Capacitor plugins in
   `capacitorDidLoad`, forwards trackpad pinch, reports reserved regions, and
   participates in the native keyboard-menu responder chain.

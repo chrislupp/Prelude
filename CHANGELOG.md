@@ -59,6 +59,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- Recorded the integrated native Home implementation, simulator and build results, and remaining physical-device verification.
+
 - Added the typed native Home-controls session transport, validated ownership and layout messages, lifecycle tests, and shared TypeScript/Swift wire fixtures for the upcoming Apple controls.
 - Added a complete native iOS/iPadOS UI inventory, with shared-service prerequisites, feature bridge boundaries, migration checks, and file ownership for implementation tasks.
 - Documented the native Home-control feasibility proof, verified UIKit placements and content insets, and remaining simulator/device checks.
