@@ -539,6 +539,13 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             }
             for id in top { topButtons.append(tool(id)) }
             let more = icon("More", "ellipsis", key: "tool.more", enabled: ready, selected: e.mode == "export" || overflow.contains(e.mode), movingSelection: true) {}
+            // A menu grows out of the glass behind its button. Out of the bar's clear glass it is
+            // dimmed grey with white text; out of the button's own regular glass it reads as the
+            // system's menus do
+            if #available(iOS 26.0, *), let look = more.configuration {
+                var glass = UIButton.Configuration.glass(); glass.image = look.image; glass.preferredSymbolConfigurationForImage = look.preferredSymbolConfigurationForImage
+                glass.baseForegroundColor = look.baseForegroundColor; glass.cornerStyle = .capsule; more.configuration = glass
+            }
             var menu: [UIAction] = [action("Element Types", symbol: "square.grid.2x2", enabled: ready) { [weak self] in self?.editor(["kind": "navigate", "to": "types"]) }, action("Export", symbol: "square.and.arrow.up", enabled: ready) { [weak self] in self?.editor(["kind": "setMode", "mode": "export"]) }, action("Settings", symbol: "gearshape", enabled: ready) { [weak self] in self?.editor(["kind": "navigate", "to": "settings"]) }, action("Save As…", enabled: ready && e.canSaveAs) { [weak self] in self?.editor(["kind": "saveAs"]) }]
             for id in overflow {
                 if let d = definitions.first(where: { $0.0 == id }) { menu.append(action(d.1, symbol: d.2, enabled: ready) { [weak self] in self?.editor(["kind": "setMode", "mode": id]) }) }
