@@ -427,8 +427,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         func text(_ value: String) { let label = UILabel(); label.text = value; label.numberOfLines = 2; label.font = .preferredFont(forTextStyle: .caption1); label.textColor = .secondaryLabel; label.widthAnchor.constraint(lessThanOrEqualToConstant: max(100, safeBounds.width - 96)).isActive = true; label.adjustsFontForContentSizeCategory = true; contextStack.addArrangedSubview(label) }
         guard state.tools.insertion == nil, state.tools.deletion == nil, state.tools.group == nil, !e.modal else { return }
         if e.mode == "select" {
-            if e.selection.isEmpty { text("Tap an element to edit · Long-press to select") }
-            else {
+            if !e.selection.isEmpty {
                 for item in e.selection { contextStack.addArrangedSubview(chip(item.name + " ×", enabled: enabled) { [weak self] in self?.editor(["kind": "deselect", "elementId": item.id]) }) }
                 contextActions.addArrangedSubview(chip("Group", enabled: enabled && e.canWrapGroup) { [weak self] in self?.editor(["kind": "wrap", "type": "group"]) })
                 contextActions.addArrangedSubview(chip("Partition", enabled: enabled && e.canWrapPartition) { [weak self] in self?.editor(["kind": "wrap", "type": "partition"]) })
@@ -437,8 +436,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             }
         } else if e.mode == "processes" {
             let draft = e.processDraft
-            if draft.steps.isEmpty { text("Tap elements in order to define a process") }
-            else {
+            if !draft.steps.isEmpty {
                 for step in draft.steps {
                     if step.occurrence > 0 { text("→") }
                     contextStack.addArrangedSubview(chip("\(step.occurrence + 1). \(step.name) ×", enabled: enabled) { [weak self] in self?.editor(["kind": "removeProcessStep", "occurrence": step.occurrence]) })
@@ -449,7 +447,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
                 contextActions.addArrangedSubview(chip("Add process", enabled: enabled && draft.canCommit, prominent: true) { [weak self] in self?.editor(["kind": "commitProcess"]) })
                 contextActions.addArrangedSubview(chip("Cancel", enabled: enabled) { [weak self] in self?.editor(["kind": "cancelProcess"]) })
             }
-        } else if e.mode == "connections" { text("Tap a cell to connect row → column") }
+        }
     }
     private func layoutCanvasControls() {
         let anchors = state.canvas.anchors, current = Set(anchors.map(\.id))

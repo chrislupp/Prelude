@@ -107,7 +107,9 @@ describe("N2Diagram", () => {
     act(() => {
       runMenuCommand("mode-select");
     });
-    expect(screen.getByTestId("selection-bar")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Select" })).toHaveClass("bg-accent-500/20");
+    // Nothing is selected, so there is no bar: it carries actions, not instructions
+    expect(screen.queryByTestId("selection-bar")).not.toBeInTheDocument();
     act(() => {
       runMenuCommand("problems");
     });

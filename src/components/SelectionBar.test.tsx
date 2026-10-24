@@ -28,20 +28,14 @@ const twoSelected = [
 describe("SelectionBar", () => {
   afterEach(() => resetPointerKind());
 
-  it("says long-press once the input is a finger, and the click again for a mouse", () => {
-    renderBar();
+  it("names keys to a mouse and not to a finger", () => {
+    Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
+    renderBar({ selected: twoSelected });
     fireEvent.pointerDown(window, { pointerType: "touch" });
-    expect(screen.getByText(/Long-press elements to select them/)).toBeInTheDocument();
+    expect(screen.getByTestId("wrap-group-btn")).toHaveTextContent(/^Group$/);
     fireEvent.pointerMove(window, { pointerType: "mouse" });
-    expect(screen.getByText(/Ctrl-click elements to select them/)).toBeInTheDocument();
-  });
-
-  // jsdom reports no platform, which is not an Apple one, so the hint names
-  // the modifier a PC keyboard has.
-  it("shows the action-click hint when nothing is selected", () => {
-    renderBar();
-    expect(screen.getByText(/Ctrl-click elements to select them/)).toBeInTheDocument();
-    expect(screen.queryByTestId("wrap-group-btn")).not.toBeInTheDocument();
+    expect(screen.getByTestId("wrap-group-btn")).toHaveTextContent("Group Ctrl+G");
+    Object.defineProperty(navigator, "platform", { value: "", configurable: true });
   });
 
   it("names the modifier the platform in hand has", () => {

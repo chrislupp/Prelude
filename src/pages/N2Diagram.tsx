@@ -54,12 +54,11 @@ import { CONTAINER_TYPES, ancestorIds, walkElements, walkVisibleElements } from 
 import { numberedElementId } from "../utils/elementNaming";
 import { fitTransform, panIntoView, unionBoxes } from "../utils/camera";
 import { clearStripInsets, placeInView, setStripInsets } from "../utils/uncovered";
-import { usePointerKind } from "../hooks/usePointerKind";
 import { isProcessStep } from "../utils/processSteps";
 import type { Box, CameraTransform } from "../utils/camera";
 import { createWheelNavigationClassifier, wheelZoomFactor } from "../utils/wheelNavigation";
 import { isActionChord } from "../utils/shortcuts";
-import { CHROME_GAP, useBarPlacement, useResizeTick, useRunsInto, type BarLanes } from "../hooks/useClearance";
+import { CHROME_GAP, useResizeTick, useRunsInto, type BarLanes } from "../hooks/useClearance";
 import { useBarStrip, type BarStrip } from "../hooks/useBarStrip";
 import {
   styleContainerBoundaries,
@@ -377,7 +376,6 @@ function EditorCanvas() {
     setStripInsets(strip.side === "left" ? inset : 0, strip.side === "right" ? inset : 0);
   }, [strip, resizes]);
   useEffect(() => clearStripInsets, []);
-  const touch = usePointerKind() === "touch";
   const [toolbarTop, setToolbarTop] = useState<number | undefined>(undefined);
   useLayoutEffect(() => {
     if (!problemsOpen) return;
@@ -398,9 +396,6 @@ function EditorCanvas() {
     [n2Data, openWarnings, openDropped, dismissedOpenWarnings],
   );
   const activeProblem = useMemo(() => problems.find((p) => p.key === activeProblemKey) ?? null, [problems, activeProblemKey]);
-  // Like the selection and process bars, the hint leaves the bottom edge to
-  // the zoom bar on a screen too narrow for both
-  const connectionsHintRef = useRef<HTMLDivElement | null>(null);
   // Beside a strip, the bars center in the space between the zoom bar and the
   // strip, not on the window, or in the space beside the strip at the top
   const [barLanes, setBarLanes] = useState<BarLanes | undefined>(undefined);
@@ -415,7 +410,6 @@ function EditorCanvas() {
     const pillEnd = pill && pill.width > 0 ? pill.right + CHROME_GAP : left;
     setBarLanes({ top: { left, right }, bottom: { left: Math.max(left, pillEnd), right } });
   }, [strip, stripInset, toolMode, resizes]);
-  const connectionsHint = useBarPlacement(connectionsHintRef, viewControlsRef, barLanes);
 
   const handleSave = async (saveAs = false) => {
     const result = await dispatch({ kind: saveAs ? "saveAs" : "save" });
@@ -2902,7 +2896,8 @@ function EditorCanvas() {
         );
       })()}
       <ProcessModal controller={drafts.process} onClose={closeProcessEditor} />
-      {!nativeEditor.active && toolMode === "select" && editingElement === null && (
+      {/* The bars carry actions only: with nothing to act on they are not shown */}
+      {!nativeEditor.active && toolMode === "select" && editingElement === null && selectedElements.length > 0 && (
         <SelectionBar
           disabled={!editorState.enabled}
           selected={selectedElements}
@@ -2976,7 +2971,7 @@ function EditorCanvas() {
           </div>
         </div>
       )}
-      {!nativeEditor.active && toolMode === "processes" && (
+      {!nativeEditor.active && toolMode === "processes" && draftSteps.length > 0 && (
         <ProcessDraftBar
           disabled={!editorState.enabled}
           steps={draftSteps.map((id) => {
@@ -3017,11 +3012,6 @@ function EditorCanvas() {
           onExport={exportCanvas.requestExport}
           onCancel={() => setToolMode("pan")}
         />
-      )}
-      {!nativeEditor.active && toolMode === "connections" && (
-        <div ref={connectionsHintRef} style={connectionsHint.style} className={`pointer-events-none absolute ${connectionsHint.atTop ? "safe-t top-4" : "safe-b bottom-6"} left-1/2 w-max max-w-[90vw] -translate-x-1/2 rounded-full border border-chrome-700 bg-chrome-900/90 px-4 py-2 text-xs text-chrome-200 shadow-lg shadow-black/30 backdrop-blur`}>
-          {touch ? "Tap" : "Click"} a cell to connect <span className="font-semibold text-accent-400">row → column</span>
-        </div>
       )}
     </div>
   );

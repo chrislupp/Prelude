@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
+- The editor no longer shows instructional hints. The selection and process bars appear only once something is selected or a step is drafted, and connection mode shows no bar, on desktop, web, iOS, and iPadOS alike.
 - Complete native iOS/iPadOS presentation with diagram type management, Home recent/recovery previews and errors, crash/reload screens, and native canvas action menus; retain the React/D3 diagram and desktop/browser UI.
 
 - Native diagram controls now include searchable insertion choices, element actions, collapse and deletion, group capture with renderer previews, and connection inspection; diagram-originated Library writes use the shared serialized queue.

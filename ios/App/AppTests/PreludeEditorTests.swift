@@ -179,6 +179,15 @@ import WebKit
         for id in ["Add process", "Cancel"] { let action = try XCTUnwrap(find(bar, "native-editor-action-" + id)); let rect = action.convert(action.bounds, to: bar); XCTAssertGreaterThanOrEqual(rect.minX, 0); XCTAssertLessThanOrEqual(rect.maxX, bar.bounds.width + 1); XCTAssertLessThanOrEqual(rect.maxY, bar.bounds.height + 1) }
         capture(controller.view, "Short Duo rail and visible process actions")
     }
+    func testContextBarShowsNoInstructionsWithoutSomethingToActOn() throws {
+        for mode in ["select", "connections", "processes", "pan"] {
+            var raw = try raw(), editor = raw["editor"] as! [String: Any]; editor["mode"] = mode; raw["editor"] = editor
+            let controller = PreludeEditorController(state: try EditorFormsWire.decode(EditorState.self, raw))
+            controller.loadViewIfNeeded(); controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 600); controller.view.layoutIfNeeded()
+            defer { controller.invalidate() }
+            XCTAssertTrue(try XCTUnwrap(find(controller.view, "native-editor-context")).isHidden, mode)
+        }
+    }
     func testSaveFeedbackDoesNotReportCancelledOrFailedWritesAsSaved() throws {
         let state = try EditorFormsWire.decode(EditorState.self, raw())
         let controller = PreludeEditorController(state: state)

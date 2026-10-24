@@ -31,19 +31,9 @@ describe("ProcessDraftBar", () => {
   afterEach(() => resetPointerKind());
 
   it("speaks to a finger without naming keys", () => {
-    const { rerender } = renderBar();
+    renderBar({ steps: twoSteps });
     fireEvent.pointerDown(window, { pointerType: "touch" });
-    expect(screen.getByText(/Tap elements in order/)).toBeInTheDocument();
-    expect(screen.queryByText(/Esc to leave/)).toBeNull();
-    rerender(<ProcessDraftBar steps={twoSteps} arrow onArrowChange={noop} onRemoveStep={noop} onCommit={noop} onCancel={noop} />);
     expect(screen.getByTestId("draft-commit-btn")).toHaveTextContent(/^Add process$/);
-    expect(screen.queryByText(/undo step/)).toBeNull();
-  });
-
-  it("shows a hint when no steps are drafted", () => {
-    renderBar();
-    expect(screen.getByTestId("process-draft-bar")).toHaveTextContent("Click elements in order");
-    expect(screen.queryByTestId("draft-commit-btn")).not.toBeInTheDocument();
   });
 
   it("lists drafted steps in order with their numbers", () => {
