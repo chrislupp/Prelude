@@ -24,6 +24,10 @@ export interface FitOptions {
   insetLeft?: number;
   /** Width covered on the right: the toolbar where it stands in a strip on that edge. */
   insetRight?: number;
+  /** Height covered across the top: a bar standing there. */
+  insetTop?: number;
+  /** Height covered across the foot: the zoom bar, or a panel standing there. */
+  insetBottom?: number;
   /** Clear space kept on every side of the box. */
   padding?: number;
   /**
@@ -36,13 +40,13 @@ export interface FitOptions {
 
 /** The camera that centers `box` in the part of the viewport right of the inset. */
 export function fitTransform(box: Box, viewport: { width: number; height: number }, options: FitOptions = {}): CameraTransform {
-  const { insetLeft = 0, insetRight = 0, padding = 40, maxScale = MAX_SCALE } = options;
+  const { insetLeft = 0, insetRight = 0, insetTop = 0, insetBottom = 0, padding = 40, maxScale = MAX_SCALE } = options;
   const availableWidth = Math.max(1, viewport.width - insetLeft - insetRight - padding * 2);
-  const availableHeight = Math.max(1, viewport.height - padding * 2);
+  const availableHeight = Math.max(1, viewport.height - insetTop - insetBottom - padding * 2);
   const fit = Math.min(availableWidth / Math.max(box.width, 1), availableHeight / Math.max(box.height, 1));
   const k = Math.min(Math.max(Math.min(fit, maxScale), MIN_SCALE), MAX_SCALE);
   const offsetX = insetLeft + padding + (availableWidth - box.width * k) / 2;
-  const offsetY = padding + (availableHeight - box.height * k) / 2;
+  const offsetY = insetTop + padding + (availableHeight - box.height * k) / 2;
   return { k, x: offsetX - box.x * k, y: offsetY - box.y * k };
 }
 
@@ -52,12 +56,12 @@ export function fitTransform(box: Box, viewport: { width: number; height: number
  * too big for that part at this zoom is fitted instead, never zooming in.
  */
 export function panIntoView(box: Box, camera: CameraTransform, viewport: { width: number; height: number }, options: FitOptions = {}): CameraTransform | null {
-  const { insetLeft = 0, insetRight = 0, padding = 40 } = options;
+  const { insetLeft = 0, insetRight = 0, insetTop = 0, insetBottom = 0, padding = 40 } = options;
   const { k } = camera;
   const left = insetLeft + padding;
   const right = viewport.width - insetRight - padding;
-  const top = padding;
-  const bottom = viewport.height - padding;
+  const top = insetTop + padding;
+  const bottom = viewport.height - insetBottom - padding;
   if (box.width * k > right - left || box.height * k > bottom - top) {
     return fitTransform(box, viewport, { ...options, maxScale: k });
   }

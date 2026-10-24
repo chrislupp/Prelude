@@ -145,8 +145,11 @@ const ICONS: Record<ToolId | "more", ReactNode> = {
 const STRIP_TOP: ToolId[] = ["home", "undo", "redo", "save"];
 const STRIP_BOTTOM: ToolId[] = ["pan", "select", "connections", "processes", "problems"];
 const STRIP_MORE: ToolId[] = ["export", "types", "settings"];
-/** What moves into More when the strip is too short, first to last. */
-const OVERFLOW_ORDER: ToolId[] = ["redo", "undo", "processes", "connections"];
+/**
+ * What moves into More when the strip is too short, first to last. Undo and
+ * Redo go together: one without the other reads as missing.
+ */
+const OVERFLOW_ORDER: ToolId[][] = [["undo", "redo"], ["processes"], ["connections"]];
 /** The least space kept between the strip's groups. */
 const GROUP_GAP = 16;
 
@@ -326,8 +329,8 @@ function StripToolbar({ strip, rootRef, tool, shown, active }: StripToolbarProps
   const [menuStyle, setMenuStyle] = useState<CSSProperties | undefined>(undefined);
   const [resizes, setResizes] = useState(0);
 
-  const overflowable = OVERFLOW_ORDER.filter(shown);
-  const spilled = new Set(overflowable.slice(0, overflowed));
+  const overflowable = OVERFLOW_ORDER.map((unit) => unit.filter(shown)).filter((unit) => unit.length > 0);
+  const spilled = new Set(overflowable.slice(0, overflowed).flat());
   const top = STRIP_TOP.filter((id) => shown(id) && !spilled.has(id));
   const bottom = STRIP_BOTTOM.filter((id) => shown(id) && !spilled.has(id));
   const more = [...[...STRIP_TOP, ...STRIP_BOTTOM].filter((id) => spilled.has(id)), ...STRIP_MORE.filter(shown)];

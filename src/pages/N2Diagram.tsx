@@ -151,16 +151,25 @@ function visibleLayoutBounds(data: N2Data): { x: number; y: number; width: numbe
  */
 function homeTransform(data: N2Data, width: number, height: number, insets: Insets = NO_INSETS): d3.ZoomTransform {
   const b = visibleLayoutBounds(data) ?? { x: 0, y: 0, width: 0, height: 0 };
-  return d3.zoomIdentity.translate(insets.left + (width - insets.left - insets.right - b.width) / 2 - b.x, (height - b.height) / 2 - b.y);
+  const top = insets.top ?? 0, bottom = insets.bottom ?? 0;
+  return d3.zoomIdentity.translate(insets.left + (width - insets.left - insets.right - b.width) / 2 - b.x, top + (height - top - bottom - b.height) / 2 - b.y);
 }
 
-/** Canvas width covered by chrome on each side, in svg pixels. */
+/**
+ * Canvas covered by chrome on each side, in svg pixels. Only the native
+ * controls report the top and the foot, where their bars float over the canvas.
+ */
 interface Insets {
   left: number;
   right: number;
+  top?: number;
+  bottom?: number;
 }
 
 const NO_INSETS: Insets = { left: 0, right: 0 };
+
+/** The camera's margins for `insets`. */
+const cameraInsets = (insets: Insets) => ({ insetLeft: insets.left, insetRight: insets.right, insetTop: insets.top ?? 0, insetBottom: insets.bottom ?? 0 });
 
 /** Long enough not to fire on a tap, short enough not to feel stuck. */
 const LONG_PRESS_MS = 500;
@@ -307,7 +316,7 @@ function EditorCanvas() {
     if (!processDraft.open && editingProcessState.current) setEditingProcessState(null);
   }, [elementDraft.open, connectionDraft.open, processDraft.open]);
   const nativeEditorActive = useRef(false);
-  const nativeCameraInsets = useRef({ left: 0, right: 0 });
+  const nativeCameraInsets = useRef<Insets>({ left: 0, right: 0 });
   const exportBusyRef = useRef(false);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -594,7 +603,7 @@ function EditorCanvas() {
       const box = problemBox(data, target);
       if (!box) return null;
       const transform = toZoomTransform(
-        fitTransform(box, { width: svg.clientWidth, height: svg.clientHeight }, { insetLeft: insets.left, insetRight: insets.right, padding: 48, maxScale: Math.max(k, 1) }),
+        fitTransform(box, { width: svg.clientWidth, height: svg.clientHeight }, { ...cameraInsets(insets), padding: 48, maxScale: Math.max(k, 1) }),
       );
       if (openCell) openCellAt(data, openCell.sourceId, openCell.targetId, transform, revealVersion);
       return transform;
@@ -2152,7 +2161,7 @@ function EditorCanvas() {
 
     // Centered in the area the toolbar leaves, and its gap
     const insets = toolbarInsets();
-    const fit = fitTransform(bbox, { width: svg.clientWidth, height: svg.clientHeight }, { insetLeft: insets.left, insetRight: insets.right, padding: 40 });
+    const fit = fitTransform(bbox, { width: svg.clientWidth, height: svg.clientHeight }, { ...cameraInsets(insets), padding: 40 });
     svgSelection.interrupt();
     svgSelection.transition().duration(700).ease(appleEase).call(zoomBehavior.transform, toZoomTransform(fit));
   };
@@ -2558,7 +2567,7 @@ function EditorCanvas() {
       const box = svg ? problemBox(data, { kind: "elements", ids: [id] }) : null;
       if (!svg || !box) return null;
       const insets = panelInsets();
-      const next = panIntoView(box, d3.zoomTransform(svg), { width: svg.clientWidth, height: svg.clientHeight }, { insetLeft: insets.left, insetRight: insets.right, padding: 48 });
+      const next = panIntoView(box, d3.zoomTransform(svg), { width: svg.clientWidth, height: svg.clientHeight }, { ...cameraInsets(insets), padding: 48 });
       return next ? toZoomTransform(next) : null;
     };
   };
@@ -2746,6 +2755,26 @@ function EditorCanvas() {
   });
   nativeEditorActive.current = nativeEditor.active;
   nativeCameraInsets.current = nativeEditor.insets;
+
+  // Natively the export panel stands over the canvas's foot. Once it has said
+  // how much it covers, bring the page frame into the part it leaves, so what
+  // is being exported stays in sight while it is set up.
+  const exportFrameRef = useRef(exportFrame);
+  exportFrameRef.current = exportFrame;
+  const exportFramed = toolMode === "export" && exportFrame !== null;
+  const { top: nativeTop, bottom: nativeBottom, left: nativeLeft, right: nativeRight } = nativeEditor.insets;
+  useEffect(() => {
+    const svg = svgRef.current;
+    const zoomBehavior = zoomBehaviorRef.current;
+    const frame = exportFrameRef.current;
+    if (!exportFramed || !nativeEditor.active || !svg || !zoomBehavior || !frame) return;
+    const insets = { top: nativeTop, bottom: nativeBottom, left: nativeLeft, right: nativeRight };
+    const next = panIntoView({ x: frame.x, y: frame.y, width: frame.w, height: frame.h }, d3.zoomTransform(svg), { width: svg.clientWidth, height: svg.clientHeight }, { ...cameraInsets(insets), padding: 16 });
+    if (!next) return;
+    const selection = d3.select(svg);
+    selection.interrupt();
+    selection.transition().duration(400).ease(appleEase).call(zoomBehavior.transform, toZoomTransform(next));
+  }, [exportFramed, nativeEditor.active, nativeTop, nativeBottom, nativeLeft, nativeRight]);
 
   useLayoutEffect(() => {
     const svg = svgRef.current;

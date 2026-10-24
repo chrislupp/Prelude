@@ -8,6 +8,14 @@ import UIKit
         if #available(iOS 26.0, *) { return UIGlassEffect(style: .regular) }
         return UIBlurEffect(style: .systemChromeMaterial)
     }
+    /// Prelude's partition teal: the desktop's `accent-400` for marks and text,
+    /// `accent-500` behind a prominent button, and `accent-500/20` behind a
+    /// selected control.
+    static let accent = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0x2c / 255, green: 0xc8 / 255, blue: 0xc0 / 255, alpha: 1) : UIColor(red: 0, green: 0x9a / 255, blue: 0x92 / 255, alpha: 1) }
+    static let accentFill = UIColor(red: 0, green: 0xb2 / 255, blue: 0xa9 / 255, alpha: 1)
+    static let accentSelection = accentFill.withAlphaComponent(0.2)
+    /// Dark text on the teal fill, as the desktop draws it: white reads poorly there.
+    static let onAccent = UIColor(red: 0x0b / 255, green: 0x0e / 255, blue: 0x14 / 255, alpha: 1)
     static func closeConfiguration() -> UIButton.Configuration {
         var config = UIButton.Configuration.gray()
         config.cornerStyle = .capsule; config.baseForegroundColor = .secondaryLabel
@@ -71,6 +79,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     override func loadView() { view = EditorPassthroughView() }
     override func viewDidLoad() {
         super.viewDidLoad()
+        view.tintColor = EditorAppearance.accent
         leaders.fillColor = UIColor.clear.cgColor; leaders.strokeColor = UIColor.secondaryLabel.cgColor; leaders.lineWidth = 1; leaders.lineDashPattern = [3, 3]; view.layer.addSublayer(leaders)
         for (background, stack) in [(palette, paletteStack), (secondaryPalette, secondaryStack), (zoomBar, zoomStack)] {
             background.layer.cornerRadius = 26; background.layer.cornerCurve = .continuous; background.clipsToBounds = true
@@ -78,7 +87,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             stack.axis = background === zoomBar ? .horizontal : .vertical; stack.spacing = 2
         }
         for (background, stack, marker) in [(palette, paletteStack, selection), (secondaryPalette, secondaryStack, secondarySelection)] {
-            marker.backgroundColor = .tertiarySystemFill; marker.layer.cornerRadius = 22
+            marker.backgroundColor = EditorAppearance.accentSelection; marker.layer.cornerRadius = 22
             marker.layer.cornerCurve = .continuous; marker.isUserInteractionEnabled = false; marker.isHidden = true
             marker.accessibilityIdentifier = "native-editor-mode-highlight"
             background.contentView.insertSubview(marker, belowSubview: stack)
@@ -191,11 +200,19 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         // These are camera avoidance margins, not a request to shrink the canvas.
         var next = ["top": 0.0, "right": rightPalette ? Double(view.bounds.width - palette.frame.minX + 8) : 0, "bottom": 0.0, "left": rightPalette ? 0 : Double(palette.frame.maxX + 8)]
         if !table.isHidden && panelKind == "problems" { next[rightPalette ? "right" : "left"] = rightPalette ? Double(view.bounds.width - table.frame.minX + 8) : Double(table.frame.maxX + 8) }
+        // The bars across the top and foot: fit, reveal and the export frame
+        // keep clear of them as they do of the palette.
+        let height = view.bounds.height
+        if !contextBar.isHidden {
+            if contextBar.frame.midY < view.bounds.midY { next["top"] = Double(contextBar.frame.maxY + 8) }
+            else { next["bottom"] = Double(height - contextBar.frame.minY + 8) }
+        }
+        for bar in [zoomBar, exportPanel] where !bar.isHidden { next["bottom"] = max(next["bottom"]!, Double(height - bar.frame.minY + 8)) }
         if next != insets { insets = next; geometryChanged?(next) }
         if !saveNotice.isHidden {
             let width = min(280, available.width)
             let height = saveNoticeLabel.sizeThatFits(CGSize(width: max(1, width - 24), height: 1000)).height + 20
-            let bottom = zoomBar.isHidden ? bounds.maxY : zoomBar.frame.minY - 8
+            let bottom = !exportPanel.isHidden ? exportPanel.frame.minY - 8 : zoomBar.isHidden ? bounds.maxY : zoomBar.frame.minY - 8
             saveNotice.frame = CGRect(x: available.midX - width / 2, y: bottom - height, width: width, height: height)
             saveNoticeLabel.frame = saveNotice.bounds.insetBy(dx: 12, dy: 10)
         }
@@ -310,11 +327,22 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         "\(value.revision):\(value.editor.canvas.zoom.map { Int(($0 * 100).rounded()) } ?? 100):\(value.tools.group?.preview?.hashValue ?? 0)"
     }
     private func toolbarImage(_ title: String) -> UIImage? {
-        guard ["Edit Mode", "Edit Connections", "Edit Processes", "Save", "Save changes", "Save As…"].contains(title) else { return nil }
+        guard ["Home", "Home view", "Edit Mode", "Edit Connections", "Edit Processes", "Save", "Save changes", "Save As…"].contains(title) else { return nil }
         return UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { _ in
             UIColor.label.setStroke(); UIColor.label.setFill()
             let path = UIBezierPath(); path.lineWidth = 1.8; path.lineJoinStyle = .round; path.lineCapStyle = .round
-            if title.hasPrefix("Save") {
+            // The desktop's two houses: a roof over a door to leave the diagram,
+            // a whole house to return the camera to it.
+            if title == "Home" {
+                path.move(to: CGPoint(x: 3, y: 12)); path.addLine(to: CGPoint(x: 12, y: 3)); path.addLine(to: CGPoint(x: 21, y: 12))
+                path.move(to: CGPoint(x: 9, y: 21)); path.addLine(to: CGPoint(x: 9, y: 12)); path.addLine(to: CGPoint(x: 15, y: 12)); path.addLine(to: CGPoint(x: 15, y: 21))
+            }
+            else if title == "Home view" {
+                path.move(to: CGPoint(x: 4, y: 11)); path.addLine(to: CGPoint(x: 12, y: 4)); path.addLine(to: CGPoint(x: 20, y: 11))
+                path.move(to: CGPoint(x: 6, y: 9.25)); path.addLine(to: CGPoint(x: 6, y: 20)); path.addLine(to: CGPoint(x: 18, y: 20)); path.addLine(to: CGPoint(x: 18, y: 9.25))
+                path.move(to: CGPoint(x: 10, y: 20)); path.addLine(to: CGPoint(x: 10, y: 15)); path.addLine(to: CGPoint(x: 14, y: 15)); path.addLine(to: CGPoint(x: 14, y: 20))
+            }
+            else if title.hasPrefix("Save") {
                 // Match the familiar floppy-disk Save pictogram used by the React toolbar.
                 path.move(to: CGPoint(x: 5, y: 3)); path.addLine(to: CGPoint(x: 17, y: 3)); path.addLine(to: CGPoint(x: 21, y: 7)); path.addLine(to: CGPoint(x: 21, y: 19))
                 path.addQuadCurve(to: CGPoint(x: 19, y: 21), controlPoint: CGPoint(x: 21, y: 21)); path.addLine(to: CGPoint(x: 5, y: 21))
@@ -342,15 +370,16 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     private func icon(_ title: String, _ symbol: String, key: String? = nil, enabled: Bool = true, selected: Bool = false, movingSelection: Bool = false, run: @escaping () -> Void) -> UIButton {
         let (b, created) = button(key)
         var config = UIButton.Configuration.plain(); config.image = toolbarImage(title) ?? UIImage(systemName: symbol); config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular); config.baseForegroundColor = selected ? .tintColor : .label
-        config.background.backgroundColor = selected && !movingSelection ? .tertiarySystemFill : .clear; config.cornerStyle = .capsule; config.background.cornerRadius = 22
+        config.background.backgroundColor = selected && !movingSelection ? EditorAppearance.accentSelection : .clear; config.cornerStyle = .capsule; config.background.cornerRadius = 22
         b.configuration = config; b.accessibilityLabel = title; b.accessibilityIdentifier = "native-editor-" + title; b.isEnabled = enabled
         if selected { b.accessibilityTraits.insert(.selected) } else { b.accessibilityTraits.remove(.selected) }
         if created { b.widthAnchor.constraint(equalToConstant: 44).isActive = true; b.heightAnchor.constraint(equalToConstant: 44).isActive = true }
         bind(b, run); return b
     }
-    private func chip(_ title: String, key: String? = nil, enabled: Bool = true, prominent: Bool = false, run: @escaping () -> Void) -> UIButton {
+    private func chip(_ title: String, key: String? = nil, enabled: Bool = true, prominent: Bool = false, plain: Bool = false, run: @escaping () -> Void) -> UIButton {
         let (b, created) = button(key)
-        var c = prominent ? UIButton.Configuration.filled() : UIButton.Configuration.gray(); c.title = title; c.cornerStyle = .capsule; if !prominent { c.baseForegroundColor = .label }; c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in var result = incoming; result.font = UIFont.preferredFont(forTextStyle: .subheadline); return result }; c.titleLineBreakMode = .byTruncatingTail; c.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8); b.configuration = c; b.isEnabled = enabled; b.accessibilityLabel = title; b.accessibilityIdentifier = "native-editor-action-" + title
+        var c = prominent ? UIButton.Configuration.filled() : plain ? UIButton.Configuration.plain() : UIButton.Configuration.gray(); c.title = title; c.cornerStyle = .capsule
+        if prominent { c.baseBackgroundColor = EditorAppearance.accentFill; c.baseForegroundColor = EditorAppearance.onAccent } else { c.baseForegroundColor = .label }; c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in var result = incoming; result.font = UIFont.preferredFont(forTextStyle: .subheadline); return result }; c.titleLineBreakMode = .byTruncatingTail; c.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8); b.configuration = c; b.isEnabled = enabled; b.accessibilityLabel = title; b.accessibilityIdentifier = "native-editor-action-" + title
         if created {
             b.widthAnchor.constraint(lessThanOrEqualToConstant: 180).isActive = true; b.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
             if key == "zoom.percent" { b.widthAnchor.constraint(equalToConstant: 64).isActive = true }
@@ -375,7 +404,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             case "save":
                 let b = icon(e.document?.dirty == true ? "Save changes" : "Save", "save", key: "tool.save", enabled: ready && e.canSave) { [weak self] in self?.editor(["kind": "save"]) }
                 let dot = b.viewWithTag(7101) ?? UIView(frame: CGRect(x: 33, y: 3, width: 7, height: 7))
-                if dot.superview == nil { dot.tag = 7101; dot.backgroundColor = .systemTeal; dot.layer.cornerRadius = 3.5; dot.isUserInteractionEnabled = false; b.addSubview(dot) }
+                if dot.superview == nil { dot.tag = 7101; dot.backgroundColor = EditorAppearance.accent; dot.layer.cornerRadius = 3.5; dot.isUserInteractionEnabled = false; b.addSubview(dot) }
                 dot.isHidden = e.document?.dirty != true
                 b.menu = UIMenu(children: [action("Save As…", enabled: ready && e.canSaveAs) { [weak self] in self?.editor(["kind": "saveAs"]) }]); return b
             case "problems":
@@ -387,9 +416,11 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         }
         if splitPalette {
             var top = ["home", "undo", "redo", "save"], bottom = ["pan", "select", "connections", "processes", "problems"], overflow: [String] = []
-            for id in ["redo", "undo", "processes", "connections", "save", "select", "pan"] {
+            // Undo and Redo leave the strip as a pair, as on the desktop: one
+            // without the other reads as missing.
+            for unit in [["undo", "redo"], ["processes"], ["connections"], ["save"], ["select"], ["pan"]] {
                 if CGFloat(top.count + bottom.count + 1) * 46 + 40 <= railBounds.height { break }
-                top.removeAll { $0 == id }; bottom.removeAll { $0 == id }; overflow.append(id)
+                top.removeAll { unit.contains($0) }; bottom.removeAll { unit.contains($0) }; overflow.append(contentsOf: unit)
             }
             for id in top { topButtons.append(tool(id)) }
             let more = icon("More", "ellipsis", key: "tool.more", enabled: ready, selected: e.mode == "export" || overflow.contains(e.mode), movingSelection: true) {}
@@ -405,10 +436,10 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         }
         let zoom = e.canvas.zoom ?? 1
         zoomButtons.append(icon("Zoom out", "minus.magnifyingglass", key: "zoom.out", enabled: ready) { [weak self] in self?.perform(["kind": "zoom", "value": max(0.3, zoom / 1.2)]) })
-        let percent = chip("\(Int((zoom * 100).rounded()))%", key: "zoom.percent", enabled: ready) { [weak self] in self?.numberPrompt("Zoom percentage", value: zoom * 100, min: 30, max: 500) { [weak self] value in self?.envelope(["kind": "zoom", "value": value / 100]) } }
+        let percent = chip("\(Int((zoom * 100).rounded()))%", key: "zoom.percent", enabled: ready, plain: true) { [weak self] in self?.numberPrompt("Zoom percentage", value: zoom * 100, min: 30, max: 500) { [weak self] value in self?.envelope(["kind": "zoom", "value": value / 100]) } }
         zoomButtons.append(percent)
         zoomButtons.append(icon("Zoom in", "plus.magnifyingglass", key: "zoom.in", enabled: ready) { [weak self] in self?.perform(["kind": "zoom", "value": min(5, zoom * 1.2)]) })
-        zoomButtons.append(icon("Home view", "arrow.counterclockwise", key: "zoom.home", enabled: ready) { [weak self] in self?.perform(["kind": "homeView"]) })
+        zoomButtons.append(icon("Home view", "house", key: "zoom.home", enabled: ready) { [weak self] in self?.perform(["kind": "homeView"]) })
         zoomButtons.append(icon("Fit to screen", "arrow.up.left.and.arrow.down.right", key: "zoom.fit", enabled: ready) { [weak self] in self?.perform(["kind": "fitView"]) })
         zoomButtons.append(icon("Views", "rectangle.on.rectangle", key: "zoom.views", enabled: ready && e.views.canToggle, selected: e.views.open) { [weak self] in self?.editor(["kind": "toggleViews"]) })
         reconcile(paletteStack, topButtons); reconcile(secondaryStack, bottomButtons); reconcile(zoomStack, zoomButtons)

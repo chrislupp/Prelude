@@ -158,7 +158,22 @@ describe("Toolbar in a strip", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
-  it("moves tools into More, Redo first, when the groups would meet", async () => {
+  // A strip with room for Undo but not Redo still moves both: one without the other reads as missing
+  it("moves Undo and Redo into More together", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const id = this.dataset.testid;
+      const height = this.querySelectorAll(":scope > button").length * 48;
+      const top = id === "toolbar-strip-bottom" ? 470 - height : 0;
+      const box = id?.startsWith("toolbar-strip") ? { top, height } : { top: 0, height: 0 };
+      return { ...box, left: 0, width: 50, right: 50, bottom: box.top + box.height, x: 0, y: box.top, toJSON: () => ({}) } as DOMRect;
+    });
+    renderStrip();
+    // 5 + 5 buttons need 480 pt; 4 + 5 would fit, but Undo leaves with Redo
+    expect(names(screen.getByTestId("toolbar-strip-top"))).toEqual(["Home", "Save", "More"]);
+    expect(names(screen.getByTestId("toolbar-strip-bottom"))).toEqual(["Pan", "Select", "Edit connections", "Edit processes", "Problems"]);
+  });
+
+  it("moves tools into More, Undo and Redo first, when the groups would meet", async () => {
     // A strip 300 pt tall: the groups touch until two tools have moved out
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       const id = this.dataset.testid;

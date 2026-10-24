@@ -30,6 +30,14 @@ describe("fitTransform", () => {
     expect(t.x + 150 * t.k).toBe(700 / 2);
   });
 
+  it("centers between bars across the top and the foot", () => {
+    const t = fitTransform({ x: 0, y: 0, width: 100, height: 100 }, viewport, { insetTop: 100, insetBottom: 200, padding: 50, maxScale: 1 });
+    // Box center lands at the middle of [100, 400]
+    expect(t.y + 50 * t.k).toBe(250);
+    // The height left between them is what it is scaled into: (600 - 300 - 100) / 100 = 2
+    expect(fitTransform({ x: 0, y: 0, width: 100, height: 100 }, viewport, { insetTop: 100, insetBottom: 200, padding: 50 }).k).toBe(2);
+  });
+
   it("keeps a zoom the box already fits at", () => {
     expect(fitTransform({ x: 0, y: 0, width: 50, height: 50 }, viewport, { maxScale: 1.5 }).k).toBe(1.5);
   });
@@ -78,6 +86,13 @@ describe("panIntoView", () => {
   it("pans down to a box above the top", () => {
     const t = panIntoView({ x: 100, y: -100, width: 50, height: 50 }, camera, viewport, { padding: 40 })!;
     expect(t.y - 100 * 2).toBe(40);
+    expect(t.x).toBe(0);
+  });
+
+  it("pans a box up out from under a panel at the foot", () => {
+    // Box spans 400..500 on screen; the panel covers everything below 350
+    const t = panIntoView({ x: 100, y: 200, width: 50, height: 50 }, camera, viewport, { insetBottom: 250, padding: 20 })!;
+    expect(t.y + 250 * 2).toBe(600 - 250 - 20);
     expect(t.x).toBe(0);
   });
 

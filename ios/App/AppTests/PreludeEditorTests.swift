@@ -15,6 +15,13 @@ import WebKit
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene); window.rootViewController = controller; window.makeKeyAndVisible(); controller.view.layoutIfNeeded(); return window
     }
+    /// Where the system stands its status items in a right-hand strip: the camera's axis.
+    private func statusAxis(_ view: UIView) -> CGFloat? {
+        let inset = view.safeAreaInsets.right
+        guard inset >= 52, #available(iOS 27.1, *) else { return nil }
+        let strip = CGRect(x: view.bounds.maxX - inset, y: 0, width: inset, height: view.bounds.height)
+        return view.reservedRegions(kind: .occlusion).first { $0.isActive && strip.contains($0.frame) && $0.frame.width < strip.width - 1 }?.frame.midX
+    }
     private func find(_ view: UIView, _ id: String) -> UIView? { if view.accessibilityIdentifier == id { return view }; return view.subviews.lazy.compactMap { self.find($0, id) }.first }
     private func capture(_ view: UIView, _ name: String) { let image = UIGraphicsImageRenderer(size: view.bounds.size).image { _ in view.drawHierarchy(in: view.bounds, afterScreenUpdates: true) }; let attachment = XCTAttachment(image: image); attachment.name = name; attachment.lifetime = .keepAlways; add(attachment) }
     private func until(_ message: String, _ check: () async throws -> Bool) async throws {
@@ -49,7 +56,9 @@ import WebKit
             controller.view.frame = CGRect(x: 0, y: 0, width: width, height: 800); controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
             let top = controller.insets["top"]!, bottom = controller.insets["bottom"]!, right = controller.insets["right"]!, left = controller.insets["left"]!
             XCTAssertLessThan(top + bottom, 800); XCTAssertLessThan(right + left, Double(width))
-            XCTAssertEqual(top, 0); XCTAssertEqual(bottom, 0)
+            // Nothing across the top; the zoom bar at the foot keeps the camera above it
+            let zoom = try XCTUnwrap(find(controller.view, "native-editor-zoom"))
+            XCTAssertEqual(top, 0); XCTAssertEqual(bottom, Double(controller.view.bounds.height - zoom.frame.minY + 8), accuracy: 0.5)
             let palette = try XCTUnwrap(find(controller.view, "native-editor-palette")), panel = try XCTUnwrap(find(controller.view, "native-editor-panel"))
             XCTAssertLessThanOrEqual(palette.frame.width, 60)
             XCTAssertLessThanOrEqual(panel.frame.width, 320)
@@ -185,14 +194,17 @@ import WebKit
         let controller = PreludeEditorController(state: try EditorFormsWire.decode(EditorState.self, raw)), window = try show(controller)
         defer { controller.invalidate(); window.isHidden = true; window.rootViewController = nil }
         RunLoop.main.run(until: Date().addingTimeInterval(0.5)); controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
-        let inset = controller.view.safeAreaInsets.right
-        try XCTSkipIf(inset < 52, "No system strip on this device")
-        let strip = CGRect(x: controller.view.bounds.maxX - inset, y: 0, width: inset, height: controller.view.bounds.height)
-        guard #available(iOS 27.1, *), let camera = controller.view.reservedRegions(kind: .occlusion).filter({ $0.isActive && strip.contains($0.frame) && $0.frame.width < strip.width - 1 }).first else { throw XCTSkip("No camera region in the strip") }
+        let axis = try XCTUnwrap(statusAxis(controller.view), "No camera region in a system strip")
         for id in ["native-editor-palette", "native-editor-secondary-palette"] {
-            XCTAssertEqual(try XCTUnwrap(find(controller.view, id)).frame.midX, camera.frame.midX, accuracy: 0.5, id)
+            XCTAssertEqual(try XCTUnwrap(find(controller.view, id)).frame.midX, axis, accuracy: 0.5, id)
         }
-        XCTAssertNotEqual(camera.frame.midX, strip.midX, accuracy: 1)
+        XCTAssertNotEqual(axis, controller.view.bounds.maxX - controller.view.safeAreaInsets.right / 2, accuracy: 1)
+        // The Duo's strip has room for Undo but not Redo: the pair leaves together
+        let palette = try XCTUnwrap(find(controller.view, "native-editor-palette"))
+        XCTAssertEqual(find(palette, "native-editor-Undo") != nil, find(palette, "native-editor-Redo") != nil)
+        let more = try XCTUnwrap(find(palette, "native-editor-More") as? UIButton)
+        let spilled = more.menu?.children.map(\.title) ?? []
+        XCTAssertEqual(spilled.contains("Undo"), spilled.contains("Redo"))
     }
     func testContextBarShowsNoInstructionsWithoutSomethingToActOn() throws {
         for mode in ["select", "connections", "processes", "pan"] {
@@ -220,6 +232,20 @@ import WebKit
         controller.perform(action)
         controller.complete("save-request", EditorResult(status: "applied", error: nil, state: try EditorFormsWire.decode(EditorState.self, dirtyRaw)))
         XCTAssertEqual((find(controller.view, "native-editor-save-status") as? UILabel)?.text, "Saved; newer edits remain unsaved")
+    }
+    func testSaveNoticeAndCameraMarginsStandClearOfTheExportPanel() throws {
+        var raw = try raw(), editor = raw["editor"] as! [String: Any]; editor["mode"] = "export"; raw["editor"] = editor
+        let state = try EditorFormsWire.decode(EditorState.self, raw), controller = PreludeEditorController(state: state)
+        controller.loadViewIfNeeded(); controller.send = { _ in "save-request" }
+        defer { controller.invalidate() }
+        controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 700)
+        controller.perform(["kind": "editor", "intent": ["command": ["kind": "save"]]])
+        controller.complete("save-request", EditorResult(status: "applied", error: nil, state: state))
+        controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
+        let panel = try XCTUnwrap(find(controller.view, "native-editor-export")), notice = try XCTUnwrap(find(controller.view, "native-editor-save-status")?.superview?.superview)
+        XCTAssertFalse(panel.isHidden); XCTAssertFalse(notice.isHidden)
+        XCTAssertLessThanOrEqual(notice.frame.maxY, panel.frame.minY - 8 + 0.5)
+        XCTAssertEqual(controller.insets["bottom"]!, Double(controller.view.bounds.height - panel.frame.minY + 8), accuracy: 0.5)
     }
     func testProductionEditorViewsExportGeometryAndFallback() async throws {
         let content = PreludeViewController(), container = PreludeNavigationController()
@@ -260,7 +286,7 @@ import WebKit
         XCTAssertEqual(deleteButton.center.x, deleteAnchor.x, accuracy: 1); XCTAssertEqual(deleteButton.center.y, deleteAnchor.y, accuracy: 1)
         if editor.state.canvas.strip?.side == "right", editor.view.safeAreaInsets.right >= 52 {
             let palette = try XCTUnwrap(find(editor.view, "native-editor-palette"))
-            XCTAssertEqual(palette.frame.midX, editor.view.bounds.maxX - editor.view.safeAreaInsets.right / 2, accuracy: 1)
+            if let axis = statusAxis(editor.view) { XCTAssertEqual(palette.frame.midX, axis, accuracy: 1) }
         }
         capture(content.view, "Native restored diagram editing")
         // Exercise the down-arrow Save button, including the first-save picker.
