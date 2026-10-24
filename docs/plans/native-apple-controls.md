@@ -1,8 +1,10 @@
 # Native iOS and iPadOS controls: implementation handoff
 
-Status: Tasks 0–3 implemented and integrated. Task 4 physical-device verification
-is in progress; final integrated review is clean. Shared navigation extraction
-is underway; native feature presentation beyond Home remains pending.
+Status: Home is integrated and independently reviewed. Shared navigation,
+document, Library, editor, Settings, and three editor-form controllers are
+integrated. Native Library is installed with portrait/landscape layout evidence;
+its edit-recovery fixes are in progress. Native Settings and editor forms are
+being implemented. The full native migration is not complete.
 Baseline: `423473a` on `feature/iphone-duo`.
 
 Task 0 evidence: [native Home feasibility proof](native-home-feasibility.md).
@@ -23,7 +25,8 @@ still need verification.
   probes with `DocumentGuard`. Integrated Swift/TypeScript review through
   `9409518` found no actionable issues.
 - Physical installation and launch succeeded after reconnecting the Duo. The
-  installed implementation is `9409518` (subsequent commits were documentation).
+  implementation installed at this Home milestone was `9409518`. Later native
+  Library installation evidence is recorded in `native-library-contract.md`.
   Device: iPhone19,4, iOS 27.1 (24A94425), inner display, landscapeRight,
   2853 × 2007 screenshot pixels. Screenshot inspection confirms native Settings
   below the status items, New/Open/Library grouped near the bottom, no duplicate
@@ -535,6 +538,15 @@ physical-device testing was performed. Children return to the parent; they do
 not merge PRs, monitor CI, or start broader migrations.
 
 ## Acceptance and verification
+
+**Simulator first (user direction, 2026-10-23):** Use simulators for routine
+builds, production-root interaction checks, screenshots, keyboard/forms,
+navigation, appearance, rotation, and compact/wide layouts. Passing model tests
+alone does not verify the rendered native interface. Keep physical Duo testing
+for later device-specific fine tuning and the final checks that simulators
+cannot establish; do not interrupt ongoing implementation for repeated device
+unlock/install requests. Record simulator and hardware evidence separately.
+
 
 Automated checks, narrow first:
 

@@ -76,6 +76,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- Updated native migration progress and adopted simulator-first interaction and layout verification, reserving physical devices for final tuning.
+
 - Recorded native Library integration checks, Duo installation, and portrait/landscape list-width verification, including the remaining device checks.
 
 - Mounted the shared editor form controllers at the application root so native and React presenters retain one draft owner across route changes.
