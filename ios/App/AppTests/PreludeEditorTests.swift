@@ -367,6 +367,35 @@ import WebKit
         let upper = try XCTUnwrap(find(duo.view, "native-editor-palette"))
         XCTAssertEqual(duo.insets["right"]!, Double(duo.view.bounds.width - upper.frame.minX + 8), accuracy: 0.5)
     }
+    func testCameraCommandsKeepEveryControlInPlace() throws {
+        var raw = try raw(), canvas = raw["canvas"] as! [String: Any], editor = raw["editor"] as! [String: Any]
+        canvas["strip"] = ["side": "right", "top": 174, "bottom": 0]; raw["canvas"] = canvas
+        editor["views"] = ["open": true, "canToggle": true]; raw["editor"] = editor
+        let state = try EditorFormsWire.decode(EditorState.self, raw)
+        let controller = PreludeEditorController(state: state), window = try show(controller)
+        defer { controller.invalidate(); window.isHidden = true; window.rootViewController = nil }
+        var sent: [String: Any]?; controller.send = { sent = $0; return "camera" }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3)); controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
+        try XCTSkipIf(statusAxis(controller.view) == nil, "No system strip on this device")
+        let panel = try XCTUnwrap(find(controller.view, "native-editor-views"))
+        let ids = ["native-editor-Home", "native-editor-Edit Mode", "native-editor-views-home-view", "native-editor-views-zoom-in", "native-editor-view-0", "native-editor-views-close"]
+        let before = try ids.map { try XCTUnwrap(find(controller.view, $0) as? UIButton, $0) }
+        let home = try XCTUnwrap(find(panel, "native-editor-views-home-view") as? UIButton)
+        home.sendActions(for: .touchUpInside)
+        XCTAssertEqual((sent?["action"] as? [String: Any])?["kind"] as? String, "homeView")
+        // In flight: nothing dims
+        for (id, b) in zip(ids, before) { XCTAssertTrue(b.isEnabled, id) }
+        var next = raw; next["revision"] = (raw["revision"] as! Double) + 1
+        controller.complete("camera", EditorResult(status: "applied", error: nil, state: try EditorFormsWire.decode(EditorState.self, next)))
+        controller.view.layoutIfNeeded()
+        // Done: the very same buttons, still enabled
+        for (id, b) in zip(ids, before) {
+            XCTAssertTrue(find(controller.view, id) === b, id); XCTAssertTrue(b.isEnabled, id)
+        }
+        // A command that edits the diagram still holds the controls until it lands
+        try XCTUnwrap(find(panel, "native-editor-views-add") as? UIButton).sendActions(for: .touchUpInside)
+        XCTAssertFalse(try XCTUnwrap(find(controller.view, "native-editor-Home") as? UIButton).isEnabled)
+    }
     func testSaveNoticeAndCameraMarginsStandClearOfTheExportPanel() throws {
         var raw = try raw(), editor = raw["editor"] as! [String: Any]; editor["mode"] = "export"; raw["editor"] = editor
         let state = try EditorFormsWire.decode(EditorState.self, raw), controller = PreludeEditorController(state: state)

@@ -147,6 +147,11 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     private var selectionMode: String?
     private var selectionLayout = ""
     private var pendingMode: String?, queuedMode: String?
+    /// The command in flight only moves the camera or switches mode. Its brief
+    /// acknowledgement must not dim every control and relight it.
+    private var pendingQuiet = false
+    /// What the views list was last built from, so an unchanged list is kept
+    private var viewsSignature = ""
     private var layoutClass = ""
     private var panelKind = ""
     private var notesOpen = false
@@ -459,7 +464,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     }
     func invalidate() {
         saveNoticeDismissal?.cancel(); saveNoticeDismissal = nil; pendingSave = false
-        valid = false; send = nil; geometryChanged = nil; pending = nil; pendingMode = nil; queuedMode = nil
+        valid = false; send = nil; geometryChanged = nil; pending = nil; pendingMode = nil; queuedMode = nil; pendingQuiet = false
         for (index, marker) in [selection, secondarySelection].enumerated() { stopSelectionAnimation(index); marker.isHidden = true }
         presentedViewController?.dismiss(animated: false)
     }
@@ -468,7 +473,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         let saved = pendingSave; pendingSave = false
         lastResultStatus = result.status; lastResultError = result.error
         let nextMode = queuedMode; queuedMode = nil
-        apply(result.state); pending = nil; pendingMode = nil
+        apply(result.state); pending = nil; pendingMode = nil; pendingQuiet = false
         message = result.error ?? (["stale", "blocked", "invalid"].contains(result.status) ? "The diagram changed before that action finished. Please try again." : nil)
         if saved {
             showSaveStatus(result.status == "applied" ? (state.editor.document?.dirty == true ? "Saved; newer edits remain unsaved" : "Saved") : nil, dismiss: result.status == "applied")
@@ -480,6 +485,9 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     }
     var acceptsCommand: Bool { valid && pending == nil }
     private var enabled: Bool { valid && pending == nil && state.editor.enabled && !state.exporting.busy }
+    /// Whether controls are drawn as available: also while a quiet command is in flight.
+    /// `perform` still serializes commands, so a tap meanwhile does nothing.
+    private var ready: Bool { enabled || valid && pendingQuiet && state.editor.enabled && !state.exporting.busy }
     private func envelope(_ action: [String: Any]) -> [String: Any]? {
         guard let document = state.editor.document else { return nil }
         return ["surfaceId": state.surfaceId, "revision": state.revision, "document": document.wire, "action": action]
@@ -490,10 +498,12 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         let action = command["action"] as? [String: Any], intent = action?["intent"] as? [String: Any], operation = intent?["command"] as? [String: Any]
         pendingMode = action?["kind"] as? String == "editor" && operation?["kind"] as? String == "setMode" ? operation?["mode"] as? String : nil
         pendingSave = action?["kind"] as? String == "editor" && ["save", "saveAs"].contains(operation?["kind"] as? String ?? "")
+        pendingQuiet = pendingMode != nil || ["zoom", "homeView", "fitView", "loadView"].contains(action?["kind"] as? String ?? "")
         if pendingSave { showSaveStatus("Saving…") }
         pending = send?(command)
-        if pending == nil { pendingMode = nil; pendingSave = false; showSaveStatus(nil); message = "This action could not be sent. Please try again." }
-        rebuild()
+        if pending == nil { pendingMode = nil; pendingQuiet = false; pendingSave = false; showSaveStatus(nil); message = "This action could not be sent. Please try again."; rebuild() }
+        // A quiet command changes nothing the controls show until it completes
+        else if !pendingQuiet { rebuild() }
     }
     private func editor(_ command: [String: Any]) {
         if pendingMode != nil, pending != nil, command["kind"] as? String == "setMode" {
@@ -583,7 +593,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         guard isViewLoaded else { return }
         // A brief mode acknowledgement must not dim and relight the entire palette.
         // perform still serializes commands; only subsequent mode taps are coalesced.
-        let e = state.editor, ready = enabled || valid && pendingMode != nil && state.editor.enabled && !state.exporting.busy
+        let e = state.editor, ready = self.ready
         clear(contextStack); clear(contextActions)
         var topButtons: [UIView] = [], bottomButtons: [UIView] = [], zoomButtons: [UIView] = []
         let definitions: [(String, String, String)] = [("pan", "Pan", "cursorarrow"), ("select", "Edit Mode", "cursorarrow.click"), ("connections", "Edit Connections", "point.3.connected.trianglepath.dotted"), ("processes", "Edit Processes", "arrow.triangle.branch"), ("export", "Export", "square.and.arrow.up")]
@@ -914,19 +924,29 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         return row
     }
     private func rebuildViews() {
-        clear(viewsHeader); clear(viewsList); clear(viewsCamera)
+        // Updated in place: the same buttons stay, only their state and actions change, so a
+        // camera command does not redraw the panel
+        let ready = self.ready
         if viewButtonFrame != nil {
             // The zoom bar's row, in the desktop pill's order
-            let zoom = state.editor.canvas.zoom ?? 1, ready = enabled
+            let zoom = state.editor.canvas.zoom ?? 1
             func tagged(_ b: UIButton, _ id: String) -> UIButton { b.accessibilityIdentifier = "native-editor-views-" + id; return b }
-            viewsCamera.addArrangedSubview(tagged(icon("Zoom out", "minus.magnifyingglass", enabled: ready) { [weak self] in self?.perform(["kind": "zoom", "value": max(0.3, zoom / 1.2)]) }, "zoom-out"))
-            viewsCamera.addArrangedSubview(tagged(chip("\(Int((zoom * 100).rounded()))%", enabled: ready, plain: true) { [weak self] in self?.numberPrompt("Zoom percentage", value: zoom * 100, min: 30, max: 500) { [weak self] value in self?.envelope(["kind": "zoom", "value": value / 100]) } }, "zoom-percent"))
-            viewsCamera.addArrangedSubview(tagged(icon("Zoom in", "plus.magnifyingglass", enabled: ready) { [weak self] in self?.perform(["kind": "zoom", "value": min(5, zoom * 1.2)]) }, "zoom-in"))
-            viewsCamera.addArrangedSubview(tagged(icon("Home view", "house", enabled: ready) { [weak self] in self?.perform(["kind": "homeView"]) }, "home-view"))
-            viewsCamera.addArrangedSubview(tagged(icon("Fit to screen", "arrow.up.left.and.arrow.down.right", enabled: ready) { [weak self] in self?.perform(["kind": "fitView"]) }, "fit"))
+            reconcile(viewsCamera, [
+                tagged(icon("Zoom out", "minus.magnifyingglass", key: "views.zoom-out", enabled: ready) { [weak self] in self?.perform(["kind": "zoom", "value": max(0.3, zoom / 1.2)]) }, "zoom-out"),
+                tagged(chip("\(Int((zoom * 100).rounded()))%", key: "views.zoom-percent", enabled: ready, plain: true) { [weak self] in self?.numberPrompt("Zoom percentage", value: zoom * 100, min: 30, max: 500) { [weak self] value in self?.envelope(["kind": "zoom", "value": value / 100]) } }, "zoom-percent"),
+                tagged(icon("Zoom in", "plus.magnifyingglass", key: "views.zoom-in", enabled: ready) { [weak self] in self?.perform(["kind": "zoom", "value": min(5, zoom * 1.2)]) }, "zoom-in"),
+                tagged(icon("Home view", "house", key: "views.home-view", enabled: ready) { [weak self] in self?.perform(["kind": "homeView"]) }, "home-view"),
+                tagged(icon("Fit to screen", "arrow.up.left.and.arrow.down.right", key: "views.fit", enabled: ready) { [weak self] in self?.perform(["kind": "fitView"]) }, "fit")
+            ])
+        } else { clear(viewsCamera) }
+        if viewsHeader.arrangedSubviews.isEmpty { panelHeader(viewsHeader, title: "Views", close: "Close Views", id: "native-editor-views-close") { [weak self] in self?.editor(["kind": "toggleViews"]) } }
+        viewsAdd.isEnabled = ready
+        let signature = state.views.map { "\($0.id)\u{1}\($0.name)" }.joined(separator: "\u{2}")
+        if signature == viewsSignature && !viewsList.arrangedSubviews.isEmpty {
+            for control in viewsList.arrangedSubviews.flatMap({ ($0 as? UIStackView)?.arrangedSubviews ?? [] }) { (control as? UIButton)?.isEnabled = ready }
+            return
         }
-        panelHeader(viewsHeader, title: "Views", close: "Close Views", id: "native-editor-views-close") { [weak self] in self?.editor(["kind": "toggleViews"]) }
-        viewsAdd.isEnabled = enabled
+        viewsSignature = signature; clear(viewsList)
         if state.views.isEmpty {
             let empty = UILabel(); empty.text = "No views yet"; empty.font = .preferredFont(forTextStyle: .footnote); empty.textColor = .secondaryLabel; empty.adjustsFontForContentSizeCategory = true
             let pad = UIStackView(arrangedSubviews: [empty]); pad.isLayoutMarginsRelativeArrangement = true; pad.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 4, leading: 6, bottom: 8, trailing: 6)
@@ -939,14 +959,14 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             let name = UIButton(type: .system); var c = UIButton.Configuration.plain(); c.title = v.name; c.baseForegroundColor = .label
             c.titleLineBreakMode = .byTruncatingTail; c.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4)
             c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { var a = $0; a.font = .preferredFont(forTextStyle: .subheadline); return a }
-            name.configuration = c; name.contentHorizontalAlignment = .leading; name.isEnabled = enabled
+            name.configuration = c; name.contentHorizontalAlignment = .leading; name.isEnabled = ready
             name.accessibilityLabel = "Go to \(v.name)"; name.accessibilityIdentifier = "native-editor-view-\(index)"
             name.setContentHuggingPriority(.defaultLow, for: .horizontal); name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             name.addAction(UIAction { [weak self] _ in self?.perform(["kind": "loadView", "id": v.id]) }, for: .touchUpInside)
             // The desktop shows these on hover; a finger has none, so they stay in view as they do there on touch
             func action(_ label: String, _ symbol: String, _ run: @escaping () -> Void) -> UIButton {
                 let b = UIButton(type: .system); var a = UIButton.Configuration.plain(); a.image = UIImage(systemName: symbol); a.baseForegroundColor = .secondaryLabel
-                a.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 13, weight: .regular); b.configuration = a; b.isEnabled = enabled
+                a.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 13, weight: .regular); b.configuration = a; b.isEnabled = ready
                 b.accessibilityLabel = "\(label) \(v.name)"; b.widthAnchor.constraint(equalToConstant: 34).isActive = true
                 b.addAction(UIAction { _ in run() }, for: .touchUpInside); return b
             }

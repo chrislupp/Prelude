@@ -46,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- On iOS and iPadOS, Home view, Fit, zoom and jumping to a saved view no longer flash every diagram control: the controls stay lit while the camera moves, and the Views panel keeps its rows and buttons instead of drawing them again.
 - Saved views are never shown as selected, on any platform. Jumping to a view used to leave it highlighted after the camera had moved on, for example after pressing Home view.
 - On iOS and iPadOS, choosing a theme in Settings now changes the native screens as well as the diagram: the accent of selections, checkmarks and primary buttons, and the page and card colors of Home and Settings, follow the chosen theme in light and dark. The section is now called Theme, as on the desktop; every theme shows its swatches, and the checkmark marks the chosen one instead of replacing its swatches.
 - On iOS and iPadOS, Settings follows the desktop page: a rail with Back to Home or Back to Diagram, the Settings heading and the three sections, beside the panel on a wide screen and above it on a narrow one, with the current section in the accent. It no longer lists the sections as checkmark rows under a navigation bar. On iPhone Duo the way back is a round glass button at the head of the system strip, where the editor's toolbar and Home's actions start.
