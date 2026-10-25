@@ -191,7 +191,8 @@ final class PreludeSettingsTests: XCTestCase {
             // One line each, even at the narrowest width
             let style = try XCTUnwrap(find(screen.view, "prelude.settings.section.diagram-style") as? UIButton)
             XCTAssertEqual(style.bounds.height, appearance.bounds.height, accuracy: 0.5)
-            if width >= 768 { XCTAssertEqual(table.frame.minX, 256, accuracy: 1); XCTAssertGreaterThan(table.bounds.width, width - 256 - 100) }
+            XCTAssertEqual(screen.view.tintColor, EditorAppearance.accent)
+            if width >= 768 { XCTAssertEqual(table.frame.minX, 256, accuracy: 1); XCTAssertGreaterThan(table.bounds.width, width - 256 - 100); XCTAssertEqual(table.directionalLayoutMargins.leading, 40) }
             else { XCTAssertGreaterThan(table.bounds.width, width - 100); XCTAssertGreaterThan(table.frame.minY, appearance.convert(appearance.bounds, to: screen.view).maxY) }
         }
         h.content.setOverrideTraitCollection(UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge), forChild: screen)

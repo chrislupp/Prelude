@@ -18,7 +18,7 @@ final class SettingsDraftController: UIViewController, UITableViewDataSource, UI
     init(state: SettingsState, draft: SettingsDraft) { self.state = state; draftId = draft.id; kind = draft.kind; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func viewDidLoad() {
-        super.viewDidLoad(); isModalInPresentation = true; presentationController?.delegate = self; view.backgroundColor = .systemGroupedBackground
+        super.viewDidLoad(); view.tintColor = EditorAppearance.accent; isModalInPresentation = true; presentationController?.delegate = self; view.backgroundColor = .systemGroupedBackground
         table.dataSource = self; table.delegate = self; table.rowHeight = UITableView.automaticDimension; table.estimatedRowHeight = 90; table.keyboardDismissMode = .interactive
         bar.translatesAutoresizingMaskIntoConstraints = false; table.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(bar); view.addSubview(table)
         NSLayoutConstraint.activate([bar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), bar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor), bar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor), table.topAnchor.constraint(equalTo: bar.bottomAnchor), table.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor), table.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor), table.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)])

@@ -75,6 +75,9 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func viewDidLoad() {
         super.viewDidLoad(); view.backgroundColor = .systemGroupedBackground
+        // Prelude's accent, as the desktop's controls take it: checkmarks and switches included
+        view.tintColor = EditorAppearance.accent
+        table.preservesSuperviewLayoutMargins = false; table.insetsLayoutMarginsFromSafeArea = false
         view.addSubview(table); view.addSubview(rail); view.addSubview(stripBack)
         for part in [railBack, railHeading, railSections, railRule] as [UIView] { rail.addSubview(part) }
         var back = UIButton.Configuration.plain(); back.image = UIImage(systemName: "arrow.backward", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .medium)); back.imagePadding = 10; back.baseForegroundColor = .secondaryLabel
@@ -124,8 +127,11 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let safe = view.bounds.inset(by: view.safeAreaInsets)
+        // The keyboard guide sits on the safe area's foot when no keyboard is up; only a raised
+        // keyboard should shorten the panel, and the rail always runs to the screen's foot
         let keyboard = view.keyboardLayoutGuide.layoutFrame.minY
-        let bottom = min(view.bounds.maxY, keyboard > safe.minY ? keyboard : view.bounds.maxY)
+        let raised = keyboard < view.bounds.maxY - view.safeAreaInsets.bottom - 1
+        let bottom = raised ? keyboard : view.bounds.maxY
         let strip = self.strip
         stripBack.isHidden = strip == nil; railBack.isHidden = strip != nil
         if let strip { stripBack.frame = CGRect(x: strip.axis - 26, y: strip.top + 8, width: 52, height: 52) }
@@ -135,13 +141,17 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
         var y: CGFloat = 12
         if wide {
             // Beside the panel: 256 pt, a hairline on its inner edge
-            rail.frame = CGRect(x: safe.minX, y: safe.minY, width: 256, height: bottom - safe.minY)
+            rail.frame = CGRect(x: safe.minX, y: safe.minY, width: 256, height: view.bounds.maxY - safe.minY)
             if !railBack.isHidden { railBack.frame = CGRect(x: 16, y: 20, width: 224, height: 44); y = railBack.frame.maxY + 20 } else { y = 20 }
             railHeading.frame = CGRect(x: 28, y: y, width: 212, height: 16)
             let sections = railSections.systemLayoutSizeFitting(CGSize(width: 224, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
             railSections.frame = CGRect(x: 16, y: railHeading.frame.maxY + 10, width: 224, height: sections.height)
             railRule.frame = CGRect(x: rail.bounds.width - line, y: 0, width: line, height: rail.bounds.height)
-            table.frame = CGRect(x: rail.frame.maxX, y: safe.minY, width: safe.maxX - rail.frame.maxX, height: bottom - safe.minY)
+            // Centred in the room the rail leaves and capped, as the desktop's panel is, with the
+            // grouped rows inset from its edges
+            let room = safe.maxX - rail.frame.maxX, width = min(room, 1152)
+            table.frame = CGRect(x: rail.frame.maxX + (room - width) / 2, y: safe.minY, width: width, height: bottom - safe.minY)
+            table.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 40, bottom: 0, trailing: 40)
         } else {
             // Above the panel, as the desktop stacks it below its md breakpoint
             if !railBack.isHidden { railBack.frame = CGRect(x: 4, y: 8, width: safe.width - 8, height: 44); y = railBack.frame.maxY + 6 } else { y = 14 }
@@ -152,6 +162,7 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
             rail.frame = CGRect(x: safe.minX, y: safe.minY, width: safe.width, height: height)
             railRule.frame = CGRect(x: 0, y: height - line, width: rail.bounds.width, height: line)
             table.frame = CGRect(x: safe.minX, y: rail.frame.maxY, width: safe.width, height: max(0, bottom - rail.frame.maxY))
+            table.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20)
         }
     }
     /// The way out names where it leads, as the desktop's does; the section buttons
