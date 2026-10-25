@@ -183,7 +183,16 @@ final class PreludeSettingsTests: XCTestCase {
         NSLayoutConstraint.deactivate(h.content.view.constraints.filter { ($0.firstItem as? UIView) === screen.view || ($0.secondItem as? UIView) === screen.view }); screen.view.translatesAutoresizingMaskIntoConstraints = true
         for width: CGFloat in [320, 1024] {
             screen.view.frame = CGRect(x: 0, y: 0, width: width, height: 900); screen.view.setNeedsLayout(); screen.view.layoutIfNeeded(); capture(screen.view, "Settings production native width \(Int(width))")
-            let table = try XCTUnwrap(screen.view.subviews.compactMap { $0 as? UITableView }.first); XCTAssertGreaterThan(table.bounds.width, width - 100)
+            let table = try XCTUnwrap(screen.view.subviews.compactMap { $0 as? UITableView }.first)
+            // The desktop's rail: beside the panel when wide, above it when narrow
+            let appearance = try XCTUnwrap(find(screen.view, "prelude.settings.section.appearance") as? UIButton)
+            XCTAssertTrue(appearance.accessibilityTraits.contains(.selected)); XCTAssertEqual(appearance.configuration?.title, "Appearance")
+            XCTAssertEqual((find(screen.view, "prelude.settings.back") as? UIButton)?.configuration?.title, "Back to Home")
+            // One line each, even at the narrowest width
+            let style = try XCTUnwrap(find(screen.view, "prelude.settings.section.diagram-style") as? UIButton)
+            XCTAssertEqual(style.bounds.height, appearance.bounds.height, accuracy: 0.5)
+            if width >= 768 { XCTAssertEqual(table.frame.minX, 256, accuracy: 1); XCTAssertGreaterThan(table.bounds.width, width - 256 - 100) }
+            else { XCTAssertGreaterThan(table.bounds.width, width - 100); XCTAssertGreaterThan(table.frame.minY, appearance.convert(appearance.bounds, to: screen.view).maxY) }
         }
         h.content.setOverrideTraitCollection(UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge), forChild: screen)
         screen.view.frame = CGRect(x: 0, y: 0, width: 320, height: 900); screen.view.setNeedsLayout(); screen.view.layoutIfNeeded(); capture(screen.view, "Settings compact accessibility text")

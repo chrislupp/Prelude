@@ -57,7 +57,15 @@ final class SettingsPreviewCell: UITableViewCell {
 final class PreludeSettingsController: UIViewController, UITableViewDataSource, UITableViewDelegate {
     private(set) var state: SettingsState
     var send: (([String: Any], @escaping (SettingsResult?) -> Void) -> Void)?
-    private let bar = UINavigationBar(), table = UITableView(frame: .zero, style: .insetGrouped)
+    private let table = UITableView(frame: .zero, style: .insetGrouped)
+    /// The desktop's rail: the way out, the page's name, and its sections. Beside
+    /// the panel on a wide screen, above it on a narrow one, as the desktop's is.
+    private let rail = UIView(), railBack = UIButton(type: .system), railHeading = UILabel(), railSections = UIStackView(), railRule = UIView()
+    /// Beside the Duo's strip the way out is a round button at the strip's head,
+    /// where the editor's toolbar and Home's actions start.
+    private let stripBack = UIButton(type: .system)
+    private var sectionButtons: [String: UIButton] = [:]
+    private static let sections = [("appearance", "Appearance"), ("diagram-style", "Diagram Style"), ("updates", "Updates")]
     private struct Row { let id: String; let section: String; let cell: UITableViewCell; let action: (() -> Void)? }
     private var rows: [[Row]] = [], cells: [String: UITableViewCell] = [:]
     private var previewRevision: Double = -1, requested = Set<String>()
@@ -67,13 +75,105 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func viewDidLoad() {
         super.viewDidLoad(); view.backgroundColor = .systemGroupedBackground
-        bar.translatesAutoresizingMaskIntoConstraints = false; table.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(bar); view.addSubview(table)
-        NSLayoutConstraint.activate([bar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), bar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor), bar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor), table.topAnchor.constraint(equalTo: bar.bottomAnchor), table.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor), table.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor), table.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor)])
+        view.addSubview(table); view.addSubview(rail); view.addSubview(stripBack)
+        for part in [railBack, railHeading, railSections, railRule] as [UIView] { rail.addSubview(part) }
+        var back = UIButton.Configuration.plain(); back.image = UIImage(systemName: "arrow.backward", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .medium)); back.imagePadding = 10; back.baseForegroundColor = .secondaryLabel
+        back.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { var a = $0; a.font = .preferredFont(forTextStyle: .subheadline); return a }
+        back.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
+        railBack.configuration = back; railBack.contentHorizontalAlignment = .leading; railBack.accessibilityIdentifier = "prelude.settings.back"
+        railBack.addAction(UIAction { [weak self] _ in self?.back() }, for: .touchUpInside)
+        railHeading.text = "SETTINGS"; railHeading.font = .monospacedSystemFont(ofSize: 10, weight: .medium); railHeading.textColor = .secondaryLabel; railHeading.accessibilityTraits = .header
+        railSections.spacing = 4; railRule.backgroundColor = .separator
+        for (id, title) in Self.sections {
+            let b = UIButton(type: .system); b.accessibilityIdentifier = "prelude.settings.section." + id; b.contentHorizontalAlignment = .leading
+            b.addAction(UIAction { [weak self] _ in self?.command(["kind": "select-section", "section": id]) }, for: .touchUpInside)
+            // Each keeps its title on one line: squeezed by the stack, "Diagram Style" wrapped
+            b.setContentHuggingPriority(.required, for: .horizontal); b.setContentCompressionResistancePriority(.required, for: .horizontal)
+            sectionButtons[id] = b; railSections.addArrangedSubview(b); _ = title
+        }
+        var round: UIButton.Configuration
+        if #available(iOS 26.0, *) { round = .clearGlass() } else { round = .gray() }
+        round.cornerStyle = .capsule; round.contentInsets = .zero
+        round.image = UIImage(systemName: "arrow.backward", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular))?.withTintColor(.label, renderingMode: .alwaysOriginal)
+        stripBack.configuration = round; stripBack.isHidden = true; stripBack.accessibilityIdentifier = "prelude.settings.strip-back"
+        stripBack.addAction(UIAction { [weak self] _ in self?.back() }, for: .touchUpInside)
         table.dataSource = self; table.delegate = self; table.keyboardDismissMode = .interactive; table.rowHeight = UITableView.automaticDimension; table.estimatedRowHeight = 60
         rebuild(); reconcileSheet()
     }
     override var keyCommands: [UIKeyCommand]? { [UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(back)), UIKeyCommand(input: ",", modifierFlags: .command, action: #selector(back))] }
+    /// The system strip beside the page, if the system is showing one: its edge and
+    /// how far down its own items reach.
+    private var strip: (right: Bool, top: CGFloat, axis: CGFloat)? {
+        guard #available(iOS 27.1, *) else { return nil }
+        let ltr = view.effectiveUserInterfaceLayoutDirection == .leftToRight
+        let right: Bool
+        switch traitCollection.verticalBarEdge {
+        case .leading: right = !ltr
+        case .trailing: right = ltr
+        default: return nil
+        }
+        let inset = right ? view.safeAreaInsets.right : view.safeAreaInsets.left
+        guard inset >= 52 else { return nil }
+        let column = CGRect(x: right ? view.bounds.maxX - inset : 0, y: 0, width: inset, height: view.bounds.height)
+        let regions = view.reservedRegions(kind: .occlusion).filter { $0.isActive && $0.frame.intersects(column) }
+        let top = regions.filter { $0.frame.midY < view.bounds.midY }.map(\.frame.maxY).max() ?? 0
+        // The status items stand on the camera's axis, not the strip's midpoint
+        let axis = regions.filter { column.contains($0.frame) && $0.frame.width < column.width - 1 }.min { $0.frame.width < $1.frame.width }?.frame.midX ?? column.midX + (right ? -6 : 6)
+        return (right, top, axis)
+    }
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let safe = view.bounds.inset(by: view.safeAreaInsets)
+        let keyboard = view.keyboardLayoutGuide.layoutFrame.minY
+        let bottom = min(view.bounds.maxY, keyboard > safe.minY ? keyboard : view.bounds.maxY)
+        let strip = self.strip
+        stripBack.isHidden = strip == nil; railBack.isHidden = strip != nil
+        if let strip { stripBack.frame = CGRect(x: strip.axis - 26, y: strip.top + 8, width: 52, height: 52) }
+        let wide = safe.width >= 768
+        railSections.axis = wide ? .vertical : .horizontal
+        let line = 1 / max(1, traitCollection.displayScale)
+        var y: CGFloat = 12
+        if wide {
+            // Beside the panel: 256 pt, a hairline on its inner edge
+            rail.frame = CGRect(x: safe.minX, y: safe.minY, width: 256, height: bottom - safe.minY)
+            if !railBack.isHidden { railBack.frame = CGRect(x: 16, y: 20, width: 224, height: 44); y = railBack.frame.maxY + 20 } else { y = 20 }
+            railHeading.frame = CGRect(x: 28, y: y, width: 212, height: 16)
+            let sections = railSections.systemLayoutSizeFitting(CGSize(width: 224, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+            railSections.frame = CGRect(x: 16, y: railHeading.frame.maxY + 10, width: 224, height: sections.height)
+            railRule.frame = CGRect(x: rail.bounds.width - line, y: 0, width: line, height: rail.bounds.height)
+            table.frame = CGRect(x: rail.frame.maxX, y: safe.minY, width: safe.maxX - rail.frame.maxX, height: bottom - safe.minY)
+        } else {
+            // Above the panel, as the desktop stacks it below its md breakpoint
+            if !railBack.isHidden { railBack.frame = CGRect(x: 4, y: 8, width: safe.width - 8, height: 44); y = railBack.frame.maxY + 6 } else { y = 14 }
+            railHeading.frame = CGRect(x: 16, y: y, width: safe.width - 32, height: 16)
+            let sections = railSections.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+            railSections.frame = CGRect(x: 4, y: railHeading.frame.maxY + 8, width: sections.width, height: sections.height)
+            let height = railSections.frame.maxY + 12
+            rail.frame = CGRect(x: safe.minX, y: safe.minY, width: safe.width, height: height)
+            railRule.frame = CGRect(x: 0, y: height - line, width: rail.bounds.width, height: line)
+            table.frame = CGRect(x: safe.minX, y: rail.frame.maxY, width: safe.width, height: max(0, bottom - rail.frame.maxY))
+        }
+    }
+    /// The way out names where it leads, as the desktop's does; the section buttons
+    /// take the desktop's accent highlight for the current one.
+    private func updateRail() {
+        let toDiagram = state.navigation.origin == "/diagram"
+        railBack.configuration?.title = toDiagram ? "Back to Diagram" : "Back to Home"
+        railBack.accessibilityLabel = railBack.configuration?.title
+        stripBack.accessibilityLabel = toDiagram ? "Back to Diagram" : "Back to Home"
+        let accent = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0x2c / 255, green: 0xc8 / 255, blue: 0xc0 / 255, alpha: 1) : UIColor(red: 0, green: 0x9a / 255, blue: 0x92 / 255, alpha: 1) }
+        for (id, title) in Self.sections {
+            guard let b = sectionButtons[id] else { continue }
+            let current = state.section == id
+            var c = UIButton.Configuration.plain(); c.title = title; c.baseForegroundColor = current ? accent : .secondaryLabel
+            c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { var a = $0; a.font = UIFont.systemFont(ofSize: UIFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: current ? .medium : .regular); return a }
+            c.background.backgroundColor = current ? UIColor(red: 0, green: 0xb2 / 255, blue: 0xa9 / 255, alpha: 0.1) : .clear; c.background.cornerRadius = 8
+            c.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12); c.titleLineBreakMode = .byClipping
+            b.configuration = c; b.accessibilityLabel = title
+            if current { b.accessibilityTraits.insert(.selected) } else { b.accessibilityTraits.remove(.selected) }
+        }
+        view.setNeedsLayout()
+    }
     @objc private func back() { if let sheet { sheet.cancel() } else { command(["kind": "back"]) } }
     private func command(_ value: [String: Any]) { guard !invalid else { return }; send?(value) { [weak self] result in self?.received(result) } }
     private func received(_ result: SettingsResult?) {
@@ -99,13 +199,10 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
         return cell
     }
     private func rebuild() {
-        let item = UINavigationItem(title: "Settings"); item.leftBarButtonItem = UIBarButtonItem(title: state.navigation.origin == "/diagram" ? "Diagram" : "Home", style: .plain, target: self, action: #selector(back)); item.leftBarButtonItem?.accessibilityLabel = state.navigation.origin == "/diagram" ? "Back to Diagram" : "Back to Home"; bar.setItems([item], animated: false)
+        updateRail()
         var next: [Row] = []
         func add(_ id: String, _ section: String, _ title: String, _ detail: String? = nil, checked: Bool = false, enabled: Bool = true, action: (() -> Void)? = nil) {
             next.append(Row(id: id, section: section, cell: simple(id, title, detail, checked: checked, enabled: enabled), action: action))
-        }
-        for (id, title) in [("appearance", "Appearance"), ("diagram-style", "Diagram Style"), ("updates", "Updates")] {
-            add("section-" + id, "Settings", title, checked: state.section == id) { [weak self] in self?.command(["kind": "select-section", "section": id]) }
         }
         let blocked = state.modal?.kind == "color"
         if state.section == "appearance" {
