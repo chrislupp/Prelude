@@ -5,11 +5,11 @@ import UIKit
 /// One appearance of the app theme, as the native controls draw it.
 struct PreludeThemeTokens { let mark, fill, onFill, page, surface: UIColor }
 /// The app theme's colors. The web side resolves the chosen theme and sends them
-/// through `PreludeThemePlugin`; until it does, Prelude's own.
+/// through `PreludeThemePlugin`; until it does, the default theme, Ocean.
 enum PreludeTheme {
     static let changed = Notification.Name("PreludeThemeChanged")
-    nonisolated(unsafe) static var light = PreludeThemeTokens(mark: hex(0x009a92), fill: hex(0x00b2a9), onFill: hex(0xffffff), page: hex(0xeef1f5), surface: hex(0xffffff))
-    nonisolated(unsafe) static var dark = PreludeThemeTokens(mark: hex(0x2cc8c0), fill: hex(0x00b2a9), onFill: hex(0xffffff), page: hex(0x0b0e14), surface: hex(0x11151d))
+    nonisolated(unsafe) static var light = PreludeThemeTokens(mark: hex(0x17649f), fill: hex(0x2672af), onFill: hex(0xf5f7f8), page: hex(0xf5f7f8), surface: hex(0xffffff))
+    nonisolated(unsafe) static var dark = PreludeThemeTokens(mark: hex(0x85cdff), fill: hex(0x70b9ee), onFill: hex(0x17212b), page: hex(0x17212b), surface: hex(0x1e2834))
     static func tokens(_ traits: UITraitCollection) -> PreludeThemeTokens { traits.userInterfaceStyle == .dark ? dark : light }
     static func hex(_ value: UInt32) -> UIColor { UIColor(red: CGFloat((value >> 16) & 255) / 255, green: CGFloat((value >> 8) & 255) / 255, blue: CGFloat(value & 255) / 255, alpha: 1) }
     /// `#rrggbb`, and nothing else

@@ -3,7 +3,7 @@
 
 import { describe, it, expect } from "vitest";
 import { nativeTheme } from "./preludeTheme";
-import { BUILT_IN_PALETTES, PRELUDE_PALETTE } from "../theme/palette";
+import { BUILT_IN_PALETTES, findPalette } from "../theme/palette";
 import { parseColor, toHex } from "../theme/oklch";
 
 describe("toHex", () => {
@@ -16,17 +16,17 @@ describe("toHex", () => {
 });
 
 describe("nativeTheme", () => {
-  it("hands the native shell Prelude's own colors for each appearance", () => {
-    const theme = nativeTheme(PRELUDE_PALETTE);
-    expect(theme.light).toEqual({ mark: "#009a92", fill: "#00b2a9", onFill: "#ffffff", page: "#eef1f5", surface: "#ffffff" });
-    expect(theme.dark.mark).toBe("#2cc8c0");
-    expect(theme.dark.page).toBe("#0b0e14");
+  // The native shell's built-in default, before the web side reports, is this theme: keep the two in step
+  it("hands the native shell Ocean's colors for each appearance", () => {
+    const theme = nativeTheme(findPalette("ocean"));
+    expect(theme.light).toEqual({ mark: "#17649f", fill: "#2672af", onFill: "#f5f7f8", page: "#f5f7f8", surface: "#ffffff" });
+    expect(theme.dark).toEqual({ mark: "#85cdff", fill: "#70b9ee", onFill: "#17212b", page: "#17212b", surface: "#1e2834" });
   });
   it("converts every built-in palette, OKLCH ones included, to hex", () => {
     for (const palette of BUILT_IN_PALETTES) {
       const theme = nativeTheme(palette);
       for (const tokens of [theme.light, theme.dark]) for (const value of Object.values(tokens)) expect(value).toMatch(/^#[0-9a-f]{6}$/);
     }
-    expect(nativeTheme(BUILT_IN_PALETTES[1]).light.mark).not.toBe(nativeTheme(PRELUDE_PALETTE).light.mark);
+    expect(nativeTheme(BUILT_IN_PALETTES[1]).light.mark).not.toBe(nativeTheme(BUILT_IN_PALETTES[0]).light.mark);
   });
 });

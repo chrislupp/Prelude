@@ -237,7 +237,7 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
             for p in state.appearance.palettes {
                 let tones = p.modes[state.appearance.resolved]
                 let chosen = p.id == state.appearance.paletteId
-                let cell = simple("palette-" + p.id, p.label, p.description, checked: chosen)
+                let cell = simple("palette-" + p.id, p.label, checked: chosen)
                 // Every theme's swatches, then the checkmark beside the chosen one: an accessory
                 // view replaces the checkmark, so the mark has to be part of it
                 let swatches = UIStackView(); swatches.spacing = 3; swatches.alignment = .center
@@ -246,7 +246,7 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
                 mark.contentMode = .center; mark.widthAnchor.constraint(equalToConstant: 22).isActive = true; mark.accessibilityIdentifier = "prelude.settings.theme-check"
                 let accessory = UIStackView(arrangedSubviews: [swatches, mark]); accessory.spacing = 12; accessory.alignment = .center
                 accessory.frame = CGRect(x: 0, y: 0, width: 65 + 12 + 22, height: 28); cell.accessoryView = accessory; cell.accessibilityIdentifier = "prelude.settings.theme." + p.id
-                cell.accessibilityValue = (p.id == state.appearance.paletteId ? "Selected. " : "") + p.description
+                cell.accessibilityValue = p.id == state.appearance.paletteId ? "Selected" : nil
                 next.append(Row(id: "palette-" + p.id, section: "Theme", cell: cell, action: { [weak self] in self?.command(["kind": "set-palette", "paletteId": p.id]) }))
             }
             let icon = state.appearance.icon

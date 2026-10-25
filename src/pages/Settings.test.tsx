@@ -131,19 +131,21 @@ describe("Settings", () => {
       expect(localStorage.getItem("prelude-theme")).toBe("system");
     });
 
-    it("lists Prelude and the T3 Code themes, with Prelude selected by default", () => {
+    it("lists the T3 Code themes, Ocean first and selected by default, without descriptions", () => {
       renderSettings();
-      for (const id of ["prelude", "t3-chat", "grove", "ocean", "ember", "iris"]) {
+      for (const id of ["ocean", "t3-chat", "grove", "ember", "iris"]) {
         expect(screen.getByTestId(`palette-${id}-btn`)).toBeInTheDocument();
       }
-      expect(screen.getByTestId("palette-prelude-btn")).toHaveAttribute("aria-pressed", "true");
+      expect(screen.queryByTestId("palette-prelude-btn")).toBeNull();
+      expect(screen.getByTestId("palette-ocean-btn")).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByTestId("palette-ocean-btn").textContent).toBe("Ocean");
     });
 
     it("choosing a theme restyles the app and persists the choice", async () => {
       renderSettings();
       await userEvent.click(screen.getByTestId("palette-grove-btn"));
       expect(screen.getByTestId("palette-grove-btn")).toHaveAttribute("aria-pressed", "true");
-      expect(screen.getByTestId("palette-prelude-btn")).toHaveAttribute("aria-pressed", "false");
+      expect(screen.getByTestId("palette-ocean-btn")).toHaveAttribute("aria-pressed", "false");
       expect(document.documentElement.dataset.palette).toBe("grove");
       expect(document.documentElement.style.getPropertyValue("--color-chrome-950")).toBe(
         findPalette("grove").modes.dark.chrome[950],

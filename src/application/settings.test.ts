@@ -70,7 +70,8 @@ describe("Settings command boundary and detached snapshots", () => {
   it("uses the same appearance/preset/reset operations and changes preview revision for theme", async () => {
     const { controller: c, d } = fixture(); const preview = c.getSnapshot().style.preview.revision;
     await c.dispatch({ kind: "set-appearance", mode: "system" });
-    await c.dispatch({ kind: "set-palette", paletteId: "ocean" });
+    // Ocean is the default, so choose another theme for the preview to change
+    await c.dispatch({ kind: "set-palette", paletteId: "grove" });
     await c.dispatch({ kind: "apply-preset", presetId: "user" }); await c.dispatch({ kind: "reset-style" });
     expect(d.theme.setAppearanceMode).toHaveBeenCalledWith("system"); expect(d.style.applyTemplate).toHaveBeenCalledWith("user");
     expect(d.style.resetToBase).toHaveBeenCalledOnce(); expect(c.getSnapshot().style.preview.revision).toBeGreaterThan(preview);

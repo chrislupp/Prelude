@@ -7,8 +7,8 @@ import {
   ACCENT_STEPS,
   BUILT_IN_PALETTES,
   CHROME_STEPS,
-  PRELUDE_PALETTE,
   T3_PALETTES,
+  DEFAULT_PALETTE_ID,
   deriveTokens,
   findPalette,
   paletteCssVariables,
@@ -32,9 +32,11 @@ function lightness(color: string): number {
 const APPEARANCES: Appearance[] = ["light", "dark"];
 
 describe("palette", () => {
-  it("ships Prelude first, then the five T3 Code themes", () => {
-    expect(BUILT_IN_PALETTES[0]).toBe(PRELUDE_PALETTE);
+  it("ships the five T3 Code themes, Ocean first as the default", () => {
     expect(T3_PALETTES.map((p) => p.id)).toEqual(["t3-chat", "grove", "ocean", "ember", "iris"]);
+    expect(BUILT_IN_PALETTES.map((p) => p.id)).toEqual(["ocean", "t3-chat", "grove", "ember", "iris"]);
+    expect(DEFAULT_PALETTE_ID).toBe("ocean");
+    expect(BUILT_IN_PALETTES.some((p) => p.id === "prelude")).toBe(false);
   });
 
   it("every palette defines every token in both appearances", () => {
@@ -151,11 +153,6 @@ describe("palette", () => {
     }
   });
 
-  it("leaves Prelude's white-on-teal glyph alone", () => {
-    expect(PRELUDE_PALETTE.modes.dark.accentForeground).toBe("#ffffff");
-    expect(PRELUDE_PALETTE.modes.light.accentForeground).toBe("#ffffff");
-  });
-
   describe("deriveTokens", () => {
     const keys = {
       canvas: "oklch(0.2 0.02 260)",
@@ -212,24 +209,25 @@ describe("palette", () => {
 
     // The id comes out of localStorage, so it can name a palette this build
     // does not have.
-    it("falls back to Prelude for an unknown, missing, or empty id", () => {
-      for (const id of ["nope", null, undefined, ""]) {
-        expect(findPalette(id)).toBe(PRELUDE_PALETTE);
+    // "prelude" was a theme before it was removed, so an older store can still name it
+    it("falls back to Ocean for an unknown, removed, missing, or empty id", () => {
+      for (const id of ["nope", "prelude", null, undefined, ""]) {
+        expect(findPalette(id).id).toBe("ocean");
       }
     });
   });
 
   describe("paletteCssVariables", () => {
     it("names every variable the way Tailwind's @theme block does", () => {
-      const variables = paletteCssVariables(PRELUDE_PALETTE.modes.dark);
-      expect(variables["--color-chrome-950"]).toBe("#0b0e14");
-      expect(variables["--color-accent-500"]).toBe("#00b2a9");
+      const variables = paletteCssVariables(findPalette("ocean").modes.dark);
+      expect(variables["--color-chrome-950"]).toBe(findPalette("ocean").modes.dark.chrome[950]);
+      expect(variables["--color-accent-500"]).toBe(findPalette("ocean").modes.dark.accent[500]);
       expect(Object.keys(variables)).toHaveLength(CHROME_STEPS.length + ACCENT_STEPS.length);
     });
 
     // A palette that left a variable unset would inherit the previous one.
     it("covers the same variables for every palette", () => {
-      const expected = Object.keys(paletteCssVariables(PRELUDE_PALETTE.modes.dark)).sort();
+      const expected = Object.keys(paletteCssVariables(findPalette("ocean").modes.dark)).sort();
       for (const palette of BUILT_IN_PALETTES) {
         for (const appearance of APPEARANCES) {
           expect(Object.keys(paletteCssVariables(palette.modes[appearance])).sort()).toEqual(expected);
@@ -239,7 +237,8 @@ describe("palette", () => {
   });
 
   it("previews a palette as page, panel, accent", () => {
-    const palette: Palette = PRELUDE_PALETTE;
-    expect(paletteSwatches(palette, "dark")).toEqual(["#0b0e14", "#1a2029", "#00b2a9"]);
+    const palette: Palette = findPalette("ocean");
+    const dark = palette.modes.dark;
+    expect(paletteSwatches(palette, "dark")).toEqual([dark.chrome[950], dark.chrome[800], dark.accent[500]]);
   });
 });

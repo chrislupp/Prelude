@@ -42,7 +42,6 @@ export interface PaletteTokens {
 export interface Palette {
   id: string;
   label: string;
-  description: string;
   /** Both appearances are always present: a palette is a look, not a mode. */
   modes: Record<Appearance, PaletteTokens>;
 }
@@ -207,62 +206,14 @@ export function deriveTokens(appearance: Appearance, keys: KeyColors): PaletteTo
 function derived(
   id: string,
   label: string,
-  description: string,
   keys: Record<Appearance, KeyColors>,
 ): Palette {
   return {
     id,
     label,
-    description,
     modes: { light: deriveTokens("light", keys.light), dark: deriveTokens("dark", keys.dark) },
   };
 }
-
-/**
- * Prelude's own look, kept as the literal values it has always shipped rather
- * than run through the derivation. They are the measurements the ramp
- * constants above were fitted to, so re-deriving them would only introduce a
- * rounding difference in the default palette.
- */
-export const PRELUDE_PALETTE: Palette = {
-  id: "prelude",
-  label: "Prelude",
-  description: "Graphite instrument chrome with partition teal",
-  modes: {
-    dark: {
-      chrome: {
-        950: "#0b0e14",
-        900: "#11151d",
-        800: "#1a2029",
-        700: "#252d39",
-        600: "#333d4d",
-        // Lifted from #5b6878, which read at 3.22:1 on the panel — below AA,
-        // and the step carries the app's smallest type.
-        400: "#738090",
-        300: "#8b97a7",
-        200: "#c2cad4",
-        100: "#e8ecf0",
-      },
-      accent: { 600: "#008f88", 500: "#00b2a9", 400: "#2cc8c0", 300: "#7fdedb" },
-      accentForeground: "#ffffff",
-    },
-    light: {
-      chrome: {
-        950: "#eef1f5",
-        900: "#ffffff",
-        800: "#e6eaf0",
-        700: "#d2d9e2",
-        600: "#b3bdc9",
-        400: "#5e6b7c",
-        300: "#46535f",
-        200: "#2b3542",
-        100: "#131a22",
-      },
-      accent: { 600: "#008f88", 500: "#00b2a9", 400: "#009a92", 300: "#0a7d77" },
-      accentForeground: "#ffffff",
-    },
-  },
-};
 
 /**
  * The five palettes T3 Code ships, carried over by their key colors.
@@ -280,7 +231,7 @@ export const PRELUDE_PALETTE: Palette = {
  * a fill, so `focus` is the matching role.
  */
 export const T3_PALETTES: Palette[] = [
-  derived("t3-chat", "T3 Chat", "Pink on warm mauve, from T3 Code", {
+  derived("t3-chat", "T3 Chat", {
     light: {
       canvas: "oklch(0.982446 0.010114 325.653)",
       text: "oklch(0.325698 0.116116 325.037)",
@@ -292,7 +243,7 @@ export const T3_PALETTES: Palette[] = [
       accent: "oklch(0.591646 0.217985 0.584)",
     },
   }),
-  derived("grove", "Grove", "Deep forest green, from T3 Code", {
+  derived("grove", "Grove", {
     light: {
       canvas: "oklch(0.972369 0.005497 157.15)",
       text: "oklch(0.222003 0.03479 328.979)",
@@ -304,7 +255,7 @@ export const T3_PALETTES: Palette[] = [
       accent: "oklch(0.796228 0.133058 157.319)",
     },
   }),
-  derived("ocean", "Ocean", "Cool marine blue, from T3 Code", {
+  derived("ocean", "Ocean", {
     light: {
       canvas: "oklch(0.974199 0.002856 241.597)",
       text: "oklch(0.222003 0.03479 328.979)",
@@ -316,7 +267,7 @@ export const T3_PALETTES: Palette[] = [
       accent: "oklch(0.758933 0.105833 241.548)",
     },
   }),
-  derived("ember", "Ember", "Warm rust and amber, from T3 Code", {
+  derived("ember", "Ember", {
     light: {
       canvas: "oklch(0.976527 0.002685 60.725)",
       text: "oklch(0.222003 0.03479 328.979)",
@@ -328,7 +279,7 @@ export const T3_PALETTES: Palette[] = [
       accent: "oklch(0.762174 0.124117 52.082)",
     },
   }),
-  derived("iris", "Iris", "Violet on cool slate, from T3 Code", {
+  derived("iris", "Iris", {
     light: {
       canvas: "oklch(0.976531 0.003855 303.226)",
       text: "oklch(0.222003 0.03479 328.979)",
@@ -342,16 +293,22 @@ export const T3_PALETTES: Palette[] = [
   }),
 ];
 
-export const BUILT_IN_PALETTES: Palette[] = [PRELUDE_PALETTE, ...T3_PALETTES];
+/** Ocean is the default, so it leads the picker. */
+export const DEFAULT_PALETTE_ID = "ocean";
 
-export const DEFAULT_PALETTE_ID = PRELUDE_PALETTE.id;
+export const BUILT_IN_PALETTES: Palette[] = [
+  ...T3_PALETTES.filter((palette) => palette.id === DEFAULT_PALETTE_ID),
+  ...T3_PALETTES.filter((palette) => palette.id !== DEFAULT_PALETTE_ID),
+];
+
+const DEFAULT_PALETTE = BUILT_IN_PALETTES[0];
 
 /**
  * Falls back to the default rather than throwing: the id comes from
  * localStorage, so it can name a palette an older or newer build shipped.
  */
 export function findPalette(id: string | null | undefined): Palette {
-  return BUILT_IN_PALETTES.find((palette) => palette.id === id) ?? PRELUDE_PALETTE;
+  return BUILT_IN_PALETTES.find((palette) => palette.id === id) ?? DEFAULT_PALETTE;
 }
 
 /** The custom properties to set on `<html>`, matching Tailwind's `@theme` names. */

@@ -22,22 +22,22 @@
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
-  /* Instrument chrome — graphite shell around the white canvas */
-  --color-chrome-950: #0b0e14;
-  --color-chrome-900: #11151d;
-  --color-chrome-800: #1a2029;
-  --color-chrome-700: #252d39;
-  --color-chrome-600: #333d4d;
-  --color-chrome-400: #738090;
-  --color-chrome-300: #8b97a7;
-  --color-chrome-200: #c2cad4;
-  --color-chrome-100: #e8ecf0;
+  /* The default theme, Ocean, until ThemeContext applies the chosen one: chrome */
+  --color-chrome-950: oklch(0.2426 0.0241 250.57);
+  --color-chrome-900: oklch(0.2734 0.0264 250.57);
+  --color-chrome-800: oklch(0.3179 0.0293 250.57);
+  --color-chrome-700: oklch(0.3689 0.032 250.57);
+  --color-chrome-600: oklch(0.4294 0.0343 250.57);
+  --color-chrome-400: oklch(0.6446 0.0356 250.57);
+  --color-chrome-300: oklch(0.7316 0.0308 250.57);
+  --color-chrome-200: oklch(0.889 0.0193 250.57);
+  --color-chrome-100: oklch(0.9903 0.0084 250.57);
 
-  /* Accent: partition teal from the augmented-N2 palette */
-  --color-accent-600: #008f88;
-  --color-accent-500: #00b2a9;
-  --color-accent-400: #2cc8c0;
-  --color-accent-300: #7fdedb;
+  /* Ocean's accent */
+  --color-accent-600: oklch(0.6589 0.09 241.55);
+  --color-accent-500: oklch(0.7589 0.1058 241.55);
+  --color-accent-400: oklch(0.8203 0.1037 241.55);
+  --color-accent-300: oklch(0.8989 0.0804 241.55);
 
   /* Severity — the Problems panel's errors and warnings. Fixed per appearance
      rather than per palette: red and amber mean the same thing under every
@@ -53,19 +53,21 @@
 /* Light theme: the chrome ramp inverts (950 stays "page background",
    100 stays "strongest text") so every component keeps its classes */
 html.light {
-  --color-chrome-950: #eef1f5;
-  --color-chrome-900: #ffffff;
-  --color-chrome-800: #e6eaf0;
-  --color-chrome-700: #d2d9e2;
-  --color-chrome-600: #b3bdc9;
-  --color-chrome-400: #5e6b7c;
-  --color-chrome-300: #46535f;
-  --color-chrome-200: #2b3542;
-  --color-chrome-100: #131a22;
+  --color-chrome-950: oklch(0.9742 0.0029 241.6);
+  --color-chrome-900: oklch(1 0 241.6);
+  --color-chrome-800: oklch(0.9526 0.0059 241.6);
+  --color-chrome-700: oklch(0.8988 0.0128 241.6);
+  --color-chrome-600: oklch(0.8093 0.0227 241.6);
+  --color-chrome-400: oklch(0.5346 0.0397 241.6);
+  --color-chrome-300: oklch(0.4459 0.041 241.6);
+  --color-chrome-200: oklch(0.3342 0.0395 241.6);
+  --color-chrome-100: oklch(0.222 0.0348 241.6);
 
   /* Pale accent tints don't read on white — darken the text-leaning steps */
-  --color-accent-400: #009a92;
-  --color-accent-300: #0a7d77;
+  --color-accent-600: oklch(0.4367 0.1022 247.01);
+  --color-accent-500: oklch(0.5367 0.1202 247.01);
+  --color-accent-400: oklch(0.4904 0.1178 247.01);
+  --color-accent-300: oklch(0.4332 0.0914 247.01);
 
   /* The same for severity: the dark steps are tints, on white they are text */
   --color-error-500: #dc2626;

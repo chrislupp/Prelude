@@ -14,7 +14,7 @@ export type { SettingsColorField, SettingsNumberField } from "./settingsFields";
 export type SettingsSection = "appearance" | "diagram-style" | "updates";
 export type SettingsMode = "system" | "light" | "dark";
 export interface SettingsPalette {
-  id: string; label: string; description: string;
+  id: string; label: string;
   modes: Record<"light" | "dark", {
     chrome: Record<950 | 900 | 800 | 700 | 600 | 400 | 300 | 200 | 100, string>;
     accent: Record<600 | 500 | 400 | 300, string>; accentForeground: string;

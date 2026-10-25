@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render, screen, act } from "@testing-library/react";
+import { render, screen, act, cleanup } from "@testing-library/react";
 import { ThemeProvider, useTheme } from "./ThemeContext";
 import { findPalette } from "../theme/palette";
 
@@ -68,17 +68,17 @@ describe("ThemeContext", () => {
     vi.unstubAllGlobals();
   });
 
-  it("defaults to dark on the Prelude palette", () => {
+  it("defaults to dark on the Ocean palette", () => {
     renderProbe();
     expect(screen.getByTestId("theme-value").textContent).toBe("dark");
     expect(screen.getByTestId("mode-value").textContent).toBe("dark");
-    expect(screen.getByTestId("palette-value").textContent).toBe("prelude");
+    expect(screen.getByTestId("palette-value").textContent).toBe("ocean");
     expect(root().classList.contains("light")).toBe(false);
   });
 
   it("offers every built-in palette", () => {
     renderProbe();
-    expect(Number(screen.getByTestId("palette-count").textContent)).toBe(6);
+    expect(Number(screen.getByTestId("palette-count").textContent)).toBe(5);
   });
 
   it("loads light theme from localStorage", () => {
@@ -102,13 +102,14 @@ describe("ThemeContext", () => {
   describe("palettes", () => {
     it("applies the palette's tokens as custom properties on <html>", () => {
       renderProbe();
-      const prelude = findPalette("prelude").modes.dark;
-      expect(cssVar("--color-chrome-950")).toBe(prelude.chrome[950]);
-      expect(cssVar("--color-accent-500")).toBe(prelude.accent[500]);
-      expect(root().dataset.palette).toBe("prelude");
+      const ocean = findPalette("ocean").modes.dark;
+      expect(cssVar("--color-chrome-950")).toBe(ocean.chrome[950]);
+      expect(cssVar("--color-accent-500")).toBe(ocean.accent[500]);
+      expect(root().dataset.palette).toBe("ocean");
     });
 
     it("switching palette rewrites the tokens and persists the choice", async () => {
+      localStorage.setItem("prelude-palette", "ember");
       renderProbe();
       await act(async () => screen.getByText("go ocean").click());
       const ocean = findPalette("ocean").modes.dark;
@@ -133,14 +134,18 @@ describe("ThemeContext", () => {
     });
 
     // A stored id can name a palette this build no longer ships.
-    it("falls back to Prelude for an unknown stored palette and rewrites the key", async () => {
-      localStorage.setItem("prelude-palette", "gone");
+    // "prelude" was a theme until it was removed, so a store can still name it
+    it("falls back to Ocean for an unknown or removed stored palette and rewrites the key", async () => {
+      for (const stored of ["gone", "prelude"]) {
+        localStorage.setItem("prelude-palette", stored);
+        renderProbe();
+        expect(screen.getByTestId("palette-value").textContent).toBe("ocean");
+        expect(localStorage.getItem("prelude-palette")).toBe("ocean");
+        cleanup();
+      }
       renderProbe();
-      expect(screen.getByTestId("palette-value").textContent).toBe("prelude");
-      expect(localStorage.getItem("prelude-palette")).toBe("prelude");
-
       await act(async () => screen.getByText("go nowhere").click());
-      expect(screen.getByTestId("palette-value").textContent).toBe("prelude");
+      expect(screen.getByTestId("palette-value").textContent).toBe("ocean");
     });
   });
 

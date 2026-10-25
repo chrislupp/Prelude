@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
+- Ocean is the default theme, on every platform, and the Prelude theme is gone. Anyone who had chosen Prelude moves to Ocean. The theme picker shows each theme's name and swatches without a description line.
 - The editor no longer shows instructional hints. The selection and process bars appear only once something is selected or a step is drafted, and connection mode shows no bar, on desktop, web, iOS, and iPadOS alike.
 - Complete native iOS/iPadOS presentation with diagram type management, Home recent/recovery previews and errors, crash/reload screens, and native canvas action menus; retain the React/D3 diagram and desktop/browser UI.
 
