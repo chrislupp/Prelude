@@ -248,6 +248,8 @@ export interface PlatformBridge {
   /** Library root overlay capability; active acknowledgement alone replaces its DOM. */
   mountLibrary?: MountNativeLibrary;
   mountHomeShelf?: import("./preludeHomeShelfContract").MountNativeHomeShelf;
+  /** Hands the app theme's colors to a native shell whose controls draw their own. */
+  applyTheme?: (theme: import("./preludeTheme").NativeTheme) => Promise<void>;
   mountTypes?: import("./preludeTypesContract").MountNativeTypes;
   mountEditor?: import("./preludeEditorContract").MountNativeEditor;
   mountEditorForms?: import("./preludeEditorFormsContract").MountNativeEditorForms;

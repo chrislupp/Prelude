@@ -167,6 +167,9 @@ export const canMountTypes = (): boolean => typeof getPlatform().mountTypes === 
 export const mountTypes: import("../platform/preludeTypesContract").MountNativeTypes =
   (state, callbacks) => getPlatform().mountTypes?.(state, callbacks) ?? Promise.resolve(null);
 
+/** Tells a native shell the theme's colors; a no-op wherever the renderer draws every control. */
+export const applyNativeTheme = (theme: import("../platform/preludeTheme").NativeTheme): Promise<void> =>
+  getPlatform().applyTheme?.(theme) ?? Promise.resolve();
 export const canMountHomeShelf = (): boolean => typeof getPlatform().mountHomeShelf === "function";
 export const mountHomeShelf: import("../platform/preludeHomeShelfContract").MountNativeHomeShelf =
   (state, callbacks) => getPlatform().mountHomeShelf?.(state, callbacks) ?? Promise.resolve(null);

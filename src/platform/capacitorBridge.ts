@@ -12,6 +12,7 @@ import { DEFAULT_UPDATE_SETTINGS, createInitialUpdateState } from "../../electro
 import { PreludeAppIcon } from "./preludeAppIcon";
 import { PreludeMenu } from "./preludeMenu";
 import { PreludeBars } from "./preludeBars";
+import { PreludeTheme } from "./preludeTheme";
 import { createLibraryTransport } from "./preludeLibrary";
 import { createHomeControlsTransport } from "./preludeHomeControls";
 import { PreludeFiles, decodeBookmark, encodeBookmark, isBookmark } from "./preludeFiles";
@@ -239,6 +240,7 @@ export function createCapacitorBridge(): PlatformBridge {
     mountEditor: createEditorTransport(),
     mountTypes: createTypesTransport(),
     mountHomeShelf: createHomeShelfTransport(),
+    applyTheme: (theme) => PreludeTheme.apply(theme),
     mountLibrary: createLibraryTransport(),
 
     // Drawn natively; a failure leaves the system's own menus, which is a

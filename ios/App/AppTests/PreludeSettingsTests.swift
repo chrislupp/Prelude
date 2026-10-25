@@ -24,6 +24,33 @@ final class PreludeSettingsTests: XCTestCase {
         XCTAssertFalse(SettingsWire.command(["kind": "back", "route": "/"])); XCTAssertFalse(SettingsWire.png("https://example.com/a.png")); XCTAssertFalse(SettingsWire.png(Data("<svg/>".utf8).base64EncodedString()))
         XCTAssertTrue(SettingsWire.result((f["complete"] as! [String: Any])["result"]!))
     }
+    func testThemeRowsShowEveryThemesSwatchesAndMarkTheChosenOne() throws {
+        let state = try SettingsWire.decode(SettingsState.self, try rawState())
+        let screen = PreludeSettingsController(state: state); screen.loadViewIfNeeded()
+        screen.view.frame = CGRect(x: 0, y: 0, width: 1024, height: 900); screen.view.layoutIfNeeded()
+        defer { screen.invalidate() }
+        let table = try XCTUnwrap(screen.view.subviews.compactMap { $0 as? UITableView }.first)
+        var titles: [String] = []
+        for section in 0..<table.numberOfSections { titles.append(table.dataSource?.tableView?(table, titleForHeaderInSection: section) ?? "") }
+        XCTAssertTrue(titles.contains("Theme")); XCTAssertFalse(titles.contains("Palette"))
+        let themeSection = try XCTUnwrap(titles.firstIndex(of: "Theme"))
+        XCTAssertEqual(table.numberOfRows(inSection: themeSection), state.appearance.palettes.count)
+        for row in 0..<table.numberOfRows(inSection: themeSection) {
+            let cell = try XCTUnwrap(table.dataSource?.tableView(table, cellForRowAt: IndexPath(row: row, section: themeSection)))
+            let id = state.appearance.palettes[row].id
+            // OKLCH themes get swatches as Prelude's hex one does
+            let swatches = try XCTUnwrap((cell.accessoryView as? UIStackView)?.arrangedSubviews.first as? UIStackView)
+            XCTAssertEqual(swatches.arrangedSubviews.count, 4, id); XCTAssertTrue(swatches.arrangedSubviews.allSatisfy { $0.backgroundColor != nil }, id)
+            // The mark keeps its slot when unchosen, so every row's swatches line up
+            XCTAssertEqual(try XCTUnwrap(find(cell.accessoryView!, "prelude.settings.theme-check")).alpha, id == state.appearance.paletteId ? 1 : 0, id)
+            XCTAssertEqual(swatches.arrangedSubviews.last?.bounds.width ?? 14, 14, accuracy: 0.5, id)
+        }
+        // The page and the selection follow the theme the web side sends
+        XCTAssertEqual(screen.view.backgroundColor, EditorAppearance.page)
+        XCTAssertNotNil(PreludeTheme.parse("#00b2a9")); XCTAssertNil(PreludeTheme.parse("oklch(0.5 0.1 200)")); XCTAssertNil(PreludeTheme.parse("#00b2a"))
+        let red = try XCTUnwrap(settingsDisplayColor("oklch(0.628 0.2577 29.23)")); var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        red.getRed(&r, green: &g, blue: &b, alpha: &a); XCTAssertEqual(r, 1, accuracy: 0.02); XCTAssertEqual(g, 0, accuracy: 0.02); XCTAssertEqual(b, 0, accuracy: 0.02)
+    }
     func testOwnerRevisionPendingRequestsAndStalePreview() throws {
         let f = try fixture(), m = PreludeSettingsModel(); var activation = f["activate"] as! [String: Any]
         try m.apply(SettingsMutation(activation), activation: true); XCTAssertThrowsError(try m.apply(SettingsMutation(activation), activation: false))

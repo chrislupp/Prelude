@@ -2,6 +2,23 @@
 // Copyright 2026 Christopher Lupp
 import UIKit
 
+/// One appearance of the app theme, as the native controls draw it.
+struct PreludeThemeTokens { let mark, fill, onFill, page, surface: UIColor }
+/// The app theme's colors. The web side resolves the chosen theme and sends them
+/// through `PreludeThemePlugin`; until it does, Prelude's own.
+enum PreludeTheme {
+    static let changed = Notification.Name("PreludeThemeChanged")
+    nonisolated(unsafe) static var light = PreludeThemeTokens(mark: hex(0x009a92), fill: hex(0x00b2a9), onFill: hex(0xffffff), page: hex(0xeef1f5), surface: hex(0xffffff))
+    nonisolated(unsafe) static var dark = PreludeThemeTokens(mark: hex(0x2cc8c0), fill: hex(0x00b2a9), onFill: hex(0xffffff), page: hex(0x0b0e14), surface: hex(0x11151d))
+    static func tokens(_ traits: UITraitCollection) -> PreludeThemeTokens { traits.userInterfaceStyle == .dark ? dark : light }
+    static func hex(_ value: UInt32) -> UIColor { UIColor(red: CGFloat((value >> 16) & 255) / 255, green: CGFloat((value >> 8) & 255) / 255, blue: CGFloat(value & 255) / 255, alpha: 1) }
+    /// `#rrggbb`, and nothing else
+    static func parse(_ text: String) -> UIColor? {
+        guard text.count == 7, text.first == "#", let value = UInt32(text.dropFirst(), radix: 16) else { return nil }
+        return hex(value)
+    }
+}
+
 /// Presentation styling only; shared by the existing diagram controls and forms.
 @MainActor enum EditorAppearance {
     /// Panels that carry text — Views, export, notices — keep the regular glass,
@@ -33,10 +50,15 @@ import UIKit
     /// Prelude's partition teal: the desktop's `accent-400` for selected symbols
     /// and marks, and `accent-500` behind the primary action where glass is
     /// unavailable.
-    static let accent = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0x2c / 255, green: 0xc8 / 255, blue: 0xc0 / 255, alpha: 1) : UIColor(red: 0, green: 0x9a / 255, blue: 0x92 / 255, alpha: 1) }
-    static let accentFill = UIColor(red: 0, green: 0xb2 / 255, blue: 0xa9 / 255, alpha: 1)
+    static let accent = UIColor { PreludeTheme.tokens($0).mark }
+    static let accentFill = UIColor { PreludeTheme.tokens($0).fill }
+    /// The desktop's `accent-500/10` behind a current choice in a list
+    static let accentWash = UIColor { PreludeTheme.tokens($0).fill.withAlphaComponent(0.1) }
+    /// The theme's page and the cards on it: the desktop's chrome 950 and 900
+    static let page = UIColor { PreludeTheme.tokens($0).page }
+    static let surface = UIColor { PreludeTheme.tokens($0).surface }
     /// Dark text on the teal fill, as the desktop draws it: white reads poorly there.
-    static let onAccent = UIColor(red: 0x0b / 255, green: 0x0e / 255, blue: 0x14 / 255, alpha: 1)
+    static let onAccent = UIColor { PreludeTheme.tokens($0).onFill }
     /// The neutral highlight under a selected control. Selection is carried by
     /// the tinted symbol, as in the system's tab bars; Liquid Glass reserves a
     /// coloured background for the one primary action in view.
@@ -146,6 +168,10 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     override func viewDidLoad() {
         super.viewDidLoad()
         view.tintColor = EditorAppearance.accent
+        NotificationCenter.default.addObserver(forName: PreludeTheme.changed, object: nil, queue: .main) { [weak self] _ in
+            // The colors are dynamic but read the theme when drawn: re-tint and rebuild so they draw again
+            MainActor.assumeIsolated { guard let self, self.isViewLoaded else { return }; self.view.tintColor = nil; self.view.tintColor = EditorAppearance.accent; self.rebuild() }
+        }
         leaders.fillColor = UIColor.clear.cgColor; leaders.strokeColor = UIColor.secondaryLabel.cgColor; leaders.lineWidth = 1; leaders.lineDashPattern = [3, 3]; view.layer.addSublayer(leaders)
         for (background, stack) in [(palette, paletteStack), (secondaryPalette, secondaryStack), (zoomBar, zoomStack)] {
             EditorAppearance.shape(background, radius: 26, capsule: true)

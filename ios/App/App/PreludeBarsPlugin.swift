@@ -2,6 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import Foundation
+import UIKit
 import Capacitor
 
 /// Where the system puts its vertical bar, so the renderer can put its own
@@ -36,5 +37,33 @@ public class PreludeBarsPlugin: CAPPlugin, CAPBridgedPlugin {
         if NSDictionary(dictionary: next).isEqual(to: layout) { return }
         layout = next
         notifyListeners("layout", data: next)
+    }
+}
+
+/// Takes the app theme's colors from the web side, which resolves the chosen
+/// theme, so the native controls draw with it as the desktop's do. Both
+/// appearances arrive together; each value must be `#rrggbb`.
+@objc(PreludeThemePlugin)
+public class PreludeThemePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "PreludeThemePlugin"
+    public let jsName = "PreludeTheme"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "apply", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func apply(_ call: CAPPluginCall) {
+        func tokens(_ raw: JSObject?) -> PreludeThemeTokens? {
+            guard let raw, raw.count == 5,
+                  let mark = (raw["mark"] as? String).flatMap(PreludeTheme.parse), let fill = (raw["fill"] as? String).flatMap(PreludeTheme.parse),
+                  let onFill = (raw["onFill"] as? String).flatMap(PreludeTheme.parse), let page = (raw["page"] as? String).flatMap(PreludeTheme.parse),
+                  let surface = (raw["surface"] as? String).flatMap(PreludeTheme.parse) else { return nil }
+            return PreludeThemeTokens(mark: mark, fill: fill, onFill: onFill, page: page, surface: surface)
+        }
+        guard let light = tokens(call.getObject("light")), let dark = tokens(call.getObject("dark")) else { call.reject("Invalid theme"); return }
+        DispatchQueue.main.async {
+            PreludeTheme.light = light; PreludeTheme.dark = dark
+            NotificationCenter.default.post(name: PreludeTheme.changed, object: nil)
+            call.resolve()
+        }
     }
 }

@@ -6,8 +6,19 @@ private let settingsNumberLabels = ["minWidth": "Minimum width", "maxWidth": "Ma
 private let settingsColorLabels = ["explicit": "Explicit discipline", "implicit": "Implicit discipline", "group": "Group", "partition": "Partition", "driver": "Driver", "solver": "Solver", "datablock": "Datablock", "boundary": "Container boundary", "connection": "Connection line", "coupling": "Coupling point", "process": "Process line"]
 /// Interprets display-only snapshot colors. All editing/conversion remains in TS.
 func settingsDisplayColor(_ text: String) -> UIColor? {
-    guard text.count == 7, text.first == "#", let value = UInt32(text.dropFirst(), radix: 16) else { return nil }
-    return UIColor(red: CGFloat((value >> 16) & 255) / 255, green: CGFloat((value >> 8) & 255) / 255, blue: CGFloat(value & 255) / 255, alpha: 1)
+    if text.count == 7, text.first == "#", let value = UInt32(text.dropFirst(), radix: 16) {
+        return UIColor(red: CGFloat((value >> 16) & 255) / 255, green: CGFloat((value >> 8) & 255) / 255, blue: CGFloat(value & 255) / 255, alpha: 1)
+    }
+    // Most themes write `oklch(L C H)`: drawn through OKLab to sRGB, for display only
+    let parts = text.trimmingCharacters(in: .whitespaces)
+    guard parts.hasPrefix("oklch("), parts.hasSuffix(")") else { return nil }
+    let numbers = parts.dropFirst(6).dropLast().split(separator: " ").compactMap { Double($0) }
+    guard numbers.count == 3 else { return nil }
+    let (l, c, h) = (numbers[0], numbers[1], numbers[2] * .pi / 180), a = c * cos(h), b = c * sin(h)
+    let lc = pow(l + 0.3963377774 * a + 0.2158037573 * b, 3), mc = pow(l - 0.1055613458 * a - 0.0638541728 * b, 3), sc = pow(l - 0.0894841775 * a - 1.291485548 * b, 3)
+    let linear = [4.0767416621 * lc - 3.3077115913 * mc + 0.2309699292 * sc, -1.2684380046 * lc + 2.6097574011 * mc - 0.3413193965 * sc, -0.0041960863 * lc - 0.7034186147 * mc + 1.707614701 * sc]
+    let rgb = linear.map { x -> CGFloat in let x = min(max(x, 0), 1); return CGFloat(x <= 0.0031308 ? 12.92 * x : 1.055 * pow(x, 1 / 2.4) - 0.055) }
+    return UIColor(red: rgb[0], green: rgb[1], blue: rgb[2], alpha: 1)
 }
 
 final class SettingsFieldCell: UITableViewCell {
@@ -76,7 +87,10 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
     override func viewDidLoad() {
         super.viewDidLoad(); view.backgroundColor = .systemGroupedBackground
         // Prelude's accent, as the desktop's controls take it: checkmarks and switches included
-        view.tintColor = EditorAppearance.accent
+        view.tintColor = EditorAppearance.accent; view.backgroundColor = EditorAppearance.page; table.backgroundColor = .clear
+        NotificationCenter.default.addObserver(forName: PreludeTheme.changed, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { guard let self, self.isViewLoaded else { return }; self.view.tintColor = nil; self.view.tintColor = EditorAppearance.accent; self.rebuild(); self.table.reloadData() }
+        }
         table.preservesSuperviewLayoutMargins = false; table.insetsLayoutMarginsFromSafeArea = false
         view.addSubview(table); view.addSubview(rail); view.addSubview(stripBack)
         for part in [railBack, railHeading, railSections, railRule] as [UIView] { rail.addSubview(part) }
@@ -172,13 +186,15 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
         railBack.configuration?.title = toDiagram ? "Back to Diagram" : "Back to Home"
         railBack.accessibilityLabel = railBack.configuration?.title
         stripBack.accessibilityLabel = toDiagram ? "Back to Diagram" : "Back to Home"
-        let accent = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0x2c / 255, green: 0xc8 / 255, blue: 0xc0 / 255, alpha: 1) : UIColor(red: 0, green: 0x9a / 255, blue: 0x92 / 255, alpha: 1) }
+        let accent = EditorAppearance.accent
         for (id, title) in Self.sections {
             guard let b = sectionButtons[id] else { continue }
             let current = state.section == id
-            var c = UIButton.Configuration.plain(); c.title = title; c.baseForegroundColor = current ? accent : .secondaryLabel
+            // Resolved now: a theme change rebuilds this, and the button would otherwise keep the
+            // color it resolved first
+            var c = UIButton.Configuration.plain(); c.title = title; c.baseForegroundColor = current ? accent.resolvedColor(with: traitCollection) : .secondaryLabel
             c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { var a = $0; a.font = UIFont.systemFont(ofSize: UIFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: current ? .medium : .regular); return a }
-            c.background.backgroundColor = current ? UIColor(red: 0, green: 0xb2 / 255, blue: 0xa9 / 255, alpha: 0.1) : .clear; c.background.cornerRadius = 8
+            c.background.backgroundColor = current ? EditorAppearance.accentWash : .clear; c.background.cornerRadius = 8
             c.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12); c.titleLineBreakMode = .byClipping
             b.configuration = c; b.accessibilityLabel = title
             if current { b.accessibilityTraits.insert(.selected) } else { b.accessibilityTraits.remove(.selected) }
@@ -220,12 +236,18 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
             for mode in ["system", "light", "dark"] { add("mode-" + mode, "Appearance", mode.capitalized, checked: state.appearance.mode == mode, enabled: !blocked) { [weak self] in self?.command(["kind": "set-appearance", "mode": mode]) } }
             for p in state.appearance.palettes {
                 let tones = p.modes[state.appearance.resolved]
-                let cell = simple("palette-" + p.id, p.label, p.description, checked: p.id == state.appearance.paletteId)
-                let swatches = UIStackView(); swatches.spacing = 3
-                for color in [tones?.chrome["950"], tones?.chrome["800"], tones?.accent["500"], tones?.accent["300"]].compactMap({ $0 }) { let swatch = UIView(); swatch.backgroundColor = settingsDisplayColor(color); swatch.widthAnchor.constraint(equalToConstant: 14).isActive = true; swatch.heightAnchor.constraint(equalToConstant: 28).isActive = true; swatch.layer.cornerRadius = 3; swatches.addArrangedSubview(swatch) }
-                swatches.frame = CGRect(x: 0, y: 0, width: 65, height: 28); cell.accessoryView = swatches
+                let chosen = p.id == state.appearance.paletteId
+                let cell = simple("palette-" + p.id, p.label, p.description, checked: chosen)
+                // Every theme's swatches, then the checkmark beside the chosen one: an accessory
+                // view replaces the checkmark, so the mark has to be part of it
+                let swatches = UIStackView(); swatches.spacing = 3; swatches.alignment = .center
+                for color in [tones?.chrome["950"], tones?.chrome["800"], tones?.accent["500"], tones?.accent["300"]].compactMap({ $0 }) { let swatch = UIView(); swatch.backgroundColor = settingsDisplayColor(color); swatch.layer.borderWidth = 1 / UIScreen.main.scale; swatch.layer.borderColor = UIColor.separator.cgColor; swatch.widthAnchor.constraint(equalToConstant: 14).isActive = true; swatch.heightAnchor.constraint(equalToConstant: 28).isActive = true; swatch.layer.cornerRadius = 3; swatches.addArrangedSubview(swatch) }
+                let mark = UIImageView(image: UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))); mark.tintColor = EditorAppearance.accent; mark.alpha = chosen ? 1 : 0
+                mark.contentMode = .center; mark.widthAnchor.constraint(equalToConstant: 22).isActive = true; mark.accessibilityIdentifier = "prelude.settings.theme-check"
+                let accessory = UIStackView(arrangedSubviews: [swatches, mark]); accessory.spacing = 12; accessory.alignment = .center
+                accessory.frame = CGRect(x: 0, y: 0, width: 65 + 12 + 22, height: 28); cell.accessoryView = accessory; cell.accessibilityIdentifier = "prelude.settings.theme." + p.id
                 cell.accessibilityValue = (p.id == state.appearance.paletteId ? "Selected. " : "") + p.description
-                next.append(Row(id: "palette-" + p.id, section: "Palette", cell: cell, action: { [weak self] in self?.command(["kind": "set-palette", "paletteId": p.id]) }))
+                next.append(Row(id: "palette-" + p.id, section: "Theme", cell: cell, action: { [weak self] in self?.command(["kind": "set-palette", "paletteId": p.id]) }))
             }
             let icon = state.appearance.icon
             if icon.capability != "none" {
@@ -325,7 +347,9 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
     func numberOfSections(in tableView: UITableView) -> Int { rows.count }
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows[section].count }
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { rows[section].first?.section }
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell { rows[indexPath.section][indexPath.row].cell }
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = rows[indexPath.section][indexPath.row].cell; cell.backgroundColor = EditorAppearance.surface; return cell
+    }
     func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) { requestPreview(rows[indexPath.section][indexPath.row].id) }
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) { tableView.deselectRow(at: indexPath, animated: true); rows[indexPath.section][indexPath.row].action?() }
 }

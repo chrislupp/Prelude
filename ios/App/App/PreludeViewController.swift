@@ -69,6 +69,7 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
         bridge?.registerPluginInstance(PreludeAppIconPlugin())
         bridge?.registerPluginInstance(menuPlugin)
         bridge?.registerPluginInstance(barsPlugin)
+        bridge?.registerPluginInstance(PreludeThemePlugin())
         homeControlsPlugin.attach(to: self)
         bridge?.registerPluginInstance(homeControlsPlugin)
         libraryPlugin.attach(to: self)

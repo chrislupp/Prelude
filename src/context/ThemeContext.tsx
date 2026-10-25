@@ -3,6 +3,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { applyNativeTheme } from "../utils/desktop";
+import { nativeTheme } from "../platform/preludeTheme";
 import {
   BUILT_IN_PALETTES,
   DEFAULT_PALETTE_ID,
@@ -127,6 +129,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     writeStored(PALETTE_STORAGE_KEY, paletteId);
   }, [paletteId]);
+
+  // A native shell draws its own controls; they take the theme from here, both
+  // appearances at once so a light/dark switch needs no second message.
+  useEffect(() => {
+    void applyNativeTheme(nativeTheme(palette)).catch(() => {});
+  }, [palette]);
 
   const current = useRef({ appearanceMode, theme, paletteId });
   current.current = { appearanceMode, theme, paletteId };

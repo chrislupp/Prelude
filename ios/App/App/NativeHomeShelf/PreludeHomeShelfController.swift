@@ -30,7 +30,10 @@ final class PreludeHomeShelfController: UIViewController, UICollectionViewDataSo
     private static let tileMinimum: CGFloat = 220, tileGap: CGFloat = 16, gridMaximum: CGFloat = 992, margin: CGFloat = 24
 
     override func viewDidLoad() {
-        super.viewDidLoad(); view.backgroundColor = .systemGroupedBackground
+        super.viewDidLoad(); view.backgroundColor = EditorAppearance.page; view.tintColor = EditorAppearance.accent
+        NotificationCenter.default.addObserver(forName: PreludeTheme.changed, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { guard let self, self.isViewLoaded else { return }; self.view.tintColor = nil; self.view.tintColor = EditorAppearance.accent; self.grid.reloadData() }
+        }
         grid.translatesAutoresizingMaskIntoConstraints = false; grid.backgroundColor = .clear; view.addSubview(grid)
         let safe = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([grid.leadingAnchor.constraint(equalTo: safe.leadingAnchor), grid.trailingAnchor.constraint(equalTo: safe.trailingAnchor), grid.topAnchor.constraint(equalTo: safe.topAnchor), grid.bottomAnchor.constraint(equalTo: safe.bottomAnchor)])
@@ -131,6 +134,7 @@ final class PreludeHomeShelfController: UIViewController, UICollectionViewDataSo
             return tile
         }
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "row", for: indexPath) as! UICollectionViewListCell
+        var surface = UIBackgroundConfiguration.listGroupedCell(); surface.backgroundColor = EditorAppearance.surface; cell.backgroundConfiguration = surface
         var config = cell.defaultContentConfiguration(); config.textProperties.numberOfLines = 0; config.secondaryTextProperties.numberOfLines = 0
         cell.accessories = []; cell.accessibilityHint = nil
         switch section {
@@ -197,7 +201,7 @@ private final class HomeTileCell: UICollectionViewCell {
     private let rule = UIView(), name = UILabel(), detail = UILabel()
     override init(frame: CGRect) {
         super.init(frame: frame)
-        contentView.backgroundColor = .secondarySystemGroupedBackground; contentView.layer.cornerRadius = 16; contentView.layer.cornerCurve = .continuous
+        contentView.backgroundColor = EditorAppearance.surface; contentView.layer.cornerRadius = 16; contentView.layer.cornerCurve = .continuous
         contentView.layer.borderWidth = 1; contentView.layer.borderColor = UIColor.separator.cgColor; contentView.clipsToBounds = true
         preview.contentMode = .scaleAspectFit; preview.backgroundColor = .systemBackground
         placeholder.axis = .vertical; placeholder.alignment = .center; placeholder.spacing = 6
@@ -266,7 +270,7 @@ private final class HomeEmptyCell: UICollectionViewCell {
     }
     private func recolor() {
         let line = UIColor.separator.resolvedColor(with: traitCollection).cgColor; border.strokeColor = line
-        let accent = UIColor(red: 0, green: 0xb2 / 255, blue: 0xa9 / 255, alpha: 1)
+        let accent = EditorAppearance.accentFill.resolvedColor(with: traitCollection)
         for cell in matrix.layer.sublayers ?? [] {
             cell.borderColor = cell.name == "diagonal" ? accent.withAlphaComponent(0.5).cgColor : line
             cell.backgroundColor = cell.name == "diagonal" ? accent.withAlphaComponent(0.2).cgColor : nil
