@@ -933,15 +933,14 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             viewsList.addArrangedSubview(pad); return
         }
         for (index, v) in state.views.enumerated() {
-            let active = state.editor.canvas.activeViewId == v.id
             let number = UILabel(); number.text = index < 9 ? "\(index + 1)" : ""; number.textAlignment = .center
-            number.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular); number.textColor = active ? EditorAppearance.accent : .secondaryLabel
+            number.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular); number.textColor = .secondaryLabel
             number.widthAnchor.constraint(equalToConstant: 18).isActive = true
             let name = UIButton(type: .system); var c = UIButton.Configuration.plain(); c.title = v.name; c.baseForegroundColor = .label
             c.titleLineBreakMode = .byTruncatingTail; c.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4)
             c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { var a = $0; a.font = .preferredFont(forTextStyle: .subheadline); return a }
             name.configuration = c; name.contentHorizontalAlignment = .leading; name.isEnabled = enabled
-            name.accessibilityLabel = "Go to \(v.name)"; name.accessibilityIdentifier = "native-editor-view-\(index)"; if active { name.accessibilityTraits.insert(.selected) }
+            name.accessibilityLabel = "Go to \(v.name)"; name.accessibilityIdentifier = "native-editor-view-\(index)"
             name.setContentHuggingPriority(.defaultLow, for: .horizontal); name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             name.addAction(UIAction { [weak self] _ in self?.perform(["kind": "loadView", "id": v.id]) }, for: .touchUpInside)
             // The desktop shows these on hover; a finger has none, so they stay in view as they do there on touch
@@ -957,8 +956,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             let row = UIStackView(arrangedSubviews: [number, name, update, rename, delete]); row.axis = .horizontal; row.alignment = .center; row.spacing = 0
             row.isLayoutMarginsRelativeArrangement = true; row.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 5)
             row.heightAnchor.constraint(equalToConstant: 44).isActive = true; row.layer.cornerRadius = 10; row.layer.cornerCurve = .continuous
-            // The current view sits under a glass lens, as a selected tab does
-            if active { lensBehind(row, id: "native-editor-view-lens") }
+            // No view is ever marked as current: the camera leaves it as soon as it moves
             viewsList.addArrangedSubview(row)
         }
     }

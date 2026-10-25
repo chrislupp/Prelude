@@ -7,8 +7,6 @@ import { usePointerKind } from "../hooks/usePointerKind";
 
 interface ViewControlsProps {
   views: SavedView[];
-  /** View whose camera the canvas currently shows (highlighted like Freeform's current scene). */
-  activeViewId: string | null;
   /** Captures the current camera + collapse state as a new view immediately. */
   onSave: () => void;
   onLoad: (viewId: string) => void;
@@ -48,7 +46,7 @@ const pillBtn = "rounded-md p-1.5 text-chrome-300 transition-colors hover:bg-chr
  * views. Click a row to glide there, "+" captures the current view instantly,
  * the hover actions recapture/rename/delete, double-click renames.
  */
-export default function ViewControls({ views, activeViewId, onSave, onLoad, onUpdate, onRename, onDelete, zoomLevel = 1, onZoomChange, onResetView, onFitToScreen, open: openProp, onOpenChange, rootRef, pillLeft }: ViewControlsProps) {
+export default function ViewControls({ views, onSave, onLoad, onUpdate, onRename, onDelete, zoomLevel = 1, onZoomChange, onResetView, onFitToScreen, open: openProp, onOpenChange, rootRef, pillLeft }: ViewControlsProps) {
   const [openState, setOpenState] = useState(false);
   // A finger has no hover to reveal a row's actions with, and no reliable
   // double tap to rename by, so on touch the actions stay in view
@@ -126,7 +124,6 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
             )}
             <ul>
               {views.map((view, i) => {
-                const active = view.id === activeViewId;
                 return (
                   <li key={view.id} className="group">
                     {editingId === view.id ? (
@@ -145,17 +142,16 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
                       <button
                         onClick={() => onLoad(view.id)}
                         onDoubleClick={() => startRename(view)}
-                        aria-current={active || undefined}
                         title={`Go to ${view.name}${i < 9 ? ` (${i + 1})` : ""}`}
-                        className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors ${
-                          active ? "bg-accent-500/15" : "hover:bg-chrome-800"
-                        }`}
+                        // No view is ever marked as current: a view is a place to jump to, and the
+                        // camera leaves it the moment it pans, zooms or goes home
+                        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-chrome-800"
                         data-testid={`views-item-${i}`}
                       >
-                        <span className={`w-4 shrink-0 text-center font-mono text-xs ${active ? "text-accent-400" : "text-chrome-400"}`}>
+                        <span className="w-4 shrink-0 text-center font-mono text-xs text-chrome-400">
                           {i < 9 ? i + 1 : ""}
                         </span>
-                        <span className={`min-w-0 flex-1 truncate text-sm ${active ? "text-accent-300" : "text-chrome-100"}`}>{view.name}</span>
+                        <span className="min-w-0 flex-1 truncate text-sm text-chrome-100">{view.name}</span>
                         <span className={`flex shrink-0 items-center gap-0.5 transition-opacity ${touch ? "" : "opacity-0 group-hover:opacity-100"}`}>
                           <span
                             role="button"

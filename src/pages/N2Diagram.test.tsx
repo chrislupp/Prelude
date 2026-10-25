@@ -1200,7 +1200,7 @@ describe("views panel", () => {
     expect(screen.getByText("Collapsed")).toBeInTheDocument();
   });
 
-  it("keeps the flyout open after loading a view and highlights it", async () => {
+  it("keeps the flyout open after loading a view without highlighting it", async () => {
     const { container } = renderDiagramWithData(makeViewData());
     await act(async () => {
       await userEvent.click(screen.getByTestId("views-pill"));
@@ -1209,7 +1209,8 @@ describe("views panel", () => {
       await userEvent.click(screen.getByTestId("views-item-0"));
     });
     expect(screen.getByTestId("views-panel")).toBeInTheDocument();
-    expect(screen.getByTestId("views-item-0")).toHaveAttribute("aria-current");
+    // Loading a view moves the camera but never marks the view as current
+    expect(screen.getByTestId("views-item-0")).not.toHaveAttribute("aria-current");
     // The view's collapse state was applied
     expect(container.querySelector("rect#a")).not.toBeInTheDocument();
   });
@@ -1223,7 +1224,7 @@ describe("views panel", () => {
       await userEvent.click(screen.getByTestId("views-add-btn"));
     });
     expect(screen.getByText("View 2")).toBeInTheDocument();
-    expect(screen.getByTestId("views-item-1")).toHaveAttribute("aria-current");
+    expect(screen.getByTestId("views-item-1")).not.toHaveAttribute("aria-current");
   });
 
   it("a view captures the collapse state it was saved in, expanded or collapsed", async () => {

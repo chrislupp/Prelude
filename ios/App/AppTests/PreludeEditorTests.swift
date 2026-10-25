@@ -304,11 +304,11 @@ import WebKit
         XCTAssertEqual(panel.frame.maxY, round.frame.maxY, accuracy: 0.5)
         XCTAssertEqual(panel.frame.maxX, palette.frame.minX - 10, accuracy: 0.5)
         XCTAssertTrue(round.accessibilityTraits.contains(.selected))
-        // Liquid Glass colour: selection is a neutral highlight with a tinted symbol, never a teal fill
+        // No view is ever marked as current, even the one the camera last jumped to
         let current = try XCTUnwrap(find(panel, "native-editor-view-0") as? UIButton)
-        XCTAssertNotNil(current.superview.flatMap { find($0, "native-editor-view-lens") }); XCTAssertEqual(current.configuration?.baseForegroundColor, .label)
+        XCTAssertNil(current.superview.flatMap { find($0, "native-editor-view-lens") }); XCTAssertFalse(current.accessibilityTraits.contains(.selected))
+        XCTAssertEqual(current.configuration?.baseForegroundColor, .label)
         if #available(iOS 26.0, *) {
-            XCTAssertTrue(current.superview?.subviews.first is UIVisualEffectView)
             XCTAssertTrue((find(controller.view, "native-editor-mode-highlight") as? UIVisualEffectView)?.effect is UIGlassEffect)
             XCTAssertEqual(((palette as? UIVisualEffectView)?.effect as? UIGlassEffect)?.isInteractive, true)
         }

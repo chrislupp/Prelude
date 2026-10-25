@@ -15,7 +15,6 @@ const twoViews: SavedView[] = [
 
 function renderControls(
   views: SavedView[] = twoViews,
-  activeViewId: string | null = null,
   zoom: { zoomLevel?: number } = {},
 ) {
   const handlers = {
@@ -28,7 +27,7 @@ function renderControls(
     onResetView: vi.fn(),
     onFitToScreen: vi.fn(),
   };
-  const utils = render(<ViewControls views={views} activeViewId={activeViewId} {...zoom} {...handlers} />);
+  const utils = render(<ViewControls views={views} {...zoom} {...handlers} />);
   return { ...utils, handlers };
 }
 
@@ -38,7 +37,7 @@ async function openPanel() {
 
 describe("ViewControls zoom", () => {
   it("calls onZoomChange when zoom in/out buttons are clicked", async () => {
-    const { handlers } = renderControls(twoViews, null, { zoomLevel: 1 });
+    const { handlers } = renderControls(twoViews, { zoomLevel: 1 });
     await userEvent.click(screen.getByRole("button", { name: "Zoom in" }));
     expect(handlers.onZoomChange).toHaveBeenCalledWith(1.2);
 
@@ -47,7 +46,7 @@ describe("ViewControls zoom", () => {
   });
 
   it("accepts zoom percentage via text input on Enter", async () => {
-    const { handlers } = renderControls(twoViews, null, { zoomLevel: 1 });
+    const { handlers } = renderControls(twoViews, { zoomLevel: 1 });
     const input = screen.getByRole("textbox", { name: "Zoom percentage" });
     expect(input).toHaveValue("100");
 
@@ -57,7 +56,7 @@ describe("ViewControls zoom", () => {
   });
 
   it("resets invalid text input on Enter", async () => {
-    const { handlers } = renderControls(twoViews, null, { zoomLevel: 1 });
+    const { handlers } = renderControls(twoViews, { zoomLevel: 1 });
     const input = screen.getByRole("textbox", { name: "Zoom percentage" });
 
     await userEvent.clear(input);
@@ -67,7 +66,7 @@ describe("ViewControls zoom", () => {
   });
 
   it("glides home via onResetView when the home-view button is clicked", async () => {
-    const { handlers } = renderControls(twoViews, null, { zoomLevel: 2 });
+    const { handlers } = renderControls(twoViews, { zoomLevel: 2 });
     await userEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
     expect(handlers.onResetView).toHaveBeenCalledOnce();
     expect(handlers.onZoomChange).not.toHaveBeenCalled();
@@ -125,11 +124,13 @@ describe("ViewControls views", () => {
     expect(screen.getByTestId("views-panel")).toBeInTheDocument();
   });
 
-  it("highlights the active view", async () => {
-    renderControls(twoViews, "view_2");
+  it("never marks a view as the current one", async () => {
+    renderControls(twoViews);
     await openPanel();
-    expect(screen.getByTestId("views-item-1")).toHaveAttribute("aria-current");
-    expect(screen.getByTestId("views-item-0")).not.toHaveAttribute("aria-current");
+    for (const id of ["views-item-0", "views-item-1"]) {
+      expect(screen.getByTestId(id)).not.toHaveAttribute("aria-current");
+      expect(screen.getByTestId(id).className).not.toContain("accent");
+    }
   });
 
   it("captures the current view immediately from the add row", async () => {

@@ -2850,7 +2850,6 @@ function EditorCanvas() {
             if (open) setActiveProblemKey(null);
           }}
           views={views}
-          activeViewId={activeViewId}
           onSave={viewCanvas.capture}
           onLoad={(id) => {
             const view = views.find((v) => v.id === id);
