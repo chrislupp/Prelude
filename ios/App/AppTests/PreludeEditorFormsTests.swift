@@ -103,9 +103,9 @@ final class PreludeEditorFormsTests: XCTestCase {
         defer { content.editorPlugin.controllerDidTearDown(); content.editorFormsPlugin.controllerDidTearDown(); content.settingsPlugin.controllerDidTearDown(); content.libraryPlugin.controllerDidTearDown(); content.homeControlsPlugin.controllerDidTearDown(); web.stopLoading(); window.isHidden = true; window.rootViewController = nil }
         try await until("Native Home acknowledged") {
             let ready = (try? await web.evaluateJavaScript("!!document.querySelector('[data-testid=home-root]') && !document.querySelector('button[aria-label=Settings]')")) as? Bool
-            return content.toolbarItems?.first?.primaryAction != nil && ready == true && !web.isLoading
+            return content.homeActionItems.first?.primaryAction != nil && ready == true && !web.isLoading
         }
-        UIButton(type: .system, primaryAction: content.toolbarItems!.first!.primaryAction).sendActions(for: .touchUpInside)
+        UIButton(type: .system, primaryAction: content.homeActionItems.first!.primaryAction).sendActions(for: .touchUpInside)
         try await until("Editor route ready") { (try? await web.evaluateJavaScript("location.hash === '#/diagram' && !!document.querySelector('svg')")) as? Bool == true }
         func openCustom() async throws {
             try await until("Native insertion ready") { content.editorPlugin.controller?.acceptsCommand == true }

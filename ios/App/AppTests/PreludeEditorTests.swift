@@ -388,9 +388,9 @@ import WebKit
         defer { content.editorPlugin.controllerDidTearDown(); content.editorFormsPlugin.controllerDidTearDown(); content.settingsPlugin.controllerDidTearDown(); content.libraryPlugin.controllerDidTearDown(); content.homeControlsPlugin.controllerDidTearDown(); web.stopLoading(); window.isHidden = true; window.rootViewController = nil }
         try await until("Home ready") {
             let ready = (try? await web.evaluateJavaScript("!!document.querySelector('[data-testid=home-root]') && !document.querySelector('button[aria-label=Settings]')")) as? Bool
-            return content.toolbarItems?.first?.primaryAction != nil && ready == true && !web.isLoading
+            return content.homeActionItems.first?.primaryAction != nil && ready == true && !web.isLoading
         }
-        UIButton(type: .system, primaryAction: content.toolbarItems!.first!.primaryAction).sendActions(for: .touchUpInside)
+        UIButton(type: .system, primaryAction: content.homeActionItems.first!.primaryAction).sendActions(for: .touchUpInside)
         try await until("Native editor acknowledged") {
             let hidden = (try? await web.evaluateJavaScript("!document.querySelector('[data-testid=view-controls]') && !!document.querySelector('svg.touch-canvas')")) as? Bool
             return content.editorPlugin.controller != nil && hidden == true
@@ -542,9 +542,9 @@ import WebKit
         defer { content.typesPlugin.controllerDidTearDown(); content.editorPlugin.controllerDidTearDown(); content.editorFormsPlugin.controllerDidTearDown(); content.settingsPlugin.controllerDidTearDown(); content.libraryPlugin.controllerDidTearDown(); content.homeControlsPlugin.controllerDidTearDown(); web.stopLoading(); window.isHidden = true; window.rootViewController = nil }
         try await until("Home ready") {
             let ready = (try? await web.evaluateJavaScript("!!document.querySelector('[data-testid=home-root]') && !document.querySelector('button[aria-label=Settings]')")) as? Bool
-            return content.toolbarItems?.first?.primaryAction != nil && ready == true && !web.isLoading
+            return content.homeActionItems.first?.primaryAction != nil && ready == true && !web.isLoading
         }
-        UIButton(type: .system, primaryAction: content.toolbarItems!.first!.primaryAction).sendActions(for: .touchUpInside)
+        UIButton(type: .system, primaryAction: content.homeActionItems.first!.primaryAction).sendActions(for: .touchUpInside)
         try await until("Editor ready") { content.editorPlugin.controller?.acceptsCommand == true }
         try await Task.sleep(nanoseconds: 200_000_000)
         let editor = try XCTUnwrap(content.editorPlugin.controller)
@@ -590,15 +590,36 @@ import WebKit
         let screen = PreludeHomeShelfController(state: try EditorFormsWire.decode(HomeShelfState.self, crash))
         let window = try show(screen)
         defer { screen.invalidate(); window.isHidden = true; window.rootViewController = nil }
-        let table = try XCTUnwrap(screen.view.subviews.first as? UITableView)
-        XCTAssertEqual(screen.tableView(table, numberOfRowsInSection: 0), 4)
+        let grid = try XCTUnwrap(screen.view.subviews.first as? UICollectionView)
+        XCTAssertEqual(screen.collectionView(grid, numberOfItemsInSection: 0), 4)
         var commands: [[String: Any]] = []; screen.send = { commands.append($0); return "one" }
-        screen.tableView(table, didSelectRowAt: IndexPath(row: 3, section: 0))
+        screen.collectionView(grid, didSelectItemAt: IndexPath(item: 3, section: 0))
         XCTAssertEqual((commands.first?["action"] as? [String: Any])?["kind"] as? String, "saveCopy")
         XCTAssertFalse(model.deactivate(UUID().uuidString)); XCTAssertTrue(model.deactivate(owner))
         XCTAssertThrowsError(try model.apply(HomeShelfMutation(["ownerId": owner, "revision": 1, "state": state]), activation: true))
     }
 
+    func testHomeShelfShowsRecentsAsTilesLikeTheDesktop() throws {
+        let row: (Int) -> [String: Any] = { ["id": "r\($0)", "name": "Diagram \($0).json", "detail": "Documents", "status": "ready", "preview": NSNull()] }
+        let state: [String: Any] = ["surfaceId": "home", "revision": 1, "appearance": "system", "crash": NSNull(), "recent": (0..<4).map(row), "recovery": [], "loading": false, "busy": false, "error": NSNull()]
+        let screen = PreludeHomeShelfController(state: try EditorFormsWire.decode(HomeShelfState.self, state)), window = try show(screen)
+        defer { screen.invalidate(); window.isHidden = true; window.rootViewController = nil }
+        screen.view.frame = CGRect(x: 0, y: 0, width: 900, height: 700); screen.view.layoutIfNeeded()
+        let grid = try XCTUnwrap(screen.view.subviews.first as? UICollectionView); grid.layoutIfNeeded()
+        let tiles = (0..<4).compactMap { grid.cellForItem(at: IndexPath(item: $0, section: 0)) }
+        XCTAssertEqual(tiles.count, 4)
+        // Three to a row at this width, each a 4:3 preview above the name
+        XCTAssertEqual(tiles[0].frame.minY, tiles[2].frame.minY, accuracy: 0.5); XCTAssertGreaterThan(tiles[3].frame.minY, tiles[0].frame.maxY)
+        XCTAssertGreaterThanOrEqual(tiles[0].frame.width, 220); XCTAssertEqual(tiles[0].frame.height, (tiles[0].frame.width * 0.75).rounded() + 54, accuracy: 0.5)
+        XCTAssertEqual(tiles[1].accessibilityLabel, "Diagram 1.json")
+        var commands: [[String: Any]] = []; screen.send = { commands.append($0); return "one" }
+        screen.collectionView(grid, didSelectItemAt: IndexPath(item: 2, section: 0))
+        XCTAssertEqual((commands.first?["action"] as? [String: Any])?["id"] as? String, "r2")
+        // Narrow, one to a row
+        screen.view.frame = CGRect(x: 0, y: 0, width: 360, height: 700); screen.view.layoutIfNeeded(); grid.layoutIfNeeded()
+        let narrow = (0..<2).compactMap { grid.cellForItem(at: IndexPath(item: $0, section: 0)) }
+        XCTAssertGreaterThan(narrow.count, 0); if narrow.count == 2 { XCTAssertGreaterThan(narrow[1].frame.minY, narrow[0].frame.maxY) }
+    }
     func testProductionHomeShelfPreviewMissingFileAndRecovery() async throws {
         let fm = FileManager.default, id = UUID().uuidString.lowercased()
         let library = fm.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("Prelude")

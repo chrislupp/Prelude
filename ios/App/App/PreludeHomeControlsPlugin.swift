@@ -236,10 +236,12 @@ public final class PreludeHomeControlsPlugin: CAPPlugin, CAPBridgedPlugin {
             return item
         }
         barsVisible = true
-        content.setToolbarItems(Array(items.prefix(3)), animated: false)
+        // The desktop's rail: New, Open and Library at the top, Settings at the foot. On the
+        // Duo these bars are the head and the foot of the system strip.
+        content.setToolbarItems([items[3]], animated: false)
         if #available(iOS 16.0, *) {
-            content.navigationItem.trailingItemGroups = [UIBarButtonItemGroup(barButtonItems: [items[3]], representativeItem: nil)]
-        } else { content.navigationItem.rightBarButtonItem = items[3] }
+            content.navigationItem.trailingItemGroups = [UIBarButtonItemGroup(barButtonItems: Array(items.prefix(3)), representativeItem: nil)]
+        } else { content.navigationItem.rightBarButtonItems = Array(items.prefix(3)).reversed() }
         content.navigationItem.hidesBackButton = true
         container.setNavigationBarHidden(false, animated: false)
         container.setToolbarHidden(false, animated: false)

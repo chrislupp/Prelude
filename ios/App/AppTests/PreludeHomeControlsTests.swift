@@ -438,14 +438,12 @@ final class PreludeHomePluginTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(insets["right"]), bounds.maxX - safe.maxX, accuracy: 0.01)
         XCTAssertEqual(try XCTUnwrap(insets["bottom"]), bounds.maxY - safe.maxY, accuracy: 0.01)
         XCTAssertEqual(try XCTUnwrap(insets["left"]), safe.minX - bounds.minX, accuracy: 0.01)
-        let items = try XCTUnwrap(harness.content.toolbarItems)
+        // The desktop's rail: the actions at the top, Settings at the foot
+        let items = harness.content.homeActionItems
         XCTAssertEqual(items.map(\.title), ["New Diagram", "Open", "Library"])
         XCTAssertEqual(items.map(\.isEnabled), [true, false, false])
         XCTAssertEqual(items.map(\.accessibilityIdentifier), ["prelude.home.new", "prelude.home.open", "prelude.home.library"])
-        if #available(iOS 16.0, *) {
-            XCTAssertEqual(harness.content.navigationItem.trailingItemGroups.count, 1)
-            XCTAssertEqual(harness.content.navigationItem.trailingItemGroups.first?.barButtonItems.first?.title, "Settings")
-        }
+        XCTAssertEqual(try XCTUnwrap(harness.content.toolbarItems).map(\.title), ["Settings"])
         // Public UIAction dispatch; invoking a disabled item's handler directly
         // must still be refused by native state validation.
         UIButton(type: .system, primaryAction: items[0].primaryAction).sendActions(for: .touchUpInside)
@@ -672,4 +670,12 @@ private final class LoadingHomeController: PreludeViewController {
 
 private final class LoadingHomeWebView: WKWebView {
     override var isLoading: Bool { true }
+}
+
+extension UIViewController {
+    /// Home's actions, New, Open and Library, in the top bar.
+    var homeActionItems: [UIBarButtonItem] {
+        if #available(iOS 16.0, *) { return navigationItem.trailingItemGroups.first?.barButtonItems ?? [] }
+        return (navigationItem.rightBarButtonItems ?? []).reversed()
+    }
 }
