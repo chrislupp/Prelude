@@ -43,7 +43,8 @@ final class PreludeSettingsTests: XCTestCase {
             XCTAssertEqual(swatches.arrangedSubviews.count, 4, id); XCTAssertTrue(swatches.arrangedSubviews.allSatisfy { $0.backgroundColor != nil }, id)
             // The mark keeps its slot when unchosen, so every row's swatches line up
             XCTAssertEqual(try XCTUnwrap(find(cell.accessoryView!, "prelude.settings.theme-check")).alpha, id == state.appearance.paletteId ? 1 : 0, id)
-            XCTAssertEqual(swatches.arrangedSubviews.last?.bounds.width ?? 14, 14, accuracy: 0.5, id)
+            cell.accessoryView?.layoutIfNeeded()
+            XCTAssertEqual(swatches.arrangedSubviews.last?.bounds.width ?? 0, 14, accuracy: 0.5, id)
         }
         // The page and the selection follow the theme the web side sends
         XCTAssertEqual(screen.view.backgroundColor, EditorAppearance.page)
