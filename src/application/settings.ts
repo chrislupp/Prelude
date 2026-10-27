@@ -87,6 +87,8 @@ export interface SettingsDependencies {
   updates: { getCurrent(): { state: SettingsUpdateState; settings: SettingsUpdatePreferences; supported: boolean };
     updateSettings(patch: Partial<SettingsUpdatePreferences>): Promise<void>; check(): Promise<void>; download(): Promise<void>; install(): Promise<void>; openReleasePage(): Promise<void> };
   host: { appIconScope(): "none" | "running" | "installed"; getAppIcon(): Promise<"light" | "dark">;
+    /** Whether this host updates itself at all; where not, there is no Updates section. */
+    canAutoUpdate(): boolean;
     setAppIcon(icon: "light" | "dark"): Promise<"light" | "dark">; getAppVersion(): Promise<string> };
   navigation: NavigationService;
 }
@@ -243,7 +245,9 @@ export function createSettingsController(d: SettingsDependencies): SettingsContr
           const navigation = await d.navigation.request({ kind: "back" });
           return result(navigation === "stale" ? "stale" : ["blocked", "cancelled"].includes(navigation) ? "blocked" : navigation === "failed" ? "failed" : "applied", undefined, navigation);
         }
-        case "select-section": section = c.section; break;
+        case "select-section":
+          if (c.section === "updates" && !d.host.canAutoUpdate()) return result("unsupported");
+          section = c.section; break;
         case "set-appearance": d.theme.setAppearanceMode(c.mode); break;
         case "set-palette":
           if (!d.theme.palettes.some((p) => p.id === c.paletteId)) return result("invalid", "Unknown palette.");

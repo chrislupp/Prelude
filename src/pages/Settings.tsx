@@ -10,13 +10,16 @@ import AppearancePanel from "../components/AppearancePanel";
 import DiagramStylePanel from "../components/DiagramStylePanel";
 import UpdatesPanel from "../components/UpdatesPanel";
 import { formatKey } from "../utils/shortcuts";
+import { canAutoUpdate } from "../utils/desktop";
 
 
 /**
  * Appearance leads because it is the coarser choice and the one that moves
  * more of the screen: the app's own colors, then the diagram's, then the
  * housekeeping. Picking a diagram style against the wrong app theme means
- * picking it twice.
+ * picking it twice. Updates is offered only where the app updates itself — an
+ * App Store install is updated by the system, and a page of controls that can
+ * only say so is not worth a place in the rail.
  */
 const SECTIONS: { id: SettingsSection; label: string }[] = [
   { id: "appearance", label: "Appearance" },
@@ -130,7 +133,7 @@ function SettingsContent() {
           </h1>
 
           <div className="flex flex-wrap gap-1 md:flex-col">
-            {SECTIONS.map((s) => (
+            {SECTIONS.filter((s) => s.id !== "updates" || canAutoUpdate()).map((s) => (
               <button
                 key={s.id}
                 onClick={() => setSection(s.id)}

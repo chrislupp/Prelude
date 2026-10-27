@@ -46,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- On iOS and iPadOS, Settings' way back is a back button in the system's bar, where Home's New, Open and Library stand, so it has their glass, size and place: top left on a phone or iPad, the head of the side strip on iPhone Duo. It replaces a grey "Back to Home" text link and the hand-drawn round button the Duo had. Settings no longer offers an Updates section where the app does not update itself — iOS, iPadOS, and the web — since the App Store updates the app. The diagram-style previews span the row's width in the specimen's own proportions, rendered for the size they are shown at, instead of a 180-point strip that was unreadable on a phone.
 - On iOS and iPadOS, Home view, Fit, zoom and jumping to a saved view no longer flash every diagram control: the controls stay lit while the camera moves, and the Views panel keeps its rows and buttons instead of drawing them again.
 - Saved views are never shown as selected, on any platform. Jumping to a view used to leave it highlighted after the camera had moved on, for example after pressing Home view.
 - On iOS and iPadOS, choosing a theme in Settings now changes the native screens as well as the diagram: the accent of selections, checkmarks and primary buttons, and the page and card colors of Home and Settings, follow the chosen theme in light and dark. The section is now called Theme, as on the desktop; every theme shows its swatches, and the checkmark marks the chosen one instead of replacing its swatches.

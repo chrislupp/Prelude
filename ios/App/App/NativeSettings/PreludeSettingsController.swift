@@ -50,8 +50,19 @@ final class SettingsFieldCell: UITableViewCell {
     @objc private func step() { stepped?(stepper.value) }
     @objc private func slide() { slid?(Double(slider.value)) }
 }
+/// Reports its size, so the drawing can be rendered for the frame it is actually shown in.
+final class SettingsPreviewImage: UIImageView {
+    var resized: (() -> Void)?
+    private var laidOut = CGSize.zero
+    override func layoutSubviews() { super.layoutSubviews(); if bounds.size != laidOut { laidOut = bounds.size; resized?() } }
+}
+/// A style drawn on the specimen diagram. Its height follows its width rather than a fixed
+/// 180 points, which on a phone left the drawing too small to read; a cap keeps a wide screen
+/// from making it taller than the room the list has.
 final class SettingsPreviewCell: UITableViewCell {
-    let name = UILabel(), image = UIImageView(), status = UILabel()
+    let name = UILabel(), image = SettingsPreviewImage(), status = UILabel()
+    private var aspect: NSLayoutConstraint?
+    private lazy var cap = image.heightAnchor.constraint(lessThanOrEqualToConstant: 180)
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         image.accessibilityIdentifier = "prelude.settings.preview.image"
@@ -59,7 +70,17 @@ final class SettingsPreviewCell: UITableViewCell {
         status.font = .preferredFont(forTextStyle: .caption1); status.adjustsFontForContentSizeCategory = true; status.numberOfLines = 0
         image.contentMode = .scaleAspectFit; image.isAccessibilityElement = false
         let stack = UIStackView(arrangedSubviews: [name, image, status]); stack.axis = .vertical; stack.spacing = 8; stack.translatesAutoresizingMaskIntoConstraints = false; contentView.addSubview(stack)
-        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor), stack.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor), stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12), stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -12), image.heightAnchor.constraint(equalToConstant: 180)])
+        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor), stack.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor), stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12), stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -12), cap])
+        shape(ratio: 0.52, maxHeight: 180)
+    }
+    /// Height as a fraction of the width, never above `maxHeight`. Returns whether anything changed.
+    @discardableResult func shape(ratio: CGFloat, maxHeight: CGFloat) -> Bool {
+        guard aspect?.multiplier != ratio || cap.constant != maxHeight else { return false }
+        if aspect?.multiplier != ratio {
+            aspect?.isActive = false
+            let next = image.heightAnchor.constraint(equalTo: image.widthAnchor, multiplier: ratio); next.priority = .defaultHigh + 249; next.isActive = true; aspect = next
+        }
+        cap.constant = maxHeight; return true
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 }
@@ -71,15 +92,24 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
     private let table = UITableView(frame: .zero, style: .insetGrouped)
     /// The desktop's rail: the way out, the page's name, and its sections. Beside
     /// the panel on a wide screen, above it on a narrow one, as the desktop's is.
-    private let rail = UIView(), railBack = UIButton(type: .system), railHeading = UILabel(), railSections = UIStackView(), railRule = UIView()
-    /// Beside the Duo's strip the way out is a round button at the strip's head,
-    /// where the editor's toolbar and Home's actions start.
-    private let stripBack = UIButton(type: .system)
+    /// The desktop's rail: the page's name and its sections. Beside the panel on a wide
+    /// screen, above it on a narrow one, as the desktop's is.
+    private let rail = UIView(), railHeading = UILabel(), railSections = UIStackView(), railRule = UIView()
+    /// The way out is a bar button in the navigation bar Home's actions stand in, so the
+    /// system draws it as it draws them: their glass, size and place — top left on a phone or
+    /// iPad, the head of the side strip on iPhone Duo. A button drawn here could only imitate it.
+    private lazy var backItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(title: "Back", image: UIImage(systemName: "chevron.backward"), primaryAction: UIAction { [weak self] _ in self?.back() })
+        item.accessibilityIdentifier = "prelude.settings.back"
+        if #available(iOS 27.1, *) { item.axisBehavior = .verticalPreferred }
+        return item
+    }()
     private var sectionButtons: [String: UIButton] = [:]
     private static let sections = [("appearance", "Appearance"), ("diagram-style", "Diagram Style"), ("updates", "Updates")]
     private struct Row { let id: String; let section: String; let cell: UITableViewCell; let action: (() -> Void)? }
     private var rows: [[Row]] = [], cells: [String: UITableViewCell] = [:]
-    private var previewRevision: Double = -1, requested = Set<String>()
+    /// The pixel size each subject's preview was last asked for, so a resize asks again.
+    private var previewRevision: Double = -1, requested: [String: String] = [:], previewRoom: CGFloat = 0
     private var sheet: SettingsDraftController?
     private var invalid = false, reconciling = false
     init(state: SettingsState) { self.state = state; super.init(nibName: nil, bundle: nil) }
@@ -92,13 +122,8 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
             MainActor.assumeIsolated { guard let self, self.isViewLoaded else { return }; self.view.tintColor = nil; self.view.tintColor = EditorAppearance.accent; self.rebuild(); self.table.reloadData() }
         }
         table.preservesSuperviewLayoutMargins = false; table.insetsLayoutMarginsFromSafeArea = false
-        view.addSubview(table); view.addSubview(rail); view.addSubview(stripBack)
-        for part in [railBack, railHeading, railSections, railRule] as [UIView] { rail.addSubview(part) }
-        var back = UIButton.Configuration.plain(); back.image = UIImage(systemName: "arrow.backward", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .medium)); back.imagePadding = 10; back.baseForegroundColor = .secondaryLabel
-        back.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { var a = $0; a.font = .preferredFont(forTextStyle: .subheadline); return a }
-        back.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
-        railBack.configuration = back; railBack.contentHorizontalAlignment = .leading; railBack.accessibilityIdentifier = "prelude.settings.back"
-        railBack.addAction(UIAction { [weak self] _ in self?.back() }, for: .touchUpInside)
+        view.addSubview(table); view.addSubview(rail)
+        for part in [railHeading, railSections, railRule] as [UIView] { rail.addSubview(part) }
         railHeading.text = "SETTINGS"; railHeading.font = .monospacedSystemFont(ofSize: 10, weight: .medium); railHeading.textColor = .secondaryLabel; railHeading.accessibilityTraits = .header
         railSections.spacing = 4; railRule.backgroundColor = .separator
         for (id, title) in Self.sections {
@@ -108,36 +133,32 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
             b.setContentHuggingPriority(.required, for: .horizontal); b.setContentCompressionResistancePriority(.required, for: .horizontal)
             sectionButtons[id] = b; railSections.addArrangedSubview(b); _ = title
         }
-        var round: UIButton.Configuration
-        if #available(iOS 26.0, *) { round = .clearGlass() } else { round = .gray() }
-        round.cornerStyle = .capsule; round.contentInsets = .zero
-        round.image = UIImage(systemName: "arrow.backward", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular))?.withTintColor(.label, renderingMode: .alwaysOriginal)
-        stripBack.configuration = round; stripBack.isHidden = true; stripBack.accessibilityIdentifier = "prelude.settings.strip-back"
-        stripBack.addAction(UIAction { [weak self] _ in self?.back() }, for: .touchUpInside)
         table.dataSource = self; table.delegate = self; table.keyboardDismissMode = .interactive; table.rowHeight = UITableView.automaticDimension; table.estimatedRowHeight = 60
         rebuild(); reconcileSheet()
     }
     override var keyCommands: [UIKeyCommand]? { [UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(back)), UIKeyCommand(input: ",", modifierFlags: .command, action: #selector(back))] }
-    /// The system strip beside the page, if the system is showing one: its edge and
-    /// how far down its own items reach.
-    private var strip: (right: Bool, top: CGFloat, axis: CGFloat)? {
-        guard #available(iOS 27.1, *) else { return nil }
-        let ltr = view.effectiveUserInterfaceLayoutDirection == .leftToRight
-        let right: Bool
-        switch traitCollection.verticalBarEdge {
-        case .leading: right = !ltr
-        case .trailing: right = ltr
-        default: return nil
-        }
-        let inset = right ? view.safeAreaInsets.right : view.safeAreaInsets.left
-        guard inset >= 52 else { return nil }
-        let column = CGRect(x: right ? view.bounds.maxX - inset : 0, y: 0, width: inset, height: view.bounds.height)
-        let regions = view.reservedRegions(kind: .occlusion).filter { $0.isActive && $0.frame.intersects(column) }
-        let top = regions.filter { $0.frame.midY < view.bounds.midY }.map(\.frame.maxY).max() ?? 0
-        // The status items stand on the camera's axis, not the strip's midpoint
-        let axis = regions.filter { column.contains($0.frame) && $0.frame.width < column.width - 1 }.min { $0.frame.width < $1.frame.width }?.frame.midX ?? column.midX + (right ? -6 : 6)
-        return (right, top, axis)
+    override func didMove(toParent parent: UIViewController?) {
+        super.didMove(toParent: parent)
+        guard let parent else { return }
+        parent.navigationItem.leftBarButtonItem = backItem
+        parent.navigationItem.hidesBackButton = true
+        showBar()
     }
+    override func willMove(toParent parent: UIViewController?) {
+        super.willMove(toParent: parent)
+        guard parent == nil, let host = self.parent else { return }
+        if host.navigationItem.leftBarButtonItem === backItem { host.navigationItem.leftBarButtonItem = nil }
+        // Leave the bar to whichever screen has put items in it since
+        var others = !(host.navigationItem.rightBarButtonItems?.isEmpty ?? true)
+        if #available(iOS 16.0, *) { others = others || !host.navigationItem.trailingItemGroups.isEmpty }
+        if !others { host.navigationController?.setNavigationBarHidden(true, animated: false) }
+    }
+    /// Home hides the bar as it goes, which can land after this screen has shown it
+    private func showBar() {
+        guard !invalid, let nav = parent?.navigationController, nav.isNavigationBarHidden else { return }
+        nav.setNavigationBarHidden(false, animated: false)
+    }
+    override func viewWillLayoutSubviews() { super.viewWillLayoutSubviews(); showBar() }
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let safe = view.bounds.inset(by: view.safeAreaInsets)
@@ -146,18 +167,13 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
         let keyboard = view.keyboardLayoutGuide.layoutFrame.minY
         let raised = keyboard < view.bounds.maxY - view.safeAreaInsets.bottom - 1
         let bottom = raised ? keyboard : view.bounds.maxY
-        let strip = self.strip
-        stripBack.isHidden = strip == nil; railBack.isHidden = strip != nil
-        if let strip { stripBack.frame = CGRect(x: strip.axis - 26, y: strip.top + 8, width: 52, height: 52) }
         let wide = safe.width >= 768
         railSections.axis = wide ? .vertical : .horizontal
         let line = 1 / max(1, traitCollection.displayScale)
-        var y: CGFloat = 12
         if wide {
             // Beside the panel: 256 pt, a hairline on its inner edge
             rail.frame = CGRect(x: safe.minX, y: safe.minY, width: 256, height: view.bounds.maxY - safe.minY)
-            if !railBack.isHidden { railBack.frame = CGRect(x: 16, y: 20, width: 224, height: 44); y = railBack.frame.maxY + 20 } else { y = 20 }
-            railHeading.frame = CGRect(x: 28, y: y, width: 212, height: 16)
+            railHeading.frame = CGRect(x: 28, y: 20, width: 212, height: 16)
             let sections = railSections.systemLayoutSizeFitting(CGSize(width: 224, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
             railSections.frame = CGRect(x: 16, y: railHeading.frame.maxY + 10, width: 224, height: sections.height)
             railRule.frame = CGRect(x: rail.bounds.width - line, y: 0, width: line, height: rail.bounds.height)
@@ -168,8 +184,7 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
             table.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 40, bottom: 0, trailing: 40)
         } else {
             // Above the panel, as the desktop stacks it below its md breakpoint
-            if !railBack.isHidden { railBack.frame = CGRect(x: 4, y: 8, width: safe.width - 8, height: 44); y = railBack.frame.maxY + 6 } else { y = 14 }
-            railHeading.frame = CGRect(x: 16, y: y, width: safe.width - 32, height: 16)
+            railHeading.frame = CGRect(x: 16, y: 14, width: safe.width - 32, height: 16)
             let sections = railSections.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
             railSections.frame = CGRect(x: 4, y: railHeading.frame.maxY + 8, width: sections.width, height: sections.height)
             let height = railSections.frame.maxY + 12
@@ -178,17 +193,24 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
             table.frame = CGRect(x: safe.minX, y: rail.frame.maxY, width: safe.width, height: max(0, bottom - rail.frame.maxY))
             table.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20)
         }
+        // The previews' heights follow the room the list has; re-measure the rows when it changes
+        if table.frame.height != previewRoom {
+            previewRoom = table.frame.height
+            var changed = false
+            for (id, cell) in cells { if let p = cell as? SettingsPreviewCell { changed = shapePreview(p, current: id == "preview-current") || changed } }
+            if changed { UIView.performWithoutAnimation { table.performBatchUpdates(nil) } }
+        }
     }
     /// The way out names where it leads, as the desktop's does; the section buttons
     /// take the desktop's accent highlight for the current one.
     private func updateRail() {
         let toDiagram = state.navigation.origin == "/diagram"
-        railBack.configuration?.title = toDiagram ? "Back to Diagram" : "Back to Home"
-        railBack.accessibilityLabel = railBack.configuration?.title
-        stripBack.accessibilityLabel = toDiagram ? "Back to Diagram" : "Back to Home"
+        backItem.accessibilityLabel = toDiagram ? "Back to Diagram" : "Back to Home"
         let accent = EditorAppearance.accent
         for (id, title) in Self.sections {
             guard let b = sectionButtons[id] else { continue }
+            // An App Store install is updated by the system, so there is no Updates page to offer
+            b.isHidden = id == "updates" && !state.updates.supported
             let current = state.section == id
             // Resolved now: a theme change rebuilds this, and the button would otherwise keep the
             // color it resolved first
@@ -259,7 +281,8 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
             if previewRevision != state.style.preview.revision { previewRevision = state.style.preview.revision; requested.removeAll(); for c in cells.values { if let p = c as? SettingsPreviewCell { p.image.image = nil; p.status.text = "Preview loading" } } }
             func preview(_ id: String, _ title: String, _ current: Bool) {
                 let cell = (cells["preview-" + id] as? SettingsPreviewCell) ?? SettingsPreviewCell(style: .default, reuseIdentifier: nil); cells["preview-" + id] = cell
-                cell.name.text = title; if !requested.contains(id) { cell.status.text = "Preview loading" }; cell.accessoryType = !current && state.style.basePresetId == id && !state.style.custom ? .checkmark : .none
+                cell.name.text = title; if requested[id] == nil { cell.status.text = "Preview loading" }; shapePreview(cell, current: current)
+                cell.image.resized = { [weak self] in self?.requestPreview("preview-" + id) }; cell.accessoryType = !current && state.style.basePresetId == id && !state.style.custom ? .checkmark : .none
                 cell.accessibilityLabel = title; cell.accessibilityHint = current ? "Current diagram style preview" : "Apply this diagram style"
                 next.append(Row(id: "preview-" + id, section: current ? "Current Style" : "Style Presets", cell: cell, action: current ? nil : { [weak self] in self?.command(["kind": "apply-preset", "presetId": id]) }))
             }
@@ -314,11 +337,30 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
         if oldIDs != rows.map({ $0.map(\.id) }) { table.reloadData() }
         for cell in table.visibleCells { if let path = table.indexPath(for: cell) { requestPreview(rows[path.section][path.row].id) } }
     }
+    /// The specimen is about twice as wide as it is tall, so the frame takes that shape and the
+    /// drawing spans the row's width instead of floating in a square of empty sheet. The cap
+    /// matters only on a wide screen: the current style, the one being judged, may take more
+    /// of the room than a preset, a choice to scan past.
+    @discardableResult private func shapePreview(_ cell: SettingsPreviewCell, current: Bool) -> Bool {
+        let room = max(previewRoom, 300)
+        return cell.shape(ratio: 0.52, maxHeight: (room * (current ? 0.5 : 0.35)).rounded())
+    }
+    /// The frame in device pixels, scaled down as a whole to the renderer's 1024 × 768 limit
+    /// so the drawing keeps the frame's shape and fills it.
+    static func previewPixels(_ size: CGSize, scale: CGFloat) -> (width: Int, height: Int)? {
+        guard size.width >= 1, size.height >= 1 else { return nil }
+        let s = min(max(scale, 1), 1024 / size.width, 768 / size.height)
+        let w = Int((size.width * s).rounded(.down)), h = Int((size.height * s).rounded(.down))
+        return w >= 64 && h >= 64 ? (w, h) : nil
+    }
     private func requestPreview(_ id: String) {
-        guard id.hasPrefix("preview-") else { return }; let subject = String(id.dropFirst(8)); guard requested.insert(subject).inserted else { return }
+        guard id.hasPrefix("preview-"), let cell = cells[id] as? SettingsPreviewCell else { return }; let subject = String(id.dropFirst(8))
+        // Not laid out yet: the image view asks again once it has a size
+        guard let pixels = Self.previewPixels(cell.image.bounds.size, scale: traitCollection.displayScale) else { return }
+        let size = "\(pixels.width)x\(pixels.height)"; guard requested[subject] != size else { return }; requested[subject] = size
         let rev = state.style.preview.revision
-        send?(["kind": "preview", "subject": subject, "previewRevision": rev, "width": 640, "height": 480]) { [weak self] result in
-            guard let self, !self.invalid, self.state.style.preview.revision == rev, let cell = self.cells[id] as? SettingsPreviewCell else { return }
+        send?(["kind": "preview", "subject": subject, "previewRevision": rev, "width": pixels.width, "height": pixels.height]) { [weak self] result in
+            guard let self, !self.invalid, self.state.style.preview.revision == rev, self.requested[subject] == size, let cell = self.cells[id] as? SettingsPreviewCell else { return }
             if let p = result?.preview, p.subject == subject, p.previewRevision == rev, let png = p.png, let bytes = Data(base64Encoded: png), let image = UIImage(data: bytes) { cell.image.image = image; cell.status.text = ""; cell.accessibilityValue = "Diagram preview" }
             else { cell.image.image = nil; cell.status.text = "Preview unavailable"; cell.accessibilityValue = "Preview unavailable" }
         }

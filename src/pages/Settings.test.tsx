@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NavigationProvider } from "../context/NavigationContext";
@@ -11,6 +11,9 @@ import { DiagramStyleProvider } from "../context/DiagramStyleContext";
 import { UpdateProvider } from "../context/UpdateContext";
 import { findPalette } from "../theme/palette";
 import Settings from "./Settings";
+
+const host = vi.hoisted(() => ({ canAutoUpdate: true }));
+vi.mock("../utils/desktop", async (importOriginal) => ({ ...await importOriginal<typeof import("../utils/desktop")>(), canAutoUpdate: () => host.canAutoUpdate }));
 
 /**
  * Mounts the page at /settings with the two screens it can be reached from
@@ -158,6 +161,17 @@ describe("Settings", () => {
     renderSettings();
     await userEvent.click(screen.getByTestId("settings-section-updates"));
     expect(screen.getByTestId("update-current-version")).toBeInTheDocument();
+  });
+
+  it("offers no Updates section where the app does not update itself", () => {
+    host.canAutoUpdate = false;
+    try {
+      renderSettings();
+      expect(screen.getByTestId("settings-section-appearance")).toBeInTheDocument();
+      expect(screen.queryByTestId("settings-section-updates")).not.toBeInTheDocument();
+    } finally {
+      host.canAutoUpdate = true;
+    }
   });
 
   describe("Diagram Style section", () => {

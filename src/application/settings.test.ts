@@ -27,7 +27,7 @@ function fixture() {
       saveAsTemplate: vi.fn(async () => {}), deleteTemplate: vi.fn(async () => {}),
     },
     updates: { getCurrent: () => ({ state, settings: preferences, supported: state.status !== "unsupported" }), updateSettings: vi.fn(async () => {}), check: vi.fn(async () => {}), download: vi.fn(async () => {}), install: vi.fn(async () => {}), openReleasePage: vi.fn(async () => {}) },
-    host: { appIconScope: () => "installed", getAppIcon: vi.fn(async () => "light" as const), setAppIcon: vi.fn(async (icon) => icon), getAppVersion: vi.fn(async () => "1.2.3") }, navigation,
+    host: { appIconScope: () => "installed", getAppIcon: vi.fn(async () => "light" as const), setAppIcon: vi.fn(async (icon) => icon), getAppVersion: vi.fn(async () => "1.2.3"), canAutoUpdate: vi.fn(() => true) }, navigation,
   };
   const controller = createSettingsController(d);
   const draft = () => { const m = controller.getSnapshot().modal!; return { draftId: m.id, revision: m.revision }; };
@@ -165,6 +165,15 @@ describe("Settings draft transactions and asynchronous owners", () => {
     const off2 = c.connect(); await Promise.resolve(); vi.mocked(d.host.setAppIcon).mockRejectedValueOnce(Error("no"));
     expect((await c.dispatch({ kind: "set-icon", icon: "dark" })).status).toBe("failed");
     expect(c.getSnapshot().appearance.icon).toMatchObject({ current: "light", busy: false, error: { code: "failed" } }); off2();
+  });
+  it("offers no Updates section where the host cannot update itself", async () => {
+    const { controller: c, d } = fixture();
+    vi.mocked(d.host.canAutoUpdate).mockReturnValue(false);
+    expect((await c.dispatch({ kind: "select-section", section: "updates" })).status).toBe("unsupported");
+    expect(c.getSnapshot().section).toBe("appearance");
+    vi.mocked(d.host.canAutoUpdate).mockReturnValue(true);
+    expect((await c.dispatch({ kind: "select-section", section: "updates" })).status).toBe("applied");
+    expect(c.getSnapshot().section).toBe("updates");
   });
   it("gates update actions on capability/status, locks same-turn actions and catches failure", async () => {
     const { controller: c, state, d } = fixture();

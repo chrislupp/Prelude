@@ -201,7 +201,8 @@ final class PreludeSettingsTests: XCTestCase {
         let saved = try XCTUnwrap(screen.state.style.presets.first { $0.name == "Native rapid form" })
         _ = try await command(screen, ["kind": "delete-preset", "presetId": saved.id])
         XCTAssertFalse(screen.state.style.presets.contains { $0.id == saved.id })
-        _ = try await command(screen, ["kind": "select-section", "section": "updates"]); XCTAssertEqual(screen.state.updates.state.status, "unsupported"); capture(screen.view, "Settings native update fallback")
+        // The App Store updates the app: there is no Updates section to select
+        let updates = try await command(screen, ["kind": "select-section", "section": "updates"]); XCTAssertEqual(updates.outcome.status, "unsupported"); XCTAssertNotEqual(screen.state.section, "updates")
         screen.send?(["kind": "back"]) { _ in }; try await until("Authoritative Back returns Home") { let hash = (try? await h.web.evaluateJavaScript("location.hash")) as? String; return h.plugin.controller == nil && hash == "#/" }; XCTAssertEqual(h.container.viewControllers.count, 1)
     }
     func testProductionRootLayoutCompactWideAndLargeText() async throws {
@@ -215,7 +216,10 @@ final class PreludeSettingsTests: XCTestCase {
             // The desktop's rail: beside the panel when wide, above it when narrow
             let appearance = try XCTUnwrap(find(screen.view, "prelude.settings.section.appearance") as? UIButton)
             XCTAssertTrue(appearance.accessibilityTraits.contains(.selected)); XCTAssertEqual(appearance.configuration?.title, "Appearance")
-            XCTAssertEqual((find(screen.view, "prelude.settings.back") as? UIButton)?.configuration?.title, "Back to Home")
+            // The way out is the host's bar item, where Home's actions stand, not a drawn button
+            XCTAssertNil(find(screen.view, "prelude.settings.back"))
+            XCTAssertEqual(h.content.navigationItem.leftBarButtonItem?.accessibilityLabel, "Back to Home")
+            XCTAssertEqual(find(screen.view, "prelude.settings.section.updates")?.isHidden, true)
             // One line each, even at the narrowest width
             let style = try XCTUnwrap(find(screen.view, "prelude.settings.section.diagram-style") as? UIButton)
             XCTAssertEqual(style.bounds.height, appearance.bounds.height, accuracy: 0.5)
