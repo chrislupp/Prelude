@@ -23,6 +23,10 @@ const native = vi.hoisted(() => ({
   writeBookmark: vi.fn(),
   getAppIcon: vi.fn(),
   setAppIcon: vi.fn(),
+  account: vi.fn(),
+  list: vi.fn(),
+  read: vi.fn(),
+  write: vi.fn(),
 }));
 
 vi.mock("@capacitor/core", () => ({ registerPlugin: () => native }));
@@ -63,6 +67,35 @@ describe("capacitor bridge", () => {
       nativeFileDialogs: true,
       autoUpdate: false,
       appIcon: "installed",
+      cloud: ["icloud"],
+      cloudUnconfigured: [],
+    });
+  });
+
+  describe("iCloud", () => {
+    const store = () => createCapacitorBridge().cloudStores.icloud!;
+
+    it("uses the device's account, so signing in only reports it", async () => {
+      native.account.mockResolvedValue({ status: "signedOut" });
+      expect(store().accountManagement).toBe("system");
+      await expect(store().signIn()).resolves.toEqual({ status: "signedOut" });
+      await expect(store().signOut()).rejects.toMatchObject({ name: "CloudError" });
+    });
+
+    it("unwraps the list and a missing document", async () => {
+      const info = { id: "a", name: "Wing", modified: 2, changeTag: "t" };
+      native.list.mockResolvedValue({ documents: [info] });
+      native.read.mockResolvedValue({});
+      await expect(store().list()).resolves.toEqual([info]);
+      await expect(store().read("a")).resolves.toBeNull();
+      expect(native.read).toHaveBeenCalledWith({ id: "a" });
+    });
+
+    it("keeps the code a rejected call carries, and falls back to failed", async () => {
+      native.write.mockRejectedValueOnce(Object.assign(new Error("Changed elsewhere"), { code: "conflict" }));
+      await expect(store().write({ name: "Wing", content: "{}" })).rejects.toMatchObject({ code: "conflict" });
+      native.write.mockRejectedValueOnce(Object.assign(new Error("Odd"), { code: "UNIMPLEMENTED" }));
+      await expect(store().write({ name: "Wing", content: "{}" })).rejects.toMatchObject({ code: "failed" });
     });
   });
 

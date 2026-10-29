@@ -5,11 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import type { ReactElement } from "react";
 import AppearancePanel from "../components/AppearancePanel";
+import CloudPanel from "../components/CloudPanel";
 import DiagramStylePanel from "../components/DiagramStylePanel";
 import UpdatesPanel from "../components/UpdatesPanel";
+import { cloudProviders, unconfiguredCloudProviders } from "../utils/desktop";
 import { formatKey } from "../utils/shortcuts";
 
-type SettingsSection = "appearance" | "diagram-style" | "updates";
+type SettingsSection = "appearance" | "diagram-style" | "cloud" | "updates";
 
 /**
  * Appearance leads because it is the coarser choice and the one that moves
@@ -17,15 +19,21 @@ type SettingsSection = "appearance" | "diagram-style" | "updates";
  * housekeeping. Picking a diagram style against the wrong app theme means
  * picking it twice.
  */
-const SECTIONS: { id: SettingsSection; label: string }[] = [
+const ALL_SECTIONS: { id: SettingsSection; label: string }[] = [
   { id: "appearance", label: "Appearance" },
   { id: "diagram-style", label: "Diagram Style" },
+  { id: "cloud", label: "Cloud" },
   { id: "updates", label: "Updates" },
 ];
+
+/** Cloud is listed wherever there is a cloud to manage, or one to explain the absence of. */
+const visibleSections = () =>
+  ALL_SECTIONS.filter((s) => s.id !== "cloud" || cloudProviders().length + unconfiguredCloudProviders().length > 0);
 
 const PANELS: Record<SettingsSection, ReactElement> = {
   appearance: <AppearancePanel />,
   "diagram-style": <DiagramStylePanel />,
+  cloud: <CloudPanel />,
   updates: <UpdatesPanel />,
 };
 
@@ -124,7 +132,7 @@ export default function Settings() {
           </h1>
 
           <div className="flex flex-col gap-1">
-            {SECTIONS.map((s) => (
+            {visibleSections().map((s) => (
               <button
                 key={s.id}
                 onClick={() => setSection(s.id)}

@@ -28,6 +28,7 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(PreludeFilesPlugin())
         bridge?.registerPluginInstance(PreludeAppIconPlugin())
+        bridge?.registerPluginInstance(PreludeCloudPlugin())
         bridge?.registerPluginInstance(menuPlugin)
     }
 

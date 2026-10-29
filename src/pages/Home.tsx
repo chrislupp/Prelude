@@ -18,11 +18,12 @@ import {
 import { discardRecovery, listRecoveries, writeRecovery } from "../utils/recovery";
 import type { RecoveryEntry } from "../utils/recovery";
 import { droppedConnections } from "../utils/diagnostics";
-import { hasFileStorage } from "../utils/desktop";
+import { CloudError, cloudProviders, hasFileStorage } from "../utils/desktop";
 import { ariaKeyShortcut, formatActionShortcut, isActionChord } from "../utils/shortcuts";
 import ErrorDialog from "../components/ErrorDialog";
 import RecentFiles from "../components/RecentFiles";
 import RecoveredDiagrams, { recoveryName } from "../components/RecoveredDiagrams";
+import CloudShelf from "../components/CloudShelf";
 
 const MAX_DIAGRAM_FILE_BYTES = 10 * 1024 * 1024;
 
@@ -224,7 +225,9 @@ export default function Home() {
       }
       loadContent(result.content, result.path, name);
     } catch (err) {
-      forgetRecent(path);
+      // A cloud that could not be reached says nothing about whether the
+      // diagram is still there, so its entry stays for next time.
+      if (!(err instanceof CloudError)) forgetRecent(path);
       setFileError({
         title: "Could not open file",
         message: `“${name}” could not be opened.`,
@@ -440,6 +443,10 @@ export default function Home() {
                 </div>
               </div>
             )}
+
+            {cloudProviders().map((provider) => (
+              <CloudShelf key={provider} provider={provider} onOpen={handleOpenRecent} />
+            ))}
           </div>
         </div>
       </main>

@@ -6,9 +6,19 @@ import type { IpcRendererEvent } from "electron";
 import { parseAppIconReach } from "./appIcon";
 import type { AppIcon } from "./appIcon";
 import type { UpdateSettings, UpdateState, UpdateStatus } from "./updateTypes";
+import { CLOUD_UNCONFIGURED_ARG, parseCloudProviders } from "./cloudTypes";
+import type {
+  CloudAccount,
+  CloudDocument,
+  CloudDocumentInfo,
+  CloudProviderId,
+  CloudResult,
+  CloudWriteRequest,
+} from "./cloudTypes";
 
 export type { AppIcon, AppIconReach } from "./appIcon";
 export type { UpdateSettings, UpdateState, UpdateStatus, UpdateTrigger } from "./updateTypes";
+export type { CloudAccount, CloudDocument, CloudDocumentInfo, CloudProviderId, CloudResult, CloudWriteRequest } from "./cloudTypes";
 
 const UPDATE_STATUSES: UpdateStatus[] = [
   "idle",
@@ -83,6 +93,21 @@ const electronAPI = {
   appIconReach: parseAppIconReach(process.argv),
   getAppIcon: (): Promise<AppIcon> => ipcRenderer.invoke("appIcon:get"),
   setAppIcon: (icon: AppIcon): Promise<AppIcon> => ipcRenderer.invoke("appIcon:set", icon),
+  /** Set by the main process at window creation; see CLOUD_PROVIDERS_ARG. */
+  cloudProviders: parseCloudProviders(process.argv),
+  cloudUnconfigured: parseCloudProviders(process.argv, CLOUD_UNCONFIGURED_ARG),
+  cloudAccount: (provider: CloudProviderId): Promise<CloudResult<CloudAccount>> =>
+    ipcRenderer.invoke("cloud:account", provider),
+  cloudSignIn: (provider: CloudProviderId): Promise<CloudResult<CloudAccount>> =>
+    ipcRenderer.invoke("cloud:signIn", provider),
+  cloudSignOut: (provider: CloudProviderId): Promise<CloudResult<void>> => ipcRenderer.invoke("cloud:signOut", provider),
+  cloudList: (provider: CloudProviderId): Promise<CloudResult<CloudDocumentInfo[]>> =>
+    ipcRenderer.invoke("cloud:list", provider),
+  cloudRead: (provider: CloudProviderId, id: string): Promise<CloudResult<CloudDocument | null>> =>
+    ipcRenderer.invoke("cloud:read", provider, id),
+  cloudWrite: (provider: CloudProviderId, request: CloudWriteRequest): Promise<CloudResult<CloudDocumentInfo>> =>
+    ipcRenderer.invoke("cloud:write", provider, request),
+
   getUpdateState: (): Promise<UpdateState> => ipcRenderer.invoke("updates:getState"),
   checkForUpdates: (): Promise<void> => ipcRenderer.invoke("updates:check"),
   downloadUpdate: (): Promise<void> => ipcRenderer.invoke("updates:download"),

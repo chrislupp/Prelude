@@ -6,6 +6,7 @@ import { parseAppIcon } from "../../electron/appIcon";
 import { DEFAULT_UPDATE_SETTINGS, createInitialUpdateState } from "../../electron/updateTypes";
 import { PreludeAppIcon } from "./preludeAppIcon";
 import { PreludeMenu } from "./preludeMenu";
+import { createCapacitorCloudStore } from "./preludeCloud";
 import { PreludeFiles, decodeBookmark, encodeBookmark, isBookmark } from "./preludeFiles";
 import { PlatformUnsupportedError } from "./types";
 import type { PlatformBridge } from "./types";
@@ -88,7 +89,8 @@ export function createCapacitorBridge(): PlatformBridge {
 
   return {
     name: "capacitor",
-    capabilities: { fileStorage: true, nativeFileDialogs: true, autoUpdate: false, appIcon: "installed" },
+    capabilities: { fileStorage: true, nativeFileDialogs: true, autoUpdate: false, appIcon: "installed", cloud: ["icloud"], cloudUnconfigured: [] },
+    cloudStores: { icloud: createCapacitorCloudStore() },
 
     // Capacitor reports the native build's version through its own config; the
     // launch screen falls back to omitting it rather than showing something wrong.

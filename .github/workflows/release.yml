@@ -284,6 +284,9 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # Compiled into the main process. Unset, the app ships without iCloud
+          # rather than failing to build; see "Cloud storage" in CLAUDE.md.
+          MAIN_VITE_CLOUDKIT_API_TOKEN: ${{ secrets.CLOUDKIT_API_TOKEN }}
         # Bare --mac so the configured targets (dmg + zip) both build. Naming a
         # target here would override the config and drop the zip the macOS
         # updater needs.
@@ -386,6 +389,8 @@ jobs:
 
       - name: Package the AppImage
         working-directory: Prelude
+        env:
+          MAIN_VITE_CLOUDKIT_API_TOKEN: ${{ secrets.CLOUDKIT_API_TOKEN }}
         run: bun run package -- --linux AppImage --x64 --publish never
 
       - name: Verify the auto-update feed
@@ -442,6 +447,8 @@ jobs:
       # without a Windows certificate. SmartScreen will warn on first download.
       - name: Package NSIS installer
         working-directory: Prelude
+        env:
+          MAIN_VITE_CLOUDKIT_API_TOKEN: ${{ secrets.CLOUDKIT_API_TOKEN }}
         run: bun run package -- --win --x64 --publish never
 
       - name: Verify the installer and auto-update feed

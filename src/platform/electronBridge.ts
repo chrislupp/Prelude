@@ -2,7 +2,30 @@
 // Copyright 2026 Christopher Lupp
 
 import type { ElectronAPI } from "../../electron/preload";
-import type { PlatformBridge } from "./types";
+import { CLOUD_PROVIDER_LABELS } from "../../electron/cloudTypes";
+import type { CloudProviderId, CloudResult } from "../../electron/cloudTypes";
+import { CloudError } from "./types";
+import type { CloudStore, PlatformBridge } from "./types";
+
+/** Turns a failure that crossed IPC as a value back into the error it stood for. */
+async function unwrap<T>(result: Promise<CloudResult<T>>): Promise<T> {
+  const settled = await result;
+  if (settled.ok) return settled.value;
+  throw new CloudError(settled.code, settled.message);
+}
+
+function electronCloudStore(api: ElectronAPI, provider: CloudProviderId): CloudStore {
+  return {
+    label: CLOUD_PROVIDER_LABELS[provider],
+    accountManagement: "app",
+    account: () => unwrap(api.cloudAccount(provider)),
+    signIn: () => unwrap(api.cloudSignIn(provider)),
+    signOut: () => unwrap(api.cloudSignOut(provider)),
+    list: () => unwrap(api.cloudList(provider)),
+    read: (id) => unwrap(api.cloudRead(provider, id)),
+    write: (request) => unwrap(api.cloudWrite(provider, request)),
+  };
+}
 
 /**
  * Passthrough to the preload contextBridge. Every method here is a one-liner by
@@ -11,7 +34,15 @@ import type { PlatformBridge } from "./types";
 export function createElectronBridge(api: ElectronAPI): PlatformBridge {
   return {
     name: "electron",
-    capabilities: { fileStorage: true, nativeFileDialogs: true, autoUpdate: true, appIcon: api.appIconReach },
+    capabilities: {
+      fileStorage: true,
+      nativeFileDialogs: true,
+      autoUpdate: true,
+      appIcon: api.appIconReach,
+      cloud: api.cloudProviders,
+      cloudUnconfigured: api.cloudUnconfigured,
+    },
+    cloudStores: Object.fromEntries(api.cloudProviders.map((provider) => [provider, electronCloudStore(api, provider)])),
 
     getAppVersion: () => api.getAppVersion(),
 

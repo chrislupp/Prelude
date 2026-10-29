@@ -35,3 +35,7 @@ Thumbs.db
 
 # Claude Code
 plan.md
+
+# Local build secrets, e.g. MAIN_VITE_CLOUDKIT_API_TOKEN
+.env.local
+.env.*.local

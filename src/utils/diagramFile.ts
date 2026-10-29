@@ -18,6 +18,16 @@ import {
 } from "./desktop";
 import { appDataPath } from "./appData";
 import { decodeBookmark, isBookmark } from "../platform/preludeFiles";
+import { CLOUD_PROVIDER_LABELS } from "../../electron/cloudTypes";
+import type { CloudProviderId } from "./desktop";
+import {
+  createCloudDiagram,
+  decodeCloudPath,
+  documentIdentity,
+  isCloudPath,
+  readCloudDiagram,
+  saveCloudDiagram,
+} from "./cloudDocuments";
 
 /** A saved way of looking at the diagram: camera transform + collapse state. */
 export interface SavedView {
@@ -171,38 +181,66 @@ export function applyExtraFields(data: N2Data, json: unknown): void {
 
 const JSON_FILTER = [{ name: "N2 Diagram", extensions: ["json"] }];
 
-/** Opens a save dialog (unless a path is given) and writes the diagram. Returns the saved path, or null if cancelled. */
-export async function saveDiagramFile(data: N2Data, path?: string | null): Promise<string | null> {
-  const content = JSON.stringify(serializeN2Data(data), null, 2);
+function diagramContent(data: N2Data): string {
+  return JSON.stringify(serializeN2Data(data), null, 2);
+}
+
+/** A file name for `name`, which may already end in .json. */
+function jsonFileName(name: string | undefined): string {
+  const base = name?.trim() || "diagram";
+  return base.toLowerCase().endsWith(".json") ? base : `${base}.json`;
+}
+
+/**
+ * Writes the diagram to `path`, or — without one — asks where and writes it
+ * there. `name` suggests the file name to ask with. Returns the saved path, or
+ * null if cancelled.
+ */
+export async function saveDiagramFile(data: N2Data, path?: string | null, name?: string): Promise<string | null> {
+  const content = diagramContent(data);
+
+  if (path && isCloudPath(path)) {
+    const saved = await saveCloudDiagram(path, content);
+    await addRecentFile(saved);
+    return saved;
+  }
 
   if (!hasFileStorage()) {
     const blob = new Blob([content], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = path?.split("/").pop() ?? "diagram.json";
+    a.download = path?.split("/").pop() ?? jsonFileName(name);
     a.click();
     URL.revokeObjectURL(url);
-    return path ?? "diagram.json";
+    return path ?? a.download;
   }
 
   let target = path ?? null;
   if (!target) {
+    const fileName = jsonFileName(name);
     // Hosts that export cannot be asked for a location before the file exists,
     // so they take the contents and hand back where it landed.
     if (canExportDocuments()) {
-      const exported = await exportDocument("diagram.json", content);
+      const exported = await exportDocument(fileName, content);
       if (!exported) return null;
       await addRecentFile(exported);
       return exported;
     }
-    target = await saveDialog({ filters: JSON_FILTER, defaultPath: "diagram.json" });
+    target = await saveDialog({ filters: JSON_FILTER, defaultPath: fileName });
     if (!target) return null;
     if (!target.endsWith(".json")) target += ".json";
   }
   await writeTextFile(target, content);
   await addRecentFile(target);
   return target;
+}
+
+/** Saves the diagram as a new document in a cloud. Returns its path. */
+export async function saveDiagramToCloud(data: N2Data, provider: CloudProviderId, name: string): Promise<string> {
+  const saved = await createCloudDiagram(provider, name, diagramContent(data));
+  await addRecentFile(saved);
+  return saved;
 }
 
 /** Opens a file dialog and reads the chosen diagram. Returns null if cancelled. */
@@ -220,7 +258,7 @@ export async function openDiagramDialog(): Promise<{ path: string; content: stri
  * it (see `removeRecentFile`).
  */
 export async function readDiagramFile(path: string): Promise<{ path: string; content: string } | null> {
-  const result = await openRecent(path);
+  const result = await peekDiagramFile(path);
   if (!result) return null;
   await addRecentFile(result.path);
   return result;
@@ -233,11 +271,13 @@ export async function readDiagramFile(path: string): Promise<{ path: string; con
  * its own reverse every time the home screen appeared.
  */
 export async function peekDiagramFile(path: string): Promise<{ path: string; content: string } | null> {
-  return openRecent(path);
+  return isCloudPath(path) ? readCloudDiagram(path) : openRecent(path);
 }
 
 /** What to show for a stored identifier: bookmarks carry their own name. */
 export function diagramFileLabel(path: string): { name: string; location: string } {
+  const cloud = decodeCloudPath(path);
+  if (cloud) return { name: cloud.name, location: CLOUD_PROVIDER_LABELS[cloud.provider] };
   if (isBookmark(path)) return { name: decodeBookmark(path).name, location: "" };
   const name = path.split("/").pop() ?? path;
   return { name, location: path.slice(0, Math.max(0, path.length - name.length - 1)) };
@@ -267,7 +307,10 @@ export async function addRecentFile(path: string): Promise<void> {
     const dir = await appDataPath();
     if (!(await exists(dir))) await mkdir(dir, true);
     const current = await loadRecentFiles();
-    const updated = [path, ...current.filter((p) => p !== path)].slice(0, MAX_RECENT);
+    // By identity: a cloud document renamed elsewhere comes back under a new
+    // path, and should replace its old entry rather than sit beside it.
+    const identity = documentIdentity(path);
+    const updated = [path, ...current.filter((p) => documentIdentity(p) !== identity)].slice(0, MAX_RECENT);
     await writeTextFile(await join(dir, "recent.json"), JSON.stringify(updated, null, 2));
   } catch (e) {
     console.warn("Failed to update recent files:", e);
