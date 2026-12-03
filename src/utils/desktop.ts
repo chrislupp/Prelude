@@ -7,6 +7,8 @@
 import { getPlatform } from "../platform";
 import type {
   AppIcon,
+  CloudProviderId,
+  CloudStore,
   MenuState,
   NativeMenuGroup,
   DirEntry,
@@ -19,6 +21,13 @@ import type {
 
 export type {
   AppIcon,
+  CloudAccount,
+  CloudDocument,
+  CloudDocumentInfo,
+  CloudErrorCode,
+  CloudProviderId,
+  CloudStore,
+  CloudWriteRequest,
   DirEntry,
   MenuPlacement,
   MenuState,
@@ -33,7 +42,7 @@ export type {
   UpdateStatus,
   UpdateTrigger,
 } from "../platform";
-export { PlatformUnsupportedError } from "../platform";
+export { CloudError, PlatformUnsupportedError } from "../platform";
 import { PlatformUnsupportedError } from "../platform";
 
 /** Everything this host can do. Prefer the named predicates below. */
@@ -57,6 +66,19 @@ export const hasNativeFileDialogs = (): boolean => capabilities().nativeFileDial
  * icon, the installed icon, or — for "none" — nowhere, so offer no choice.
  */
 export const appIconScope = (): PlatformCapabilities["appIcon"] => capabilities().appIcon;
+
+/** The clouds diagrams can be saved to here, in the order to offer them. */
+export const cloudProviders = (): readonly CloudProviderId[] => capabilities().cloud;
+
+/** Clouds this build lacks credentials for. Settings explains them; nothing else offers them. */
+export const unconfiguredCloudProviders = (): readonly CloudProviderId[] => capabilities().cloudUnconfigured;
+
+/** The store for one of `cloudProviders()`. Throws for any other. */
+export const cloudStore = (provider: CloudProviderId): CloudStore => {
+  const store = getPlatform().cloudStores[provider];
+  if (!store) throw new PlatformUnsupportedError(`cloud storage (${provider})`);
+  return store;
+};
 
 /** Which host this is. For diagnostics — never branch behavior on it. */
 export const platformName = (): string => getPlatform().name;

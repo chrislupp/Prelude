@@ -25,7 +25,8 @@ export function createWebBridge(): PlatformBridge {
 
   return {
     name: "web",
-    capabilities: { fileStorage: false, nativeFileDialogs: false, autoUpdate: false, appIcon: "none" },
+    capabilities: { fileStorage: false, nativeFileDialogs: false, autoUpdate: false, appIcon: "none", cloud: [], cloudUnconfigured: [] },
+    cloudStores: {},
 
     getAppVersion: () => Promise.resolve(""),
 

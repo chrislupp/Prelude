@@ -23,6 +23,8 @@ import { readAppIcon, writeAppIcon } from "./appSettings";
 import { hasCustomIcon, setBundleIcon, writableAppBundle } from "./installedIcon";
 import { appHost, appScheme, assertTrustedSender, isTrustedRendererUrl } from "./ipcSecurity";
 import { buildAppMenu } from "./menu";
+import { availableCloudProviders, registerCloudIpc, unconfiguredCloudProviders } from "./cloud";
+import { CLOUD_PROVIDERS_ARG, CLOUD_UNCONFIGURED_ARG } from "./cloudTypes";
 import { checkForUpdates, initUpdater, openReleasesPage, registerUpdateIpc, scheduleStartupCheck } from "./updater";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -210,7 +212,11 @@ function createWindow(): void {
     icon: appIconPath(appIcon),
     webPreferences: {
       preload: join(__dirname, "../preload/preload.js"),
-      additionalArguments: [`${APP_ICON_REACH_ARG}${installedBundle ? "installed" : "running"}`],
+      additionalArguments: [
+        `${APP_ICON_REACH_ARG}${installedBundle ? "installed" : "running"}`,
+        `${CLOUD_PROVIDERS_ARG}${availableCloudProviders().join(",")}`,
+        `${CLOUD_UNCONFIGURED_ARG}${unconfiguredCloudProviders().join(",")}`,
+      ],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -415,6 +421,7 @@ if (!app.requestSingleInstanceLock()) {
     registerAppProtocol();
     configureSessionSecurity();
     registerIpc();
+    registerCloudIpc();
     buildAppMenu({
       onCheckForUpdates: () => void checkForUpdates("manual"),
       onOpenReleasePage: () => void openReleasesPage(),

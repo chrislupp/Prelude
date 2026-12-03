@@ -271,6 +271,62 @@ validation/conversion, layout, SVG rendering, and export helpers.
 - The site is dark-only on purpose (`colorMode.disableSwitch`). The wordmark
   artwork is drawn for a dark background.
 
+### Cloud storage
+
+- iCloud is CloudKit, one container for every host: `iCloud.com.clupp.prelude`,
+  private database, `Diagram` records with `name` and `content` string fields in
+  a custom `Diagrams` zone. The desktop reaches it through CloudKit Web Services
+  (`electron/cloudkit.ts`) and iPadOS through the CloudKit framework
+  (`ios/App/App/PreludeCloudPlugin.swift`). That layout is a contract between
+  the two: change it on one side and the other stops seeing the diagrams. A
+  custom zone is listed through change tracking, which needs no queryable
+  index, so there is no index to forget to deploy.
+- The renderer reaches a cloud only through `cloudProviders()` and
+  `cloudStore()` in `desktop.ts`. A cloud document is addressed by a
+  `cloud:<provider>:<name>:<id>` path (`src/utils/cloudDocuments.ts`), so it
+  works as the editor's file path and in the recent list unchanged. The id is
+  the identity; the name rides along for display.
+- On the desktop every CloudKit request is made by the main process, never the
+  renderer, and the web auth token never crosses IPC. The token is single-use —
+  each response carries its replacement — so the client serializes requests.
+  It is kept encrypted with `safeStorage` in `userData`, not in the app-data
+  directory, which the renderer can read.
+- Sign-in runs in a separate window (`electron/cloud.ts`): sandboxed, no
+  preload, an in-memory partition, navigation limited to Apple's hosts by
+  `electron/cloudSignInPolicy.ts`. Apple redirects to the callback registered
+  on the API token; that request is cancelled and the token read off its URL.
+  Do not load it in the main window or give this window a preload.
+- Failures cross IPC as `CloudResult` values, not thrown errors, because
+  Electron flattens a thrown error to its message and the renderer branches on
+  the code (`signedOut` offers sign-in, `conflict` refuses to overwrite).
+- `AUTHENTICATION_FAILED` without a session means the API token is wrong, not
+  that the user is signed out; the client reports it as a failure so the UI
+  does not loop on sign-in.
+- Build-time configuration, read by electron-vite from the environment:
+  `MAIN_VITE_CLOUDKIT_API_TOKEN` (iCloud is not offered without it),
+  `MAIN_VITE_CLOUDKIT_CALLBACK_URL` (must match the token's sign-in callback in
+  CloudKit Console), and `MAIN_VITE_CLOUDKIT_ENVIRONMENT` (`development` or
+  `production`; defaults to production only when packaged). Release builds take
+  the token from the `CLOUDKIT_API_TOKEN` secret. Locally, put it in
+  `.env.local` (git-ignored), which electron-vite reads for `dev` and `build`.
+  A build without it lists iCloud in Settings › Cloud as not set up
+  (`cloudUnconfigured`) but never offers it for saving.
+- API tokens belong to one environment: Tokens & Keys lists the tokens of
+  the environment chosen beside the container's name. `.env.local` holds the
+  Development token with `MAIN_VITE_CLOUDKIT_ENVIRONMENT=development`; the
+  `CLOUDKIT_API_TOKEN` secret holds the Production one, since release builds
+  are packaged and use production. A token sent to the other environment
+  fails with `AUTHENTICATION_FAILED`, which reads as a wrong token.
+- CloudKit Console's URL Redirect field supplies the `https://` itself; type
+  the callback without it. Typed in full, Apple stores `https://https://…`,
+  the sign-in window does not recognize the redirect and blocks it, and
+  sign-in hangs on Apple's spinner after the password is accepted.
+- The `Diagram` record type (`name` and `content`, both String) has to be
+  created by hand in the development schema. A save through CloudKit Web
+  Services does not create it; it fails with "could not find record_type with
+  name 'Diagram'". Then deploy the schema from development to production,
+  which never creates record types.
+
 ## Testing
 
 Vitest runs in jsdom with React Testing Library; setup is in

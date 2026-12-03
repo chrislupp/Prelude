@@ -19,6 +19,11 @@ function fakeElectronAPI() {
     setDocumentState: vi.fn(async () => undefined),
     resolveClose: vi.fn(async () => undefined),
     onCloseRequested: vi.fn((_listener: (choice: "save" | "discard") => void) => () => {}),
+    cloudProviders: [] as string[],
+    cloudUnconfigured: [] as string[],
+    cloudAccount: vi.fn(async () => ({ ok: true, value: { status: "signedIn" } })),
+    cloudWrite: vi.fn(async () => ({ ok: false, code: "conflict", message: "Changed elsewhere" })),
+    cloudRemove: vi.fn(async () => ({ ok: true, value: undefined })),
   };
 }
 
@@ -64,7 +69,10 @@ describe("web bridge", () => {
       nativeFileDialogs: false,
       autoUpdate: false,
       appIcon: "none",
+      cloud: [],
+      cloudUnconfigured: [],
     });
+    expect(getPlatform().cloudStores).toEqual({});
   });
 
   // Resolving these to an empty value would let a missing hasFileStorage()
@@ -127,7 +135,32 @@ describe("electron bridge", () => {
       nativeFileDialogs: true,
       autoUpdate: true,
       appIcon: "running",
+      cloud: [],
+      cloudUnconfigured: [],
     });
+  });
+
+  it("offers the clouds the main process named, one store each", () => {
+    installElectronAPI({ ...fakeElectronAPI(), cloudProviders: ["icloud"] });
+    const platform = getPlatform();
+    expect(platform.capabilities.cloud).toEqual(["icloud"]);
+    expect(platform.cloudStores.icloud?.label).toBe("iCloud");
+    expect(platform.cloudStores.icloud?.accountManagement).toBe("app");
+  });
+
+  it("unwraps cloud results, turning a failure back into a coded error", async () => {
+    const api = { ...fakeElectronAPI(), cloudProviders: ["icloud"] };
+    installElectronAPI(api);
+    const store = getPlatform().cloudStores.icloud!;
+    await expect(store.account()).resolves.toEqual({ status: "signedIn" });
+    expect(api.cloudAccount).toHaveBeenCalledWith("icloud");
+    await expect(store.write({ name: "a", content: "{}" })).rejects.toMatchObject({
+      name: "CloudError",
+      code: "conflict",
+      message: "Changed elsewhere",
+    });
+    await expect(store.remove("rec", "tag")).resolves.toBeUndefined();
+    expect(api.cloudRemove).toHaveBeenCalledWith("icloud", "rec", "tag");
   });
 
   // The main process decides: only a packaged macOS app with a bundle this user

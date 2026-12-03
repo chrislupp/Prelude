@@ -18,11 +18,13 @@ import {
 import { discardRecovery, listRecoveries, writeRecovery } from "../utils/recovery";
 import type { RecoveryEntry } from "../utils/recovery";
 import { droppedConnections } from "../utils/diagnostics";
-import { hasFileStorage } from "../utils/desktop";
+import { CloudError, cloudProviders, hasFileStorage } from "../utils/desktop";
 import { ariaKeyShortcut, formatActionShortcut, isActionChord } from "../utils/shortcuts";
 import ErrorDialog from "../components/ErrorDialog";
 import RecentFiles from "../components/RecentFiles";
 import RecoveredDiagrams, { recoveryName } from "../components/RecoveredDiagrams";
+import CloudShelf from "../components/CloudShelf";
+import { documentIdentity } from "../utils/cloudDocuments";
 
 const MAX_DIAGRAM_FILE_BYTES = 10 * 1024 * 1024;
 
@@ -88,7 +90,7 @@ function RailAction({ label, hint, shortcutKey, primary, onClick, delay, icon }:
 
 export default function Home() {
   const navigate = useNavigate();
-  const { setN2Data, setFilePath, markUnsaved } = useDiagram();
+  const { filePath, setN2Data, setFilePath, markUnsaved } = useDiagram();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [recentFiles, setRecentFiles] = useState<string[]>([]);
   const [recoveries, setRecoveries] = useState<RecoveryEntry[]>([]);
@@ -211,6 +213,18 @@ export default function Home() {
     removeRecentFile(path).catch(() => {});
   };
 
+  /**
+   * A cloud diagram deleted from its shelf leaves every list, under whatever
+   * name each one holds it by. If it is the diagram still held in the editor,
+   * that copy is kept but no longer points at it, so the next save asks where
+   * to go instead of failing against a document that is gone.
+   */
+  const handleCloudDeleted = (path: string) => {
+    const identity = documentIdentity(path);
+    for (const entry of recentFiles) if (documentIdentity(entry) === identity) forgetRecent(entry);
+    if (filePath && documentIdentity(filePath) === identity) setFilePath(null);
+  };
+
   const handleOpenRecent = async (path: string) => {
     const { name } = diagramFileLabel(path);
     try {
@@ -224,7 +238,9 @@ export default function Home() {
       }
       loadContent(result.content, result.path, name);
     } catch (err) {
-      forgetRecent(path);
+      // A cloud that could not be reached says nothing about whether the
+      // diagram is still there, so its entry stays for next time.
+      if (!(err instanceof CloudError)) forgetRecent(path);
       setFileError({
         title: "Could not open file",
         message: `“${name}” could not be opened.`,
@@ -440,6 +456,10 @@ export default function Home() {
                 </div>
               </div>
             )}
+
+            {cloudProviders().map((provider) => (
+              <CloudShelf key={provider} provider={provider} onOpen={handleOpenRecent} onDeleted={handleCloudDeleted} />
+            ))}
           </div>
         </div>
       </main>

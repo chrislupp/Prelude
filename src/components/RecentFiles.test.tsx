@@ -135,4 +135,34 @@ describe("RecentFiles", () => {
     await userEvent.click(await screen.findByRole("button", { name: /tail\.json/ }));
     expect(onOpen).toHaveBeenCalledWith(TAIL);
   });
+
+  it("offers no delete where the caller cannot delete, as on Recent", async () => {
+    files.peek.mockResolvedValue({ path: WING, content: DIAGRAM });
+    renderRecent([WING]);
+    await screen.findByText("wing.json");
+    expect(screen.queryByTestId("recent-delete")).toBeNull();
+  });
+
+  it("offers a delete per tile where the caller can, separate from opening", async () => {
+    files.peek.mockResolvedValue({ path: WING, content: DIAGRAM });
+    const onOpen = vi.fn();
+    const onDelete = vi.fn();
+    render(
+      <ThemeProvider>
+        <DiagramStyleProvider>
+          <RecentFiles
+            paths={[WING, TAIL]}
+            onOpen={onOpen}
+            onDelete={onDelete}
+            deleteTitle={(name) => `Delete “${name}” from iCloud`}
+          />
+        </DiagramStyleProvider>
+      </ThemeProvider>,
+    );
+    const [, tailDelete] = await screen.findAllByTestId("recent-delete");
+    expect(tailDelete).toHaveAttribute("title", "Delete “tail.json” from iCloud");
+    await userEvent.click(tailDelete);
+    expect(onDelete).toHaveBeenCalledWith(TAIL);
+    expect(onOpen).not.toHaveBeenCalled();
+  });
 });

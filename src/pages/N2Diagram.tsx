@@ -20,6 +20,7 @@ import type { ProcessValues } from "../components/ProcessModal";
 import ProcessDraftBar from "../components/ProcessDraftBar";
 import SelectionBar from "../components/SelectionBar";
 import SaveGroupModal from "../components/SaveGroupModal";
+import SaveDiagramModal from "../components/SaveDiagramModal";
 import ViewControls from "../components/ViewControls";
 import ProblemsPanel from "../components/ProblemsPanel";
 import type { RevealDepth } from "../components/ProblemsPanel";
@@ -39,8 +40,9 @@ import { snapshotGroup } from "../utils/groupSnapshot";
 import type { GroupSnapshot } from "../utils/groupSnapshot";
 import { createSavedGroup } from "../utils/savedGroups";
 import type { SavedGroup } from "../utils/savedGroups";
-import { hasFileStorage } from "../utils/desktop";
-import { saveDiagramFile } from "../utils/diagramFile";
+import { cloudProviders, cloudStore, hasFileStorage } from "../utils/desktop";
+import type { CloudProviderId } from "../utils/desktop";
+import { diagramFileLabel, saveDiagramFile, saveDiagramToCloud } from "../utils/diagramFile";
 import { setMenuChecked } from "../utils/appMenu";
 import { CONTAINER_TYPES, ancestorIds, walkElements, walkVisibleElements } from "../utils/elementTree";
 import { numberedElementId } from "../utils/elementNaming";
@@ -223,6 +225,9 @@ export default function N2Diagram() {
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string; count: number; x: number; y: number } | null>(null);
   const [savingGroup, setSavingGroup] = useState<GroupSnapshot | null>(null);
   const [saveGroupError, setSaveGroupError] = useState<string | null>(null);
+  /** The save sheet, open while choosing where a diagram goes. */
+  const [choosingSaveTarget, setChoosingSaveTarget] = useState(false);
+  const [saveTargetError, setSaveTargetError] = useState<string | null>(null);
   const selectedIdsRef = useRef(selectedIds);
   selectedIdsRef.current = selectedIds;
   const [connCell, setConnCell] = useState<{ sourceId: string; targetId: string; x: number; y: number } | null>(null);
@@ -318,10 +323,51 @@ export default function N2Diagram() {
     }
   };
 
+  const clouds = useMemo(
+    () => cloudProviders().map((id) => ({ id, label: cloudStore(id).label })),
+    [],
+  );
+
   const handleSave = async (saveAs = false) => {
     if (!n2Data) return;
+    // A new diagram, or Save As, has to be told where to go. With a cloud to
+    // offer, the save sheet asks; otherwise the file dialog does, as before.
+    if ((saveAs || !filePath) && clouds.length > 0) {
+      setSaveTargetError(null);
+      setChoosingSaveTarget(true);
+      return;
+    }
     await writeDiagram(saveAs ? null : filePath);
   };
+
+  const saveToCloud = async (provider: CloudProviderId, name: string) => {
+    if (!n2Data) return;
+    try {
+      const saved = await saveDiagramToCloud(n2Data, provider, name);
+      setFilePath(saved);
+      markSaved();
+      setChoosingSaveTarget(false);
+    } catch (err) {
+      setSaveTargetError((err as Error).message ?? String(err));
+    }
+  };
+
+  const saveToFile = async (name: string) => {
+    if (!n2Data) return;
+    try {
+      const saved = await saveDiagramFile(n2Data, null, name);
+      // Cancelling the file dialog goes back to the sheet, not out of saving.
+      if (!saved) return;
+      setFilePath(saved);
+      markSaved();
+      setChoosingSaveTarget(false);
+    } catch (err) {
+      setSaveTargetError((err as Error).message ?? String(err));
+    }
+  };
+
+  /** What the save sheet starts from: the open document's name, without its extension. */
+  const saveTargetName = filePath ? diagramFileLabel(filePath).name.replace(/\.json$/i, "") : "Untitled Diagram";
   const handleSaveRef = useRef(handleSave);
   handleSaveRef.current = handleSave;
 
@@ -2783,6 +2829,15 @@ export default function N2Diagram() {
           onSaveGroup={savableGroupId ? () => requestSaveGroup(savableGroupId) : undefined}
         />
       )}
+      <SaveDiagramModal
+        open={choosingSaveTarget}
+        initialName={saveTargetName}
+        clouds={clouds}
+        onSaveToCloud={saveToCloud}
+        onSaveToFile={saveToFile}
+        onCancel={() => setChoosingSaveTarget(false)}
+        error={saveTargetError}
+      />
       <SaveGroupModal
         snapshot={savingGroup}
         existing={groups}

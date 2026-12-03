@@ -41,6 +41,23 @@ vi.mock("../utils/diagramFile", async (importOriginal) => {
   };
 });
 
+// No host here reaches a cloud, so a test that needs a shelf names one, and the
+// shelf itself is stood in for by a button that reports a deletion.
+const cloud = vi.hoisted(() => ({ providers: [] as string[], deleted: "" }));
+
+vi.mock("../utils/desktop", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../utils/desktop")>();
+  return { ...actual, cloudProviders: () => cloud.providers };
+});
+
+vi.mock("../components/CloudShelf", () => ({
+  default: ({ onDeleted }: { onDeleted?: (path: string) => void }) => (
+    <button title="Delete from the cloud" onClick={() => onDeleted?.(cloud.deleted)} data-testid="cloud-shelf-stub">
+      delete
+    </button>
+  ),
+}));
+
 import Home from "./Home";
 
 // Helper to capture the context value on the diagram page
@@ -477,5 +494,38 @@ describe("Home shortcuts", () => {
     expect(screen.getByRole("button", { name: "Open" })).toHaveAttribute("title", "Open (Ctrl+O)");
     expect(screen.getByRole("button", { name: "Library" })).toHaveAttribute("title", "Library (Ctrl+L)");
     setPlatform("");
+  });
+});
+
+describe("Home cloud shelf", () => {
+  beforeEach(() => {
+    cloud.providers = ["icloud"];
+    recent.remove.mockClear();
+  });
+
+  it("drops a deleted cloud diagram from Recent, under whatever name Recent knew it by", async () => {
+    const stale = "cloud:icloud:Old%20Wing:rec-1";
+    recent.list = [stale, "/Users/ada/tail.json"];
+    recent.peek.mockResolvedValue(null);
+    cloud.deleted = "cloud:icloud:Wing:rec-1";
+    renderHome();
+
+    expect(await screen.findByRole("button", { name: /Old Wing/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("cloud-shelf-stub"));
+
+    expect(recent.remove).toHaveBeenCalledWith(stale);
+    expect(screen.queryByRole("button", { name: /Old Wing/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /tail\.json/ })).toBeInTheDocument();
+  });
+
+  it("leaves Recent alone when the deleted diagram is not on it", async () => {
+    recent.list = ["/Users/ada/tail.json"];
+    recent.peek.mockResolvedValue(null);
+    cloud.deleted = "cloud:icloud:Wing:rec-9";
+    renderHome();
+
+    await userEvent.click(await screen.findByTestId("cloud-shelf-stub"));
+    expect(recent.remove).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /tail\.json/ })).toBeInTheDocument();
   });
 });

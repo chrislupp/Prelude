@@ -3,9 +3,25 @@
 
 import type { AppIcon } from "../../electron/appIcon";
 import type { UpdateSettings, UpdateState } from "../../electron/updateTypes";
+import type {
+  CloudAccount,
+  CloudDocument,
+  CloudDocumentInfo,
+  CloudErrorCode,
+  CloudProviderId,
+  CloudWriteRequest,
+} from "../../electron/cloudTypes";
 
 export type { AppIcon } from "../../electron/appIcon";
 export type { UpdateSettings, UpdateState, UpdateStatus, UpdateTrigger } from "../../electron/updateTypes";
+export type {
+  CloudAccount,
+  CloudDocument,
+  CloudDocumentInfo,
+  CloudErrorCode,
+  CloudProviderId,
+  CloudWriteRequest,
+} from "../../electron/cloudTypes";
 
 export interface FileFilter {
   name: string;
@@ -56,6 +72,17 @@ export interface PlatformCapabilities {
    * - `"none"` — there is no choice to offer.
    */
   appIcon: "none" | "running" | "installed";
+  /**
+   * The clouds diagrams can be saved to and opened from here. Each has a
+   * matching entry in `PlatformBridge.cloudStores`.
+   */
+  cloud: readonly CloudProviderId[];
+  /**
+   * Clouds this host could reach, but this build was made without the
+   * credentials for. Never offered for saving; listed in Settings so their
+   * absence is explained rather than silent.
+   */
+  cloudUnconfigured: readonly CloudProviderId[];
 }
 
 /** Where in a native menu bar a group of commands goes. */
@@ -101,6 +128,48 @@ export class PlatformUnsupportedError extends Error {
   }
 }
 
+/**
+ * A cloud operation that failed, with a code the UI can act on — offering
+ * sign-in for `signedOut`, for instance, rather than only showing the message.
+ */
+export class CloudError extends Error {
+  constructor(
+    readonly code: CloudErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "CloudError";
+  }
+}
+
+/**
+ * Diagrams kept in one cloud provider. Every operation rejects with a
+ * `CloudError`.
+ */
+export interface CloudStore {
+  /** What to call it in the UI. */
+  readonly label: string;
+  /**
+   * Who owns the account. `"app"` — Prelude signs in itself, and `signIn`
+   * asks the user. `"system"` — the device's own account is used, so
+   * `signIn` can only report it and signing out happens in Settings.
+   */
+  readonly accountManagement: "app" | "system";
+  account(): Promise<CloudAccount>;
+  signIn(): Promise<CloudAccount>;
+  signOut(): Promise<void>;
+  /** Newest first. */
+  list(): Promise<CloudDocumentInfo[]>;
+  /** Null when the document no longer exists. */
+  read(id: string): Promise<CloudDocument | null>;
+  write(request: CloudWriteRequest): Promise<CloudDocumentInfo>;
+  /**
+   * Deletes a document. With `changeTag`, one changed elsewhere since that
+   * version is refused with `conflict`. One already gone counts as deleted.
+   */
+  remove(id: string, changeTag?: string): Promise<void>;
+}
+
 export interface PlatformBridge {
   readonly name: string;
   readonly capabilities: PlatformCapabilities;
@@ -138,6 +207,9 @@ export interface PlatformBridge {
    * invisible in Files, which is the sole way in.
    */
   appDataDir(): Promise<string>;
+
+  /** One entry per provider in `capabilities.cloud`. */
+  readonly cloudStores: Partial<Record<CloudProviderId, CloudStore>>;
 
   // App icon — rejects where capabilities.appIcon is "none". The host keeps
   // the choice, since it may need it before any renderer exists.
