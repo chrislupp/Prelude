@@ -1,4 +1,4 @@
-# Generate with Papercut 1.1.0+: papercut --config .papercut.yaml
+# Generate with Papercut 1.2.0+ (embedded Typst): papercut --config .papercut.yaml
 # Paths and display titles are relative to the project root (this directory).
 # Keep this review manifest scoped to first-party source and configuration.
 
@@ -12,12 +12,11 @@ cover_page:
   title: "Prelude - Source Code"
   authors: "Christopher A. Lupp"
   description: |
-    Public release review
-
     Prelude is an augmented N2 (Design Structure Matrix) diagram editor
     for multidisciplinary design optimization.
 
-    This listing contains the application source, tests, built-in templates,
+    An overview of the application with screenshots precedes the listing,
+    which contains the application source, tests, built-in templates,
     native iPadOS shell, website source and documentation, and build and
     release configuration. Third-party dependencies, lockfiles, generated
     bundles, artwork, and local scratch files are omitted.
@@ -48,9 +47,13 @@ cover_page:
       right: "0.5 in"
       bottom: "2 in"
 
+markdown_report:
+  enabled: true
+  path: public_release/report.md
+
 files:
   # Explicit review manifest: add new source files here when they are added.
-  # Titles keep Papercut 1.1.0 from printing absolute paths in the PDF.
+  # Titles keep the PDF from printing absolute paths.
   - path: "README.md"
     title: "README.md"
   - path: "LICENSE"
@@ -69,10 +72,20 @@ files:
     title: "src/components/AddElementModal.test.tsx"
   - path: "src/components/AddElementModal.tsx"
     title: "src/components/AddElementModal.tsx"
+  - path: "src/components/AppMenuBridge.test.tsx"
+    title: "src/components/AppMenuBridge.test.tsx"
+  - path: "src/components/AppMenuBridge.tsx"
+    title: "src/components/AppMenuBridge.tsx"
   - path: "src/components/AppearancePanel.test.tsx"
     title: "src/components/AppearancePanel.test.tsx"
   - path: "src/components/AppearancePanel.tsx"
     title: "src/components/AppearancePanel.tsx"
+  - path: "src/components/CloudPanel.tsx"
+    title: "src/components/CloudPanel.tsx"
+  - path: "src/components/CloudShelf.test.tsx"
+    title: "src/components/CloudShelf.test.tsx"
+  - path: "src/components/CloudShelf.tsx"
+    title: "src/components/CloudShelf.tsx"
   - path: "src/components/ColorPickerModal.test.tsx"
     title: "src/components/ColorPickerModal.test.tsx"
   - path: "src/components/ColorPickerModal.tsx"
@@ -85,6 +98,14 @@ files:
     title: "src/components/ConnectionPopover.tsx"
   - path: "src/components/DiagramStylePanel.tsx"
     title: "src/components/DiagramStylePanel.tsx"
+  - path: "src/components/DocumentGuard.test.tsx"
+    title: "src/components/DocumentGuard.test.tsx"
+  - path: "src/components/DocumentGuard.tsx"
+    title: "src/components/DocumentGuard.tsx"
+  - path: "src/components/ErrorBoundary.test.tsx"
+    title: "src/components/ErrorBoundary.test.tsx"
+  - path: "src/components/ErrorBoundary.tsx"
+    title: "src/components/ErrorBoundary.tsx"
   - path: "src/components/ErrorDialog.tsx"
     title: "src/components/ErrorDialog.tsx"
   - path: "src/components/ExportControls.test.tsx"
@@ -117,6 +138,12 @@ files:
     title: "src/components/RecentFiles.test.tsx"
   - path: "src/components/RecentFiles.tsx"
     title: "src/components/RecentFiles.tsx"
+  - path: "src/components/RecoveredDiagrams.tsx"
+    title: "src/components/RecoveredDiagrams.tsx"
+  - path: "src/components/SaveDiagramModal.test.tsx"
+    title: "src/components/SaveDiagramModal.test.tsx"
+  - path: "src/components/SaveDiagramModal.tsx"
+    title: "src/components/SaveDiagramModal.tsx"
   - path: "src/components/SaveGroupModal.test.tsx"
     title: "src/components/SaveGroupModal.test.tsx"
   - path: "src/components/SaveGroupModal.tsx"
@@ -235,8 +262,12 @@ files:
     title: "src/platform/index.ts"
   - path: "src/platform/preludeAppIcon.ts"
     title: "src/platform/preludeAppIcon.ts"
+  - path: "src/platform/preludeCloud.ts"
+    title: "src/platform/preludeCloud.ts"
   - path: "src/platform/preludeFiles.ts"
     title: "src/platform/preludeFiles.ts"
+  - path: "src/platform/preludeMenu.ts"
+    title: "src/platform/preludeMenu.ts"
   - path: "src/platform/types.ts"
     title: "src/platform/types.ts"
   - path: "src/platform/webBridge.ts"
@@ -261,6 +292,10 @@ files:
     title: "src/utils/appData.test.ts"
   - path: "src/utils/appData.ts"
     title: "src/utils/appData.ts"
+  - path: "src/utils/appMenu.test.ts"
+    title: "src/utils/appMenu.test.ts"
+  - path: "src/utils/appMenu.ts"
+    title: "src/utils/appMenu.ts"
   - path: "src/utils/builtinTemplates.test.ts"
     title: "src/utils/builtinTemplates.test.ts"
   - path: "src/utils/builtinTemplates.ts"
@@ -269,6 +304,10 @@ files:
     title: "src/utils/camera.test.ts"
   - path: "src/utils/camera.ts"
     title: "src/utils/camera.ts"
+  - path: "src/utils/cloudDocuments.test.ts"
+    title: "src/utils/cloudDocuments.test.ts"
+  - path: "src/utils/cloudDocuments.ts"
+    title: "src/utils/cloudDocuments.ts"
   - path: "src/utils/color.test.ts"
     title: "src/utils/color.test.ts"
   - path: "src/utils/color.ts"
@@ -317,6 +356,10 @@ files:
     title: "src/utils/processSteps.test.ts"
   - path: "src/utils/processSteps.ts"
     title: "src/utils/processSteps.ts"
+  - path: "src/utils/recovery.test.ts"
+    title: "src/utils/recovery.test.ts"
+  - path: "src/utils/recovery.ts"
+    title: "src/utils/recovery.ts"
   - path: "src/utils/safeFileId.test.ts"
     title: "src/utils/safeFileId.test.ts"
   - path: "src/utils/safeFileId.ts"
@@ -359,6 +402,24 @@ files:
     title: "electron/appIcon.ts"
   - path: "electron/appSettings.ts"
     title: "electron/appSettings.ts"
+  - path: "electron/closeGuard.test.ts"
+    title: "electron/closeGuard.test.ts"
+  - path: "electron/closeGuard.ts"
+    title: "electron/closeGuard.ts"
+  - path: "electron/cloud.ts"
+    title: "electron/cloud.ts"
+  - path: "electron/cloudSignInPolicy.test.ts"
+    title: "electron/cloudSignInPolicy.test.ts"
+  - path: "electron/cloudSignInPolicy.ts"
+    title: "electron/cloudSignInPolicy.ts"
+  - path: "electron/cloudTypes.ts"
+    title: "electron/cloudTypes.ts"
+  - path: "electron/cloudkit.test.ts"
+    title: "electron/cloudkit.test.ts"
+  - path: "electron/cloudkit.ts"
+    title: "electron/cloudkit.ts"
+  - path: "electron/env.d.ts"
+    title: "electron/env.d.ts"
   - path: "electron/installedIcon.ts"
     title: "electron/installedIcon.ts"
   - path: "electron/ipcSecurity.ts"
@@ -397,6 +458,12 @@ files:
     title: "ios/App/App/Base.lproj/Main.storyboard"
   - path: "ios/App/App.xcodeproj/project.pbxproj"
     title: "ios/App/App.xcodeproj/project.pbxproj"
+  - path: "ios/App/App/App.entitlements"
+    title: "ios/App/App/App.entitlements"
+  - path: "ios/App/App/PreludeCloudPlugin.swift"
+    title: "ios/App/App/PreludeCloudPlugin.swift"
+  - path: "ios/App/App/PreludeMenuPlugin.swift"
+    title: "ios/App/App/PreludeMenuPlugin.swift"
   - path: "ios/App/CapApp-SPM/Package.swift"
     title: "ios/App/CapApp-SPM/Package.swift"
   - path: "ios/App/CapApp-SPM/Sources/CapApp-SPM/CapApp-SPM.swift"
@@ -498,7 +565,8 @@ header:
 
 footer:
   enabled: true
-  center: "Distribution A: Distribution Unlimited"
+  # Replace the placeholder with Prelude's assigned public-release case number.
+  center: "Distribution A: Distribution Unlimited, case number: AFRL-2026-XXXX"
   right: "{date}"
   font_size: 8
 
