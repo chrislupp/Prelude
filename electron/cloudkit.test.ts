@@ -224,6 +224,28 @@ describe("documents", () => {
     ).rejects.toBeInstanceOf(CloudKitError);
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  it("deletes against the version it was shown, and reports a conflict when that version is stale", async () => {
+    const { fetch, calls } = scriptedFetch(
+      { body: { records: [{ recordName: "rec-1", deleted: true }] } },
+      { body: { records: [{ recordName: "rec-1", serverErrorCode: "CONFLICT" }] } },
+    );
+    const client = createCloudKitClient(config, memorySession("t"), fetch);
+    await expect(client.remove("rec-1", "tag-1")).resolves.toBeUndefined();
+    expect(calls[0].url).toContain("/private/records/modify");
+    expect(calls[0].body).toMatchObject({
+      zoneID: { zoneName: "Diagrams" },
+      operations: [{ operationType: "delete", record: { recordName: "rec-1", recordChangeTag: "tag-1" } }],
+    });
+    await expect(client.remove("rec-1", "tag-1")).rejects.toMatchObject({ code: "conflict" });
+  });
+
+  it("deletes unconditionally without a version, and counts a record already gone as deleted", async () => {
+    const { fetch, calls } = scriptedFetch({ body: { records: [{ recordName: "rec-1", serverErrorCode: "NOT_FOUND" }] } });
+    await expect(createCloudKitClient(config, memorySession("t"), fetch).remove("rec-1")).resolves.toBeUndefined();
+    expect(calls[0].body).toMatchObject({ operations: [{ operationType: "forceDelete", record: { recordName: "rec-1" } }] });
+    expect((calls[0].body as { operations: { record: object }[] }).operations[0].record).not.toHaveProperty("recordChangeTag");
+  });
 });
 
 describe("isRecordName", () => {

@@ -24,6 +24,7 @@ function electronCloudStore(api: ElectronAPI, provider: CloudProviderId): CloudS
     list: () => unwrap(api.cloudList(provider)),
     read: (id) => unwrap(api.cloudRead(provider, id)),
     write: (request) => unwrap(api.cloudWrite(provider, request)),
+    remove: (id, changeTag) => unwrap(api.cloudRemove(provider, id, changeTag)),
   };
 }
 

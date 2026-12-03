@@ -34,6 +34,16 @@ export function shortLocation(location: string): string {
 interface RecentFilesProps {
   paths: string[];
   onOpen: (path: string) => void;
+  /**
+   * Offered where the tiles can be deleted, not only forgotten: the cloud
+   * shelves. Recent leaves it out, since dropping a file from the list there
+   * is not deleting it.
+   */
+  onDelete?: (path: string) => void;
+  /** Names what deleting does to the tile with this name, for its tooltip. */
+  deleteTitle?: (name: string) => string;
+  /** The tile being deleted, drawn as busy until it is gone. */
+  deleting?: string | null;
 }
 
 /**
@@ -45,7 +55,7 @@ interface RecentFilesProps {
  * dropped — removing tiles while the list animates in would move the target out
  * from under a finger already on its way down.
  */
-export default function RecentFiles({ paths, onOpen }: RecentFilesProps) {
+export default function RecentFiles({ paths, onOpen, onDelete, deleteTitle, deleting }: RecentFilesProps) {
   const { theme, tokens } = useTheme();
   const { styleInput } = useDiagramStyle();
   const [contents, setContents] = useState<Record<string, string | null>>({});
@@ -115,7 +125,11 @@ export default function RecentFiles({ paths, onOpen }: RecentFilesProps) {
           const { name, location } = diagramFileLabel(path);
           const preview = previews[path] ?? { status: "loading" as const };
           return (
-            <li key={path} className="rise-in" style={{ animationDelay: `${180 + index * 55}ms` }}>
+            <li
+              key={path}
+              className={`rise-in group/tile relative ${deleting === path ? "pointer-events-none opacity-50" : ""}`}
+              style={{ animationDelay: `${180 + index * 55}ms` }}
+            >
               {/* The preview is filled with the page's own background, so the
                   outline is the only thing that says where the tile ends. It
                   sits a step clear of the page rather than a step off it —
@@ -174,6 +188,32 @@ export default function RecentFiles({ paths, onOpen }: RecentFilesProps) {
                   </span>
                 </span>
               </button>
+              {onDelete && (
+                // A sibling of the tile, not inside it: a button cannot hold
+                // another. Revealed by hovering the tile; a finger has no hover,
+                // so under one it stays in view.
+                <button
+                  onClick={() => onDelete(path)}
+                  title={deleteTitle ? deleteTitle(name) : `Delete “${name}”`}
+                  aria-label={`Delete ${name}`}
+                  className="touch-roomy absolute right-2 top-2 flex items-center justify-center rounded-md border border-chrome-700 bg-chrome-900/90 p-1.5 text-chrome-300 opacity-0 backdrop-blur transition hover:border-red-500/60 hover:text-red-400 focus-visible:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:opacity-100"
+                  data-testid="recent-delete"
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.75}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    className="h-4 w-4"
+                  >
+                    <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" />
+                  </svg>
+                </button>
+              )}
             </li>
           );
         })}

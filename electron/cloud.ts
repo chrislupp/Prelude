@@ -228,4 +228,12 @@ export function registerCloudIpc(): void {
   });
 
   handle("cloud:write", (c, _event, request: unknown) => c.write(assertWriteRequest(request)));
+
+  handle("cloud:remove", (c, _event, id: unknown, changeTag: unknown) => {
+    if (!isRecordName(id)) throw new Error("Invalid document id");
+    if (changeTag !== undefined && (typeof changeTag !== "string" || changeTag.length > 128)) {
+      throw new Error("Invalid change tag");
+    }
+    return c.remove(id, changeTag);
+  });
 }

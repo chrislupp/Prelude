@@ -19,6 +19,7 @@ export interface PreludeCloudPlugin {
   list(): Promise<{ documents: CloudDocumentInfo[] }>;
   read(options: { id: string }): Promise<{ document?: CloudDocument }>;
   write(options: CloudWriteRequest): Promise<CloudDocumentInfo>;
+  remove(options: { id: string; changeTag?: string }): Promise<void>;
 }
 
 export const PreludeCloud = registerPlugin<PreludeCloudPlugin>("PreludeCloud");
@@ -44,5 +45,6 @@ export function createCapacitorCloudStore(): CloudStore {
     list: () => typed(async () => (await PreludeCloud.list()).documents),
     read: (id) => typed(async () => (await PreludeCloud.read({ id })).document ?? null),
     write: (request) => typed(() => PreludeCloud.write(request)),
+    remove: (id, changeTag) => typed(() => PreludeCloud.remove(changeTag ? { id, changeTag } : { id })),
   };
 }

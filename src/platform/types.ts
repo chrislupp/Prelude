@@ -163,6 +163,11 @@ export interface CloudStore {
   /** Null when the document no longer exists. */
   read(id: string): Promise<CloudDocument | null>;
   write(request: CloudWriteRequest): Promise<CloudDocumentInfo>;
+  /**
+   * Deletes a document. With `changeTag`, one changed elsewhere since that
+   * version is refused with `conflict`. One already gone counts as deleted.
+   */
+  remove(id: string, changeTag?: string): Promise<void>;
 }
 
 export interface PlatformBridge {

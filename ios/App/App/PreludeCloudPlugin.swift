@@ -26,7 +26,8 @@ public class PreludeCloudPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "account", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "list", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "read", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "write", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "write", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "remove", returnType: CAPPluginReturnPromise)
     ]
 
     private static let containerIdentifier = "iCloud.com.clupp.prelude"
@@ -145,6 +146,35 @@ public class PreludeCloudPlugin: CAPPlugin, CAPBridgedPlugin {
                 throw Failure(code: "failed", message: "iCloud did not confirm the save.")
             }
             return info
+        }
+    }
+
+    /// Deletes a diagram. With a change tag, one changed elsewhere since that
+    /// version is refused as a conflict. One already gone counts as deleted.
+    @objc func remove(_ call: CAPPluginCall) {
+        guard let id = call.getString("id"), !id.isEmpty else {
+            call.reject("remove needs an id", "failed")
+            return
+        }
+        let changeTag = call.getString("changeTag")
+
+        run(call) {
+            try await self.ensureZone()
+            let recordID = CKRecord.ID(recordName: id, zoneID: Self.zoneID)
+            if let changeTag {
+                do {
+                    let current = try await self.database.record(for: recordID)
+                    if let tag = current.recordChangeTag, tag != changeTag { throw Self.conflict }
+                } catch let error as CKError where error.code == .unknownItem {
+                    return [:]
+                }
+            }
+            do {
+                _ = try await self.database.deleteRecord(withID: recordID)
+            } catch let error as CKError where error.code == .unknownItem {
+                // Already gone: what was asked for is true.
+            }
+            return [:]
         }
     }
 

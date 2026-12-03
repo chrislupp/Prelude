@@ -106,8 +106,42 @@ export async function createCloudDiagram(provider: CloudProviderId, name: string
   return remember(provider, info);
 }
 
+/**
+ * The version each document had when it was last listed. Kept apart from
+ * `changeTags`: a listing says nothing about what the editor last read, so
+ * letting it refresh those would let a save overwrite a change it never saw.
+ * Deleting falls back on it for a document listed but never opened.
+ */
+const listedTags = new Map<string, string>();
+
 /** Every diagram in the cloud, newest first, as paths. */
 export async function listCloudDiagrams(provider: CloudProviderId): Promise<string[]> {
   const documents = await cloudStore(provider).list();
+  for (const info of documents) listedTags.set(`${provider}:${info.id}`, info.changeTag);
   return documents.map((info) => encodeCloudPath(provider, info.id, info.name));
+}
+
+/**
+ * Deletes the document `path` names, as of the version last seen of it: one
+ * changed on another device since then is refused with `conflict`, so nobody
+ * deletes work they were never shown.
+ */
+export async function deleteCloudDiagram(path: string): Promise<void> {
+  const target = decodeCloudPath(path);
+  if (!target) throw new CloudError("failed", "Not a cloud document.");
+  const key = `${target.provider}:${target.id}`;
+  const store = cloudStore(target.provider);
+  try {
+    await withSession(store, () => store.remove(target.id, changeTags.get(key) ?? listedTags.get(key)));
+  } catch (error) {
+    if (error instanceof CloudError && error.code === "conflict") {
+      throw new CloudError(
+        "conflict",
+        `“${target.name}” was changed on another device since it was listed here, so it was not deleted.`,
+      );
+    }
+    throw error;
+  }
+  changeTags.delete(key);
+  listedTags.delete(key);
 }

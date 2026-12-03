@@ -23,6 +23,7 @@ function fakeElectronAPI() {
     cloudUnconfigured: [] as string[],
     cloudAccount: vi.fn(async () => ({ ok: true, value: { status: "signedIn" } })),
     cloudWrite: vi.fn(async () => ({ ok: false, code: "conflict", message: "Changed elsewhere" })),
+    cloudRemove: vi.fn(async () => ({ ok: true, value: undefined })),
   };
 }
 
@@ -158,6 +159,8 @@ describe("electron bridge", () => {
       code: "conflict",
       message: "Changed elsewhere",
     });
+    await expect(store.remove("rec", "tag")).resolves.toBeUndefined();
+    expect(api.cloudRemove).toHaveBeenCalledWith("icloud", "rec", "tag");
   });
 
   // The main process decides: only a packaged macOS app with a bundle this user

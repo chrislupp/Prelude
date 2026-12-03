@@ -27,6 +27,7 @@ const native = vi.hoisted(() => ({
   list: vi.fn(),
   read: vi.fn(),
   write: vi.fn(),
+  remove: vi.fn(),
 }));
 
 vi.mock("@capacitor/core", () => ({ registerPlugin: () => native }));
@@ -96,6 +97,16 @@ describe("capacitor bridge", () => {
       await expect(store().write({ name: "Wing", content: "{}" })).rejects.toMatchObject({ code: "conflict" });
       native.write.mockRejectedValueOnce(Object.assign(new Error("Odd"), { code: "UNIMPLEMENTED" }));
       await expect(store().write({ name: "Wing", content: "{}" })).rejects.toMatchObject({ code: "failed" });
+    });
+
+    it("deletes with the version it was shown, or without one", async () => {
+      native.remove.mockResolvedValue(undefined);
+      await store().remove("a", "t");
+      expect(native.remove).toHaveBeenLastCalledWith({ id: "a", changeTag: "t" });
+      await store().remove("a");
+      expect(native.remove).toHaveBeenLastCalledWith({ id: "a" });
+      native.remove.mockRejectedValueOnce(Object.assign(new Error("Changed elsewhere"), { code: "conflict" }));
+      await expect(store().remove("a", "t")).rejects.toMatchObject({ code: "conflict" });
     });
   });
 

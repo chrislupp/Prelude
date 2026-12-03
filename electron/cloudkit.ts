@@ -315,6 +315,30 @@ export function createCloudKitClient(
           return info;
         }),
       ),
+
+    /**
+     * Deletes a diagram. With `changeTag`, a diagram changed elsewhere since
+     * that version was seen is refused as a conflict, not deleted. One that is
+     * already gone counts as deleted.
+     */
+    remove: (id: string, changeTag?: string) =>
+      serialized(() =>
+        inZone(async (): Promise<void> => {
+          const payload = await send("private/records/modify", {
+            zoneID,
+            operations: [
+              {
+                operationType: changeTag ? "delete" : "forceDelete",
+                record: { recordName: id, ...(changeTag ? { recordChangeTag: changeTag } : {}) },
+              },
+            ],
+          });
+          const [record] = records(payload);
+          if (record?.serverErrorCode && record.serverErrorCode !== "NOT_FOUND") {
+            throw toError(record, "The diagram could not be deleted.");
+          }
+        }),
+      ),
   };
 }
 

@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import RecentFiles from "./RecentFiles";
-import { listCloudDiagrams } from "../utils/cloudDocuments";
+import { decodeCloudPath, deleteCloudDiagram, listCloudDiagrams } from "../utils/cloudDocuments";
 import { CloudError, cloudStore } from "../utils/desktop";
 import type { CloudProviderId } from "../utils/desktop";
 
@@ -17,6 +17,8 @@ type ShelfState =
 interface CloudShelfProps {
   provider: CloudProviderId;
   onOpen: (path: string) => void;
+  /** Told once a diagram is gone, so other lists can drop it too. */
+  onDeleted?: (path: string) => void;
 }
 
 /**
@@ -27,10 +29,11 @@ interface CloudShelfProps {
  * asks something different of the user: nothing (loading), a sign-in, a trip
  * to Settings, or a retry.
  */
-export default function CloudShelf({ provider, onOpen }: CloudShelfProps) {
+export default function CloudShelf({ provider, onOpen, onDeleted }: CloudShelfProps) {
   const store = cloudStore(provider);
   const [state, setState] = useState<ShelfState>({ status: "loading" });
   const [signingIn, setSigningIn] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setState({ status: "loading" });
@@ -61,6 +64,30 @@ export default function CloudShelf({ provider, onOpen }: CloudShelfProps) {
     }
   };
 
+  /**
+   * Deleting from a cloud reaches every device signed in to it, and there is
+   * no undo, so it is asked first, naming the diagram. A refusal — changed
+   * elsewhere, or the network — reloads the shelf behind the message, since
+   * the list it was chosen from is the thing that is out of date.
+   */
+  const remove = async (path: string) => {
+    const name = decodeCloudPath(path)?.name ?? path;
+    if (!window.confirm(`Delete “${name}” from ${store.label}? It will be removed from every device signed in to ${store.label}. This can’t be undone.`)) return;
+    setDeleting(path);
+    try {
+      await deleteCloudDiagram(path);
+      setState((current) =>
+        current.status === "ready" ? { status: "ready", paths: current.paths.filter((p) => p !== path) } : current,
+      );
+      onDeleted?.(path);
+    } catch (error) {
+      window.alert((error as Error).message);
+      await load();
+    } finally {
+      setDeleting(null);
+    }
+  };
+
   const note = (children: React.ReactNode) => (
     <div className="flex max-w-lg items-center gap-4 rounded-xl border border-dashed border-chrome-700 px-5 py-4 text-sm text-chrome-300">
       {children}
@@ -77,7 +104,13 @@ export default function CloudShelf({ provider, onOpen }: CloudShelfProps) {
 
       {state.status === "ready" &&
         (state.paths.length > 0 ? (
-          <RecentFiles paths={state.paths} onOpen={onOpen} />
+          <RecentFiles
+            paths={state.paths}
+            onOpen={onOpen}
+            onDelete={(path) => void remove(path)}
+            deleteTitle={(name) => `Delete “${name}” from ${store.label}`}
+            deleting={deleting}
+          />
         ) : (
           note(<p data-testid="cloud-shelf-empty">No diagrams in {store.label} yet.</p>)
         ))}

@@ -12,6 +12,7 @@ const fake = vi.hoisted(() => ({
   list: vi.fn(),
   read: vi.fn(),
   write: vi.fn(),
+  remove: vi.fn(),
   label: "iCloud",
 }));
 
@@ -23,6 +24,7 @@ vi.mock("./desktop", async () => {
 import {
   createCloudDiagram,
   decodeCloudPath,
+  deleteCloudDiagram,
   documentIdentity,
   encodeCloudPath,
   isCloudPath,
@@ -118,5 +120,48 @@ describe("listing", () => {
       encodeCloudPath("icloud", "b", "B"),
       encodeCloudPath("icloud", "a", "A"),
     ]);
+  });
+});
+
+describe("deleting", () => {
+  it("deletes as of the version it listed, when the document was never opened", async () => {
+    fake.list.mockResolvedValue([info({ id: "listed", changeTag: "seen" })]);
+    await listCloudDiagrams("icloud");
+    await deleteCloudDiagram(encodeCloudPath("icloud", "listed", "Wing"));
+    expect(fake.remove).toHaveBeenCalledWith("listed", "seen");
+  });
+
+  it("prefers the version last read over a later listing", async () => {
+    fake.read.mockResolvedValue({ ...info({ id: "open", changeTag: "read" }), content: "{}" });
+    await readCloudDiagram(encodeCloudPath("icloud", "open", "Wing"));
+    fake.list.mockResolvedValue([info({ id: "open", changeTag: "listed" })]);
+    await listCloudDiagrams("icloud");
+    await deleteCloudDiagram(encodeCloudPath("icloud", "open", "Wing"));
+    expect(fake.remove).toHaveBeenCalledWith("open", "read");
+  });
+
+  it("deletes unconditionally a document it has no version of", async () => {
+    await deleteCloudDiagram(encodeCloudPath("icloud", "unseen", "Wing"));
+    expect(fake.remove).toHaveBeenCalledWith("unseen", undefined);
+  });
+
+  it("names the diagram when a change elsewhere stops the delete", async () => {
+    fake.remove.mockRejectedValue(new CloudError("conflict", "Changed elsewhere"));
+    await expect(deleteCloudDiagram(encodeCloudPath("icloud", "rec-1", "Wing"))).rejects.toMatchObject({
+      code: "conflict",
+      message: expect.stringContaining("“Wing”"),
+    });
+  });
+
+  it("signs in once and retries when the app's session has lapsed", async () => {
+    fake.remove.mockRejectedValueOnce(new CloudError("signedOut", "Signed out")).mockResolvedValueOnce(undefined);
+    fake.signIn.mockResolvedValue({ status: "signedIn" });
+    await deleteCloudDiagram(encodeCloudPath("icloud", "rec-9", "Wing"));
+    expect(fake.remove).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses a path that is not a cloud document", async () => {
+    await expect(deleteCloudDiagram("/a/b.json")).rejects.toMatchObject({ code: "failed" });
+    expect(fake.remove).not.toHaveBeenCalled();
   });
 });

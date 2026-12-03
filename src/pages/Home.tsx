@@ -24,6 +24,7 @@ import ErrorDialog from "../components/ErrorDialog";
 import RecentFiles from "../components/RecentFiles";
 import RecoveredDiagrams, { recoveryName } from "../components/RecoveredDiagrams";
 import CloudShelf from "../components/CloudShelf";
+import { documentIdentity } from "../utils/cloudDocuments";
 
 const MAX_DIAGRAM_FILE_BYTES = 10 * 1024 * 1024;
 
@@ -89,7 +90,7 @@ function RailAction({ label, hint, shortcutKey, primary, onClick, delay, icon }:
 
 export default function Home() {
   const navigate = useNavigate();
-  const { setN2Data, setFilePath, markUnsaved } = useDiagram();
+  const { filePath, setN2Data, setFilePath, markUnsaved } = useDiagram();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [recentFiles, setRecentFiles] = useState<string[]>([]);
   const [recoveries, setRecoveries] = useState<RecoveryEntry[]>([]);
@@ -210,6 +211,18 @@ export default function Home() {
   const forgetRecent = (path: string) => {
     setRecentFiles((current) => current.filter((p) => p !== path));
     removeRecentFile(path).catch(() => {});
+  };
+
+  /**
+   * A cloud diagram deleted from its shelf leaves every list, under whatever
+   * name each one holds it by. If it is the diagram still held in the editor,
+   * that copy is kept but no longer points at it, so the next save asks where
+   * to go instead of failing against a document that is gone.
+   */
+  const handleCloudDeleted = (path: string) => {
+    const identity = documentIdentity(path);
+    for (const entry of recentFiles) if (documentIdentity(entry) === identity) forgetRecent(entry);
+    if (filePath && documentIdentity(filePath) === identity) setFilePath(null);
   };
 
   const handleOpenRecent = async (path: string) => {
@@ -445,7 +458,7 @@ export default function Home() {
             )}
 
             {cloudProviders().map((provider) => (
-              <CloudShelf key={provider} provider={provider} onOpen={handleOpenRecent} />
+              <CloudShelf key={provider} provider={provider} onOpen={handleOpenRecent} onDeleted={handleCloudDeleted} />
             ))}
           </div>
         </div>

@@ -107,6 +107,8 @@ const electronAPI = {
     ipcRenderer.invoke("cloud:read", provider, id),
   cloudWrite: (provider: CloudProviderId, request: CloudWriteRequest): Promise<CloudResult<CloudDocumentInfo>> =>
     ipcRenderer.invoke("cloud:write", provider, request),
+  cloudRemove: (provider: CloudProviderId, id: string, changeTag?: string): Promise<CloudResult<void>> =>
+    ipcRenderer.invoke("cloud:remove", provider, id, changeTag),
 
   getUpdateState: (): Promise<UpdateState> => ipcRenderer.invoke("updates:getState"),
   checkForUpdates: (): Promise<void> => ipcRenderer.invoke("updates:check"),
