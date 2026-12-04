@@ -42,6 +42,8 @@ export function createElectronBridge(api: ElectronAPI): PlatformBridge {
       appIcon: api.appIconReach,
       cloud: api.cloudProviders,
       cloudUnconfigured: api.cloudUnconfigured,
+      rendererMenu: false,
+      tabSkipsButtons: false,
     },
     cloudStores: Object.fromEntries(api.cloudProviders.map((provider) => [provider, electronCloudStore(api, provider)])),
 
@@ -89,5 +91,7 @@ export function createElectronBridge(api: ElectronAPI): PlatformBridge {
     setAppMenu: () => {},
     setAppMenuState: () => {},
     onAppMenuCommand: () => () => {},
+
+    selectionFeedback: () => {},
   };
 }

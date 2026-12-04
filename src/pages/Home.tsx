@@ -316,7 +316,9 @@ export default function Home() {
         />
       )}
 
-      <aside className="ink safe-pt safe-pb safe-pl shrink-0 overflow-y-auto border-chrome-700 bg-chrome-900 md:w-64 md:border-r">
+      {/* Tips open beside the column: below a row they cover the next row's
+          name, which keyboard focus walks straight into. */}
+      <aside data-tooltip-side="right" className="ink safe-pt safe-pb safe-pl shrink-0 overflow-y-auto border-chrome-700 bg-chrome-900 md:w-64 md:border-r">
         {/* No wordmark at the head of the rail: the window title bar already
             carries the app's name, and repeating it here would spend the top of
             the screen saying what the screen is rather than what it offers. The

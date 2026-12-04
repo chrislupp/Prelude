@@ -71,6 +71,8 @@ describe("web bridge", () => {
       appIcon: "none",
       cloud: [],
       cloudUnconfigured: [],
+      rendererMenu: false,
+      tabSkipsButtons: false,
     });
     expect(getPlatform().cloudStores).toEqual({});
   });
@@ -137,6 +139,8 @@ describe("electron bridge", () => {
       appIcon: "running",
       cloud: [],
       cloudUnconfigured: [],
+      rendererMenu: false,
+      tabSkipsButtons: false,
     });
   });
 

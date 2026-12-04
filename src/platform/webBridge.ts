@@ -25,7 +25,7 @@ export function createWebBridge(): PlatformBridge {
 
   return {
     name: "web",
-    capabilities: { fileStorage: false, nativeFileDialogs: false, autoUpdate: false, appIcon: "none", cloud: [], cloudUnconfigured: [] },
+    capabilities: { fileStorage: false, nativeFileDialogs: false, autoUpdate: false, appIcon: "none", cloud: [], cloudUnconfigured: [], rendererMenu: false, tabSkipsButtons: false },
     cloudStores: {},
 
     getAppVersion: () => Promise.resolve(""),
@@ -65,5 +65,7 @@ export function createWebBridge(): PlatformBridge {
     setAppMenu: () => {},
     setAppMenuState: () => {},
     onAppMenuCommand: () => () => {},
+
+    selectionFeedback: () => {},
   };
 }

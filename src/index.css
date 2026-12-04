@@ -8,15 +8,16 @@
 
 /* Tailwind emits `hover:` utilities ungated, so on a touch host iOS applies
    them on first tap and leaves them stuck until you tap elsewhere — a hover
-   affordance reads as a selected one. Gate every `hover:` utility on a device
-   that can actually hover; a trackpad or Pencil on iPadOS still qualifies. */
-@custom-variant hover {
-  @media (hover: hover) {
-    &:hover {
-      @slot;
-    }
-  }
-}
+   affordance reads as a selected one. So every `hover:` utility is gated on the
+   pointer that is actually in use.
+
+   Not on `@media (hover: hover)`: that describes the primary input, and an
+   iPad answers "none" for good, even while a Magic Keyboard's trackpad is
+   hovering over the page. `data-pointer` is set from the pointer events
+   themselves (src/utils/inputKind.ts), so a finger gets no hover styles and the
+   trackpad beside it gets all of them. `:where()` keeps the specificity of a
+   plain `:hover`. */
+@custom-variant hover (&:hover:where(html:not([data-pointer="touch"]) *));
 
 @theme {
   --font-sans: "Mona Sans Variable", ui-sans-serif, system-ui, sans-serif;

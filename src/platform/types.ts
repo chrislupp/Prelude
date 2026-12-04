@@ -83,6 +83,21 @@ export interface PlatformCapabilities {
    * absence is explained rather than silent.
    */
   cloudUnconfigured: readonly CloudProviderId[];
+  /**
+   * The host draws its menu bar from the renderer's description
+   * (`src/utils/appMenu.ts`), so the chords in that menu are the ones that
+   * work and the ones a tooltip should name. False where the host has a menu
+   * of its own with chords of its own — Electron's View menu zooms the whole
+   * window on ⌘+ and ⌘−, so the canvas there is zoomed with Shift instead.
+   */
+  rendererMenu: boolean;
+  /**
+   * The Tab key stops only at text fields, passing over buttons and links.
+   * True on iPadOS, where WebKit keeps that for ⌥Tab and offers no setting to
+   * change it; the renderer then moves focus itself
+   * (`src/utils/tabFocus.ts`).
+   */
+  tabSkipsButtons: boolean;
 }
 
 /** Where in a native menu bar a group of commands goes. */
@@ -244,4 +259,11 @@ export interface PlatformBridge {
   setAppMenuState(state: MenuState): void;
   /** A command chosen from the menu or by its key equivalent. Returns an unsubscribe. */
   onAppMenuCommand(listener: (id: string) => void): () => void;
+
+  /**
+   * A short tick under the finger when a touch changes what is selected. Does
+   * nothing on a host with no haptics, and never throws: it is feedback, and
+   * nothing waits on it.
+   */
+  selectionFeedback(): void;
 }

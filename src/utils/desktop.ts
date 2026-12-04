@@ -143,3 +143,12 @@ export const setAppMenu = (menu: NativeMenuGroup[]): void => getPlatform().setAp
 export const setAppMenuState = (state: MenuState): void => getPlatform().setAppMenuState(state);
 export const onAppMenuCommand = (listener: (id: string) => void): (() => void) =>
   getPlatform().onAppMenuCommand(listener);
+
+/** Whether the menu bar's chords are the renderer's own (see `rendererMenu`). */
+export const hasRendererMenu = (): boolean => capabilities().rendererMenu;
+
+/** Whether Tab passes over buttons here, so the renderer has to move focus itself. */
+export const tabSkipsButtons = (): boolean => capabilities().tabSkipsButtons;
+
+/** A tick under the finger for a touch that changed the selection; inert without haptics. */
+export const selectionFeedback = (): void => getPlatform().selectionFeedback();

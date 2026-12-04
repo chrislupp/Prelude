@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   APP_MENU,
+  commandShortcut,
   enabledCommands,
   isEditingText,
   menuChecked,
@@ -63,13 +64,46 @@ describe("app menu", () => {
 
   it("knows which commands are a bare key", () => {
     expect(singleKeyCommands()).toEqual([
+      "zoom-fit",
       "mode-pan",
       "mode-select",
       "mode-connections",
       "mode-processes",
       "mode-export",
       "types",
+      "delete",
     ]);
+  });
+
+  // ⇧1 arrives as "!" on most layouts, so the page reads the physical key;
+  // a replay that carried only the character would never match.
+  it("replays a command the page matches by physical key with its code", () => {
+    const seen = vi.fn();
+    document.addEventListener("keydown", seen);
+    expect(runMenuCommand("zoom-fit")).toBe(true);
+    document.removeEventListener("keydown", seen);
+    const event = seen.mock.calls[0][0] as KeyboardEvent;
+    expect(event.code).toBe("Digit1");
+    expect(event.shiftKey).toBe(true);
+    expect(event.metaKey).toBe(false);
+  });
+
+  it("describes the delete key to the host by the character UIKit knows it by", () => {
+    const entry = nativeMenu()
+      .flatMap((g) => g.sections.flat())
+      .find((e) => e.id === "delete");
+    expect(entry).toMatchObject({ title: "Delete", input: "\b", modifiers: [] });
+  });
+
+  it("prints a command's shortcut the way the keyboard in hand does", () => {
+    Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
+    expect(commandShortcut("zoom-in")).toBe("⌘+");
+    expect(commandShortcut("zoom-out")).toBe("⌘−");
+    expect(commandShortcut("zoom-reset")).toBe("⌘0");
+    expect(commandShortcut("zoom-fit")).toBe("⇧1");
+    expect(commandShortcut("delete")).toBe("⌫");
+    expect(commandShortcut("nothing")).toBe("");
+    Object.defineProperty(navigator, "platform", { value: "", configurable: true });
   });
 
   it("replays a command as its key press on the page", () => {

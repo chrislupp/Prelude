@@ -13,7 +13,13 @@ a block of data, or a container holding others.
 
 Move the pointer near the diagonal in any mode. A single **+** follows the
 cursor, snapping to the nearest place an element can be inserted — before the
-first, between two, or after the last. Click it and choose what to add:
+first, between two, or after the last.
+
+On a touchscreen there is no cursor to follow: in Edit mode, tap the canvas near
+where the element should go. The **+** appears at the nearest place and stays
+there until you tap it or tap somewhere else.
+
+Click or tap the **+** and choose what to add:
 
 - **Custom Element** — name it, type it, and list its inputs and outputs here.
 - **In this diagram** — a type this diagram already uses.
@@ -50,14 +56,20 @@ its name, id, type, inputs, outputs, and — for a nested element — which
 container it sits inside. An element that follows a type also shows the type's
 version it uses, which can be changed here, and where the type comes from.
 
+On a touchscreen the first tap selects the element, and a bar at the bottom of
+the window offers **Edit** and **Delete**; a second tap on the same element
+opens it too. With a keyboard, select an element and press <kbd>Enter</kbd>.
+Right-clicking an element opens a menu with the same choices.
+
 Renaming a variable here keeps the connections that use it. Removing one removes
 the connections that depended on it, because a coupling with no variable behind
 it would be a claim the model cannot support.
 
 ## Deleting one
 
-Hover an element and use the **×** at its corner. Deleting a container asks
-first:
+Hover an element and use the **×** at its corner, or select it and press
+<kbd>Delete</kbd>. On a touchscreen, tap the element and choose **Delete** on
+the bar at the bottom of the window. Deleting a container asks first:
 
 - **Ungroup** removes the boundary and keeps its contents, which move up to the
   container's own level.
@@ -72,7 +84,8 @@ bottom of the window collects them — then:
 - <kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> wraps them in a **partition**
 
 On a touchscreen, a long press on an element does the same as
-<kbd>Ctrl/⌘</kbd>-click.
+<kbd>Ctrl/⌘</kbd>-click; once two or more are selected, a tap adds or removes
+one.
 
 To move an element in or out of an existing container afterwards, open the
 container in the element editor: its members are listed there, with everything

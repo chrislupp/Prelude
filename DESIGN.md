@@ -381,6 +381,7 @@ Quiet until needed. Most controls are text or an icon with no fill at rest; fill
 - **Destructive:** a filled `error-solid` under white where the dialog's whole purpose is to confirm a loss; otherwise red text whose hover is `error-500` at 15%.
 - **Disabled:** 50% opacity and a not-allowed cursor. A disabled toolbar button drops to 30% and takes no pointer events.
 - **Focus:** a 2px `accent-500` outline offset 2px, drawn only for keyboard focus. It is one rule for every control.
+- **Hover:** every hover style applies only while the pointer in use can hover. A finger gets none, so a tap never leaves one stuck; a trackpad beside the same screen gets all of them.
 - **Tooltip:** every button carries a `title` saying what it does, with its shortcut where it has one. The tooltip layer draws it; there is no second mechanism.
 
 ### Toolbar and view pill
@@ -393,9 +394,13 @@ The two standing plates of the editor: a vertical strip of tools on the left, a 
 - **Indicators:** a 6px accent dot at the corner of Save when there are unsaved changes; a 16px pill on Problems counting errors and warnings, filled with the worst severity counted and ringed in the plate color.
 - **Pan and Edit:** the same arrow, filled for Pan and outlined for Edit. See the rule below.
 - **Zoom:** the percentage is an editable mono figure; actual size is the text "1:1", not a house, because the toolbar's house leaves the diagram.
+- **Short windows:** the strip is centered in a band that stops 92px short of the window's top and bottom, clear of the document chip and the view pill. When the whole strip does not fit that band, its least-used buttons move into a **More** button at its foot (three dots), in a fixed order: Settings, Types, Home, Save, Redo, Undo. More opens a menu plate beside the strip that lists them with their icons and names, top to bottom in the strip's order, and closes on a choice. A tool never moves into it, so the solid key is always on the strip. The strip is never wrapped into a second column and never runs under the pill.
 
 ### Action bars
 A plate centered at the bottom of the canvas (padding 8px by 10px, 10px gap) that exists only while there is something to act on: the selection bar, the process draft bar. It holds the subject as chips, then the primary action, then secondary and ghost actions, each label followed by its formatted shortcut.
+- **Selection bar:** the chips, then Group (primary), Partition (secondary), Save Group for one container, Edit for a selection of one (both quiet accent), Delete (destructive text), and Clear (ghost). It carries everything that can be done to the selection, which under a finger is the only place those things are.
+- **Shortcuts:** a label is followed by its shortcut only once a hardware keyboard has been used this session. On a tablet with none, a keycap is a key nobody can press; the tooltip names it either way.
+- **Placement:** the view pill owns the bottom-left corner. A bar that would run under it starts 12px past it instead; where there is no room beside the pill either, the bar sits one row above it, centered. A bar takes its content's width, up to the window less 16px a side, and is never wrapped onto two lines. A chip's name is cut with an ellipsis at 160px.
 
 ### Chips and badges
 - **Variable chip:** on the canvas's plates (the element inspector, the connection editor), a pill (2px by 8px) in mono at 12px. An input is neutral (`chrome-800` under `chrome-200`); an output is tinted (`accent-500` at 15% under `accent-300`). A removable chip carries a 12px cross.
@@ -436,13 +441,16 @@ How the Library lists what is saved, on all three of its tabs.
 - **Empty states:** two lines of text where the rows or the form would be, top-aligned in the inspector and centered in the table. No icon.
 
 ### Inspector
-An element is added and edited in a panel docked down the right side of the canvas, not in a dialog. It is a plate (320px wide, 16px from the window's edges, 10px radius, the float shadow) with three bands separated by hairlines: a header with the title in the expanded cut at 14px and a close button; a scrolling body of labelled fields (padded 20px at the sides, 16px above and below); a footer with a ghost Cancel and a primary action on the right. The canvas stays live beside it.
+An element is added and edited in a panel docked down the right side of the canvas, not in a dialog. Where an on-screen keyboard comes up, the panel stands on it rather than running under it, so the footer stays in reach; an element opened by a tap does not take the caret, and so does not raise the keyboard, until a field is tapped. It is a plate (320px wide, 16px from the window's edges, 10px radius, the float shadow) with three bands separated by hairlines: a header with the title in the expanded cut at 14px and a close button; a scrolling body of labelled fields (padded 20px at the sides, 16px above and below); a footer with a ghost Cancel and a primary action on the right. The canvas stays live beside it.
+
+### Context menu
+A secondary click on an element in Edit mode selects it and opens a menu at the pointer: a plate 224px wide with the float shadow, rows padded 8px by 12px in body text with the shortcut at the right in caption, muted. It lists what the selection bar offers, in the bar's order, with a hairline between sections and Delete last in destructive text. It closes on a choice, on Escape, and on a press anywhere else, and it flips to the other side of the pointer rather than run off the window. A finger does not open it: a long press already means "select".
 
 ### Dialogs
 For a question that must be answered before going on: save where, confirm a loss, an error. A plate (10px radius, hairline border, 24px padding, 320 or 384px wide) centered over a 40% black scrim, headed by a panel title, with the ghost and primary actions at the bottom right.
 
 ### Tooltips
-Drawn by one layer for the whole app from each control's `title`: a small plate (6px radius, 4px by 8px, 12px at weight 500, the float shadow). It appears 350ms after a pointer rests and at once on keyboard focus, fades in over 120ms, sits below the control or to the right of a vertical strip, and never appears for a finger.
+Drawn by one layer for the whole app from each control's `title`: a small plate (6px radius, 4px by 8px, 12px at weight 500, the float shadow). It appears 350ms after a pointer rests and at once on keyboard focus, fades in over 120ms, sits below the control or to the right of a vertical strip or column (the toolbar, Home's navigation), and never appears for a finger.
 
 ### Spy glyph (signature)
 A model's coupling matrix as a mark: an n by n grid of square cells with the diagonal in `chrome-500`, feed-forward couplings above the diagonal in `chrome-100`, and feedback below it in `accent-500`. Feedback is what an engineer looks for first, so it is the part in color. The gap between cells closes as the matrix grows (18% of a cell up to 8 elements, 12% up to 16, 4% beyond, where cells also lose their rounding and snap to pixel edges), so a large model reads as a texture and not as a gray square. It is drawn wherever a model is named: at 30px on a tile, at 22px in the document chip. It is decorative beside a name and hidden from assistive technology. Never caption it with its size as "n × n": a count of elements says nothing about an N2 diagram.
@@ -455,6 +463,8 @@ State only. Color transitions on hover and press. Home fades in over 150ms, all 
 
 ### Named Rules
 **The Arrow Pair Rule.** Pan is a filled arrow and Edit is the same arrow in outline, as in Adobe's two selection tools. The fill is the difference, on purpose. Do not replace Pan with a hand or give Edit a different glyph.
+
+**The Finger Selects Rule.** A pointer reveals a control by hovering, and a finger cannot hover, so a finger is never given a hover-revealed control. In Edit mode a tap selects an element and the selection bar carries its actions; a tap on the element already selected opens it; once several are selected a tap adds or removes one; a tap on bare canvas lets the selection go. The corner discs (delete, save) are not drawn for a finger at all. The one control a finger still needs on the canvas is the "+", which belongs to a place rather than to an element: a tap near an insertion point pins it there, with a 44px target, until it is used or another tap moves it. Which input is in use is read from the pointer events themselves, never from a media query: an iPad with a trackpad gets the hover path, and the same iPad under a finger gets this one.
 
 **The No Standing Instruction Rule.** An editor bar appears only when it has something to act on, and carries actions, never a sentence telling the user what to tap. A bar with nothing to act on is not drawn.
 
@@ -476,7 +486,9 @@ State only. Color transitions on hover and press. Home fades in over 150ms, all 
 - **Do** put the spy glyph beside a model's name wherever a model is named.
 - **Do** list like things as a ruled table with an inspector beside it, and write a row's values out as text.
 - **Do** keep text and controls at WCAG AA in both appearances and every palette, and keep the keyboard focus ring visible.
-- **Do** gate hover styling on a device that can hover, and grow free-standing controls to 44px under a coarse pointer.
+- **Do** gate hover styling on the pointer in use (`html[data-pointer]`, set from the pointer events), and grow free-standing controls to 44px under a coarse pointer.
+- **Do** give a finger its actions on the selection bar, and keep hover-revealed controls for a pointer that can hover.
+- **Do** move the toolbar's least-used buttons into More when the window is too short, and move an action bar beside or above the view pill when it would cover it.
 
 ### Don't:
 - **Don't** use neon or glowing dark styling, glassy gradient SaaS styling, playful or toy-like styling, or austere enterprise and terminal grayness. These are the user's own rejections.
@@ -489,6 +501,8 @@ State only. Color transitions on hover and press. Home fades in over 150ms, all 
 - **Don't** write ⌘, Ctrl, or a named key into a label by hand.
 - **Don't** swap Pan's filled arrow for a hand.
 - **Don't** put instructional hint text in an editor bar, or draw a bar that has nothing to act on.
+- **Don't** reveal a control to a finger from a hover or from the mouse events a tap leaves behind, and don't decide which input is in use from a media query.
+- **Don't** wrap the toolbar or an action bar onto a second row or column, and don't print a shortcut on a bar before a hardware keyboard has been used.
 - **Don't** use a small caps label as the heading of a screen or region, or place one above a title.
 - **Don't** add per-appearance variants or new color tokens for one component; a palette supplies values, never tokens.
 - **Don't** add page entrances or decorative motion; motion marks a change of state.

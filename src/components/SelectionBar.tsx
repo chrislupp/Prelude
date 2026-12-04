@@ -2,6 +2,8 @@
 // Copyright 2026 Christopher Lupp
 
 import { formatActionShortcut, formatKey } from "../utils/shortcuts";
+import { useHardwareKeyboard } from "../hooks/useInputKind";
+import ActionBar from "./ActionBar";
 
 export interface SelectedElement {
   id: string;
@@ -19,68 +21,98 @@ interface SelectionBarProps {
    * saving two of them at once would mean nothing.
    */
   onSaveGroup?: () => void;
+  /** Set only for a selection of one: the inspector edits one element. */
+  onEdit?: () => void;
+  /**
+   * Deletes what is selected. Handed the button, so a choice the deletion
+   * needs — a group's wrapper, or everything in it — can be asked beside it.
+   */
+  onDelete?: (button: HTMLElement) => void;
 }
 
 /**
  * Appears only once something is selected: a bar with nothing to act on would
  * be a standing instruction, and the editor keeps those out of its bars.
+ *
+ * It carries everything that can be done to the selection, which under a
+ * finger is the only place those things are: a pointer finds delete and save
+ * on an element's corners as it hovers, and a finger has no hover. A shortcut
+ * is printed after its label once a hardware keyboard has been used — on a
+ * bare tablet it would be a key nobody can press, taking up room.
  */
-export default function SelectionBar({ selected, onWrap, onRemoveSelection, onClear, onSaveGroup }: SelectionBarProps) {
+export default function SelectionBar({ selected, onWrap, onRemoveSelection, onClear, onSaveGroup, onEdit, onDelete }: SelectionBarProps) {
+  const keys = useHardwareKeyboard();
   if (selected.length === 0) return null;
+  const keycap = (label: string) => (keys ? ` ${label}` : "");
   return (
-    <div
-      className="touch-roomy safe-b fixed bottom-6 left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-2.5 rounded-xl bg-chrome-900 px-2.5 py-2 shadow-float"
-      data-testid="selection-bar"
-    >
-      <>
-          <div className="touch-dense flex max-w-[45vw] items-center gap-1.5 overflow-x-auto" data-testid="selection-chips">
-            {selected.map((el) => (
-              <button
-                key={el.id}
-                onClick={() => onRemoveSelection(el.id)}
-                title="Remove from selection"
-                className="flex shrink-0 items-center gap-1 rounded-md bg-chrome-800 px-2 py-1 text-sm text-chrome-200 hover:bg-error-500/15 hover:text-error-300"
-                data-testid={`selection-chip-${el.id}`}
-              >
-                {el.name}
-              </button>
-            ))}
-          </div>
+    <ActionBar testId="selection-bar">
+      <div className="touch-dense flex min-w-0 max-w-[45vw] items-center gap-1.5 overflow-x-auto" data-testid="selection-chips">
+        {selected.map((el) => (
           <button
-            onClick={() => onWrap("group")}
-            title={`Wrap the selection in a group (${formatActionShortcut("g")})`}
-            className="shrink-0 rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
-            data-testid="wrap-group-btn"
+            key={el.id}
+            onClick={() => onRemoveSelection(el.id)}
+            title="Remove from selection"
+            className="flex max-w-40 shrink-0 items-center gap-1 rounded-md bg-chrome-800 px-2 py-1 text-sm text-chrome-200 hover:bg-error-500/15 hover:text-error-300"
+            data-testid={`selection-chip-${el.id}`}
           >
-            Group {formatActionShortcut("g")}
+            <span className="truncate">{el.name}</span>
           </button>
-          <button
-            onClick={() => onWrap("partition")}
-            title={`Wrap the selection in a partition (${formatActionShortcut("g", { shift: true })})`}
-            className="shrink-0 rounded-md bg-accent-500/20 px-3 py-1.5 text-sm font-medium text-accent-300 hover:bg-accent-500/30"
-            data-testid="wrap-partition-btn"
-          >
-            Partition {formatActionShortcut("g", { shift: true })}
-          </button>
-          {onSaveGroup && (
-            <button
-              onClick={onSaveGroup}
-              title="Save this group to your library"
-              className="shrink-0 rounded-md px-3 py-1.5 text-sm text-accent-300 hover:bg-accent-500/15"
-              data-testid="save-group-btn"
-            >
-              Save Group {formatActionShortcut("g", { alt: true })}
-            </button>
-          )}
-          <button
-            onClick={onClear}
-            title={`Deselect everything (${formatKey("escape")})`}
-            className="shrink-0 rounded-md px-2 py-1.5 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
-            data-testid="selection-clear-btn"
-          >
-            Clear
-          </button>
-      </>
-    </div>
+        ))}
+      </div>
+      <button
+        onClick={() => onWrap("group")}
+        title={`Wrap the selection in a group (${formatActionShortcut("g")})`}
+        className="shrink-0 rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
+        data-testid="wrap-group-btn"
+      >
+        Group{keycap(formatActionShortcut("g"))}
+      </button>
+      <button
+        onClick={() => onWrap("partition")}
+        title={`Wrap the selection in a partition (${formatActionShortcut("g", { shift: true })})`}
+        className="shrink-0 rounded-md bg-accent-500/20 px-3 py-1.5 text-sm font-medium text-accent-300 hover:bg-accent-500/30"
+        data-testid="wrap-partition-btn"
+      >
+        Partition{keycap(formatActionShortcut("g", { shift: true }))}
+      </button>
+      {onSaveGroup && (
+        <button
+          onClick={onSaveGroup}
+          title={`Save this group to your library (${formatActionShortcut("g", { alt: true })})`}
+          className="shrink-0 rounded-md px-3 py-1.5 text-sm text-accent-300 hover:bg-accent-500/15"
+          data-testid="save-group-btn"
+        >
+          Save Group{keycap(formatActionShortcut("g", { alt: true }))}
+        </button>
+      )}
+      {onEdit && (
+        <button
+          onClick={onEdit}
+          title={`Open ${selected[0].name} in the inspector (${formatKey("enter")})`}
+          className="shrink-0 rounded-md px-3 py-1.5 text-sm text-accent-300 hover:bg-accent-500/15"
+          data-testid="selection-edit-btn"
+        >
+          Edit{keycap(formatKey("enter"))}
+        </button>
+      )}
+      {onDelete && (
+        <button
+          onClick={(e) => onDelete(e.currentTarget)}
+          title={`Delete ${selected.length === 1 ? selected[0].name : `the ${selected.length} selected elements`} (${formatKey("backspace")})`}
+          className="shrink-0 rounded-md px-3 py-1.5 text-sm text-error-400 hover:bg-error-500/15"
+          data-testid="selection-delete-btn"
+        >
+          Delete{keycap(formatKey("backspace"))}
+        </button>
+      )}
+      <button
+        onClick={onClear}
+        title={`Deselect everything (${formatKey("escape")})`}
+        className="shrink-0 rounded-md px-2 py-1.5 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
+        data-testid="selection-clear-btn"
+      >
+        Clear
+      </button>
+    </ActionBar>
   );
 }

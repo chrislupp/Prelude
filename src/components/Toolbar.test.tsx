@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router";
 import Toolbar from "./Toolbar";
@@ -91,5 +91,89 @@ describe("Toolbar problems button", () => {
   it("shows as pressed while the panel is open", () => {
     renderWith({ onProblems: () => {}, problemsOpen: true });
     expect(screen.getByRole("button", { name: "Problems" })).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+// A window too short for the whole strip: an 11-inch iPad on its side, or a
+// small desktop window. jsdom lays nothing out, so the band and the buttons
+// are given heights.
+describe("Toolbar overflow", () => {
+  function layout(bandHeight: number, buttonSize = 44) {
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.className.includes("bottom-[5.75rem]") ? bandHeight : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      if (this.tagName === "BUTTON") return buttonSize;
+      return this.tagName === "HR" ? 1 : 0;
+    });
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  const names = () =>
+    screen
+      .getAllByRole("button")
+      .map((b) => b.getAttribute("aria-label"));
+
+  it("shows every button where they fit", () => {
+    layout(900);
+    render(
+      <MemoryRouter>
+        <Toolbar onProblems={() => {}} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByTestId("toolbar-more")).not.toBeInTheDocument();
+    expect(names()).toHaveLength(12);
+  });
+
+  it("moves the least-used buttons into More, and never a tool", () => {
+    // Twelve 44px buttons and three rules need 531px. With Settings and
+    // Types gone and More in their place it is 487px, which this band holds.
+    layout(490);
+    render(
+      <MemoryRouter>
+        <Toolbar onProblems={() => {}} />
+      </MemoryRouter>,
+    );
+    expect(names()).toEqual(["Home", "Pan", "Edit", "Edit connections", "Edit processes", "Undo", "Redo", "Save", "Export", "Problems", "More"]);
+  });
+
+  it("opens More as a menu of the buttons that left, and runs one", async () => {
+    layout(490);
+    const onSettings = vi.fn();
+    render(
+      <MemoryRouter>
+        <Toolbar onProblems={() => {}} onSettings={onSettings} />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByTestId("toolbar-more"));
+    const menu = screen.getByTestId("toolbar-more-menu");
+    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Types", "Settings"]);
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Settings" }));
+    expect(onSettings).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("toolbar-more-menu")).not.toBeInTheDocument();
+  });
+
+  it("closes the menu on Escape", async () => {
+    layout(480);
+    render(
+      <MemoryRouter>
+        <Toolbar />
+      </MemoryRouter>,
+    );
+    await userEvent.click(screen.getByTestId("toolbar-more"));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByTestId("toolbar-more-menu")).not.toBeInTheDocument();
+  });
+
+  it("keeps the current tool on the strip however short the window", () => {
+    layout(120);
+    render(
+      <MemoryRouter>
+        <Toolbar activeMode="export" />
+      </MemoryRouter>,
+    );
+    for (const tool of ["Pan", "Edit", "Edit connections", "Edit processes", "Export"]) {
+      expect(screen.getByRole("button", { name: tool })).toBeInTheDocument();
+    }
   });
 });

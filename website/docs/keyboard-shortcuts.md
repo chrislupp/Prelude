@@ -58,6 +58,10 @@ match your hardware.
 | --- | --- |
 | <kbd>Ctrl/⌘</kbd>+click | Add an element to the selection |
 | Long press | The same, on a touchscreen |
+| Tap | On a touchscreen: select an element; tap it again to open it |
+| Right-click | Select the element and open a menu of what can be done to it |
+| <kbd>Enter</kbd> | Open the selected element in the inspector |
+| <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Delete the selection |
 | <kbd>Ctrl/⌘</kbd>+<kbd>G</kbd> | Wrap the selection in a group |
 | <kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> | Wrap the selection in a partition |
 | <kbd>Esc</kbd> | Clear the selection |
@@ -84,13 +88,14 @@ match your hardware.
 | --- | --- |
 | <kbd>Shift</kbd> or <kbd>Ctrl/⌘</kbd> + <kbd>+</kbd> | Zoom in |
 | <kbd>Shift</kbd> or <kbd>Ctrl/⌘</kbd> + <kbd>−</kbd> | Zoom out |
-| <kbd>Ctrl/⌘</kbd>+<kbd>0</kbd> | Reset zoom |
-| <kbd>Shift</kbd>+<kbd>0</kbd> | Actual size (100%), as the view controls' 1:1 button |
+| <kbd>Shift</kbd> or <kbd>Ctrl/⌘</kbd> + <kbd>0</kbd> | Actual size (100%), as the view controls' 1:1 button |
 | <kbd>Shift</kbd>+<kbd>1</kbd> | Fit the diagram to the window |
 | <kbd>1</kbd>–<kbd>9</kbd> | Jump to a saved view (Pan mode) |
 
 On an iPad with a keyboard, the menu bar lists these commands with their
-shortcuts, and holding <kbd>⌘</kbd> shows the same list.
+shortcuts, and holding <kbd>⌘</kbd> shows the same list. <kbd>Tab</kbd> and
+<kbd>Shift</kbd>+<kbd>Tab</kbd> move the focus through every control there, as
+on the desktop.
 
 On the desktop, <kbd>Ctrl/⌘</kbd>+<kbd>+</kbd>, <kbd>−</kbd> and <kbd>0</kbd>
 are taken by the window's View menu, which scales the whole window; use

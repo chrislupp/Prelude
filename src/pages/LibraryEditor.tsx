@@ -373,7 +373,11 @@ export default function LibraryEditor() {
 
   return (
     <div className="flex h-full flex-col bg-chrome-950">
-      <div className="ink touch-roomy flex h-14 shrink-0 items-stretch gap-9 border-b border-chrome-700 bg-chrome-900 px-6">
+      {/* The ink runs up under the status bar; the bar itself starts below
+          it. The inset is padding on a wrapper of its own, because a safe-p*
+          class has to be the only padding on its edge. */}
+      <div className="ink safe-pt safe-pl safe-pr shrink-0 border-b border-chrome-700 bg-chrome-900">
+      <div className="touch-roomy flex h-14 items-stretch gap-9 px-6">
         <h1 className="self-center title-display text-xl text-chrome-100">Library</h1>
         {/* Text on the bar with a rule under the current one: the screen's
             sections are places, not the positions of a switch. */}
@@ -407,6 +411,7 @@ export default function LibraryEditor() {
           </svg>
           {backLabel}
         </button>
+      </div>
       </div>
 
       {tab === "diagram" && (

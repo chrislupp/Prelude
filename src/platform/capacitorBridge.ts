@@ -4,6 +4,7 @@
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { parseAppIcon } from "../../electron/appIcon";
 import { DEFAULT_UPDATE_SETTINGS, createInitialUpdateState } from "../../electron/updateTypes";
+import { Haptics } from "@capacitor/haptics";
 import { PreludeAppIcon } from "./preludeAppIcon";
 import { PreludeMenu } from "./preludeMenu";
 import { createCapacitorCloudStore } from "./preludeCloud";
@@ -89,7 +90,7 @@ export function createCapacitorBridge(): PlatformBridge {
 
   return {
     name: "capacitor",
-    capabilities: { fileStorage: true, nativeFileDialogs: true, autoUpdate: false, appIcon: "installed", cloud: ["icloud"], cloudUnconfigured: [] },
+    capabilities: { fileStorage: true, nativeFileDialogs: true, autoUpdate: false, appIcon: "installed", cloud: ["icloud"], cloudUnconfigured: [], rendererMenu: true, tabSkipsButtons: true },
     cloudStores: { icloud: createCapacitorCloudStore() },
 
     // Capacitor reports the native build's version through its own config; the
@@ -229,6 +230,16 @@ export function createCapacitorBridge(): PlatformBridge {
     // smaller menu bar rather than a broken app.
     setAppMenu: (menu) => void PreludeMenu.setMenu({ menu }).catch(() => {}),
     setAppMenuState: (state) => void PreludeMenu.setState(state).catch(() => {}),
+
+    // Feedback only: a device with no Taptic Engine, or a bridge that is not
+    // up yet, must not turn a selection into an error.
+    selectionFeedback: () => {
+      try {
+        void Haptics.selectionChanged().catch(() => {});
+      } catch {
+        // nothing to feel it with
+      }
+    },
     onAppMenuCommand: (listener) => {
       let removed = false;
       let handle: { remove: () => Promise<void> } | null = null;

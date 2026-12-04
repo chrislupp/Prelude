@@ -8,6 +8,7 @@ import { formatKey } from "../utils/shortcuts";
 import TemplateMetadataView from "./TemplateMetadataView";
 import { defaultVersionOf, templateMetadata } from "../utils/templateMetadata";
 import SelectField from "./SelectField";
+import { lastPointerIsTouch } from "../utils/inputKind";
 
 const ELEMENT_TYPES: { value: string; label: string }[] = [
   { value: "explicit", label: "Explicit Discipline" },
@@ -145,7 +146,11 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
       setInputText("");
       setOutputText("");
       setMemberToAdd("");
-      requestAnimationFrame(() => nameInputRef.current?.focus());
+      // An element opened by a tap is as likely being looked at as renamed,
+      // and focusing its name raises the on-screen keyboard over the diagram.
+      // A new element has to be named, and a keyboard or mouse wants the
+      // caret ready either way.
+      if (mode !== "edit" || !lastPointerIsTouch()) requestAnimationFrame(() => nameInputRef.current?.focus());
     }
   }, [open, mode, initialValues, defaultParentId]);
 
@@ -250,7 +255,10 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
       aria-label={isEdit ? "Edit element" : "Add element"}
       onKeyDown={handleKeyDown}
       data-testid="element-inspector"
-      className="safe-t safe-b safe-r fixed bottom-0 right-0 top-0 z-40 flex"
+      className="safe-t safe-b safe-r fixed right-0 top-0 z-40 flex"
+      // Stands on the on-screen keyboard rather than under it, so the footer's
+      // Save is still there while a field is being typed in.
+      style={{ bottom: "var(--keyboard-inset, 0px)" }}
     >
       <div className="m-4 flex w-80 flex-col overflow-hidden rounded-xl bg-chrome-900 shadow-float">
         <div className="flex shrink-0 items-center justify-between border-b border-chrome-700 px-5 py-3">
