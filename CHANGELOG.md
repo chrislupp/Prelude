@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The macOS release build runs on GitHub's `macos-latest` runner instead of a pinned version. The `macos-14` image it asked for is no longer offered, so the 0.7.0 release stopped with its tag pushed and no macOS build; the Windows and Linux builds had finished.
 - Updated electron-builder to 26.18.0, which signs on macOS 26. Version 26.15.3 handed the certificate's password to `security set-key-partition-list` in place of its temporary keychain's password; macOS 15 and earlier let that through, and macOS 26 refuses it, so the `macos-latest` runner could not sign a release.
+- The website publishes to GitHub Pages only once the repository variable `PAGES_ENABLED` is `true`. Pages is off while the repository is private, so every push to `main` failed the deploy, the 0.7.0 release commit included; the site still builds on every pull request and push.
 
 ## [0.7.0] - 2026-12-04
 
