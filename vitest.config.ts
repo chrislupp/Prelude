@@ -12,7 +12,7 @@ export default defineConfig({
     environment: "jsdom",
     // Main-process tests live beside the code they cover. They mock every
     // Electron API they touch, so the jsdom environment is incidental to them.
-    include: ["src/**/*.test.{ts,tsx}", "electron/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}", "electron/**/*.test.ts", "scripts/**/*.test.mjs"],
     setupFiles: ["src/setup-tests.ts"],
     // The first test in a file that renders a diagram containing an element
     // pays a one-time cost the others never see: mdo-n2 measures label widths

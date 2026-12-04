@@ -38,6 +38,9 @@ format and Semantic Versioning.
 - A release PR merged into `main` must carry exactly one of `release` or
   `prerelease`, exactly one of `major`, `minor`, or `patch`, and—only for a
   prerelease—exactly one of `alpha`, `beta`, or `rc`.
-- The release workflow owns release versions, `package.json`, changelog
-  finalization, signed tags, the notarized macOS DMG, and merge-back from
-  `main` to `develop`. Do not manually duplicate those release steps.
+- The release workflows own release versions. `release-version.yml` sets the
+  version in `package.json` and the iPadOS project on the release PR's branch
+  before it merges, and restores it if the PR is closed or unlabeled.
+  `release.yml` owns changelog finalization, signed tags, the notarized macOS
+  DMG, and merge-back from `main` to `develop`. Both use `scripts/release.mjs`.
+  Do not manually duplicate those release steps.

@@ -434,12 +434,27 @@ the corresponding release and comparison links at the end of the file.
   a labeled PR is merged into `main`. It requires exactly one release label
   (`release` or `prerelease`) and one version-bump label (`major`, `minor`, or
   `patch`). Prereleases additionally require exactly one qualifier (`alpha`,
-  `beta`, or `rc`). It updates `package.json` and `CHANGELOG.md`, creates a
-  signed commit and tag, builds and validates a universal signed/notarized
+  `beta`, or `rc`). It dates the `CHANGELOG.md` section, creates a
+  signed commit and tag, builds and validates a signed/notarized
   arm64 macOS DMG and zip, a Linux AppImage, and an x64 Windows NSIS
   installer, creates the GitHub Release with those installers and their update
   feeds, and merges `main` back into `develop` (or opens a
   conflict-resolution PR).
+- The version is set before the merge, by `.github/workflows/release-version.yml`
+  on every event of a PR into `main`. Labeled as a release, the PR's branch
+  gets a `chore(release): set version` commit carrying the next version in
+  `package.json` and the iPadOS `MARKETING_VERSION`. Relabeled, it gets the new
+  one. Unlabeled, or closed without merging, it gets `main`'s version back, so a
+  release that does not happen leaves no number on `develop`. Bad labels or an
+  empty `[Unreleased]` fail that check on the PR. The restore only touches a
+  branch carrying one of those commits since it left `main`.
+- `release.yml` computes the version from `main`'s package.json *before* the
+  merge (the merge commit's first parent), never from `main` as it is — that
+  already holds the new version, and bumping it would skip one. It applies the
+  version again anyway, so a PR merged before `release-version.yml` finished
+  still ships the right number. Both workflows use `scripts/release.mjs`, whose
+  rules (`scripts/release-version.mjs`) are tested; never edit a version by
+  hand or reimplement the rules in a workflow.
 - One artifact per platform is the rule: an arm64 DMG, an x86_64 AppImage, and
   an x64 NSIS installer. The macOS zip is the exception and is not a download —
   electron-updater installs macOS updates from a zip and never from a DMG, so a

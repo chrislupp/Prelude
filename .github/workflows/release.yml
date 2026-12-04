@@ -69,6 +69,7 @@ jobs:
           MANUAL_VERSION: ${{ inputs.version }}
           MANUAL_PRERELEASE: ${{ inputs.prerelease }}
           PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
         run: |
           set -euo pipefail
 
@@ -102,86 +103,17 @@ jobs:
             exit 0
           fi
 
-          IFS=',' read -r -a LABELS <<< "$PR_LABELS"
-
-          count_label() {
-            local expected="$1"
-            local count=0
-            for label in "${LABELS[@]}"; do
-              if [[ "$label" == "$expected" ]]; then
-                ((count += 1))
-              fi
-            done
-            printf '%s' "$count"
-          }
-
-          select_one() {
-            local selection=''
-            local candidate
-            for candidate in "$@"; do
-              if [[ "$(count_label "$candidate")" -gt 0 ]]; then
-                if [[ -n "$selection" ]]; then
-                  echo "::error::Choose exactly one of: $*"
-                  exit 1
-                fi
-                selection="$candidate"
-              fi
-            done
-            if [[ -z "$selection" ]]; then
-              echo "::error::Choose exactly one of: $*"
-              exit 1
-            fi
-            printf '%s' "$selection"
-          }
-
-          RELEASE_TYPE="$(select_one release prerelease)"
-          BUMP="$(select_one major minor patch)"
-          QUALIFIER=''
-          if [[ "$RELEASE_TYPE" == prerelease ]]; then
-            QUALIFIER="$(select_one alpha beta rc)"
-          else
-            for label in alpha beta rc; do
-              if [[ "$(count_label "$label")" -gt 0 ]]; then
-                echo "::error::Pre-release qualifier labels require the prerelease label"
-                exit 1
-              fi
-            done
-          fi
-
-          CURRENT_VERSION="$(node -p "require('./package.json').version")"
-          BASE_VERSION="${CURRENT_VERSION%%-*}"
-          IFS='.' read -r MAJOR MINOR PATCH <<< "$BASE_VERSION"
-          [[ "$MAJOR" =~ ^[0-9]+$ && "$MINOR" =~ ^[0-9]+$ && "$PATCH" =~ ^[0-9]+$ ]] || {
-            echo "::error::package.json must contain a semantic version"
-            exit 1
-          }
-
-          case "$BUMP" in
-            major) BASE_VERSION="$((MAJOR + 1)).0.0" ;;
-            minor) BASE_VERSION="$MAJOR.$((MINOR + 1)).0" ;;
-            patch) BASE_VERSION="$MAJOR.$MINOR.$((PATCH + 1))" ;;
-          esac
-
-          if [[ "$RELEASE_TYPE" == prerelease ]]; then
-            LAST_TAG="$(git tag --list "${BASE_VERSION}-${QUALIFIER}.*" | sort -V | tail -n 1)"
-            if [[ -n "$LAST_TAG" ]]; then
-              LAST_NUMBER="${LAST_TAG##*.}"
-              [[ "$LAST_NUMBER" =~ ^[0-9]+$ ]] || {
-                echo "::error::Unexpected prerelease tag: $LAST_TAG"
-                exit 1
-              }
-              RELEASE_VERSION="${BASE_VERSION}-${QUALIFIER}.$((LAST_NUMBER + 1))"
-            else
-              RELEASE_VERSION="${BASE_VERSION}-${QUALIFIER}.1"
-            fi
-            PRERELEASE=true
-          else
-            RELEASE_VERSION="$BASE_VERSION"
-            PRERELEASE=false
-          fi
-
-          if git rev-parse --verify --quiet "refs/tags/$RELEASE_VERSION"; then
-            echo "::error::Release tag $RELEASE_VERSION already exists"
+          # The version main carried before this merge. Not main's package.json
+          # as it is now: release-version.yml already set the release version
+          # on the PR's branch, so that file names the version being released,
+          # and bumping it again would skip one. The rules are the ones that
+          # workflow used, in scripts/release.mjs.
+          BASE_VERSION="$(node scripts/release.mjs version-at "${MERGE_SHA}^1")"
+          NEXT="$(node scripts/release.mjs next --base "$BASE_VERSION" --labels "$PR_LABELS")"
+          RELEASE_VERSION="$(sed -n 's/^version=//p' <<< "$NEXT")"
+          PRERELEASE="$(sed -n 's/^prerelease=//p' <<< "$NEXT")"
+          if [[ -z "$RELEASE_VERSION" ]]; then
+            echo "::error::The PR's labels do not name a release"
             exit 1
           fi
 
@@ -197,31 +129,16 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          node <<'NODE'
-          const fs = require('fs');
-
-          const version = process.env.RELEASE_VERSION;
-          const date = process.env.RELEASE_DATE.slice(0, 10);
-          const repository = process.env.REPOSITORY;
-          const releaseUrl = `https://github.com/${repository}/releases/tag/${version}`;
-          const compareUrl = `https://github.com/${repository}/compare/${version}...HEAD`;
-
-          const packageJson = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-          packageJson.version = version;
-          fs.writeFileSync('package.json', `${JSON.stringify(packageJson, null, 2)}\n`);
-
-          let changelog = fs.readFileSync('CHANGELOG.md', 'utf8');
-          if (!changelog.includes('## [Unreleased]')) {
-            throw new Error('CHANGELOG.md must contain an Unreleased section');
-          }
-          changelog = changelog.replace(
-            '## [Unreleased]',
-            `## [Unreleased]\n\n## [${version}] - ${date}`,
-          );
-          changelog = changelog.replace(/^\[Unreleased\]: .*\n?/m, '');
-          changelog = `${changelog.trimEnd()}\n\n[Unreleased]: ${compareUrl}\n[${version}]: ${releaseUrl}\n`;
-          fs.writeFileSync('CHANGELOG.md', changelog);
-          NODE
+          # Normally a no-op for the version, which release-version.yml set
+          # before the merge. It still runs, so a PR merged before that
+          # workflow finished — or one whose labels changed at the last
+          # moment — ships the version its labels name.
+          CURRENT_VERSION="$(node -p "require('./package.json').version")"
+          if [[ "$CURRENT_VERSION" != "$RELEASE_VERSION" ]]; then
+            echo "::warning::main carries $CURRENT_VERSION; setting $RELEASE_VERSION"
+          fi
+          node scripts/release.mjs apply "$RELEASE_VERSION"
+          node scripts/release.mjs stamp "$RELEASE_VERSION" "${RELEASE_DATE:0:10}" "$REPOSITORY"
 
       - name: Commit, tag, and push release
         if: github.event_name == 'pull_request'
@@ -231,7 +148,7 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          git add package.json CHANGELOG.md
+          git add package.json CHANGELOG.md ios/App/App.xcodeproj/project.pbxproj
           git commit -S -m "chore: release version $RELEASE_VERSION"
           git tag -s "$RELEASE_VERSION" -m "Release $RELEASE_VERSION"
           git remote set-url origin "https://x-access-token:${RELEASE_TOKEN}@github.com/${REPOSITORY}.git"
