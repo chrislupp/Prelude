@@ -1,8 +1,16 @@
-name: Release version
+name: Release PR
 
-# Sets a release PR's version on its head branch before it merges, so the
-# number CI builds, tests, and reviewers see is the one that ships — and takes
-# it back off that branch if the PR stops being a release.
+# Gets a release PR ready to merge, so that merging it can only publish:
+#
+# 1. Sets the PR's version on its head branch before it merges, so the number
+#    CI builds, tests, and reviewers see is the one that ships — and takes it
+#    back off that branch if the PR stops being a release.
+# 2. Builds and verifies every installer from the head commit
+#    (release-build.yml). release.yml publishes exactly those files after the
+#    merge and builds nothing itself.
+# 3. Reports "Release builds verified", which main's rules require: it fails
+#    on a release PR until the head carries its version, contains main, and
+#    every installer has built — so a release that would fail cannot merge.
 #
 #   labeled release/prerelease + bump  ->  commit the next version to the head
 #   labels changed                     ->  recompute and commit again
@@ -38,6 +46,10 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository &&
       !(github.event.action == 'closed' && github.event.pull_request.merged)
     runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.decide.outputs.release }}
+      version: ${{ steps.decide.outputs.target }}
+      ready: ${{ steps.ready.outputs.ready }}
     env:
       GH_TOKEN: ${{ github.token }}
       REPOSITORY: ${{ github.repository }}
@@ -93,6 +105,7 @@ jobs:
 
           if [[ -n "$RELEASE_VERSION" ]]; then
             node scripts/release.mjs check-changelog
+            echo "release=true" >> "$GITHUB_OUTPUT"
             echo "target=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
             echo "message=chore(release): set version $RELEASE_VERSION for #$PR_NUMBER" >> "$GITHUB_OUTPUT"
             echo "### Release version $RELEASE_VERSION" >> "$GITHUB_STEP_SUMMARY"
@@ -155,3 +168,77 @@ jobs:
           done
           echo "::error::Could not push the version to $HEAD_REF after 5 attempts"
           exit 1
+
+      # Build only the commit this event is about, and only once it is final:
+      # when the step above has just pushed the version, this commit is
+      # already superseded and the push starts the run that builds.
+      - name: Check the head is ready to build
+        id: ready
+        if: steps.decide.outputs.release == 'true'
+        env:
+          TARGET: ${{ steps.decide.outputs.target }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git fetch origin "$HEAD_SHA" "$BASE_REF"
+          HEAD_VERSION="$(node scripts/release.mjs version-at "$HEAD_SHA")"
+          if [[ "$HEAD_VERSION" != "$TARGET" ]]; then
+            echo "$HEAD_SHA carries $HEAD_VERSION; the run for the commit setting $TARGET builds."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A head that contains main merges to the same tree it was built
+          # from, so what release.yml publishes is exactly what was verified.
+          if ! git merge-base --is-ancestor "origin/$BASE_REF" "$HEAD_SHA"; then
+            echo "::error::$HEAD_REF does not contain $BASE_REF. Merge $BASE_REF into it, so the release is built from what will be merged."
+            exit 1
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Release build
+    needs: version
+    if: needs.version.outputs.ready == 'true'
+    uses: ./.github/workflows/release-build.yml
+    with:
+      ref: ${{ github.event.pull_request.head.sha }}
+      version: ${{ needs.version.outputs.version }}
+    secrets: inherit
+
+  # The one check main requires. It runs whatever happened above, and passes
+  # only for a PR that is not a release, or one whose installers all built.
+  verified:
+    name: Release builds verified
+    needs: [version, build]
+    if: >-
+      always() &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require verified installers for a release
+        env:
+          VERSION_RESULT: ${{ needs.version.result }}
+          RELEASE: ${{ needs.version.outputs.release }}
+          READY: ${{ needs.version.outputs.ready }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "$VERSION_RESULT" != success ]]; then
+            echo "::error::The release version check did not pass ($VERSION_RESULT)"
+            exit 1
+          fi
+          if [[ "$RELEASE" != true ]]; then
+            echo "Not a release; nothing to build."
+            exit 0
+          fi
+          if [[ "$READY" != true ]]; then
+            echo "::error::This commit does not carry $VERSION yet; the run for the commit that sets it decides."
+            exit 1
+          fi
+          if [[ "$BUILD_RESULT" != success ]]; then
+            echo "::error::The installers for $VERSION did not build ($BUILD_RESULT)"
+            exit 1
+          fi
+          echo "Every installer for $VERSION built and verified."
