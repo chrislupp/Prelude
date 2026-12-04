@@ -5,6 +5,7 @@ import { describe, it, expect, vi } from "vitest";
 import { useLayoutEffect } from "react";
 import { render, screen, act, fireEvent, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { NavigationProvider, NavigationDocumentGuard } from "../context/NavigationContext";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router";
 import { N2Data, N2Element } from "mdo-n2";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
@@ -18,15 +19,15 @@ import { BUILTIN_ELEMENT_TEMPLATES } from "../utils/builtinTemplates";
 
 function renderDiagram() {
   return render(
-    <MemoryRouter>
+    <MemoryRouter><NavigationProvider>
       <ThemeProvider>
         <DiagramStyleProvider>
-          <DiagramProvider>
+          <DiagramProvider><NavigationDocumentGuard />
             <N2Diagram />
           </DiagramProvider>
         </DiagramStyleProvider>
       </ThemeProvider>
-    </MemoryRouter>,
+    </NavigationProvider></MemoryRouter>,
   );
 }
 
@@ -38,16 +39,16 @@ function LoadDiagram({ data }: { data: N2Data }) {
 
 function renderDiagramWithData(data: N2Data) {
   return render(
-    <MemoryRouter>
+    <MemoryRouter><NavigationProvider>
       <ThemeProvider>
         <DiagramStyleProvider>
-          <DiagramProvider>
+          <DiagramProvider><NavigationDocumentGuard />
             <LoadDiagram data={data} />
             <N2Diagram />
           </DiagramProvider>
         </DiagramStyleProvider>
       </ThemeProvider>
-    </MemoryRouter>,
+    </NavigationProvider></MemoryRouter>,
   );
 }
 
@@ -228,10 +229,10 @@ describe("N2Diagram", () => {
       return <div data-testid="settings-page" />;
     }
     render(
-      <MemoryRouter initialEntries={["/diagram"]}>
+      <MemoryRouter initialEntries={["/diagram"]}><NavigationProvider>
         <ThemeProvider>
           <DiagramStyleProvider>
-            <DiagramProvider>
+            <DiagramProvider><NavigationDocumentGuard />
               <Routes>
                 <Route path="/diagram" element={<N2Diagram />} />
                 <Route path="/settings" element={<SettingsSpy />} />
@@ -239,7 +240,7 @@ describe("N2Diagram", () => {
             </DiagramProvider>
           </DiagramStyleProvider>
         </ThemeProvider>
-      </MemoryRouter>,
+      </NavigationProvider></MemoryRouter>,
     );
     fireEvent.keyDown(document, { key: ",", metaKey: true });
     expect(screen.getByTestId("settings-page")).toBeInTheDocument();
@@ -362,17 +363,17 @@ describe("N2Diagram", () => {
 
     async function openMenu() {
       const { container } = render(
-        <MemoryRouter>
+        <MemoryRouter><NavigationProvider>
           <ThemeProvider>
             <DiagramStyleProvider>
-              <DiagramProvider>
+              <DiagramProvider><NavigationDocumentGuard />
                 <LoadDiagram data={new N2Data()} />
                 <N2Diagram />
                 <Probe />
               </DiagramProvider>
             </DiagramStyleProvider>
           </ThemeProvider>
-        </MemoryRouter>,
+        </NavigationProvider></MemoryRouter>,
       );
       await act(async () => {
         await userEvent.keyboard("a");
@@ -1533,16 +1534,16 @@ describe("home view", () => {
 
   function renderOpened(data: N2Data) {
     return render(
-      <MemoryRouter>
+      <MemoryRouter><NavigationProvider>
         <ThemeProvider>
           <DiagramStyleProvider>
-            <DiagramProvider>
+            <DiagramProvider><NavigationDocumentGuard />
               <LoadDiagram data={data} />
               <OnceLoaded />
             </DiagramProvider>
           </DiagramStyleProvider>
         </ThemeProvider>
-      </MemoryRouter>,
+      </NavigationProvider></MemoryRouter>,
     );
   }
 
@@ -1698,10 +1699,10 @@ describe("morph end state", () => {
 describe("N2Diagram leaving for Home", () => {
   function renderRouted() {
     return render(
-      <MemoryRouter initialEntries={["/diagram"]}>
+      <MemoryRouter initialEntries={["/diagram"]}><NavigationProvider>
         <ThemeProvider>
           <DiagramStyleProvider>
-            <DiagramProvider>
+            <DiagramProvider><NavigationDocumentGuard />
               <Routes>
                 <Route path="/diagram" element={<N2Diagram />} />
                 <Route path="/" element={<div data-testid="home-page" />} />
@@ -1709,7 +1710,7 @@ describe("N2Diagram leaving for Home", () => {
             </DiagramProvider>
           </DiagramStyleProvider>
         </ThemeProvider>
-      </MemoryRouter>,
+      </NavigationProvider></MemoryRouter>,
     );
   }
 
@@ -1843,17 +1844,17 @@ describe("the element editor", () => {
       return <output data-testid="conns">{n2Data?.findElement("a")?.conn.length ?? -1}</output>;
     }
     const { container } = render(
-      <MemoryRouter>
+      <MemoryRouter><NavigationProvider>
         <ThemeProvider>
           <DiagramStyleProvider>
-            <DiagramProvider>
+            <DiagramProvider><NavigationDocumentGuard />
               <LoadDiagram data={data} />
               <Probe />
               <N2Diagram />
             </DiagramProvider>
           </DiagramStyleProvider>
         </ThemeProvider>
-      </MemoryRouter>,
+      </NavigationProvider></MemoryRouter>,
     );
     await act(async () => {
       await userEvent.keyboard("a");
@@ -1868,5 +1869,27 @@ describe("the element editor", () => {
     await userEvent.click(within(screen.getByTestId("element-inspector")).getByRole("button", { name: "Save" }));
     expect(screen.queryByText("Edit Element")).toBeNull();
     expect(screen.getByTestId("conns")).toHaveTextContent("1");
+  });
+});
+
+describe("shared editor process dispatcher", () => {
+  it("makes toolbar Undo trim a draft just like keyboard Undo, and commits on Enter", () => {
+    const data = new N2Data();
+    data.disciplines.push(new N2Element("A", "a", "explicit"), new N2Element("B", "b", "explicit"));
+    const { container } = renderDiagramWithData(data);
+    fireEvent.keyDown(document, { key: "x" });
+    const hit = (id: string) => container.querySelector(`.process-step-target[data-element-id="${id}"]`)!;
+    fireEvent.click(hit("a")); fireEvent.click(hit("b")); fireEvent.click(hit("a"));
+    expect(screen.getAllByTestId(/^draft-step-\d+$/)).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getAllByTestId(/^draft-step-\d+$/)).toHaveLength(2);
+    fireEvent.keyDown(document, { key: "z", ctrlKey: true });
+    expect(screen.getAllByTestId(/^draft-step-\d+$/)).toHaveLength(1);
+    fireEvent.click(hit("b"));
+    fireEvent.keyDown(document, { key: "Enter" });
+    expect(screen.queryByTestId("draft-step-0")).not.toBeInTheDocument();
+    expect(container.querySelector(".process-hit-area")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(container.querySelector(".process-hit-area")).not.toBeInTheDocument();
   });
 });

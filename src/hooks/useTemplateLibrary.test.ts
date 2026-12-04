@@ -1,10 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { describe, it, expect } from "vitest";
+import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
+import { createElement, StrictMode } from "react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { N2Template } from "mdo-n2";
-import { elementTypeChoices, filterLibrary } from "./useTemplateLibrary";
+import { elementTypeChoices, filterLibrary, useTemplateLibrary } from "./useTemplateLibrary";
 import type { LibraryEntry } from "./useTemplateLibrary";
+import { templateCatalog, groupCatalog } from "../application/catalog";
+
+const loaders = vi.hoisted(() => ({ templates: vi.fn<() => Promise<N2Template[]>>() }));
+vi.mock("../utils/savedTemplates", () => ({ loadSavedTemplates: loaders.templates }));
+vi.mock("../utils/savedGroups", () => ({ loadSavedGroups: async () => [] }));
+
+beforeEach(() => {
+  templateCatalog.resetForTests();
+  groupCatalog.resetForTests();
+  loaders.templates.mockReset().mockResolvedValue([]);
+});
+afterEach(() => {
+  cleanup();
+  templateCatalog.resetForTests();
+  groupCatalog.resetForTests();
+  vi.restoreAllMocks();
+});
 
 const tmpl = (id: string, name: string, type = "explicit") => new N2Template(id, name, type);
 
@@ -20,6 +39,67 @@ const builtin = (id: string, name: string, type?: string): LibraryEntry => ({
 
 const names = (choices: ReturnType<typeof elementTypeChoices>) =>
   choices.map((c) => `${c.source}:${c.template.name}`);
+
+describe("useTemplateLibrary shared catalog", () => {
+  it("updates two mounted consumers from either hook's refresh and from service refresh", async () => {
+    loaders.templates.mockResolvedValue([tmpl("first", "First")]);
+    const a = renderHook(useTemplateLibrary);
+    const b = renderHook(useTemplateLibrary);
+    await waitFor(() => expect(a.result.current.savedIds.has("first")).toBe(true));
+    expect(b.result.current.savedTemplates).toBe(a.result.current.savedTemplates);
+    expect(loaders.templates).toHaveBeenCalledOnce();
+    const refresh = a.result.current.refresh;
+    loaders.templates.mockResolvedValue([tmpl("second", "Second")]);
+    await act(async () => { expect(await refresh()).toEqual([tmpl("second", "Second")]); });
+    expect(a.result.current.savedIds.has("first")).toBe(false);
+    expect(b.result.current.savedIds.has("second")).toBe(true);
+    expect(b.result.current.library).toBe(a.result.current.library);
+    expect(a.result.current.refresh).toBe(refresh);
+    loaders.templates.mockResolvedValue([]);
+    await act(async () => { await templateCatalog.refresh(); });
+    expect(a.result.current.savedTemplates).toEqual([]);
+    expect(b.result.current.savedIds.size).toBe(0);
+  });
+
+  it("returns and displays last-good templates when refresh fails", async () => {
+    const saved = [tmpl("good", "Good")];
+    loaders.templates.mockResolvedValue(saved);
+    const hook = renderHook(useTemplateLibrary);
+    await waitFor(() => expect(hook.result.current.savedTemplates).toBe(saved));
+    loaders.templates.mockRejectedValue(new Error("denied"));
+    await act(async () => { expect(await hook.result.current.refresh()).toBe(saved); });
+    expect(hook.result.current.savedIds.has("good")).toBe(true);
+    expect(templateCatalog.getSnapshot()).toMatchObject({ status: "error", error: "denied" });
+  });
+
+  it("coalesces StrictMode loads, cleans subscriptions, and refreshes on remount", async () => {
+    const subscribe = templateCatalog.subscribe;
+    const active = new Set<() => void>();
+    vi.spyOn(templateCatalog, "subscribe").mockImplementation((listener) => {
+      active.add(listener);
+      const unsubscribe = subscribe(listener);
+      return () => { active.delete(listener); unsubscribe(); };
+    });
+    let finish!: (value: N2Template[]) => void;
+    loaders.templates.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const wrapper = ({ children }: { children: React.ReactNode }) => createElement(StrictMode, null, children);
+    const hook = renderHook(useTemplateLibrary, { wrapper });
+    const calls = hook.result.current;
+    await waitFor(() => expect(loaders.templates).toHaveBeenCalledOnce());
+    expect(active.size).toBe(1);
+    hook.unmount();
+    expect(active.size).toBe(0);
+    await act(async () => { finish([tmpl("late", "Late")]); await templateCatalog.load(); });
+    expect(hook.result.current).toBe(calls);
+    loaders.templates.mockResolvedValue([tmpl("fresh", "Fresh")]);
+    const remounted = renderHook(useTemplateLibrary, { wrapper });
+    await waitFor(() => expect(remounted.result.current.savedIds.has("fresh")).toBe(true));
+    expect(active.size).toBe(1);
+    expect(loaders.templates).toHaveBeenCalledTimes(2);
+    remounted.unmount();
+    expect(active.size).toBe(0);
+  });
+});
 
 describe("elementTypeChoices", () => {
   it("puts the diagram's own types ahead of the catalog", () => {

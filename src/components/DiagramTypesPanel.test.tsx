@@ -6,6 +6,7 @@ import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router";
 import LibraryEditor from "../pages/LibraryEditor";
+import { NavigationProvider } from "../context/NavigationContext";
 import { N2Data, N2Template, N2Element } from "mdo-n2";
 import { BUILTIN_ELEMENT_TEMPLATES } from "../utils/builtinTemplates";
 import { setTemplateMetadata } from "../utils/templateMetadata";
@@ -40,13 +41,23 @@ vi.mock("../utils/savedTemplates", () => ({
   duplicateTemplateToLibrary: vi.fn(),
 }));
 
+// The save to library goes through the shared write queue, which writes only
+// where the host has file storage. Off by default, as in jsdom.
+const storage = vi.hoisted(() => ({ fileStorage: false }));
+vi.mock("../utils/desktop", async (original) => ({
+  ...(await original<typeof import("../utils/desktop")>()),
+  hasFileStorage: () => storage.fileStorage,
+}));
+
 /** The Library as the diagram's toolbar opens it: on the This Diagram tab. */
 const FROM_DIAGRAM = { pathname: "/library", state: { from: "/diagram" } };
 
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={[FROM_DIAGRAM]}>
-      <LibraryEditor />
+      <NavigationProvider>
+        <LibraryEditor />
+      </NavigationProvider>
     </MemoryRouter>,
   );
 }
@@ -69,6 +80,7 @@ describe("Library › This Diagram", () => {
     mockN2Data = null;
     mockAddTemplate.mockReturnValue("new_id");
     mockLoadSavedTemplates.mockResolvedValue([]);
+    storage.fileStorage = false;
     localStorage.clear();
   });
 
@@ -279,6 +291,7 @@ describe("Library › This Diagram", () => {
     });
 
     it("saves a diagram type up into the library", async () => {
+      storage.fileStorage = true;
       renderPage();
       await openRow();
       await waitFor(() => expect(mockLoadSavedTemplates).toHaveBeenCalled());
@@ -286,7 +299,7 @@ describe("Library › This Diagram", () => {
 
       await userEvent.click(screen.getByTestId("save-type-btn"));
 
-      expect(mockSaveTemplate).toHaveBeenCalledWith(mockN2Data!.templates[0]);
+      await waitFor(() => expect(mockSaveTemplate).toHaveBeenCalledWith(mockN2Data!.templates[0]));
       // Refreshed, so the button can switch to "In library".
       await waitFor(() => expect(mockLoadSavedTemplates.mock.calls.length).toBeGreaterThan(loadsBefore));
     });
@@ -384,10 +397,12 @@ describe("Library › This Diagram", () => {
     mockN2Data.templates = [new N2Template("t1", "Solver", "solver")];
     render(
       <MemoryRouter initialEntries={[FROM_DIAGRAM]}>
-        <Routes>
-          <Route path="/library" element={<LibraryEditor />} />
-          <Route path="/diagram" element={<p>the diagram</p>} />
-        </Routes>
+        <NavigationProvider>
+          <Routes>
+            <Route path="/library" element={<LibraryEditor />} />
+            <Route path="/diagram" element={<p>the diagram</p>} />
+          </Routes>
+        </NavigationProvider>
       </MemoryRouter>,
     );
 

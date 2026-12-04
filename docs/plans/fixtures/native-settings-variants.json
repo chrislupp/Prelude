@@ -1,0 +1,453 @@
+{
+  "format": "These are complete typed subobjects, not merge patches or transport envelopes. See native-settings-contract.md.",
+  "sections": [
+    "appearance",
+    "diagram-style",
+    "updates"
+  ],
+  "navigation": [
+    {
+      "origin": null,
+      "returnRoute": "/",
+      "busy": false
+    },
+    {
+      "origin": "/diagram",
+      "returnRoute": "/diagram",
+      "busy": true
+    }
+  ],
+  "appearances": [
+    {
+      "mode": "system",
+      "resolved": "light"
+    },
+    {
+      "mode": "light",
+      "resolved": "light"
+    },
+    {
+      "mode": "dark",
+      "resolved": "dark"
+    }
+  ],
+  "icons": [
+    {
+      "capability": "none",
+      "current": null,
+      "busy": false,
+      "error": null
+    },
+    {
+      "capability": "running",
+      "current": "light",
+      "busy": false,
+      "error": null
+    },
+    {
+      "capability": "installed",
+      "current": null,
+      "busy": true,
+      "error": null
+    },
+    {
+      "capability": "installed",
+      "current": "dark",
+      "busy": true,
+      "error": null
+    },
+    {
+      "capability": "installed",
+      "current": "light",
+      "busy": false,
+      "error": {
+        "code": "failed",
+        "message": "Could not change the app icon."
+      }
+    }
+  ],
+  "modals": [
+    null,
+    {
+      "kind": "color",
+      "id": "settings-1-1",
+      "revision": 0,
+      "field": "driver",
+      "label": "Driver",
+      "original": "#702082",
+      "current": "#702082",
+      "rgb": {
+        "r": 112,
+        "g": 32,
+        "b": 130
+      },
+      "cmyk": {
+        "c": 14,
+        "m": 75,
+        "y": 0,
+        "k": 49
+      },
+      "hsv": {
+        "h": 288.9795918367347,
+        "s": 0.7538461538461538,
+        "v": 0.5098039215686274
+      },
+      "fieldRevision": "0:0",
+      "owned": true
+    },
+    {
+      "kind": "color",
+      "id": "settings-1-1",
+      "revision": 1,
+      "field": "driver",
+      "label": "Driver",
+      "original": "#702082",
+      "current": "#000000",
+      "rgb": {
+        "r": 0,
+        "g": 0,
+        "b": 0
+      },
+      "cmyk": {
+        "c": 0,
+        "m": 0,
+        "y": 0,
+        "k": 100
+      },
+      "hsv": {
+        "h": 210,
+        "s": 1,
+        "v": 0
+      },
+      "fieldRevision": "0:0",
+      "owned": true
+    },
+    {
+      "kind": "color",
+      "id": "settings-1-1",
+      "revision": 0,
+      "field": "driver",
+      "label": "Driver",
+      "original": "#702082",
+      "current": "#702082",
+      "rgb": {
+        "r": 112,
+        "g": 32,
+        "b": 130
+      },
+      "cmyk": {
+        "c": 14,
+        "m": 75,
+        "y": 0,
+        "k": 49
+      },
+      "hsv": {
+        "h": 288.9795918367347,
+        "s": 0.7538461538461538,
+        "v": 0.5098039215686274
+      },
+      "fieldRevision": "0:0",
+      "owned": false
+    },
+    {
+      "kind": "preset",
+      "id": "settings-1-2",
+      "revision": 0,
+      "name": "",
+      "validation": "blank",
+      "error": null
+    },
+    {
+      "kind": "preset",
+      "id": "settings-1-2",
+      "revision": 1,
+      "name": "Prelude Classic",
+      "validation": "duplicate",
+      "error": null
+    },
+    {
+      "kind": "preset",
+      "id": "settings-1-2",
+      "revision": 1,
+      "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "validation": "too-long",
+      "error": null
+    },
+    {
+      "kind": "preset",
+      "id": "settings-1-2",
+      "revision": 1,
+      "name": "My style",
+      "validation": null,
+      "error": {
+        "code": "failed",
+        "message": "Could not save the style preset."
+      }
+    }
+  ],
+  "presetDraftUnderColor": {
+    "kind": "preset",
+    "id": "settings-1-2",
+    "revision": 1,
+    "name": "My style",
+    "validation": null,
+    "error": null
+  },
+  "operations": [
+    null,
+    {
+      "id": "settings-1-3",
+      "kind": "save-preset",
+      "targetId": "settings-1-2"
+    },
+    {
+      "id": "settings-1-4",
+      "kind": "delete-preset",
+      "targetId": "my-style"
+    }
+  ],
+  "presetSummaries": [
+    {
+      "id": "classic",
+      "name": "Prelude Classic",
+      "builtin": true
+    },
+    {
+      "id": "my-style",
+      "name": "My style",
+      "builtin": false
+    }
+  ],
+  "preview": {
+    "revision": 7,
+    "state": "renderer-required"
+  },
+  "updateStates": [
+    {
+      "status": "idle",
+      "currentVersion": "0.6.0",
+      "availableVersion": null,
+      "releaseName": null,
+      "releaseNotes": null,
+      "releaseDate": null,
+      "percent": 0,
+      "transferred": 0,
+      "total": 0,
+      "bytesPerSecond": 0,
+      "message": null,
+      "trigger": null,
+      "checkedAt": null
+    },
+    {
+      "status": "checking",
+      "currentVersion": "0.6.0",
+      "availableVersion": null,
+      "releaseName": null,
+      "releaseNotes": null,
+      "releaseDate": null,
+      "percent": 0,
+      "transferred": 0,
+      "total": 0,
+      "bytesPerSecond": 0,
+      "message": null,
+      "trigger": "manual",
+      "checkedAt": 1792713600000
+    },
+    {
+      "status": "available",
+      "currentVersion": "0.6.0",
+      "availableVersion": "0.7.0",
+      "releaseName": "Prelude 0.7.0",
+      "releaseNotes": "Plain text release notes.",
+      "releaseDate": "2026-10-23T00:00:00Z",
+      "percent": 0,
+      "transferred": 0,
+      "total": 0,
+      "bytesPerSecond": 0,
+      "message": null,
+      "trigger": "manual",
+      "checkedAt": 1792713600000
+    },
+    {
+      "status": "downloading",
+      "currentVersion": "0.6.0",
+      "availableVersion": "0.7.0",
+      "releaseName": null,
+      "releaseNotes": null,
+      "releaseDate": null,
+      "percent": 42,
+      "transferred": 4200,
+      "total": 10000,
+      "bytesPerSecond": 1024,
+      "message": null,
+      "trigger": "manual",
+      "checkedAt": 1792713600000
+    },
+    {
+      "status": "downloaded",
+      "currentVersion": "0.6.0",
+      "availableVersion": "0.7.0",
+      "releaseName": null,
+      "releaseNotes": null,
+      "releaseDate": null,
+      "percent": 0,
+      "transferred": 0,
+      "total": 0,
+      "bytesPerSecond": 0,
+      "message": null,
+      "trigger": "manual",
+      "checkedAt": 1792713600000
+    },
+    {
+      "status": "up-to-date",
+      "currentVersion": "0.6.0",
+      "availableVersion": null,
+      "releaseName": null,
+      "releaseNotes": null,
+      "releaseDate": null,
+      "percent": 0,
+      "transferred": 0,
+      "total": 0,
+      "bytesPerSecond": 0,
+      "message": "You are up to date.",
+      "trigger": "manual",
+      "checkedAt": 1792713600000
+    },
+    {
+      "status": "unavailable",
+      "currentVersion": "0.6.0",
+      "availableVersion": null,
+      "releaseName": null,
+      "releaseNotes": null,
+      "releaseDate": null,
+      "percent": 0,
+      "transferred": 0,
+      "total": 0,
+      "bytesPerSecond": 0,
+      "message": "No updates are available right now.",
+      "trigger": "manual",
+      "checkedAt": 1792713600000
+    },
+    {
+      "status": "error",
+      "currentVersion": "0.6.0",
+      "availableVersion": null,
+      "releaseName": null,
+      "releaseNotes": null,
+      "releaseDate": null,
+      "percent": 0,
+      "transferred": 0,
+      "total": 0,
+      "bytesPerSecond": 0,
+      "message": "Could not check for updates.",
+      "trigger": "manual",
+      "checkedAt": 1792713600000
+    },
+    {
+      "status": "unsupported",
+      "currentVersion": "0.6.0",
+      "availableVersion": null,
+      "releaseName": null,
+      "releaseNotes": null,
+      "releaseDate": null,
+      "percent": 0,
+      "transferred": 0,
+      "total": 0,
+      "bytesPerSecond": 0,
+      "message": "Automatic updates aren't available for this installation.",
+      "trigger": null,
+      "checkedAt": null
+    }
+  ],
+  "updatePreferences": [
+    {
+      "autoCheck": true,
+      "allowPrerelease": false
+    },
+    {
+      "autoCheck": false,
+      "allowPrerelease": true
+    }
+  ],
+  "errors": [
+    null,
+    {
+      "code": "invalid",
+      "message": "Invalid color."
+    },
+    {
+      "code": "failed",
+      "message": "Could not save the style preset."
+    }
+  ],
+  "outcomes": [
+    {
+      "status": "applied",
+      "error": null,
+      "navigation": null
+    },
+    {
+      "status": "invalid",
+      "error": {
+        "code": "invalid",
+        "message": "Invalid Settings command payload."
+      },
+      "navigation": null
+    },
+    {
+      "status": "blocked",
+      "error": null,
+      "navigation": null
+    },
+    {
+      "status": "unsupported",
+      "error": null,
+      "navigation": null
+    },
+    {
+      "status": "stale",
+      "error": null,
+      "navigation": null
+    },
+    {
+      "status": "failed",
+      "error": {
+        "code": "failed",
+        "message": "Could not save the style preset."
+      },
+      "navigation": null
+    }
+  ],
+  "navigationOutcomes": [
+    {
+      "status": "applied",
+      "error": null,
+      "navigation": "committed"
+    },
+    {
+      "status": "applied",
+      "error": null,
+      "navigation": "unchanged"
+    },
+    {
+      "status": "blocked",
+      "error": null,
+      "navigation": "blocked"
+    },
+    {
+      "status": "blocked",
+      "error": null,
+      "navigation": "cancelled"
+    },
+    {
+      "status": "stale",
+      "error": null,
+      "navigation": "stale"
+    },
+    {
+      "status": "failed",
+      "error": null,
+      "navigation": "failed"
+    }
+  ]
+}

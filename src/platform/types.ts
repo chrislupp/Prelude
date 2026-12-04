@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import type { MountNativeLibrary } from "./preludeLibraryContract";
+import type { MountNativeSettings } from "./preludeSettingsContract";
 import type { AppIcon } from "../../electron/appIcon";
 import type { UpdateSettings, UpdateState } from "../../electron/updateTypes";
 import type {
@@ -122,6 +124,66 @@ export interface NativeMenuGroup {
   sections: NativeMenuEntry[][];
 }
 
+/**
+ * Where the system keeps its vertical bar: the strip along one edge that
+ * iPhone Duo moves toolbars into, beside its own status items. `top` is how far
+ * down from the top the system's own items reach in that strip, and `bottom`
+ * how far up from the foot, in CSS pixels: the folded Duo in landscape keeps
+ * them at the foot.
+ */
+export interface VerticalBar {
+  side: "left" | "right" | "none";
+  top: number;
+  bottom: number;
+  /**
+   * The system's items in the band across the top of the screen, wherever
+   * they stand in it — the status bar's, on a display without a side strip —
+   * for a page that sits in that band beside them.
+   */
+  statusItems: ScreenRect[];
+}
+
+export interface ScreenRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type HomeControlCommand = "new" | "open" | "library" | "settings";
+
+export interface NativeHomeControlsState {
+  enabled: HomeControlCommand[];
+  appearance: "light" | "dark" | "system";
+}
+
+/** Total excluded edges of the full web view in CSS pixels, not additive padding. */
+export interface NativeContentInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+export interface NativeHomePresentation {
+  active: boolean;
+  /** Every value must be finite and nonnegative, even when inactive. */
+  insets: NativeContentInsets;
+}
+
+export interface NativeHomeControlsSession {
+  /** Initial acknowledged snapshot; later snapshots arrive through update/events. */
+  presentation: NativeHomePresentation;
+  update(state: NativeHomeControlsState): Promise<NativeHomePresentation>;
+  /** Immediately stops callbacks; resolves once native ownership and listeners are removed. */
+  dispose(): Promise<void>;
+}
+
+export interface NativeHomeControlsCallbacks {
+  onCommand(command: HomeControlCommand): void;
+  onPresentation(presentation: NativeHomePresentation): void;
+}
+
 export interface MenuState {
   enabled: string[];
   checked: string[];
@@ -197,9 +259,10 @@ export interface PlatformBridge {
    * Choose a location and write in one step, for hosts that export rather than
    * save in place — an export picker needs the file to exist before it can be
    * placed, so it cannot be split into a dialog then a write. Absent where
-   * `saveDialog` followed by `writeTextFile` is the right shape.
+   * `saveDialog` followed by `writeTextFile` is the right shape. Bytes are
+   * written as they are; a string is written as UTF-8 text.
    */
-  exportDocument?(name: string, contents: string): Promise<string | null>;
+  exportDocument?(name: string, contents: string | Uint8Array): Promise<string | null>;
   openDialog(options: OpenDialogOptions): Promise<string | null>;
   openRecent(path: string): Promise<{ path: string; content: string } | null>;
   readTextFile(path: string): Promise<string>;
@@ -266,4 +329,27 @@ export interface PlatformBridge {
    * nothing waits on it.
    */
   selectionFeedback(): void;
+
+  /**
+   * The system's vertical bar, now and whenever it moves. Called at once with
+   * the current one where the host knows it; never called where there is none.
+   * Returns an unsubscribe.
+   */
+  onVerticalBar(listener: (bar: VerticalBar) => void): () => void;
+
+  /** Library root overlay capability; active acknowledgement alone replaces its DOM. */
+  mountLibrary?: MountNativeLibrary;
+  mountSettings?: MountNativeSettings;
+  mountHomeShelf?: import("./preludeHomeShelfContract").MountNativeHomeShelf;
+  /** Hands the app theme's colors to a native shell whose controls draw their own. */
+  applyTheme?: (theme: import("./preludeTheme").NativeTheme) => Promise<void>;
+  mountTypes?: import("./preludeTypesContract").MountNativeTypes;
+  mountEditor?: import("./preludeEditorContract").MountNativeEditor;
+  mountEditorForms?: import("./preludeEditorFormsContract").MountNativeEditorForms;
+
+  /** An attempt is supported; only an acknowledged active snapshot replaces web controls. */
+  mountHomeControls?(
+    state: NativeHomeControlsState,
+    callbacks: NativeHomeControlsCallbacks,
+  ): Promise<NativeHomeControlsSession | null>;
 }

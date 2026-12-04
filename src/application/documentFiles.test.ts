@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { DocumentSnapshot } from "./document";
+
+const host = vi.hoisted(() => ({
+  hasFileStorage: vi.fn(() => true),
+  canExportDocuments: vi.fn(() => false),
+  exportDocument: vi.fn<(name: string, content: string) => Promise<string | null>>(),
+  saveDialog: vi.fn<() => Promise<string | null>>(),
+  writeTextFile: vi.fn<(...args: string[]) => Promise<void>>(),
+  addRecentFile: vi.fn<() => Promise<void>>(),
+}));
+vi.mock("../utils/desktop", () => host);
+vi.mock("../utils/diagramFile", () => ({ addRecentFile: host.addRecentFile }));
+import { saveDocumentSnapshot } from "./documentFiles";
+
+const snapshot: DocumentSnapshot = Object.freeze({ documentId: "document", revision: 3, filePath: "/d/original.json", content: '{"disciplines":[]}' });
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  host.hasFileStorage.mockReturnValue(true);
+  host.canExportDocuments.mockReturnValue(false);
+  host.writeTextFile.mockResolvedValue();
+  host.addRecentFile.mockResolvedValue();
+});
+
+describe("snapshot file boundary", () => {
+  it("writes the exact captured bytes in place, preserving opaque bookmark identifiers", async () => {
+    const bookmark = "bookmark:opaque-file-access-token";
+    expect(await saveDocumentSnapshot(snapshot, bookmark)).toBe(bookmark);
+    expect(host.writeTextFile).toHaveBeenCalledWith(bookmark, snapshot.content);
+    expect(host.addRecentFile).toHaveBeenCalledWith(bookmark);
+    expect(host.saveDialog).not.toHaveBeenCalled();
+  });
+
+  it("waits for Save As and adds the extension only to a selected desktop path", async () => {
+    let choose!: (path: string) => void;
+    host.saveDialog.mockImplementationOnce(() => new Promise((resolve) => { choose = resolve; }));
+    const saving = saveDocumentSnapshot(snapshot, null);
+    expect(host.writeTextFile).not.toHaveBeenCalled();
+    choose("/d/copy");
+    expect(await saving).toBe("/d/copy.json");
+    expect(host.writeTextFile).toHaveBeenCalledWith("/d/copy.json", snapshot.content);
+  });
+
+  it("uses the existing export picker capability without interpreting its returned identifier", async () => {
+    host.canExportDocuments.mockReturnValue(true);
+    host.exportDocument.mockResolvedValueOnce("bookmark:exported-file");
+    expect(await saveDocumentSnapshot(snapshot, null)).toBe("bookmark:exported-file");
+    expect(host.exportDocument).toHaveBeenCalledWith("diagram.json", snapshot.content);
+    expect(host.writeTextFile).not.toHaveBeenCalled();
+    expect(host.saveDialog).not.toHaveBeenCalled();
+    expect(host.addRecentFile).toHaveBeenCalledWith("bookmark:exported-file");
+  });
+
+  it.each([false, true])("returns cancellation without writing or updating recents (export: %s)", async (exporting) => {
+    host.canExportDocuments.mockReturnValue(exporting);
+    host.saveDialog.mockResolvedValueOnce(null);
+    host.exportDocument.mockResolvedValueOnce(null);
+    expect(await saveDocumentSnapshot(snapshot, null)).toBeNull();
+    expect(host.writeTextFile).not.toHaveBeenCalled();
+    expect(host.addRecentFile).not.toHaveBeenCalled();
+  });
+
+  it("propagates a failed write without updating recents", async () => {
+    host.writeTextFile.mockRejectedValueOnce(new Error("denied"));
+    await expect(saveDocumentSnapshot(snapshot)).rejects.toThrow("denied");
+    expect(host.addRecentFile).not.toHaveBeenCalled();
+  });
+
+  it("retains the browser download path when file storage is unavailable", async () => {
+    host.hasFileStorage.mockReturnValue(false);
+    const create = vi.fn(() => "blob:download");
+    const revoke = vi.fn();
+    vi.stubGlobal("URL", Object.assign(class {}, { createObjectURL: create, revokeObjectURL: revoke }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      expect(await saveDocumentSnapshot(snapshot, null)).toBe("diagram.json");
+      expect(create).toHaveBeenCalledWith(expect.any(Blob));
+      expect(click).toHaveBeenCalledOnce();
+      expect(revoke).toHaveBeenCalledWith("blob:download");
+      expect(host.writeTextFile).not.toHaveBeenCalled();
+    } finally {
+      click.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+});

@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect } from "vitest";
-import { fitTransform, unionBoxes } from "./camera";
+import { fitTransform, panIntoView, unionBoxes } from "./camera";
 
 const viewport = { width: 1000, height: 600 };
 
@@ -21,6 +21,21 @@ describe("fitTransform", () => {
     // Box center lands at the middle of [300, 1000]
     expect(t.x + 150 * t.k).toBe(300 + 700 / 2);
     expect(t.y + 150 * t.k).toBe(300);
+  });
+
+  it("centers in the area left of an inset on the right", () => {
+    const t = fitTransform({ x: 100, y: 100, width: 100, height: 100 }, viewport, { insetRight: 300, padding: 50, maxScale: 1 });
+    expect(t.k).toBe(1);
+    // Box center lands at the middle of [0, 700]
+    expect(t.x + 150 * t.k).toBe(700 / 2);
+  });
+
+  it("centers between bars across the top and the foot", () => {
+    const t = fitTransform({ x: 0, y: 0, width: 100, height: 100 }, viewport, { insetTop: 100, insetBottom: 200, padding: 50, maxScale: 1 });
+    // Box center lands at the middle of [100, 400]
+    expect(t.y + 50 * t.k).toBe(250);
+    // The height left between them is what it is scaled into: (600 - 300 - 100) / 100 = 2
+    expect(fitTransform({ x: 0, y: 0, width: 100, height: 100 }, viewport, { insetTop: 100, insetBottom: 200, padding: 50 }).k).toBe(2);
   });
 
   it("keeps a zoom the box already fits at", () => {
@@ -50,5 +65,39 @@ describe("unionBoxes", () => {
 
   it("is null for nothing", () => {
     expect(unionBoxes([])).toBeNull();
+  });
+});
+
+describe("panIntoView", () => {
+  const camera = { k: 2, x: 0, y: 0 };
+
+  it("leaves the camera alone while the box is in view", () => {
+    expect(panIntoView({ x: 100, y: 100, width: 50, height: 50 }, camera, viewport, { padding: 40 })).toBeNull();
+  });
+
+  it("pans just far enough to bring a box out from under a strip on the right", () => {
+    // Box spans 900..1000 on screen; the strip covers the last 100
+    const t = panIntoView({ x: 450, y: 100, width: 50, height: 50 }, camera, viewport, { insetRight: 100, padding: 40 })!;
+    expect(t.k).toBe(2);
+    expect(t.x + 500 * 2).toBe(1000 - 100 - 40);
+    expect(t.y).toBe(0);
+  });
+
+  it("pans down to a box above the top", () => {
+    const t = panIntoView({ x: 100, y: -100, width: 50, height: 50 }, camera, viewport, { padding: 40 })!;
+    expect(t.y - 100 * 2).toBe(40);
+    expect(t.x).toBe(0);
+  });
+
+  it("pans a box up out from under a panel at the foot", () => {
+    // Box spans 400..500 on screen; the panel covers everything below 350
+    const t = panIntoView({ x: 100, y: 200, width: 50, height: 50 }, camera, viewport, { insetBottom: 250, padding: 20 })!;
+    expect(t.y + 250 * 2).toBe(600 - 250 - 20);
+    expect(t.x).toBe(0);
+  });
+
+  it("fits a box too big to show whole at this zoom, without zooming in", () => {
+    const t = panIntoView({ x: 0, y: 0, width: 1000, height: 100 }, camera, viewport, { padding: 0 })!;
+    expect(t.k).toBe(1);
   });
 });

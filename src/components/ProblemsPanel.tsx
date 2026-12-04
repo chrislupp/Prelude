@@ -30,6 +30,16 @@ interface ProblemsPanelProps {
    * moving every row. Without it the panel centers on the toolbar's axis.
    */
   anchorTop?: number;
+  /**
+   * Where the toolbar stands in a strip on the left-hand edge: the panel
+   * opens beside it, this many pixels in from that edge.
+   */
+  anchorLeft?: number;
+  /**
+   * Where the toolbar stands in a strip on the right-hand edge: the panel
+   * opens beside it instead, this many pixels in from that edge.
+   */
+  anchorRight?: number;
 }
 
 // The accent ring the app's inputs take on focus, instead of the platform's
@@ -160,7 +170,7 @@ function SectionHeading({ title, count, children }: { title: ReactNode; count: n
  * and outlines it, in whatever mode you are in. Arrowing through the list only
  * pans; clicking, or Enter, also expands a collapsed group in the way.
  */
-export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen, onFix, onDismissOpened, onEscape, onClose, panelRef, anchorTop }: ProblemsPanelProps) {
+export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen, onFix, onDismissOpened, onEscape, onClose, panelRef, anchorTop, anchorLeft, anchorRight }: ProblemsPanelProps) {
   const [notesOpen, setNotesOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -422,7 +432,12 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
 
   const nothingSerious = errors.length === 0 && warnings.length === 0 && opened.length === 0;
   // The bottom margin keeps it clear of the view-controls pill and the mode bars
-  const anchorStyle = anchorTop !== undefined ? { top: anchorTop, maxHeight: `calc(100vh - ${anchorTop}px - 6rem)` } : undefined;
+  const anchorStyle = {
+    ...(anchorTop !== undefined ? { top: anchorTop, maxHeight: `calc(100vh - ${anchorTop}px - 6rem)` } : {}),
+    // Measured from the toolbar, so the safe-area inset is already in it
+    ...(anchorLeft !== undefined ? { left: anchorLeft, marginLeft: 0, maxWidth: `calc(100vw - ${anchorLeft}px - 1rem - var(--safe-right))` } : {}),
+    ...(anchorRight !== undefined ? { left: "auto", right: anchorRight, marginLeft: 0, maxWidth: `calc(100vw - ${anchorRight}px - 1rem - var(--safe-left))` } : {}),
+  };
 
   return (
     <div
@@ -430,7 +445,7 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
       tabIndex={-1}
       onKeyDown={handleKeyDown}
       style={anchorStyle}
-      className={`flyout-in safe-l fixed left-20 z-40 flex w-80 flex-col rounded-xl border border-chrome-700 bg-chrome-900 shadow-float outline-none  ${
+      className={`flyout-in safe-l fixed left-20 z-40 flex w-80 max-w-[calc(100vw-6rem-var(--safe-left)-var(--safe-right))] flex-col rounded-xl border border-chrome-700 bg-chrome-900 shadow-float outline-none  ${
         anchorTop !== undefined ? "" : "top-1/2 max-h-[min(70vh,calc(100vh-9rem))] -translate-y-1/2"
       }`}
       role="region"

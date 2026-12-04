@@ -7,6 +7,10 @@ import SelectField from "./SelectField";
 export type ExportFormat = "svg" | "pdf";
 
 interface ExportControlsProps {
+  /** A figure is being written: every control is held until it is done. */
+  busy?: boolean;
+  /** Why the last export failed, shown under the buttons until the next one. */
+  error?: string | null;
   figureWidth: number;
   figureHeight: number;
   unit: "in" | "mm" | "cm";
@@ -15,6 +19,11 @@ interface ExportControlsProps {
   fontSize: number;
   linkFontToScale: boolean;
   onSizeChange: (w: number, h: number) => void;
+  /**
+   * Names the new unit and nothing else: whoever owns the figure converts its
+   * size, so this panel and the native one go through one conversion and the
+   * size is never changed twice.
+   */
   onUnitChange: (unit: "in" | "mm" | "cm") => void;
   onFormatChange: (format: ExportFormat) => void;
   onScaleChange: (scale: number) => void;
@@ -28,14 +37,8 @@ interface ExportControlsProps {
 
 const UNIT_STEPS: Record<string, number> = { in: 0.1, mm: 1, cm: 0.1 };
 
-function convertUnits(value: number, from: string, to: string): number {
-  // Convert to inches first, then to target
-  const toInches: Record<string, number> = { in: 1, mm: 1 / 25.4, cm: 1 / 2.54 };
-  const fromInches: Record<string, number> = { in: 1, mm: 25.4, cm: 2.54 };
-  return value * toInches[from] * fromInches[to];
-}
-
 export default function ExportControls({
+  busy = false, error = null,
   figureWidth,
   figureHeight,
   unit,
@@ -55,18 +58,23 @@ export default function ExportControls({
   onCancel,
 }: ExportControlsProps) {
   const step = UNIT_STEPS[unit];
-  const precision = unit === "in" ? 1 : unit === "cm" ? 1 : 0;
 
   const handleUnitChange = (newUnit: "in" | "mm" | "cm") => {
     if (newUnit === unit) return;
-    const newW = parseFloat(convertUnits(figureWidth, unit, newUnit).toFixed(precision === 0 ? 0 : 2));
-    const newH = parseFloat(convertUnits(figureHeight, unit, newUnit).toFixed(precision === 0 ? 0 : 2));
     onUnitChange(newUnit);
-    onSizeChange(newW, newH);
   };
 
   return (
-    <div className="touch-roomy safe-b safe-r absolute bottom-6 right-6 z-10 rounded-xl bg-chrome-900 p-4 shadow-float">
+    // Clear of the toolbar where it stands in a strip on the right (iPhone
+    // Duo); the safe area is already inside the strip's inset. With no strip
+    // this is the `right-6` the class asks for.
+    <div
+      style={{ right: "max(1.5rem, calc(var(--strip-right, 0px) - var(--safe-right)))" }}
+      className="touch-roomy safe-b safe-r absolute bottom-6 right-6 z-10 rounded-xl bg-chrome-900 p-4 shadow-float"
+    >
+      {/* Holds every control while a figure is being written. It adds no box
+          of its own: the plate above is the panel. */}
+      <fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0">
       {/* Format toggle */}
       <div className="mb-3 flex rounded-lg bg-chrome-950 p-0.5">
         {(["svg", "pdf"] as const).map((f) => (
@@ -228,6 +236,9 @@ export default function ExportControls({
           Export
         </button>
       </div>
+      {busy && <p role="status" className="mt-2 text-sm text-chrome-200">Exporting…</p>}
+      {error && <p role="alert" className="mt-2 text-sm text-error-400">{error}</p>}
+      </fieldset>
     </div>
   );
 }

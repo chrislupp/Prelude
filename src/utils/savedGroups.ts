@@ -64,7 +64,7 @@ function toEntry(id: string, json: GroupFileJSON, content: string): SavedGroup {
  * The store cannot be browsed on iPadOS at all, so one bad file must not be
  * able to take the whole library out of reach.
  */
-export async function loadSavedGroups(): Promise<SavedGroup[]> {
+export async function loadSavedGroups(onIssue?: (message: string) => void): Promise<SavedGroup[]> {
   if (!hasFileStorage()) return [];
 
   const dir = await groupsPath();
@@ -76,9 +76,10 @@ export async function loadSavedGroups(): Promise<SavedGroup[]> {
     try {
       const content = await readTextFile(await join(dir, entry.name));
       const json = parseGroupFile(content);
-      if (!json) continue;
+      if (!json) { onIssue?.(`Skipped invalid saved group ${entry.name}`); continue; }
       groups.push(toEntry(entry.name.replace(/\.json$/, ""), json, content));
     } catch (e) {
+      onIssue?.(`Skipped unreadable saved group ${entry.name}`);
       console.warn(`Skipping unreadable saved group ${entry.name}:`, e);
     }
   }

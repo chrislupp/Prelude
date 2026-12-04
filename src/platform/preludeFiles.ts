@@ -13,7 +13,8 @@ import { registerPlugin } from "@capacitor/core";
  */
 export interface PreludeFilesPlugin {
   openDocument(): Promise<{ cancelled: boolean; name?: string; contents?: string; bookmark?: string }>;
-  saveDocument(options: { name: string; contents: string }): Promise<{
+  /** `encoding: "base64"` carries bytes, such as a PDF, rather than text. */
+  saveDocument(options: { name: string; contents: string; encoding?: "base64" }): Promise<{
     cancelled: boolean;
     name?: string;
     bookmark?: string;

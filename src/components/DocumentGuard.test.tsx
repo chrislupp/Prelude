@@ -11,7 +11,7 @@ const host = vi.hoisted(() => ({
   closeHandler: null as null | ((choice: "save" | "discard") => Promise<boolean>),
   writeRecovery: vi.fn(async () => {}),
   clearRecovery: vi.fn(async () => {}),
-  saveDiagramFile: vi.fn(async (_data: unknown, path: string | null) => path ?? "/d/new.json"),
+  saveDocumentSnapshot: vi.fn(async (snapshot: { filePath: string | null }) => snapshot.filePath ?? "/d/new.json"),
 }));
 
 vi.mock("../utils/desktop", async (importOriginal) => ({
@@ -28,10 +28,7 @@ vi.mock("../utils/recovery", () => ({
   writeRecovery: host.writeRecovery,
   clearRecovery: host.clearRecovery,
 }));
-vi.mock("../utils/diagramFile", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../utils/diagramFile")>()),
-  saveDiagramFile: host.saveDiagramFile,
-}));
+vi.mock("../application/documentFiles", () => ({ saveDocumentSnapshot: host.saveDocumentSnapshot }));
 
 import DocumentGuard, { RECOVERY_DELAY_MS } from "./DocumentGuard";
 
@@ -71,7 +68,7 @@ describe("DocumentGuard", () => {
     expect(host.setDocumentState).toHaveBeenLastCalledWith(false, "Untitled");
     openAndEdit();
     expect(host.setDocumentState).toHaveBeenLastCalledWith(true, "wing.json");
-    act(() => diagram.markSaved());
+    act(() => diagram.markSaved(diagram.captureDocumentSnapshot()!, "/d/wing.json"));
     expect(host.setDocumentState).toHaveBeenLastCalledWith(false, "wing.json");
   });
 
@@ -84,7 +81,7 @@ describe("DocumentGuard", () => {
     expect(snapshot.disciplines.map((d) => d.id)).toEqual(["aero"]);
     expect(path).toBe("/d/wing.json");
 
-    act(() => diagram.markSaved());
+    act(() => diagram.markSaved(diagram.captureDocumentSnapshot()!, "/d/wing.json"));
     await waitFor(() => expect(host.clearRecovery).toHaveBeenCalledTimes(1));
   });
 
@@ -107,7 +104,7 @@ describe("DocumentGuard", () => {
       proceed = await host.closeHandler!("save");
     });
     expect(proceed).toBe(true);
-    expect(host.saveDiagramFile).toHaveBeenCalledWith(expect.anything(), "/d/wing.json");
+    expect(host.saveDocumentSnapshot).toHaveBeenCalledWith(expect.objectContaining({ filePath: "/d/wing.json", content: expect.any(String) }), "/d/wing.json");
     expect(diagram.dirty).toBe(false);
     expect(host.clearRecovery).toHaveBeenCalled();
   });
@@ -115,7 +112,7 @@ describe("DocumentGuard", () => {
   it("keeps the window open when the save is cancelled", async () => {
     renderGuard();
     openAndEdit(null);
-    host.saveDiagramFile.mockResolvedValueOnce(null as unknown as string);
+    host.saveDocumentSnapshot.mockResolvedValueOnce(null as unknown as string);
     let proceed: boolean | undefined;
     await act(async () => {
       proceed = await host.closeHandler!("save");
@@ -128,7 +125,7 @@ describe("DocumentGuard", () => {
   it("keeps the window open when the save fails", async () => {
     renderGuard();
     openAndEdit();
-    host.saveDiagramFile.mockRejectedValueOnce(new Error("disk full"));
+    host.saveDocumentSnapshot.mockRejectedValueOnce(new Error("disk full"));
     const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
     let proceed: boolean | undefined;
     await act(async () => {
@@ -147,7 +144,105 @@ describe("DocumentGuard", () => {
       proceed = await host.closeHandler!("discard");
     });
     expect(proceed).toBe(true);
-    expect(host.saveDiagramFile).not.toHaveBeenCalled();
+    expect(host.saveDocumentSnapshot).not.toHaveBeenCalled();
     expect(host.clearRecovery).toHaveBeenCalled();
   });
+});
+
+describe("late close saves", () => {
+  it("keeps newer edits dirty, writes their recovery and refuses close after a delayed save", async () => {
+    renderGuard();
+    openAndEdit(null);
+    let finish!: (path: string) => void;
+    host.saveDocumentSnapshot.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    let closing!: Promise<boolean>;
+    act(() => { closing = host.closeHandler!("save"); });
+    const captured = host.saveDocumentSnapshot.mock.calls[0][0] as unknown as { content: string };
+    expect(JSON.parse(captured.content).disciplines).toHaveLength(1);
+    act(() => diagram.addElement("Later", "later", "explicit"));
+    let proceed: boolean | undefined;
+    await act(async () => {
+      finish("/d/new.json");
+      proceed = await closing;
+    });
+    expect(proceed).toBe(false);
+    expect(diagram.dirty).toBe(true);
+    expect(diagram.filePath).toBe("/d/new.json");
+    expect(host.clearRecovery).not.toHaveBeenCalled();
+    expect(host.writeRecovery).toHaveBeenLastCalledWith(expect.objectContaining({ disciplines: expect.arrayContaining([expect.objectContaining({ id: "later" })]) }), "/d/new.json");
+  });
+
+  it("does not attach a late Save As or permit close on a replacement document", async () => {
+    renderGuard();
+    openAndEdit(null);
+    let finish!: (path: string) => void;
+    host.saveDocumentSnapshot.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    let closing!: Promise<boolean>;
+    act(() => { closing = host.closeHandler!("save"); });
+    act(() => {
+      diagram.setN2Data(new N2Data());
+      diagram.setFilePath("/d/replacement.json");
+      diagram.addElement("Replacement", "replacement", "explicit");
+    });
+    let proceed: boolean | undefined;
+    await act(async () => {
+      finish("/d/old-copy.json");
+      proceed = await closing;
+    });
+    expect(proceed).toBe(false);
+    expect(diagram.filePath).toBe("/d/replacement.json");
+    expect(diagram.dirty).toBe(true);
+    expect(host.clearRecovery).not.toHaveBeenCalled();
+  });
+
+  it("captures same-turn edits and prevents overlapping close-save requests", async () => {
+    renderGuard();
+    openAndEdit();
+    let finish!: (path: string) => void;
+    host.saveDocumentSnapshot.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    let closing!: Promise<boolean>;
+    await act(async () => {
+      diagram.addElement("Same turn", "same", "explicit");
+      closing = host.closeHandler!("save");
+      expect(await host.closeHandler!("save")).toBe(false);
+    });
+    expect(host.saveDocumentSnapshot).toHaveBeenCalledTimes(1);
+    const snapshot = host.saveDocumentSnapshot.mock.calls[0][0] as unknown as { content: string };
+    expect(JSON.parse(snapshot.content).disciplines.map((d: { id: string }) => d.id)).toEqual(["aero", "same"]);
+    await act(async () => { finish("/d/wing.json"); expect(await closing).toBe(true); });
+  });
+
+  it("rechecks edits made while recovery removal is already in flight", async () => {
+    renderGuard();
+    openAndEdit();
+    // Establish recovery first so its cleanup is a real pending operation.
+    act(() => window.dispatchEvent(new Event("pagehide")));
+    await waitFor(() => expect(host.writeRecovery).toHaveBeenCalled());
+    let finish!: () => void;
+    host.clearRecovery.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    let closing!: Promise<boolean>;
+    act(() => { closing = host.closeHandler!("save"); });
+    await waitFor(() => expect(host.clearRecovery).toHaveBeenCalled());
+    act(() => diagram.addElement("Late", "late", "explicit"));
+    await act(async () => { finish(); expect(await closing).toBe(false); });
+    expect(diagram.dirty).toBe(true);
+    expect(host.writeRecovery).toHaveBeenLastCalledWith(expect.objectContaining({ disciplines: expect.arrayContaining([expect.objectContaining({ id: "late" })]) }), "/d/wing.json");
+  });
+});
+
+it("does not run queued recovery removals after newer edits arrive", async () => {
+  renderGuard();
+  openAndEdit();
+  let finishWrite!: () => void;
+  host.writeRecovery.mockImplementationOnce(() => new Promise<void>((resolve) => { finishWrite = resolve; }));
+  act(() => window.dispatchEvent(new Event("pagehide")));
+  await waitFor(() => expect(host.writeRecovery).toHaveBeenCalled());
+  let closing!: Promise<boolean>;
+  act(() => { closing = host.closeHandler!("save"); });
+  await waitFor(() => expect(diagram.dirty).toBe(false));
+  act(() => diagram.addElement("Later", "later", "explicit"));
+  await act(async () => { finishWrite(); expect(await closing).toBe(false); });
+  expect(host.clearRecovery).not.toHaveBeenCalled();
+  expect(diagram.dirty).toBe(true);
+  expect(host.writeRecovery).toHaveBeenLastCalledWith(expect.objectContaining({ disciplines: expect.arrayContaining([expect.objectContaining({ id: "later" })]) }), "/d/wing.json");
 });

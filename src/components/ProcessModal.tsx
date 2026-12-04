@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useState, useEffect, useRef } from "react";
-import type { N2Element } from "mdo-n2";
-import { isProcessStep, memberSteps, mergeRepeats } from "../utils/processSteps";
+import { useEffect, useRef } from "react";
+import type { ProcessDraftController, ProcessDraftCommand } from "../application/processDraft";
+import { useDraftSnapshot } from "../context/EditorDraftContext";
+import { useNativeEditorForm } from "../hooks/useNativeEditorForms";
 import { formatKey } from "../utils/shortcuts";
 import SelectField from "./SelectField";
 
+/** What a page records about the process it opened: which one, and what it held. */
 export interface ProcessValues {
   index: number;
   steps: string[];
@@ -14,92 +16,47 @@ export interface ProcessValues {
 }
 
 interface ProcessModalProps {
-  open: boolean;
+  /**
+   * The process draft this dialog presents. The same controller drives the
+   * native process form on a phone, so both edit through one authority; while
+   * the native one is showing, this renders nothing.
+   */
+  controller: ProcessDraftController;
   onClose: () => void;
-  onUpdate: (index: number, steps: string[], arrow?: boolean) => void;
-  onDelete: (index: number) => void;
-  initialValues?: ProcessValues;
-  elements: N2Element[];
 }
 
-export default function ProcessModal({ open, onClose, onUpdate, onDelete, initialValues, elements }: ProcessModalProps) {
-  const [steps, setSteps] = useState<string[]>(["", ""]);
-  const [arrow, setArrow] = useState(true);
+export default function ProcessModal({ controller, onClose }: ProcessModalProps) {
+  const state = useDraftSnapshot(controller);
+  const nativeActive = useNativeEditorForm("process", state, onClose);
+  const { open, steps, arrow, choices, canCommit: canSubmit } = state;
   const firstSelectRef = useRef<HTMLSelectElement>(null);
-
-  useEffect(() => {
-    if (open && initialValues) {
-      setSteps([...initialValues.steps]);
-      setArrow(initialValues.arrow);
-      requestAnimationFrame(() => firstSelectRef.current?.focus());
-    }
-  }, [open, initialValues]);
-
-  if (!open || !initialValues) return null;
-
-  // A process visits elements. A group can only arrive here from a file or an
-  // older diagram, since it is never offered; it has to be expanded before
-  // the process can be saved.
-  const byId = new Map(elements.map((e) => [e.id, e]));
-  const containerAt = (step: string) => {
-    const el = byId.get(step);
-    return el && !isProcessStep(el) ? el : null;
-  };
-  // A step naming an element that is gone matches no option, so without this
-  // it would show as unset while still being saved as it was
-  const missingAt = (step: string) => step !== "" && !byId.has(step);
-  const choices = elements.filter(isProcessStep);
-  const canSubmit = steps.length >= 2 && steps.every((s) => s !== "" && !containerAt(s) && !missingAt(s));
-
-  const expandStep = (index: number) => {
-    const container = containerAt(steps[index]);
-    if (!container) return;
-    setSteps(mergeRepeats([...steps.slice(0, index), ...memberSteps(container), ...steps.slice(index + 1)]));
-  };
-
-  const handleStepChange = (index: number, value: string) => {
-    const newSteps = [...steps];
-    newSteps[index] = value;
-    setSteps(newSteps);
-  };
-
-  const handleAddStep = () => {
-    setSteps([...steps, ""]);
-  };
-
-  const handleRemoveStep = (index: number) => {
-    if (steps.length <= 2) return;
-    setSteps(steps.filter((_, i) => i !== index));
-  };
-
-  const handleSubmit = () => {
-    if (!canSubmit) return;
-    onUpdate(initialValues.index, steps, arrow);
-    onClose();
-  };
-
-  const handleDelete = () => {
-    onDelete(initialValues.index);
-    onClose();
-  };
-
+  const send = (command: ProcessDraftCommand) => controller.dispatch(controller.intent(command));
+  const close = () => { send({ kind: "cancel" }); onClose(); };
+  useEffect(() => { if (open && !nativeActive) requestAnimationFrame(() => firstSelectRef.current?.focus()); }, [open, nativeActive, state.draftId]);
+  const expandStep = (occurrence: number) => send({ kind: "expandStep", occurrence });
+  const handleStepChange = (occurrence: number, elementId: string) => send({ kind: "setStep", occurrence, elementId });
+  const handleAddStep = () => send({ kind: "addStep" });
+  const handleRemoveStep = (occurrence: number) => send({ kind: "removeStep", occurrence });
+  const handleSubmit = () => { if (send({ kind: "commit" }).status === "applied") onClose(); };
+  const handleDelete = () => { if (send({ kind: "delete" }).status === "applied") onClose(); };
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") {
-      onClose();
-    } else if (e.key === "Enter" && canSubmit) {
-      handleSubmit();
-    }
+    if (e.key === "Escape") close();
+    else if (e.key === "Enter" && canSubmit) handleSubmit();
   };
+  if (!open || nativeActive) return null;
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-      onClick={onClose}
+      onClick={close}
       onKeyDown={handleKeyDown}
       data-testid="process-modal-backdrop"
     >
       <div
-        className="w-96 rounded-xl bg-chrome-900 p-6 shadow-float"
+        // modal-fit holds it inside a screen shorter or narrower than the dialog
+        // (a phone), clear of the toolbar's strip; it changes nothing where the
+        // dialog already fits.
+        className="modal-fit w-96 rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="mb-4 title-display text-lg text-chrome-100">Edit Process</h2>
@@ -107,9 +64,9 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
         <label className="mb-2 block text-sm font-medium text-chrome-300">Steps</label>
         <div className="mb-3 space-y-2" data-testid="steps-list">
           {steps.map((step, i) => {
-            const container = containerAt(step);
-            const missing = missingAt(step);
-            const members = container ? memberSteps(container).length : 0;
+            const container = state.rows[i].container;
+            const missing = state.rows[i].issue === "missing";
+            const members = container?.memberCount ?? 0;
             return (
               <div key={i}>
                 <div className="flex items-center gap-2">
@@ -165,6 +122,9 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
                     </button>
                   </p>
                 )}
+                {state.rows[i].issue === "adjacent-repeat" && (
+                  <p className="ml-7 mt-1 text-xs text-error-400">Choose a different element from the preceding step.</p>
+                )}
                 {missing && (
                   <p className="ml-7 mt-1 text-xs text-error-400" data-testid={`step-missing-${i}`}>
                     No element has the id <span className="font-mono">{step}</span>. Pick one, or remove the step.
@@ -188,13 +148,19 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
           <input
             type="checkbox"
             checked={arrow}
-            onChange={(e) => setArrow(e.target.checked)}
+            onChange={(e) => send({ kind: "setArrow", value: e.target.checked })}
             className="rounded accent-accent-solid"
             data-testid="arrow-checkbox"
           />
           Show arrowheads
         </label>
 
+        {/* Only once the diagram has changed under the open dialog */}
+        {state.fieldErrors.document && (
+          <p role="alert" className="mb-3 text-sm text-error-400" data-testid="process-stale">
+            {state.fieldErrors.document}
+          </p>
+        )}
         <div className="flex justify-between">
           <button
             onClick={handleDelete}
@@ -206,7 +172,7 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
           </button>
           <div className="flex gap-2">
             <button
-              onClick={onClose}
+              onClick={close}
               title={`Close without saving (${formatKey("escape")})`}
               className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
             >

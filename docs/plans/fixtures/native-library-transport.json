@@ -1,0 +1,222 @@
+{
+  "activate": {
+    "ownerId": "11111111-1111-4111-8111-111111111111",
+    "revision": 1,
+    "state": {
+      "appearance": "system",
+      "revision": 1,
+      "intentRevision": 0,
+      "section": "types",
+      "writable": true,
+      "busy": false,
+      "typeFilter": "all",
+      "typeSearch": "",
+      "groupSearch": "",
+      "typeStatus": "ready",
+      "groupStatus": "ready",
+      "messages": [],
+      "types": [
+        {
+          "rowId": "22222222-2222-4222-8222-222222222222",
+          "source": "saved",
+          "name": "Aerodynamics",
+          "type": "explicit",
+          "inputCount": 1,
+          "outputCount": 1
+        }
+      ],
+      "groups": [
+        {
+          "rowId": "33333333-3333-4333-8333-333333333333",
+          "name": "Coupled disciplines",
+          "description": "A saved analysis group",
+          "elementCount": 2,
+          "connectionCount": 1,
+          "previewKey": "22222222-2222-4222-8222-222222222222"
+        }
+      ],
+      "selectedType": "22222222-2222-4222-8222-222222222222",
+      "selectedGroup": null,
+      "typeDraft": {
+        "id": "library-1",
+        "revision": 0,
+        "values": {
+          "name": "Aerodynamics",
+          "type": "explicit",
+          "inputs": [
+            "alpha"
+          ],
+          "outputs": [
+            "CL"
+          ]
+        },
+        "dirty": false,
+        "errors": [],
+        "editable": true,
+        "canSave": false,
+        "canDelete": true,
+        "canDuplicate": true
+      },
+      "groupDraft": null,
+      "members": [],
+      "decision": null
+    }
+  },
+  "presentation": {
+    "ownerId": "11111111-1111-4111-8111-111111111111",
+    "revision": 1,
+    "active": true
+  },
+  "edit": {
+    "ownerId": "11111111-1111-4111-8111-111111111111",
+    "requestId": "44444444-4444-4444-8444-444444444444",
+    "command": {
+      "kind": "editType",
+      "draftId": "library-1",
+      "expectedRevision": 0,
+      "values": {
+        "name": "Aero",
+        "type": "explicit",
+        "inputs": [
+          "alpha"
+        ],
+        "outputs": [
+          "CL"
+        ]
+      }
+    }
+  },
+  "complete": {
+    "ownerId": "11111111-1111-4111-8111-111111111111",
+    "requestId": "44444444-4444-4444-8444-444444444444",
+    "result": {
+      "status": "applied",
+      "error": null,
+      "preview": null
+    }
+  },
+  "groupUpdate": {
+    "ownerId": "11111111-1111-4111-8111-111111111111",
+    "revision": 2,
+    "state": {
+      "appearance": "system",
+      "revision": 1,
+      "intentRevision": 0,
+      "section": "groups",
+      "writable": true,
+      "busy": true,
+      "typeFilter": "all",
+      "typeSearch": "",
+      "groupSearch": "",
+      "typeStatus": "ready",
+      "groupStatus": "ready",
+      "messages": [],
+      "types": [
+        {
+          "rowId": "22222222-2222-4222-8222-222222222222",
+          "source": "saved",
+          "name": "Aerodynamics",
+          "type": "explicit",
+          "inputCount": 1,
+          "outputCount": 1
+        }
+      ],
+      "groups": [
+        {
+          "rowId": "33333333-3333-4333-8333-333333333333",
+          "name": "Coupled disciplines",
+          "description": "A saved analysis group",
+          "elementCount": 2,
+          "connectionCount": 1,
+          "previewKey": "22222222-2222-4222-8222-222222222222"
+        }
+      ],
+      "selectedType": "22222222-2222-4222-8222-222222222222",
+      "selectedGroup": {
+        "rowId": "33333333-3333-4333-8333-333333333333",
+        "name": "Coupled disciplines",
+        "description": "A saved analysis group",
+        "elementCount": 2,
+        "connectionCount": 1,
+        "previewKey": "22222222-2222-4222-8222-222222222222"
+      },
+      "typeDraft": {
+        "id": "library-1",
+        "revision": 0,
+        "values": {
+          "name": "Aerodynamics",
+          "type": "explicit",
+          "inputs": [
+            "alpha"
+          ],
+          "outputs": [
+            "CL"
+          ]
+        },
+        "dirty": false,
+        "errors": [],
+        "editable": true,
+        "canSave": false,
+        "canDelete": true,
+        "canDuplicate": true
+      },
+      "groupDraft": {
+        "id": "library-2",
+        "revision": 1,
+        "values": {
+          "name": "Coupled disciplines",
+          "description": "A saved analysis group"
+        },
+        "dirty": true,
+        "errors": [],
+        "editable": true,
+        "canSave": true,
+        "canDelete": true,
+        "canDuplicate": false
+      },
+      "members": [
+        {
+          "name": "Coupled disciplines",
+          "type": "group",
+          "depth": 0
+        },
+        {
+          "name": "Aero",
+          "type": "explicit",
+          "depth": 1
+        }
+      ],
+      "decision": {
+        "id": "library-3",
+        "kind": "discard",
+        "name": "Coupled disciplines",
+        "section": "groups"
+      }
+    }
+  },
+  "previewRequest": {
+    "ownerId": "11111111-1111-4111-8111-111111111111",
+    "requestId": "55555555-5555-4555-8555-555555555555",
+    "command": {
+      "kind": "preview",
+      "rowId": "33333333-3333-4333-8333-333333333333",
+      "key": "22222222-2222-4222-8222-222222222222"
+    }
+  },
+  "previewComplete": {
+    "ownerId": "11111111-1111-4111-8111-111111111111",
+    "requestId": "55555555-5555-4555-8555-555555555555",
+    "result": {
+      "status": "preview",
+      "error": null,
+      "preview": {
+        "rowId": "33333333-3333-4333-8333-333333333333",
+        "key": "22222222-2222-4222-8222-222222222222",
+        "png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII="
+      }
+    }
+  },
+  "deactivate": {
+    "ownerId": "11111111-1111-4111-8111-111111111111"
+  }
+}

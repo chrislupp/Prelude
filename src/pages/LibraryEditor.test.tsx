@@ -2,8 +2,10 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within, waitFor, fireEvent } from "@testing-library/react";
+import { act, render, screen, within, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { NavigationProvider, useNavigation } from "../context/NavigationContext";
+import type { NavigationService } from "../application/navigation";
 import { MemoryRouter, Routes, Route } from "react-router";
 import LibraryEditor from "./LibraryEditor";
 import { N2Template } from "mdo-n2";
@@ -26,6 +28,7 @@ const mockDeleteSavedTemplate = vi.fn(async () => {});
 const mockDuplicateTemplateToLibrary = vi.fn(async (): Promise<N2Template | null> => null);
 
 vi.mock("../utils/savedTemplates", () => ({
+  saveTemplate: vi.fn(),
   loadSavedTemplates: () => mockLoadSavedTemplates(),
   updateSavedTemplate: (...a: unknown[]) => mockUpdateSavedTemplate(...(a as [N2Template])),
   createSavedTemplate: (...a: unknown[]) => mockCreateSavedTemplate(...(a as [never])),
@@ -34,16 +37,32 @@ vi.mock("../utils/savedTemplates", () => ({
 }));
 
 let hasFileStorageValue = true;
-vi.mock("../utils/desktop", () => ({ hasFileStorage: () => hasFileStorageValue }));
+vi.mock("../utils/desktop", () => ({ hasFileStorage: () => hasFileStorageValue, canMountTypes: () => false }));
 
-function renderPage() {
+// The This Diagram tab reads the open diagram; these tests open it on none.
+vi.mock("../context/DiagramContext", () => ({
+  useDiagram: () => ({ n2Data: null, addTemplate: vi.fn(), updateTemplate: vi.fn(), removeTemplate: vi.fn() }),
+}));
+
+let navigation: NavigationService;
+function NavigationProbe() {
+  navigation = useNavigation();
+  return null;
+}
+
+/** The Library as the diagram's toolbar opens it: on the This Diagram tab. */
+const FROM_DIAGRAM = { pathname: "/library", state: { from: "/diagram" } };
+
+function renderPage(entry: string | typeof FROM_DIAGRAM = "/library") {
   return render(
-    <MemoryRouter initialEntries={["/library"]}>
+    <MemoryRouter initialEntries={[entry]}><NavigationProvider>
+      <NavigationProbe />
       <Routes>
         <Route path="/library" element={<LibraryEditor />} />
         <Route path="/" element={<p>home screen</p>} />
+        <Route path="/diagram" element={<p>diagram screen</p>} />
       </Routes>
-    </MemoryRouter>,
+    </NavigationProvider></MemoryRouter>,
   );
 }
 
@@ -63,6 +82,12 @@ const selectRow = async (name: string) => {
     .getAllByTestId("type-row")
     .find((c) => within(c).queryByText(name))!;
   await userEvent.click(within(row).getByTestId("type-row-open"));
+};
+
+/** Waits for the catalog to list the row, then opens it. */
+const openRow = async (name: string) => {
+  await waitFor(() => expect(list().getByText(name)).toBeInTheDocument());
+  await selectRow(name);
 };
 
 describe("LibraryEditor", () => {
@@ -189,14 +214,16 @@ describe("LibraryEditor", () => {
 
       await userEvent.clear(screen.getByTestId("template-name-input"));
       await userEvent.type(screen.getByTestId("template-name-input"), "Aerodynamics");
+      const loads = mockLoadSavedTemplates.mock.calls.length;
       await userEvent.click(screen.getByTestId("save-library-type-btn"));
 
-      expect(mockUpdateSavedTemplate).toHaveBeenCalledOnce();
+      await waitFor(() => expect(mockUpdateSavedTemplate).toHaveBeenCalledOnce());
       const written = mockUpdateSavedTemplate.mock.calls[0]![0];
       expect(written.id).toBe("aero");
       expect(written.name).toBe("Aerodynamics");
-      // The list is reloaded so the row reflects the new name.
-      expect(mockLoadSavedTemplates).toHaveBeenCalledTimes(2);
+      // The list is reloaded so the row reflects the new name. The write queue
+      // also reads the library fresh before it writes.
+      await waitFor(() => expect(mockLoadSavedTemplates.mock.calls.length).toBeGreaterThan(loads));
     });
 
     it("writes the authors and license typed for a saved type", async () => {
@@ -384,6 +411,120 @@ describe("LibraryEditor", () => {
       await userEvent.click(screen.getByTestId("confirm-discard-btn"));
       expect(screen.getByText("home screen")).toBeInTheDocument();
     });
+
+    it("uses the same guard for typed callers, rejects a repeated request, and keeps edits on Cancel", async () => {
+      renderPage();
+      await openRow("Aero");
+      fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Aero changed" } });
+      let result!: ReturnType<NavigationService["request"]>;
+      act(() => { result = navigation.request({ kind: "back" }); });
+      expect(await navigation.request({ kind: "back" })).toBe("blocked");
+      await userEvent.click(screen.getByText("Cancel"));
+      expect(await result).toBe("cancelled");
+      expect(screen.getByTestId("template-name-input")).toHaveValue("Aero changed");
+      expect(mockUpdateSavedTemplate).not.toHaveBeenCalled();
+    });
+
+    it("checks a newly dirty draft synchronously when edit and exit share an event turn", async () => {
+      renderPage();
+      await openRow("Aero");
+      let result!: ReturnType<NavigationService["request"]>;
+      act(() => {
+        fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Same-turn edit" } });
+        result = navigation.request({ kind: "back" });
+      });
+      expect(screen.getByTestId("discard-changes-backdrop")).toBeInTheDocument();
+      expect(screen.queryByText("home screen")).toBeNull();
+      await userEvent.click(screen.getByText("Cancel"));
+      expect(await result).toBe("cancelled");
+      expect(screen.getByTestId("template-name-input")).toHaveValue("Same-turn edit");
+    });
+
+    it("an old route decision cannot discard a changed draft, including an edit in the same event turn", async () => {
+      renderPage();
+      await openRow("Aero");
+      fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "First edit" } });
+      let result!: ReturnType<NavigationService["request"]>;
+      act(() => { result = navigation.request({ kind: "back" }); });
+      await act(async () => {
+        fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Newer edit" } });
+        fireEvent.click(screen.getByTestId("confirm-discard-btn"));
+        expect(await result).toBe("stale");
+      });
+      expect(screen.queryByText("home screen")).toBeNull();
+      expect(screen.getByTestId("template-name-input")).toHaveValue("Newer edit");
+      expect(screen.getByTestId("unsaved-indicator")).toBeInTheDocument();
+    });
+
+    it("an old selection decision cannot discard a newer draft", async () => {
+      renderPage();
+      await openRow("Aero");
+      fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "First edit" } });
+      await selectRow("Mass");
+      fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Newer edit" } });
+      await userEvent.click(screen.getByTestId("confirm-discard-btn"));
+      expect(screen.getByTestId("template-name-input")).toHaveValue("Newer edit");
+      expect(screen.getByTestId("unsaved-indicator")).toBeInTheDocument();
+    });
+
+    it("unmount settles the route question and removes only its owned guard", async () => {
+      const view = renderPage();
+      await openRow("Aero");
+      fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Unsaved edit" } });
+      let result!: ReturnType<NavigationService["request"]>;
+      act(() => { result = navigation.request({ kind: "back" }); });
+      view.unmount();
+      expect(await result).toBe("stale");
+      expect(mockUpdateSavedTemplate).not.toHaveBeenCalled();
+    });
+
+    it("reports a rejected save after newer edits to the same type (review P2)", async () => {
+      let reject!: (error: Error) => void;
+      mockUpdateSavedTemplate.mockImplementationOnce(() => new Promise<void>((_resolve, no) => { reject = no; }));
+      renderPage();
+      await openRow("Aero");
+      fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Captured" } });
+      fireEvent.click(screen.getByTestId("save-library-type-btn"));
+      await waitFor(() => expect(mockUpdateSavedTemplate).toHaveBeenCalledOnce());
+      fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Newer" } });
+      await act(async () => { reject(Error("disk full")); });
+      expect(screen.getByTestId("library-error")).toHaveTextContent("Could not write the type");
+      expect(screen.getByTestId("template-name-input")).toHaveValue("Newer");
+      expect(screen.getByTestId("unsaved-indicator")).toBeInTheDocument();
+    });
+
+    it("keeps a late rejected save from publishing an error after unmount", async () => {
+      let reject!: (error: Error) => void;
+      mockUpdateSavedTemplate.mockImplementationOnce(() => new Promise<void>((_resolve, no) => { reject = no; }));
+      const view = renderPage();
+      await openRow("Aero");
+      fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Captured" } });
+      fireEvent.click(screen.getByTestId("save-library-type-btn"));
+      await waitFor(() => expect(mockUpdateSavedTemplate).toHaveBeenCalledOnce());
+      view.unmount();
+      await act(async () => { reject(Error("late rejection")); });
+      renderPage();
+      await openRow("Mass");
+      expect(screen.queryByTestId("library-error")).toBeNull();
+      expect(screen.getByTestId("template-name-input")).toHaveValue("Mass");
+    });
+
+    it("Save blocks concurrent exits and repeated saves, and completion preserves edits made during I/O", async () => {
+      let finish!: () => void;
+      mockUpdateSavedTemplate.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+      renderPage();
+      await openRow("Aero");
+      fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Saved edit" } });
+      fireEvent.click(screen.getByTestId("save-library-type-btn"));
+      fireEvent.click(screen.getByTestId("save-library-type-btn"));
+      expect(await navigation.request({ kind: "back" })).toBe("blocked");
+      await waitFor(() => expect(mockUpdateSavedTemplate).toHaveBeenCalledTimes(1));
+      fireEvent.change(screen.getByTestId("template-name-input"), { target: { value: "Newer edit" } });
+      await act(async () => { finish(); });
+      expect(screen.getByTestId("template-name-input")).toHaveValue("Newer edit");
+      expect(screen.getByTestId("unsaved-indicator")).toBeInTheDocument();
+      expect(screen.queryByText("home screen")).toBeNull();
+    });
   });
 
   describe("creating a type", () => {
@@ -441,10 +582,11 @@ describe("LibraryEditor", () => {
     });
 
     it("duplicates into the library and selects the editable copy", async () => {
-      const copy = new N2Template("copy_id", `${builtin.name} (2)`, builtin.type);
+      // No saved type has the name yet, so the copy keeps it.
+      const copy = new N2Template("copy_id", builtin.name, builtin.type);
       // The real helper writes the copy, so the next load must return it —
       // otherwise the pane rightly refuses to select an entry that isn't there.
-      mockDuplicateTemplateToLibrary.mockImplementation(async () => {
+      mockCreateSavedTemplate.mockImplementationOnce(async () => {
         saved = [copy];
         return copy;
       });
@@ -453,9 +595,9 @@ describe("LibraryEditor", () => {
 
       await userEvent.click(screen.getByTestId("duplicate-builtin-btn"));
 
-      expect(mockDuplicateTemplateToLibrary).toHaveBeenCalled();
+      await waitFor(() => expect(mockCreateSavedTemplate).toHaveBeenCalled());
       await waitFor(() => expect(screen.getByTestId("edit-pane")).toBeInTheDocument());
-      expect(screen.getByTestId("template-name-input")).toHaveValue(`${builtin.name} (2)`);
+      expect(screen.getByTestId("template-name-input")).toHaveValue(builtin.name);
     });
   });
 
@@ -610,5 +752,44 @@ describe("LibraryEditor from Home", () => {
     expect(screen.queryByTestId("library-tab-diagram")).toBeNull();
     expect(screen.getByTestId("library-tab-types")).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("Back to Home")).toBeInTheDocument();
+  });
+});
+
+// Opened from a diagram it starts on that diagram's types and leads back to
+// it. The saved halves keep their drafts in the Library's controller and the
+// diagram's in its own tab; crossing between them asks about either.
+describe("LibraryEditor from a diagram", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    saved = [makeSaved()];
+    hasFileStorageValue = true;
+    localStorage.clear();
+  });
+
+  it("starts on This Diagram and leads back to the diagram", async () => {
+    renderPage(FROM_DIAGRAM);
+    expect(screen.getByTestId("library-tab-diagram")).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(screen.getByText("Back to Diagram"));
+    expect(screen.getByText("diagram screen")).toBeInTheDocument();
+  });
+
+  it("asks before leaving a saved type's edits for This Diagram, and reverts them on Discard", async () => {
+    renderPage(FROM_DIAGRAM);
+    await userEvent.click(screen.getByTestId("library-tab-types"));
+    await openRow("Aero");
+    await userEvent.type(screen.getByTestId("template-name-input"), "!");
+
+    await userEvent.click(screen.getByTestId("library-tab-diagram"));
+    expect(screen.getByTestId("discard-changes-backdrop")).toBeInTheDocument();
+    await userEvent.click(screen.getByText("Cancel"));
+    expect(screen.getByTestId("template-name-input")).toHaveValue("Aero!");
+
+    await userEvent.click(screen.getByTestId("library-tab-diagram"));
+    await userEvent.click(screen.getByTestId("confirm-discard-btn"));
+    expect(screen.getByTestId("library-tab-diagram")).toHaveAttribute("aria-selected", "true");
+
+    await userEvent.click(screen.getByTestId("library-tab-types"));
+    expect(screen.getByTestId("template-name-input")).toHaveValue("Aero");
+    expect(screen.queryByTestId("unsaved-indicator")).toBeNull();
   });
 });

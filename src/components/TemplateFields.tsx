@@ -2,80 +2,27 @@
 // Copyright 2026 Christopher Lupp
 
 import { useState } from "react";
-import type { N2Template } from "mdo-n2";
 import { formatKey } from "../utils/shortcuts";
-import { EMPTY_TEMPLATE_METADATA, templateMetadata } from "../utils/templateMetadata";
-import type { TemplateMetadata } from "../utils/templateMetadata";
 import SelectField from "./SelectField";
 import { FieldLabel, inspectorField, inspectorFieldBad, inspectorFieldOk } from "./LibraryParts";
+import { TEMPLATE_TYPES } from "../application/templateValues";
+import type { TemplateFormValues } from "../application/templateValues";
 
-export const TEMPLATE_TYPES = [
-  { value: "explicit", label: "Explicit Discipline" },
-  { value: "implicit", label: "Implicit Discipline" },
-  { value: "solver", label: "Solver" },
-  { value: "driver", label: "Driver" },
-  { value: "datablock", label: "Datablock" },
-];
+// The values and what is asked of them live with the Library's controller, so
+// the form, the controller, and the native screens share one definition.
+export {
+  TEMPLATE_TYPES,
+  EMPTY_TEMPLATE_VALUES,
+  isDuplicateTemplateName,
+  sameTemplateValues,
+  templateTypeLabel,
+  templateValues,
+  templateValuesMetadata,
+  trimTemplateValues,
+} from "../application/templateValues";
 
 /** The form's values: the type itself, its versions, and where it comes from — all of the latter optional. */
-export interface TemplateValues extends TemplateMetadata {
-  name: string;
-  type: string;
-  inputs: string[];
-  outputs: string[];
-}
-
-export const EMPTY_TEMPLATE_VALUES: TemplateValues = {
-  name: "",
-  type: "explicit",
-  inputs: [],
-  outputs: [],
-  ...EMPTY_TEMPLATE_METADATA,
-};
-
-/** The form's values for an existing type. */
-export function templateValues(t: N2Template): TemplateValues {
-  return {
-    name: t.name,
-    type: t.type,
-    inputs: [...t.inputs],
-    outputs: [...t.outputs],
-    ...templateMetadata(t),
-  };
-}
-
-/** The values as they are saved: text fields trimmed. Lists are trimmed as each entry is added. */
-export function trimTemplateValues(v: TemplateValues): TemplateValues {
-  return { ...v, name: v.name.trim(), origin: v.origin.trim(), license: v.license.trim() };
-}
-
-/** The part of the values that says where the type comes from. */
-export function templateValuesMetadata(v: TemplateValues): TemplateMetadata {
-  return {
-    origin: v.origin,
-    authors: [...v.authors],
-    license: v.license,
-    versions: [...v.versions],
-    defaultVersion: v.defaultVersion,
-  };
-}
-
-const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
-
-/** True when two sets of form values say the same thing, which is what "unsaved" is measured against. */
-export function sameTemplateValues(a: TemplateValues, b: TemplateValues): boolean {
-  return (
-    a.name === b.name &&
-    a.type === b.type &&
-    a.origin.trim() === b.origin.trim() &&
-    a.license.trim() === b.license.trim() &&
-    sameList(a.authors, b.authors) &&
-    sameList(a.versions, b.versions) &&
-    a.defaultVersion === b.defaultVersion &&
-    sameList(a.inputs, b.inputs) &&
-    sameList(a.outputs, b.outputs)
-  );
-}
+export type TemplateValues = TemplateFormValues;
 
 interface TemplateFieldsProps {
   values: TemplateValues;
@@ -317,23 +264,5 @@ export default function TemplateFields({
         data-testid="template-license-input"
       />
     </>
-  );
-}
-
-/** The long form of a kind, as the select names it; the raw kind if it is not one of ours. */
-export function templateTypeLabel(type: string): string {
-  return TEMPLATE_TYPES.find((t) => t.value === type)?.label ?? type;
-}
-
-/** True when `name` collides with something in `taken`, ignoring `self`. */
-export function isDuplicateTemplateName(
-  name: string,
-  taken: readonly string[],
-  self?: string,
-): boolean {
-  const trimmed = name.trim().toLowerCase();
-  if (trimmed === "") return false;
-  return taken.some(
-    (existing) => existing.toLowerCase() === trimmed && existing.toLowerCase() !== self?.toLowerCase(),
   );
 }

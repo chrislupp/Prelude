@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { NavigationProvider } from "../context/NavigationContext";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { ThemeProvider } from "../context/ThemeContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
 import { UpdateProvider } from "../context/UpdateContext";
 import { findPalette } from "../theme/palette";
 import Settings from "./Settings";
+
+const host = vi.hoisted(() => ({ canAutoUpdate: true }));
+vi.mock("../utils/desktop", async (importOriginal) => ({ ...await importOriginal<typeof import("../utils/desktop")>(), canAutoUpdate: () => host.canAutoUpdate }));
 
 /**
  * Mounts the page at /settings with the two screens it can be reached from
@@ -18,7 +22,7 @@ import Settings from "./Settings";
  */
 function renderSettings(state?: { from: string }) {
   render(
-    <MemoryRouter initialEntries={[{ pathname: "/settings", state }]}>
+    <MemoryRouter initialEntries={[{ pathname: "/settings", state }]}><NavigationProvider>
       <ThemeProvider>
         <UpdateProvider>
           <DiagramStyleProvider>
@@ -30,7 +34,7 @@ function renderSettings(state?: { from: string }) {
           </DiagramStyleProvider>
         </UpdateProvider>
       </ThemeProvider>
-    </MemoryRouter>,
+    </NavigationProvider></MemoryRouter>,
   );
 }
 
@@ -155,6 +159,22 @@ describe("Settings", () => {
     renderSettings();
     await userEvent.click(screen.getByTestId("settings-section-updates"));
     expect(screen.getByTestId("update-current-version")).toBeInTheDocument();
+  });
+
+  // An iPad cannot update itself either, and its Settings lists Updates all
+  // the same: the panel there says so. Nothing is dropped from the rail.
+  it("keeps the Updates section where the app does not update itself", async () => {
+    host.canAutoUpdate = false;
+    try {
+      renderSettings();
+      await userEvent.click(screen.getByTestId("settings-section-updates"));
+      expect(screen.getByTestId("settings-section-updates")).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByTestId("update-current-version")).toBeInTheDocument();
+      await userEvent.click(screen.getByTestId("settings-section-appearance"));
+      expect(screen.getByTestId("settings-section-appearance")).toHaveAttribute("aria-pressed", "true");
+    } finally {
+      host.canAutoUpdate = true;
+    }
   });
 
   describe("Diagram Style section", () => {

@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useLayoutEffect } from "react";
 import { render, screen, act, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { NavigationProvider, NavigationDocumentGuard } from "../context/NavigationContext";
 import { MemoryRouter } from "react-router";
 import { N2Data, N2Element } from "mdo-n2";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
@@ -86,17 +87,17 @@ function coupledDiagram(): N2Data {
 
 async function renderDiagram(data: N2Data) {
   const { container } = render(
-    <MemoryRouter>
+    <MemoryRouter><NavigationProvider>
       <ThemeProvider>
         <DiagramStyleProvider>
-          <DiagramProvider>
+          <DiagramProvider><NavigationDocumentGuard />
             <LoadDiagram data={data} />
             <N2Diagram />
             <Probe />
           </DiagramProvider>
         </DiagramStyleProvider>
       </ThemeProvider>
-    </MemoryRouter>,
+    </NavigationProvider></MemoryRouter>,
   );
   // Select mode is where structural edits live.
   await act(async () => {

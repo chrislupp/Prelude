@@ -8,9 +8,18 @@ import { Haptics } from "@capacitor/haptics";
 import { PreludeAppIcon } from "./preludeAppIcon";
 import { PreludeMenu } from "./preludeMenu";
 import { createCapacitorCloudStore } from "./preludeCloud";
+import { PreludeBars } from "./preludeBars";
+import { PreludeTheme } from "./preludeTheme";
+import { createLibraryTransport } from "./preludeLibrary";
+import { createHomeControlsTransport } from "./preludeHomeControls";
+import { createHomeShelfTransport } from "./preludeHomeShelf";
+import { createTypesTransport } from "./preludeTypes";
+import { createEditorTransport } from "./preludeEditor";
+import { createEditorFormsTransport } from "./preludeEditorForms";
+import { createSettingsTransport } from "./preludeSettings";
 import { PreludeFiles, decodeBookmark, encodeBookmark, isBookmark } from "./preludeFiles";
 import { PlatformUnsupportedError } from "./types";
-import type { PlatformBridge } from "./types";
+import type { PlatformBridge, ScreenRect, VerticalBar } from "./types";
 
 /**
  * iOS/iPadOS bridge over the Capacitor Filesystem plugin.
@@ -109,7 +118,9 @@ export function createCapacitorBridge(): PlatformBridge {
     },
 
     exportDocument: async (name, contents) => {
-      const result = await PreludeFiles.saveDocument({ name, contents });
+      const result = await PreludeFiles.saveDocument(
+        typeof contents === "string" ? { name, contents } : { name, contents: toBase64(contents), encoding: "base64" },
+      );
       if (result.cancelled || !result.bookmark) return null;
       return encodeBookmark(result.bookmark, result.name ?? name);
     },
@@ -226,6 +237,18 @@ export function createCapacitorBridge(): PlatformBridge {
     setDocumentState: () => {},
     onCloseRequested: () => () => {},
 
+    // Native presentation. Each of these is an attempt: the shell acknowledges
+    // it on the phone idiom only (`PreludePresentationGate` in Swift), and a
+    // refusal leaves the page with its React controls, which is what iPad shows.
+    mountHomeControls: createHomeControlsTransport(),
+    mountSettings: createSettingsTransport(),
+    mountEditorForms: createEditorFormsTransport(),
+    mountEditor: createEditorTransport(),
+    mountTypes: createTypesTransport(),
+    mountHomeShelf: createHomeShelfTransport(),
+    applyTheme: (theme) => PreludeTheme.apply(theme),
+    mountLibrary: createLibraryTransport(),
+
     // Drawn natively; a failure leaves the system's own menus, which is a
     // smaller menu bar rather than a broken app.
     setAppMenu: (menu) => void PreludeMenu.setMenu({ menu }).catch(() => {}),
@@ -249,6 +272,36 @@ export function createCapacitorBridge(): PlatformBridge {
         if (removed) void h.remove();
         else handle = h;
       });
+      return () => {
+        removed = true;
+        void handle?.remove();
+      };
+    },
+
+    // Asked once, then followed. A host without the plugin (an older native
+    // shell) rejects, which leaves the toolbar where it has always been.
+    onVerticalBar: (listener) => {
+      let removed = false;
+      let handle: { remove: () => Promise<void> } | null = null;
+      const reach = (value: unknown) => (typeof value === "number" ? value : 0);
+      const rects = (value: unknown): ScreenRect[] =>
+        Array.isArray(value)
+          ? value.filter((r): r is ScreenRect => ["x", "y", "width", "height"].every((k) => typeof r?.[k] === "number"))
+          : [];
+      const deliver = (bar: { side?: string; top?: unknown; bottom?: unknown; statusItems?: unknown }) => {
+        if (removed) return;
+        const side = bar.side === "left" || bar.side === "right" ? bar.side : "none";
+        listener({ side, top: reach(bar.top), bottom: reach(bar.bottom), statusItems: rects(bar.statusItems) } satisfies VerticalBar);
+      };
+      void PreludeBars.addListener("layout", ({ edge, top, bottom, statusItems }) => deliver({ side: edge, top, bottom, statusItems }))
+        .then((h) => {
+          if (removed) void h.remove();
+          else handle = h;
+        })
+        .catch(() => {});
+      void PreludeBars.getLayout()
+        .then(({ edge, top, bottom, statusItems }) => deliver({ side: edge, top, bottom, statusItems }))
+        .catch(() => {});
       return () => {
         removed = true;
         void handle?.remove();
