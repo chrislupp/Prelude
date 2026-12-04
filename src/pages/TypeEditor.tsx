@@ -189,7 +189,7 @@ export default function TypeEditor() {
         className={`${actionClass} ${
           savedIds.has(tmpl.id)
             ? "text-accent-400 hover:bg-accent-500/15"
-            : "text-sky-400 hover:bg-sky-500/15"
+            : "text-chrome-200 hover:bg-chrome-800"
         }`}
         data-testid="save-type-btn"
       >
@@ -227,7 +227,7 @@ export default function TypeEditor() {
             className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
             data-testid="add-type-btn"
           >
-            Add Type
+            New Type
           </button>
         </div>
       </div>
@@ -262,8 +262,8 @@ export default function TypeEditor() {
         >
           {templates.length === 0 ? (
             <EmptyMessage
-              title="No element types defined yet"
-              hint="Types arrive on their own when you add an element from the library"
+              title="No custom types in this diagram"
+              hint="Its elements use the built-in kinds. A type appears here once an element is added from the library."
               testId="empty-state"
             >
               <button
@@ -271,7 +271,7 @@ export default function TypeEditor() {
                 title="Define a new element type (N)"
                 className="mt-4 rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
               >
-                Add Type
+                New Type
               </button>
             </EmptyMessage>
           ) : visibleTemplates.length === 0 ? (

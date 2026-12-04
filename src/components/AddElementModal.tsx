@@ -178,7 +178,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
       onClick={onClose}
       onKeyDown={handleKeyDown}
       data-testid="add-element-backdrop"
@@ -193,14 +193,14 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
 
         {/* Linked template banner (edit mode) */}
         {isEdit && isLinked && linkedTemplateName && (
-          <div className="mb-3 flex items-center justify-between rounded-md bg-purple-500/15 px-3 py-2" data-testid="linked-template-banner">
-            <span className="text-sm text-purple-300">
+          <div className="mb-3 flex items-center justify-between rounded-md bg-accent-500/15 px-3 py-2" data-testid="linked-template-banner">
+            <span className="text-sm text-accent-300">
               Linked to <strong>{linkedTemplateName}</strong>
             </span>
             <button
               onClick={handleUnlink}
               title={`Detach from ${linkedTemplateName} to edit its variables`}
-              className="rounded px-2 py-1 text-xs text-purple-300 hover:bg-purple-500/20"
+              className="rounded px-2 py-1 text-xs text-accent-300 hover:bg-accent-500/20"
               data-testid="unlink-btn"
             >
               Unlink
@@ -290,14 +290,14 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                   {memberEditing.members.map((m) => (
                     <span
                       key={m.id}
-                      className="inline-flex items-center gap-1 rounded-full bg-purple-500/15 px-2 py-0.5 text-xs text-purple-300"
+                      className="inline-flex items-center gap-1 rounded-full bg-chrome-800 px-2 py-0.5 text-xs text-chrome-200"
                       data-testid="member-chip"
                     >
                       {m.name}
                       <button
                         type="button"
                         onClick={() => memberEditing.onRemove(m.id)}
-                        className="text-purple-400 hover:text-purple-200"
+                        className="text-chrome-300 hover:text-chrome-100"
                         aria-label={`Remove member ${m.name}`}
                         title={`Remove ${m.name} from this ${type}`}
                       >
@@ -314,7 +314,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                   <select
                     value={memberToAdd}
                     onChange={(e) => setMemberToAdd(e.target.value)}
-                    className="flex-1 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 focus:border-purple-500 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                    className="flex-1 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
                     data-testid="member-add-select"
                   >
                     <option value="">Add element…</option>
@@ -334,7 +334,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                     }}
                     disabled={!memberToAdd}
                     title={memberToAdd ? `Add the chosen element to this ${type}` : "Choose an element to add first"}
-                    className="rounded-md bg-purple-500/15 px-2 py-1 text-sm text-purple-300 hover:bg-purple-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="rounded-md bg-chrome-800 px-2 py-1 text-sm text-chrome-200 hover:bg-chrome-700 disabled:cursor-not-allowed disabled:opacity-40"
                     data-testid="member-add-btn"
                   >
                     +
@@ -356,7 +356,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                     {inputs.map((val) => (
                       <span
                         key={val}
-                        className="rounded-full bg-sky-500/15 px-2 py-0.5 font-mono text-xs text-sky-300"
+                        className="rounded-full bg-chrome-800 px-2 py-0.5 font-mono text-xs text-chrome-200"
                         data-testid="input-chip"
                       >
                         {val}
@@ -374,14 +374,14 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                     {inputs.map((val) => (
                       <span
                         key={val}
-                        className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 font-mono text-xs text-sky-300"
+                        className="inline-flex items-center gap-1 rounded-full bg-chrome-800 px-2 py-0.5 font-mono text-xs text-chrome-200"
                         data-testid="input-chip"
                       >
                         {val}
                         <button
                           type="button"
                           onClick={() => handleRemoveInput(val)}
-                          className="text-sky-400 hover:text-sky-200"
+                          className="text-chrome-300 hover:text-chrome-100"
                           aria-label={`Remove input ${val}`}
                           title={`Remove input ${val}`}
                         >
@@ -404,14 +404,14 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                       }
                     }}
                     placeholder="Add input..."
-                    className="flex-1 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                    className="flex-1 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
                     data-testid="input-text"
                   />
                   <button
                     type="button"
                     onClick={handleAddInput}
                     title={`Add the typed input (${formatKey("enter")})`}
-                    className="rounded-md bg-sky-500/15 px-2 py-1 text-sm text-sky-300 hover:bg-sky-500/25"
+                    className="rounded-md bg-chrome-800 px-2 py-1 text-sm text-chrome-200 hover:bg-chrome-700"
                     data-testid="add-input-btn"
                   >
                     +

@@ -77,6 +77,8 @@ match your hardware.
 | <kbd>Shift</kbd> or <kbd>Ctrl/⌘</kbd> + <kbd>+</kbd> | Zoom in |
 | <kbd>Shift</kbd> or <kbd>Ctrl/⌘</kbd> + <kbd>−</kbd> | Zoom out |
 | <kbd>Ctrl/⌘</kbd>+<kbd>0</kbd> | Reset zoom |
+| <kbd>Shift</kbd>+<kbd>0</kbd> | Actual size (100%), as the view controls' 1:1 button |
+| <kbd>Shift</kbd>+<kbd>1</kbd> | Fit the diagram to the window |
 | <kbd>1</kbd>–<kbd>9</kbd> | Jump to a saved view (Pan mode) |
 
 On an iPad with a keyboard, the menu bar lists these commands with their
@@ -84,7 +86,8 @@ shortcuts, and holding <kbd>⌘</kbd> shows the same list.
 
 On the desktop, <kbd>Ctrl/⌘</kbd>+<kbd>+</kbd>, <kbd>−</kbd> and <kbd>0</kbd>
 are taken by the window's View menu, which scales the whole window; use
-<kbd>Shift</kbd> with <kbd>+</kbd> and <kbd>−</kbd> to zoom the diagram there.
+<kbd>Shift</kbd> with <kbd>+</kbd>, <kbd>−</kbd> and <kbd>0</kbd> to zoom the
+diagram there. The desktop Help menu opens this page.
 
 :::note
 <kbd>Ctrl/⌘</kbd>+<kbd>H</kbd> is not used: on macOS the system claims it to

@@ -121,14 +121,13 @@ export default function RecentFiles({ paths, onOpen, onDelete, deleteTitle, dele
     // meant to show. The page above owns the heading and the spacing.
     <div className="max-w-[62rem]" data-testid="recent-files">
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {paths.map((path, index) => {
+        {paths.map((path) => {
           const { name, location } = diagramFileLabel(path);
           const preview = previews[path] ?? { status: "loading" as const };
           return (
             <li
               key={path}
               className={`rise-in group/tile relative ${deleting === path ? "pointer-events-none opacity-50" : ""}`}
-              style={{ animationDelay: `${180 + index * 55}ms` }}
             >
               {/* The preview is filled with the page's own background, so the
                   outline is the only thing that says where the tile ends. It
@@ -173,7 +172,7 @@ export default function RecentFiles({ paths, onOpen, onDelete, deleteTitle, dele
                         <path d="M3 9h18M9 9v12" />
                         {preview.status === "missing" && <path d="m4 20 16-16" />}
                       </svg>
-                      <span className="font-mono text-[9px] uppercase tracking-[0.15em]">
+                      <span className="label-badge">
                         {preview.status === "missing" ? "Missing" : "No preview"}
                       </span>
                     </span>

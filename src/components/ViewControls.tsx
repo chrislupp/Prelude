@@ -129,67 +129,65 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
                         />
                       </div>
                     ) : (
-                      <button
-                        onClick={() => onLoad(view.id)}
-                        onDoubleClick={() => startRename(view)}
-                        aria-current={active || undefined}
-                        title={`Go to ${view.name}${i < 9 ? ` (${i + 1})` : ""}`}
-                        className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors ${
+                      // The row's actions are siblings of the button that goes
+                      // to the view, not children of it: a button inside a
+                      // button cannot be focused, so they were unreachable from
+                      // the keyboard. They show on hover, on keyboard focus,
+                      // and always under a finger, which has no hover to wait
+                      // for.
+                      <div
+                        className={`flex items-center rounded-lg transition-colors ${
                           active ? "bg-accent-500/15" : "hover:bg-chrome-800"
                         }`}
-                        data-testid={`views-item-${i}`}
                       >
-                        <span className={`w-4 shrink-0 text-center font-mono text-xs ${active ? "text-accent-400" : "text-chrome-400"}`}>
-                          {i < 9 ? i + 1 : ""}
-                        </span>
-                        <span className={`min-w-0 flex-1 truncate text-sm ${active ? "text-accent-300" : "text-chrome-100"}`}>{view.name}</span>
-                        <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-                          <span
-                            role="button"
+                        <button
+                          onClick={() => onLoad(view.id)}
+                          onDoubleClick={() => startRename(view)}
+                          aria-current={active || undefined}
+                          title={`Go to ${view.name}${i < 9 ? ` (${i + 1})` : ""}`}
+                          className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left"
+                          data-testid={`views-item-${i}`}
+                        >
+                          <span className={`w-4 shrink-0 text-center font-mono text-xs ${active ? "text-accent-400" : "text-chrome-400"}`}>
+                            {i < 9 ? i + 1 : ""}
+                          </span>
+                          <span className={`min-w-0 flex-1 truncate text-sm ${active ? "text-accent-300" : "text-chrome-100"}`}>{view.name}</span>
+                        </button>
+                        <span className="flex shrink-0 items-center gap-0.5 pr-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
+                          <button
                             aria-label={`Update ${view.name}`}
-                            title="Update to current view"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onUpdate(view.id);
-                            }}
+                            title="Update to the current view"
+                            onClick={() => onUpdate(view.id)}
                             className={iconBtn}
                           >
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
                               <path d="M1 4v6h6" />
                               <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
                             </svg>
-                          </span>
-                          <span
-                            role="button"
+                          </button>
+                          <button
                             aria-label={`Rename ${view.name}`}
-                            title="Rename"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              startRename(view);
-                            }}
+                            title={`Rename ${view.name}`}
+                            onClick={() => startRename(view)}
                             className={iconBtn}
                           >
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
                               <path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
                             </svg>
-                          </span>
-                          <span
-                            role="button"
+                          </button>
+                          <button
                             aria-label={`Delete ${view.name}`}
-                            title="Delete"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onDelete(view.id);
-                            }}
+                            title={`Delete ${view.name}`}
+                            onClick={() => onDelete(view.id)}
                             className="rounded-md p-1 text-chrome-300 transition-colors hover:bg-error-500/15 hover:text-error-300"
                           >
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
                               <line x1="18" y1="6" x2="6" y2="18" />
                               <line x1="6" y1="6" x2="18" y2="18" />
                             </svg>
-                          </span>
+                          </button>
                         </span>
-                      </button>
+                      </div>
                     )}
                   </li>
                 );

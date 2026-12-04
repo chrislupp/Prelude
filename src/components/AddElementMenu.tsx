@@ -175,7 +175,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
           const heading = !prev || groupOf(prev) !== group;
           const headingEl = heading && (
             <p
-              className={`px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.09em] text-chrome-400 ${prev ? "mt-1 border-t border-chrome-700" : ""}`}
+              className={`px-3 pb-1 pt-2 label-section text-chrome-400 ${prev ? "mt-1 border-t border-chrome-700" : ""}`}
               data-testid="menu-group-heading"
             >
               {GROUPS[group]}

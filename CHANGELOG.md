@@ -51,6 +51,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The toolbar's mode icons are distinct: Pan is a hand, Edit the pointer, Connections a band turning through a coupling ring, and Processes a stepped line ending in an arrow. Types now sits with Home, apart from the four modes, and Settings shows its shortcut. The zoom tooltips name their keys the way your keyboard writes them.
 - The toolbar, view controls, bars, popovers, and tooltips share one radius, one icon weight, and one opaque surface with one shadow, instead of frosted panels the diagram showed through. The Problems badge is set in the interface's own type at a legible size.
 - A group's name label sits farther from its corner, clear of the "+" that appears there.
+- The actions on a saved view — update, rename, delete — are real buttons beside the row, reachable from the keyboard and always shown under a finger; they were nested inside the row's own button, where nothing could focus them.
+- Keyboard focus draws one accent ring on every control instead of the browser's default.
+- Section labels and small badges share one style in the interface's own type, instead of six sizes of spaced-out monospace, and Settings has a proper title.
+- The Types page no longer reports "No element types defined yet" beside a diagram full of elements: it says the diagram has no custom types and its elements use the built-in kinds. Both type screens say New Type.
+- Library cards for types without ports — every built-in optimizer — are compact, and built-ins carry a small lock instead of a Read-only pill on every card. Input variables are shown in neutral chips everywhere, and the element editor's group and linked-type colors follow the theme, so none of them wash out on the light theme.
+- Dialogs dim the canvas without blurring it, and the element being edited keeps a ring.
+- Settings separates its sidebar from its content, and the Diagram Style preview lines up with the controls under it.
+- Export's centering controls are labeled Horizontally and Vertically.
+- Home fades in quickly instead of staging a half-second staggered entrance on every return.
+- The desktop Help menu opens the Keyboard Shortcuts page, as the iPadOS one does.
 
 - ⌘+, ⌘− and ⌘0 (Ctrl on Windows and Linux) now zoom the diagram in, out, and back to 100%. A check that keeps chords like ⌘C away from the single-key mode shortcuts was discarding them first. On the desktop the window's View menu still takes these chords to scale the whole window; Shift with + and − zooms the diagram there. (#39)
 - On a touchscreen, the controls that stand on their own are now at least 44 points square, with the gaps between them widened to match: the zoom bar, the selection and process bars, the export panel, the Problems panel's close button, the home screen's Settings row, the Library's header, and the buttons along the foot of each dialog. Rows in dense lists are left as they were, since a larger target there overlaps its neighbour. Mouse and trackpad sizes are unchanged.

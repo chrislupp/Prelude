@@ -43,7 +43,6 @@ interface RailActionProps {
   /** The one action the page is really offering; every other row stays quiet. */
   primary?: boolean;
   onClick: () => void;
-  delay: number;
   icon: React.ReactNode;
 }
 
@@ -57,14 +56,13 @@ interface RailActionProps {
  * has to be read every time the row is. `aria-keyshortcuts` keeps it reachable
  * where there is no pointer to hover with.
  */
-function RailAction({ label, hint, shortcutKey, primary, onClick, delay, icon }: RailActionProps) {
+function RailAction({ label, hint, shortcutKey, primary, onClick, icon }: RailActionProps) {
   return (
     <button
       onClick={onClick}
       aria-label={label}
       title={`${label} (${formatActionShortcut(shortcutKey)})`}
       aria-keyshortcuts={ariaKeyShortcut(shortcutKey)}
-      style={{ animationDelay: `${delay}ms` }}
       className={`rise-in group flex items-center gap-3 rounded-lg border px-3 py-3 text-left transition ${
         primary
           ? "border-accent-500/40 bg-accent-500/10 hover:border-accent-500/70 hover:bg-accent-500/20"
@@ -340,7 +338,6 @@ export default function Home() {
               shortcutKey="n"
               primary
               onClick={handleNew}
-              delay={0}
               icon={
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-4.5 w-4.5">
                   <line x1="12" y1="5" x2="12" y2="19" />
@@ -353,7 +350,6 @@ export default function Home() {
               hint="Open a saved diagram"
               shortcutKey="o"
               onClick={handleOpen}
-              delay={50}
               icon={
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
                   <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
@@ -365,7 +361,6 @@ export default function Home() {
               hint="Element types and saved groups"
               shortcutKey="l"
               onClick={() => navigate("/library")}
-              delay={100}
               icon={
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
                   <rect x="3" y="3" width="7" height="7" />
@@ -392,7 +387,6 @@ export default function Home() {
             title={`Settings (${formatActionShortcut(",")})`}
             aria-keyshortcuts={ariaKeyShortcut(",")}
             className="rise-in -mb-4 mt-8 flex w-full items-center gap-3 rounded-lg border border-transparent px-3 py-1.5 text-left text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100 md:mt-auto"
-            style={{ animationDelay: "150ms" }}
           >
             {/* Only as tall as the gear, but the full 32px wide the action rows
                 give their icon plates, which is what holds the column's icon
@@ -413,8 +407,7 @@ export default function Home() {
           <div className="px-6 py-7 md:px-8 md:py-8">
             <RecoveredDiagrams entries={recoveries} onRestore={handleRestore} onDiscard={handleDiscardRecovery} />
             <p
-              className="rise-in mb-4 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400"
-              style={{ animationDelay: "120ms" }}
+              className="rise-in mb-4 label-section text-chrome-400"
             >
               Recent
             </p>
@@ -428,7 +421,6 @@ export default function Home() {
               // waiting rather than as broken.
               <div
                 className="rise-in flex max-w-lg items-center gap-6 rounded-xl border border-dashed border-chrome-700 px-6 py-8"
-                style={{ animationDelay: "180ms" }}
                 data-testid="recent-empty"
               >
                 <svg viewBox="0 0 96 96" aria-hidden="true" className="h-24 w-24 shrink-0">

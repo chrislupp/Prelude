@@ -144,7 +144,7 @@ function Part({ part }: { part: MessagePart }) {
 function SectionHeading({ title, count, children }: { title: ReactNode; count: number; children?: ReactNode }) {
   return (
     <span className="flex h-7 w-full items-center gap-2 px-2">
-      <span className="text-[10px] font-semibold uppercase tracking-[0.09em] text-chrome-400">{title}</span>
+      <span className="label-section text-chrome-400">{title}</span>
       <span className="rounded-full bg-chrome-800 px-1.5 py-px font-mono text-[10px] leading-4 text-chrome-400">{count}</span>
       {children}
     </span>

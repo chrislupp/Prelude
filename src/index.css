@@ -109,6 +109,37 @@ html.light {
   box-shadow: var(--float-shadow);
 }
 
+/* The two kinds of small caps the interface sets. A section label names a
+   group of controls; a badge tags a single thing. Both in the interface's own
+   sans — monospace is for variables, ids, and paths, the things that are
+   literally code — and neither carries a color, which stays with the caller. */
+@utility label-section {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+@utility label-badge {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* One keyboard focus ring for every control, in the accent, instead of the
+   browser's default. :focus-visible only, so a click never draws it. In the
+   base layer, so a control with its own focus style (a field's ring, an
+   `outline-none`) still wins. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-accent-500);
+    outline-offset: 2px;
+  }
+}
+
 /* The inherited color matters as much as the background. Without it the
    document default is black, so any element that ends up with no text color of
    its own — a `text-*` utility naming a step the ramp doesn't define compiles
@@ -121,20 +152,20 @@ body {
   color: var(--color-chrome-100);
 }
 
-/* Launch-screen entrance: staggered rise via animation-delay */
+/* Home-screen entrance: a short fade, all at once. Home is a place you
+   return to many times a session, and a staggered half-second rise made every
+   return wait on a performance. */
 @keyframes rise-in {
   from {
     opacity: 0;
-    transform: translateY(14px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
 .rise-in {
-  animation: rise-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: rise-in 0.15s ease-out both;
 }
 
 /* Toolbar flyout entrance: grows out from the toolbar edge. Only scales —

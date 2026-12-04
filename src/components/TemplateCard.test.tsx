@@ -78,9 +78,18 @@ describe("TemplateCard", () => {
       expect(screen.getByTestId("template-card-more-out")).toHaveTextContent("+1");
     });
 
-    it("keeps both lines present when a direction has no ports, so cards stay level", () => {
+    it("keeps both lines present when one direction has no ports, so cards stay level", () => {
+      renderCard({ template: makeTemplate(["x"], []) });
+      expect(screen.getAllByText("—")).toHaveLength(1);
+      expect(screen.getByText("In")).toBeInTheDocument();
+      expect(screen.getByText("Out")).toBeInTheDocument();
+    });
+
+    // Every built-in optimizer has no ports; two dashes said nothing.
+    it("drops both lines when the type has no ports at all", () => {
       renderCard({ template: makeTemplate([], []) });
-      expect(screen.getAllByText("—")).toHaveLength(2);
+      expect(screen.queryByText("—")).toBeNull();
+      expect(screen.queryByText("In")).toBeNull();
     });
   });
 

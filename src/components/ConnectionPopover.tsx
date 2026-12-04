@@ -307,7 +307,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
       <div ref={bayRef} className="relative">
         <div className="grid grid-cols-2 gap-x-16">
           <div>
-            <p className="mb-1 text-right text-[11px] font-medium uppercase tracking-wide text-chrome-400">{columnTitle("out")}</p>
+            <p className="mb-1 text-right label-section text-chrome-400">{columnTitle("out")}</p>
             <div className="flex flex-col gap-0.5" data-testid="output-list">
               {driverSide === "out" && driverRow("out")}
               {outputs.map((name) => (
@@ -331,7 +331,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
             </div>
           </div>
           <div>
-            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-chrome-400">{columnTitle("in")}</p>
+            <p className="mb-1 label-section text-chrome-400">{columnTitle("in")}</p>
             <div className="flex flex-col gap-0.5" data-testid="input-list">
               {driverSide === "in" && driverRow("in")}
               {inputs.map((name) => (

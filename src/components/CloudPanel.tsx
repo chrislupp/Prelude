@@ -101,7 +101,7 @@ function UnconfiguredCloudRow({ provider }: { provider: CloudProviderId }) {
 export default function CloudPanel() {
   return (
     <div className="max-w-2xl">
-      <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">Cloud</p>
+      <p className="mb-3 label-section text-chrome-400">Cloud</p>
       <div className="flex flex-col gap-2.5">
         {cloudProviders().map((provider) => (
           <CloudAccountRow key={provider} provider={provider} />

@@ -19,7 +19,7 @@ const ELEMENT_TYPES = [
 ] as const;
 
 function SectionLabel({ children }: { children: string }) {
-  return <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">{children}</p>;
+  return <p className="mb-3 label-section text-chrome-400">{children}</p>;
 }
 
 /**
@@ -288,15 +288,15 @@ export default function DiagramStylePanel() {
           takes as much of the window as it can without crowding out the
           controls it belongs to — and grows with the column, so widening one
           does not leave the drawing marooned in more empty sheet. */}
-      <div className="sticky top-0 z-10 -mt-10 bg-chrome-900 pb-4 pt-10">
+      <div className="sticky top-0 z-10 -mt-10 bg-chrome-950 pb-4 pt-10">
         <StylePreview
           style={styleInput}
           boundary={boundary}
-          className="h-[min(46vh,30rem)] w-full rounded-xl border border-chrome-700"
+          className={`${MEASURE} h-[min(46vh,30rem)] rounded-xl border border-chrome-700`}
           testId="style-live-preview"
         />
         <div
-          className="pointer-events-none absolute inset-x-0 top-full h-6 bg-gradient-to-b from-chrome-900 to-transparent"
+          className="pointer-events-none absolute inset-x-0 top-full h-6 bg-gradient-to-b from-chrome-950 to-transparent"
           aria-hidden
         />
       </div>
@@ -325,7 +325,7 @@ export default function DiagramStylePanel() {
                     {selected && isCustom && (
                       <span
                         data-testid="style-edited-badge"
-                        className="shrink-0 rounded-sm bg-chrome-700 px-1.5 py-px font-mono text-[9px] uppercase tracking-wider text-chrome-300"
+                        className="shrink-0 rounded-sm bg-chrome-700 px-1.5 py-px label-badge text-chrome-300"
                       >
                         Edited
                       </span>
@@ -402,7 +402,7 @@ export default function DiagramStylePanel() {
                 data-testid="style-template-save-btn"
                 className="rounded-md bg-chrome-800 px-3 py-1.5 text-xs text-chrome-200 hover:bg-chrome-700 hover:text-chrome-100"
               >
-                Save as template…
+                Save as Template…
               </button>
               {isCustom && (
                 <button

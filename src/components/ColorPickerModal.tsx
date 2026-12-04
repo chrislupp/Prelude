@@ -67,7 +67,7 @@ function ChannelField({
 
   return (
     <label className="flex flex-col gap-1">
-      <span className="text-center font-mono text-[9px] uppercase tracking-wider text-chrome-400">
+      <span className="text-center label-section text-chrome-400">
         {label}
       </span>
       <input
@@ -177,7 +177,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       onPointerDown={cancel}
       data-testid="color-picker-backdrop"
     >
@@ -265,7 +265,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
                   data-testid="color-picker-original"
                 >
                   <span
-                    className={`font-mono text-[9px] uppercase tracking-wider ${
+                    className={`label-badge ${
                       isLightColor(original) ? "text-black/55" : "text-white/60"
                     }`}
                   >
@@ -278,7 +278,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
                   data-testid="color-picker-new"
                 >
                   <span
-                    className={`font-mono text-[9px] uppercase tracking-wider ${
+                    className={`label-badge ${
                       isLightColor(hex) ? "text-black/55" : "text-white/60"
                     }`}
                   >
@@ -290,7 +290,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
             </div>
 
             <div>
-              <p className="mb-1.5 font-mono text-[9px] uppercase tracking-wider text-chrome-400">RGB</p>
+              <p className="mb-1.5 label-section text-chrome-400">RGB</p>
               <div className="grid grid-cols-3 gap-2">
                 <ChannelField label="R" value={rgb.r} max={255} onCommit={(r) => commitRgb({ r })} testId="color-picker-r" />
                 <ChannelField label="G" value={rgb.g} max={255} onCommit={(g) => commitRgb({ g })} testId="color-picker-g" />
@@ -299,7 +299,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
             </div>
 
             <div>
-              <p className="mb-1.5 font-mono text-[9px] uppercase tracking-wider text-chrome-400">CMYK %</p>
+              <p className="mb-1.5 label-section text-chrome-400">CMYK %</p>
               <div className="grid grid-cols-4 gap-2">
                 <ChannelField label="C" value={cmyk.c} max={100} onCommit={(c) => commitCmyk({ c })} testId="color-picker-c" />
                 <ChannelField label="M" value={cmyk.m} max={100} onCommit={(m) => commitCmyk({ m })} testId="color-picker-m" />

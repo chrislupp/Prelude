@@ -199,7 +199,7 @@ describe("TypeEditor", () => {
     });
   });
 
-  it("opens add modal when Add Type is clicked", async () => {
+  it("opens add modal when New Type is clicked", async () => {
     mockN2Data = new N2Data();
     renderPage();
 

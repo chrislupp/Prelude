@@ -66,7 +66,7 @@ function ModePreview({ palette, mode }: { palette: Palette; mode: AppearanceMode
 
 function SectionLabel({ children }: { children: string }) {
   return (
-    <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">{children}</p>
+    <p className="mb-3 label-section text-chrome-400">{children}</p>
   );
 }
 

@@ -48,7 +48,7 @@ export default function RecoveredDiagrams({ entries, onRestore, onDiscard }: Rec
     <section className="mb-8 max-w-[62rem]" data-testid="recovered-diagrams" aria-labelledby="recovered-heading">
       <p
         id="recovered-heading"
-        className="rise-in mb-1 font-mono text-[10px] uppercase tracking-[0.2em] text-warning-400"
+        className="rise-in mb-1 label-section text-warning-400"
       >
         Unsaved changes
       </p>

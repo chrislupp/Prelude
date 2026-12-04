@@ -19,7 +19,7 @@ interface TemplateDetailModalProps {
 function PortSection({ label, values, className }: { label: string; values: string[]; className: string }) {
   return (
     <div className="mb-3">
-      <h4 className="mb-1 font-mono text-[10px] uppercase tracking-wide text-chrome-400">{label}</h4>
+      <h4 className="mb-1 label-section text-chrome-400">{label}</h4>
       {values.length === 0 ? (
         <p className="text-xs text-chrome-400">None</p>
       ) : (
@@ -64,7 +64,7 @@ export default function TemplateDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
       onClick={onClose}
       data-testid="template-detail-backdrop"
     >
@@ -89,7 +89,7 @@ export default function TemplateDetailModal({
           {badge && (
             <span
               data-testid="template-detail-badge"
-              className="rounded-full border border-chrome-700 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-chrome-400"
+              className="rounded-full border border-chrome-700 px-1.5 py-0.5 label-badge text-chrome-400"
             >
               {badge}
             </span>
@@ -101,7 +101,7 @@ export default function TemplateDetailModal({
           )}
         </div>
 
-        <PortSection label="Inputs" values={template.inputs} className="bg-sky-500/15 text-sky-300" />
+        <PortSection label="Inputs" values={template.inputs} className="bg-chrome-800 text-chrome-200" />
         <PortSection label="Outputs" values={template.outputs} className="bg-accent-500/15 text-accent-300" />
 
         <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-chrome-700 pt-4">

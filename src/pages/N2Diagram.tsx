@@ -247,6 +247,7 @@ export default function N2Diagram() {
   const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
   const dataRef = useRef<N2Data>(new N2Data());
   const [editingElement, setEditingElement] = useState<{ id: string; values: ElementValues } | null>(null);
+  const editingElementId = editingElement?.id ?? null;
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string; count: number; x: number; y: number } | null>(null);
   const [savingGroup, setSavingGroup] = useState<GroupSnapshot | null>(null);
@@ -1125,6 +1126,7 @@ export default function N2Diagram() {
     n2.selectAll(".save-group-btn").remove();
     n2.selectAll(".edit-click-handle").remove();
     n2.selectAll(".select-highlight").remove();
+    n2.selectAll(".edit-highlight").remove();
     if (svgRef.current) {
       d3.select(svgRef.current)
         .on("mousemove.addgap", null)
@@ -1201,10 +1203,14 @@ export default function N2Diagram() {
     // A ring stood off the box rather than a stroke on it: painted over the
     // border it hid the type color, the one thing that says what is selected.
     const ringGap = 3;
+    // The element open in the editor is ringed too: the dialog dims the
+    // canvas rather than hiding it, so what is being edited stays findable.
+    const ringed = new Set(selectedIds);
+    if (editingElementId) ringed.add(editingElementId);
     for (const { el: elem } of allElems) {
-      if (!selectedIds.includes(elem.id)) continue;
+      if (!ringed.has(elem.id)) continue;
       n2.append("rect")
-        .attr("class", "select-highlight")
+        .attr("class", selectedIds.includes(elem.id) ? "select-highlight" : "edit-highlight")
         .attr("x", elem.x - ringGap)
         .attr("y", elem.y - ringGap)
         .attr("width", elem.width + ringGap * 2)
@@ -1562,7 +1568,7 @@ export default function N2Diagram() {
         removeElementById(elem.id);
       });
     }
-  }, [toolMode, n2Data, removeElementById, selectedIds, tokens, theme, canUseGroupLibrary]);
+  }, [toolMode, n2Data, removeElementById, selectedIds, editingElementId, tokens, theme, canUseGroupLibrary]);
 
   // Connections mode: every off-diagonal cell is a click target. Clicking one
   // opens the popover on the cell to wire source (row) → target (column), even

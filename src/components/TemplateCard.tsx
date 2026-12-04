@@ -45,7 +45,7 @@ function PortLine({ label, values, className }: { label: string; values: string[
   const hidden = values.length - shown.length;
   return (
     <div className="flex items-center gap-1.5 overflow-hidden">
-      <span className="w-7 shrink-0 font-mono text-[10px] uppercase tracking-wide text-chrome-400">
+      <span className="w-7 shrink-0 label-section text-chrome-400">
         {label}
       </span>
       {values.length === 0 ? (
@@ -134,6 +134,9 @@ export default function TemplateCard({
   arrow,
   isNew,
 }: TemplateCardProps) {
+  // A type with no ports — every built-in optimizer — has nothing for the two
+  // port lines to say, so its card drops them rather than printing two dashes.
+  const hasPorts = template.inputs.length + template.outputs.length > 0;
   const border = selected
     ? "border-accent-500 ring-1 ring-accent-500/40"
     : isNew
@@ -145,7 +148,7 @@ export default function TemplateCard({
       data-template-id={template.id}
       data-new={isNew ? "true" : undefined}
       data-selected={selected ? "true" : undefined}
-      className={`mb-3 flex h-24 overflow-hidden rounded-xl border bg-chrome-900 shadow-lg shadow-black/20 transition-colors ${border}`}
+      className={`mb-3 flex ${hasPorts ? "h-24" : "h-14"} overflow-hidden rounded-xl border bg-chrome-900 transition-colors ${border}`}
     >
       {arrow?.side === "left" && <ArrowRail arrow={arrow} />}
 
@@ -173,12 +176,25 @@ export default function TemplateCard({
               ×{instanceCount}
             </span>
           )}
+          {/* A small lock rather than a word: on a list of built-ins the same
+              pill on every card was the loudest thing in it. */}
           {badge && (
-            <span
-              data-testid="template-card-badge"
-              className="shrink-0 rounded-full border border-chrome-700 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-chrome-400"
-            >
-              {badge}
+            <span data-testid="template-card-badge" title={badge} className="shrink-0 text-chrome-400">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.75}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                className="h-3.5 w-3.5"
+              >
+                <rect x="5" y="11" width="14" height="10" rx="2" />
+                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+              </svg>
+              <span className="sr-only">{badge}</span>
             </span>
           )}
           <span
@@ -189,8 +205,12 @@ export default function TemplateCard({
           </span>
         </div>
 
-        <PortLine label="In" values={template.inputs} className="bg-sky-500/15 text-sky-300" />
-        <PortLine label="Out" values={template.outputs} className="bg-accent-500/15 text-accent-300" />
+        {hasPorts && (
+          <>
+            <PortLine label="In" values={template.inputs} className="bg-chrome-800 text-chrome-200" />
+            <PortLine label="Out" values={template.outputs} className="bg-accent-500/15 text-accent-300" />
+          </>
+        )}
       </button>
 
       {arrow?.side === "right" && <ArrowRail arrow={arrow} />}

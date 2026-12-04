@@ -64,7 +64,7 @@ export default function TemplateModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
       onClick={onClose}
       onKeyDown={handleKeyDown}
       data-testid="template-modal-backdrop"
@@ -74,7 +74,7 @@ export default function TemplateModal({
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="mb-4 text-lg font-semibold text-chrome-100">
-          {isEdit ? "Edit Type" : "Add Type"}
+          {isEdit ? "Edit Type" : "New Type"}
         </h2>
 
         <TemplateFields

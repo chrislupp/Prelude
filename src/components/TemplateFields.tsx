@@ -162,10 +162,10 @@ export default function TemplateFields({
           add: "template-add-input-btn",
         }}
         tone={{
-          chip: "bg-sky-500/15 text-sky-300",
-          remove: "text-sky-400 hover:text-sky-200",
-          focus: "focus:border-sky-500 focus:ring-sky-500",
-          button: "bg-sky-500/15 text-sky-300 hover:bg-sky-500/25",
+          chip: "bg-chrome-800 text-chrome-200",
+          remove: "text-chrome-300 hover:text-chrome-100",
+          focus: "focus:border-accent-500 focus:ring-accent-500",
+          button: "bg-chrome-800 text-chrome-200 hover:bg-chrome-700",
         }}
       />
 

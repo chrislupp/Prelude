@@ -16,12 +16,12 @@ function renderModal(props: Partial<React.ComponentProps<typeof TemplateModal>> 
 describe("TemplateModal", () => {
   it("renders nothing when closed", () => {
     renderModal({ open: false });
-    expect(screen.queryByText("Add Type")).not.toBeInTheDocument();
+    expect(screen.queryByText("New Type")).not.toBeInTheDocument();
   });
 
   it("renders the modal when open", () => {
     renderModal();
-    expect(screen.getByText("Add Type")).toBeInTheDocument();
+    expect(screen.getByText("New Type")).toBeInTheDocument();
     expect(screen.getByTestId("template-name-input")).toBeInTheDocument();
     expect(screen.getByTestId("template-type-select")).toBeInTheDocument();
   });

@@ -31,7 +31,7 @@ export default function UpdatesPanel() {
 
   return (
     <div className="max-w-2xl">
-      <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">Updates</p>
+      <p className="mb-3 label-section text-chrome-400">Updates</p>
 
       <p className="text-sm text-chrome-200" data-testid="update-current-version">
         Prelude {version || "—"}

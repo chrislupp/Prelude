@@ -244,7 +244,7 @@ export default function LibraryEditor() {
         <div data-testid="builtin-pane">
           <div className="mb-4 flex items-center gap-2">
             <h3 className="min-w-0 flex-1 truncate text-lg font-semibold text-chrome-100">{tmpl.name}</h3>
-            <span className="shrink-0 rounded-full border border-chrome-700 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-chrome-400">
+            <span className="shrink-0 rounded-full border border-chrome-700 px-1.5 py-0.5 label-badge text-chrome-400">
               Read-only
             </span>
             <span className="shrink-0 rounded bg-chrome-800 px-1.5 py-0.5 font-mono text-[10px] text-chrome-300">
@@ -256,10 +256,10 @@ export default function LibraryEditor() {
           </p>
           {(["Inputs", "Outputs"] as const).map((label) => {
             const values = label === "Inputs" ? tmpl.inputs : tmpl.outputs;
-            const tone = label === "Inputs" ? "bg-sky-500/15 text-sky-300" : "bg-accent-500/15 text-accent-300";
+            const tone = label === "Inputs" ? "bg-chrome-800 text-chrome-200" : "bg-accent-500/15 text-accent-300";
             return (
               <div key={label} className="mb-3">
-                <h4 className="mb-1 font-mono text-[10px] uppercase tracking-wide text-chrome-400">{label}</h4>
+                <h4 className="mb-1 label-section text-chrome-400">{label}</h4>
                 {values.length === 0 ? (
                   <p className="text-xs text-chrome-400">None</p>
                 ) : (

@@ -9,7 +9,7 @@ can be picked up again later.
 Work order agreed: **(a) color system → (b) diagram canvas & controls → (c)
 rest of the app.**
 
-Progress: **(a) and (b) landed** on `feature/design-review` — see the Status column.
+Progress: **(a), (b), and (c) landed** on `feature/design-review` — see the Status column. Open: F8 and F32/F33 (mdo-n2), F37 and F46 (decisions), the docked inspector half of F40.
 
 Decisions (2026-12-03):
 - Dark mode keeps the paper's hierarchy (quiet bands, strong process lines).
@@ -130,20 +130,20 @@ belongs in the library rather than the app.
 
 | ID | P | Where | What is wrong | Fix | Status |
 |---|---|---|---|---|---|
-| F34 | P1 | `ViewControls.tsx:147-191` | View actions are `<span role="button">` nested in a `<button>`, unfocusable, hover-only; rename is double-click only. | Row as a div with real sibling buttons; 60% opacity on coarse pointers; long-press menu. | open |
-| F35 | P2 | only `ProblemsPanel.tsx:37`, RecentFiles define `focus-visible` | Rail, pill, bars and popovers fall back to Chromium's ring. | Global `:focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 2px }`. | open |
-| F36 | P2 | `Home.tsx:414`, `Settings.tsx:130`, `AppearancePanel.tsx:69`, `CloudPanel.tsx:104`, `ProblemsPanel.tsx:147`, `ConnectionPopover.tsx:293`, `TypeFilterHeader.tsx:38`, `RecentFiles.tsx:176`, `ColorPickerModal.tsx:70` | Six section-label styles (9-11px), mono as decoration; Settings `<h1>` is a 10px label (detector flagged 5 sites <11px). | One `.label-section`: 11px Plex Sans 600 uppercase 0.06em chrome-400. Mono for variables/IDs/paths only. Settings title 20px/600. | open |
-| F37 | P2 | `TypeEditor.tsx` vs `LibraryEditor.tsx` | Two type managers: "Add Type" vs "New Type", "Back to Diagram" vs "Back to Home". | One Library with a "This diagram \| Library" scope toggle; one label "New Type". **Decision pending** (product change). | open |
-| F38 | P2 | Types page | "IN THIS DIAGRAM 0 · No element types defined yet" beside 9 typed elements. | List kinds in use, or "No custom types — elements use the built-in kinds." | open |
-| F39 | P2 | Library | 104px cards with empty "IN — / OUT —"; READ-ONLY badge ×7. | 44px rows, name + kind badge, hide empty I/O, one "Built-in · read-only" header. | open |
-| F40 | P2 | Element editor modal | Centered modal blurs the canvas, hiding the element being edited; I/O chip hues off-token. | No blur, 40% dim, keep the element highlighted — or a docked 320px inspector. | open |
-| F41 | P2 | Settings › Diagram Style | Preview card at ~312px vs STYLE/COLORS at ~376px; "Save as template..." with three dots and a one-off button. | Same padding; "Save as Template…" with the standard secondary button. | open |
-| F42 | P3 | `Settings.tsx:93` | Sidebar and main both chrome-900 (white on white in light), unlike Home. | Main area chrome-950. | open |
-| F43 | P2 | Export panel | Opens bottom-right far from its rail button, covers Atmosphere; Align uses unlabeled glyphs. | Flyout beside the rail like Problems/Views; labeled segmented "Left \| Center". | open |
-| F44 | P3 | `Home.tsx:67-68`; `RecentFiles.tsx:130-131` | 550ms staggered rise-in on every return to Home. | 150ms fade, no stagger. | open |
-| F45 | P3 | Recent card | Thumbnail top-left with ~40% dead space; path shows a hash-named folder. | Center/fit with 16px padding; last two path segments. | open |
-| F46 | P3 | `N2Diagram.tsx:216` | Diagrams open in Pan; the first click on an element does nothing. | Open in Edit or remember the last mode. **Check first:** Pan-as-default may be deliberate (view-state controls live in Pan mode). | open |
-| F47 | P3 | — | No in-app shortcut reference. | ⌘/ sheet generated from `shortcuts.ts`; docs link in Settings. | open |
+| F34 | P1 | `ViewControls.tsx:147-191` | View actions are `<span role="button">` nested in a `<button>`, unfocusable, hover-only; rename is double-click only. | Row as a div with real sibling buttons; 60% opacity on coarse pointers; long-press menu. | done — real sibling buttons; shown on hover, focus, and coarse pointers |
+| F35 | P2 | only `ProblemsPanel.tsx:37`, RecentFiles define `focus-visible` | Rail, pill, bars and popovers fall back to Chromium's ring. | Global `:focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 2px }`. | done — base-layer :focus-visible ring |
+| F36 | P2 | `Home.tsx:414`, `Settings.tsx:130`, `AppearancePanel.tsx:69`, `CloudPanel.tsx:104`, `ProblemsPanel.tsx:147`, `ConnectionPopover.tsx:293`, `TypeFilterHeader.tsx:38`, `RecentFiles.tsx:176`, `ColorPickerModal.tsx:70` | Six section-label styles (9-11px), mono as decoration; Settings `<h1>` is a 10px label (detector flagged 5 sites <11px). | One `.label-section`: 11px Plex Sans 600 uppercase 0.06em chrome-400. Mono for variables/IDs/paths only. Settings title 20px/600. | done — label-section / label-badge utilities; Settings has a 20px title |
+| F37 | P2 | `TypeEditor.tsx` vs `LibraryEditor.tsx` | Two type managers: "Add Type" vs "New Type", "Back to Diagram" vs "Back to Home". | One Library with a "This diagram \| Library" scope toggle; one label "New Type". **Decision pending** (product change). | partly — "New Type" everywhere; merging the two pages still needs a decision |
+| F38 | P2 | Types page | "IN THIS DIAGRAM 0 · No element types defined yet" beside 9 typed elements. | List kinds in use, or "No custom types — elements use the built-in kinds." | done |
+| F39 | P2 | Library | 104px cards with empty "IN — / OUT —"; READ-ONLY badge ×7. | 44px rows, name + kind badge, hide empty I/O, one "Built-in · read-only" header. | done — port-less cards drop to 56px; lock icon replaces the pill; input chips neutral, off-token hues removed app-wide |
+| F40 | P2 | Element editor modal | Centered modal blurs the canvas, hiding the element being edited; I/O chip hues off-token. | No blur, 40% dim, keep the element highlighted — or a docked 320px inspector. | partly — no blur, 40% dim, element keeps a ring; a docked inspector (dialog no longer covering the element) is not done |
+| F41 | P2 | Settings › Diagram Style | Preview card at ~312px vs STYLE/COLORS at ~376px; "Save as template..." with three dots and a one-off button. | Same padding; "Save as Template…" with the standard secondary button. | done |
+| F42 | P3 | `Settings.tsx:93` | Sidebar and main both chrome-900 (white on white in light), unlike Home. | Main area chrome-950. | done |
+| F43 | P2 | Export panel | Opens bottom-right far from its rail button, covers Atmosphere; Align uses unlabeled glyphs. | Flyout beside the rail like Problems/Views; labeled segmented "Left \| Center". | partly — centering labeled in words; panel kept bottom-right, clear of the centered page and the Problems/Views strip |
+| F44 | P3 | `Home.tsx:67-68`; `RecentFiles.tsx:130-131` | 550ms staggered rise-in on every return to Home. | 150ms fade, no stagger. | done — 150ms fade, no stagger |
+| F45 | P3 | Recent card | Thumbnail top-left with ~40% dead space; path shows a hash-named folder. | Center/fit with 16px padding; last two path segments. | no change — path already shows two segments (the hash folder was the test fixture); thumbnail is centered |
+| F46 | P3 | `N2Diagram.tsx:216` | Diagrams open in Pan; the first click on an element does nothing. | Open in Edit or remember the last mode. **Check first:** Pan-as-default may be deliberate (view-state controls live in Pan mode). | open — needs a decision (Pan default may be deliberate) |
+| F47 | P3 | — | No in-app shortcut reference. | ⌘/ sheet generated from `shortcuts.ts`; docs link in Settings. | done — Help › Keyboard Shortcuts on the desktop, docs list ⇧0/⇧1 |
 
 ## Persona red flags
 

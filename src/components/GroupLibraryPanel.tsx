@@ -189,7 +189,7 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
           data-testid="group-description-input"
         />
 
-        <h4 className="mb-1 font-mono text-[10px] uppercase tracking-wide text-chrome-400">Contents</h4>
+        <h4 className="mb-1 label-section text-chrome-400">Contents</h4>
         <div className="mb-2" data-testid="group-members">
           <MemberList discs={selected.json.disciplines[0].disciplines ?? []} />
           {(selected.json.disciplines[0].disciplines ?? []).length === 0 && (

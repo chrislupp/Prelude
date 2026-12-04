@@ -1589,6 +1589,9 @@ describe("modifier click as multi-select", () => {
     await clickHandle(container, {});
     expect(selected(container)).toBe(0);
     expect(screen.getByTestId("add-element-backdrop")).toBeInTheDocument();
+    // The dialog dims the canvas rather than hiding it, and the element it is
+    // editing keeps a ring so it can be found under it.
+    expect(container.querySelectorAll(".edit-highlight")).toHaveLength(1);
   });
 });
 
