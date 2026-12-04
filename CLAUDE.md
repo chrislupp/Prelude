@@ -303,7 +303,9 @@ validation/conversion, layout, SVG rendering, and export helpers.
 
 - `website/` is a Docusaurus site: a hand-written landing page at `/` and the
   docs plugin at `/docs`. `.github/workflows/pages.yml` builds it on pull
-  requests and publishes it to GitHub Pages on pushes to `main`. Pull requests
+  requests and publishes it to GitHub Pages on pushes to `main` once the
+  repository variable `PAGES_ENABLED` is `true`; until then the deploy job is
+  skipped, since Pages stays off while the repository is private. Pull requests
   into `develop` that touch the site also run `bun audit` in `website/`, with
   no exceptions: clear a finding by updating within range, or by pinning the
   patched version under `overrides` in `website/package.json`.
