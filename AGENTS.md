@@ -44,3 +44,21 @@ format and Semantic Versioning.
   `release.yml` owns changelog finalization, signed tags, the notarized macOS
   DMG, and merge-back from `main` to `develop`. Both use `scripts/release.mjs`.
   Do not manually duplicate those release steps.
+
+## Pull Request Labels
+
+Label every pull request when you open it, and relabel it when its scope
+changes. Use only the repository's existing labels; do not create new ones.
+
+- A pull request into `develop` takes one label for each `CHANGELOG.md` section
+  it adds entries to: `### Features` → `enhancement`, `### Bug Fixes` and
+  `### Security` → `bug`, `### Documentation & Infrastructure` →
+  `documentation`. Count only entries the PR adds, not ones it moves or
+  rewrites. Every such PR adds at least one entry, so it has at least one label.
+- A release pull request into `main` takes the release labels above —
+  `release` or `prerelease`, one of `major`/`minor`/`patch`, and for a
+  prerelease one of `alpha`/`beta`/`rc` — and no other labels. They drive the
+  release workflows; a kind label adds nothing there.
+- `duplicate`, `invalid`, `wontfix`, `question`, `help wanted`, and
+  `good first issue` are for issues and for pull requests a person closes, not
+  for an agent to apply when opening one.
