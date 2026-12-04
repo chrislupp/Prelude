@@ -89,6 +89,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Raised the pinned DOMPurify from 3.4.18 to 3.5.0, which fixes a sanitizer bypass (GHSA-hrxw-jjj6-2g2j). Prelude does not call it; it arrives as an optional part of the PDF library.
+- Brought the website's build tooling up to patched releases: its dependencies are updated within their existing ranges, and `serialize-javascript`, `tinypool`, `uuid`, and `websocket-driver` are pinned to fixed versions. `bun audit` in `website/` reported 57 advisories and now reports none. None of this code is in the published site, which is static files.
+- The dependency audit no longer ignores GHSA-hp3w-g68c-fv3c (sprintf-js); the advisory was withdrawn, so the exception had nothing left to excuse.
 - Updated Capacitor to 8.5.3 on both the npm and Swift Package Manager sides, fixing a critical advisory (GHSA-rvm3-566m-v7fv) in which remote content could be loaded at the app origin through Capacitor's internal HTTP proxy path on iPadOS.
 - Updated Electron to 43.7.7, which fixes four advisories in the runtime: a window opened from a sandboxed document escaped the sandbox, file and HTTP protocol handlers allowed cross-origin reads, `<webview>` could enable Node.js in Web Workers, and a compromised renderer could poison the sandboxed preload's code cache.
 - iCloud sign-in on the desktop runs in a window of its own: sandboxed, without the app's preload, in an in-memory session that is discarded when it closes, and allowed to navigate only to Apple's sign-in hosts over HTTPS. The callback carrying the session token is intercepted and cancelled before it leaves the machine. CloudKit requests are made by the main process, so the renderer never holds the token and its Content Security Policy is unchanged.
