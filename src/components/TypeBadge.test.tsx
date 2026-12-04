@@ -6,7 +6,7 @@ import { render, screen } from "@testing-library/react";
 import { ThemeProvider } from "../context/ThemeContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
 import { DEFAULT_DIAGRAM_STYLE } from "../utils/diagramStyle";
-import TypeBadge from "./TypeBadge";
+import TypeBadge, { TypeName } from "./TypeBadge";
 
 const swatch = () => screen.getByTestId("badge").querySelector("span") as HTMLElement;
 const hex = (rgb: string) =>
@@ -45,5 +45,21 @@ describe("TypeBadge", () => {
     expect(screen.getByTestId("badge")).toHaveTextContent("Datablock");
     expect(hex(swatch().style.backgroundColor)).toBe("#9a3324");
     expect(swatch()).toHaveAttribute("aria-hidden", "true");
+  });
+
+  // The form a table cell takes: the same swatch and word, with no plate.
+  describe("TypeName", () => {
+    it("names the kind in plain text beside its swatch", () => {
+      render(<TypeName type="solver" testId="name" />);
+      const name = screen.getByTestId("name");
+      expect(name).toHaveTextContent("Solver");
+      expect(name.className).not.toMatch(/bg-|rounded/);
+      expect(hex((name.firstElementChild as HTMLElement).style.backgroundColor)).toBe("#575294");
+    });
+
+    it("takes another label for the same kind", () => {
+      render(<TypeName type="explicit" label="Explicit Discipline" testId="name" />);
+      expect(screen.getByTestId("name")).toHaveTextContent("Explicit Discipline");
+    });
   });
 });

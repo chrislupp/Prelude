@@ -2,22 +2,55 @@
 // Copyright 2026 Christopher Lupp
 
 import { useState, useEffect, useMemo, useRef } from "react";
+import type { N2Template } from "mdo-n2";
 import { useDiagram } from "../context/DiagramContext";
-import TemplateModal from "./TemplateModal";
-import type { TemplateValues } from "./TemplateModal";
-import TemplateCard from "./TemplateCard";
-import TemplateDetailModal from "./TemplateDetailModal";
+import TemplateFields, { isDuplicateTemplateName, templateTypeLabel } from "./TemplateFields";
+import type { TemplateValues } from "./TemplateFields";
 import ConfirmDialog from "./ConfirmDialog";
 import { saveTemplate } from "../utils/savedTemplates";
-import TypeFilterHeader from "./TypeFilterHeader";
-import type { TypeTab } from "./TypeFilterHeader";
+import KindFilter, { countKinds } from "./KindFilter";
+import type { TypeTab } from "./KindFilter";
+import TypeTable from "./TypeTable";
+import type { TypeRow } from "./TypeTable";
+import FilterSearch from "./FilterSearch";
+import {
+  GroupByToggle,
+  Inspector,
+  InspectorBody,
+  InspectorFooter,
+  InspectorHeader,
+  LibraryBar,
+  LibraryBarActions,
+  TableMessage,
+  dangerButton,
+  ghostButton,
+  primaryButton,
+} from "./LibraryParts";
+import { TypeName } from "./TypeBadge";
 import { useTemplateLibrary } from "../hooks/useTemplateLibrary";
-import type { N2Template } from "mdo-n2";
 
-/** How long a freshly added row keeps its highlight ring. */
+/** How long a freshly added row keeps its highlight. */
 const FLASH_MS = 1800;
 
-const actionClass = "rounded px-2 py-1 text-xs";
+const EMPTY: TemplateValues = { name: "", type: "explicit", inputs: [], outputs: [] };
+
+const toValues = (t: N2Template): TemplateValues => ({
+  name: t.name,
+  type: t.type,
+  inputs: [...t.inputs],
+  outputs: [...t.outputs],
+});
+
+function sameValues(a: TemplateValues, b: TemplateValues): boolean {
+  return (
+    a.name === b.name &&
+    a.type === b.type &&
+    a.inputs.length === b.inputs.length &&
+    a.outputs.length === b.outputs.length &&
+    a.inputs.every((v, i) => v === b.inputs[i]) &&
+    a.outputs.every((v, i) => v === b.outputs[i])
+  );
+}
 
 /** One walk of the element tree yields every type's instance count. */
 function countInstances(disciplines: { templateId?: string; children: any[] }[]): Map<string, number> {
@@ -32,33 +65,23 @@ function countInstances(disciplines: { templateId?: string; children: any[] }[])
   return counts;
 }
 
-function EmptyMessage({ title, hint, testId, children }: {
-  title: string;
-  hint?: string;
-  testId?: string;
-  children?: React.ReactNode;
-}) {
-  return (
-    <div
-      className="flex flex-col items-center justify-center px-4 py-16 text-center text-chrome-400"
-      data-testid={testId}
-    >
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="mb-3 h-12 w-12">
-        <rect x="3" y="3" width="7" height="7" />
-        <rect x="14" y="3" width="7" height="7" />
-        <rect x="3" y="14" width="7" height="7" />
-        <rect x="14" y="14" width="7" height="7" />
-      </svg>
-      <p className="text-sm">{title}</p>
-      {hint && <p className="mt-1 text-xs">{hint}</p>}
-      {children}
-    </div>
-  );
-}
+/** What the inspector is showing. */
+type Selection = { kind: "type"; id: string } | { kind: "new" } | null;
 
 interface DiagramTypesPanelProps {
+  /** Whether the table is grouped by kind; shared with the Element Types tab. */
+  grouped: boolean;
+  onToggleGrouped: () => void;
   /**
-   * Told whenever one of the panel's dialogs opens or closes, so the screen
+   * Runs a change that would drop the form's contents, asking first when it
+   * holds unsaved edits. The screen owns the question so that leaving the tab
+   * and picking another row ask it the same way.
+   */
+  guard: (change: () => void) => void;
+  /** Reports unsaved edits upward, so the screen can gate leaving. */
+  onDirtyChange?: (dirty: boolean) => void;
+  /**
+   * Told whenever the panel's confirmation opens or closes, so the screen
    * around it can keep Escape for the dialog instead of leaving.
    */
   onDialogChange?: (open: boolean) => void;
@@ -66,26 +89,83 @@ interface DiagramTypesPanelProps {
 
 /**
  * The element types the open diagram defines, as the Library's "This Diagram"
- * tab. They used to be a screen of their own beside the Library, with a
- * different back button and a different word for the same action; they are
- * one half of one idea, types, so they live in one place.
+ * tab: the same table and inspector as the saved types beside it, since they
+ * are one idea in two places. What differs is what a type is attached to —
+ * here it counts the elements that use it, and removing it unlinks them.
  */
-export default function DiagramTypesPanel({ onDialogChange }: DiagramTypesPanelProps) {
+export default function DiagramTypesPanel({
+  grouped,
+  onToggleGrouped,
+  guard,
+  onDirtyChange,
+  onDialogChange,
+}: DiagramTypesPanelProps) {
   const { n2Data, addTemplate, updateTemplate, removeTemplate } = useDiagram();
   const { savedIds, refresh: refreshSaved } = useTemplateLibrary();
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [editingTemplate, setEditingTemplate] = useState<{ id: string; values: TemplateValues } | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string; instanceCount: number } | null>(null);
   const [typeTab, setTypeTab] = useState<TypeTab>("all");
   const [search, setSearch] = useState("");
+  const [selection, setSelection] = useState<Selection>(null);
+  const [draft, setDraft] = useState<TemplateValues>(EMPTY);
+  const [baseline, setBaseline] = useState<TemplateValues>(EMPTY);
+  const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string; instanceCount: number } | null>(null);
   const [newTemplateId, setNewTemplateId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<N2Template | null>(null);
-  const diagramListRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
 
-  const dialogOpen = showAddModal || editingTemplate !== null || confirmDelete !== null || detail !== null;
+  const templates = n2Data?.templates ?? [];
+  const disciplines = n2Data?.disciplines ?? [];
+  const instanceCounts = useMemo(() => countInstances(disciplines), [disciplines]);
+
+  const selected = selection?.kind === "type" ? templates.find((t) => t.id === selection.id) ?? null : null;
+
+  // A type that vanished (undone, or removed elsewhere) must not strand the form.
+  const vanished = selection?.kind === "type" && !selected;
+  useEffect(() => {
+    if (!vanished) return;
+    setSelection(null);
+    setDraft(EMPTY);
+    setBaseline(EMPTY);
+  }, [vanished]);
+
+  const dirty = selection !== null && !vanished && !sameValues(draft, baseline);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  const dialogOpen = confirmDelete !== null;
   useEffect(() => {
     onDialogChange?.(dialogOpen);
   }, [dialogOpen, onDialogChange]);
+
+  const query = search.trim().toLowerCase();
+  const named = templates.filter((t) => !query || t.name.toLowerCase().includes(query));
+  const visible = named.filter((t) => typeTab === "all" || t.type === typeTab);
+  const counts = countKinds(named);
+  const rows: TypeRow[] = visible.map((template) => ({
+    key: template.id,
+    template,
+    used: instanceCounts.get(template.id) ?? 0,
+    isNew: newTemplateId === template.id,
+  }));
+
+  const otherNames = templates.filter((t) => t.id !== selected?.id).map((t) => t.name);
+  const duplicateName = isDuplicateTemplateName(draft.name, otherNames);
+  const canSave = draft.name.trim() !== "" && !duplicateName && dirty;
+
+  const show = (next: Selection, values: TemplateValues) => {
+    setSelection(next);
+    setDraft(values);
+    setBaseline(values);
+  };
+
+  const open = (template: N2Template) => guard(() => show({ kind: "type", id: template.id }, toValues(template)));
+  const startNew = () =>
+    guard(() => {
+      show({ kind: "new" }, EMPTY);
+      // The form is already on screen when a second N arrives, so focus is
+      // what says the key did something.
+      requestAnimationFrame(() => nameRef.current?.focus());
+    });
 
   // N defines a new type, unless a dialog is open or a field has the keys.
   useEffect(() => {
@@ -98,32 +178,16 @@ export default function DiagramTypesPanel({ onDialogChange }: DiagramTypesPanelP
       if (dialogOpen) return;
       // Modifier combos belong to the chords, not to the single-key shortcuts.
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "n") setShowAddModal(true);
+      if (e.key === "n") startNew();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [dialogOpen]);
+  });
 
-  const templates = n2Data?.templates ?? [];
-  const disciplines = n2Data?.disciplines ?? [];
-  const existingNames = templates.map((t) => t.name);
-  const instanceCounts = useMemo(() => countInstances(disciplines), [disciplines]);
-
-  const query = search.trim().toLowerCase();
-  const visibleTemplates = templates.filter(
-    (t) =>
-      (typeTab === "all" || t.type === typeTab) && (!query || t.name.toLowerCase().includes(query)),
-  );
-
-  /** Bring a freshly added type into view in the diagram column and flash it. */
-  const revealNew = (id: string | undefined) => {
-    if (!id) return;
-    setNewTemplateId(id);
-  };
-
+  // Bring a freshly added type into view in the table and flash it.
   useEffect(() => {
     if (!newTemplateId) return;
-    const row = diagramListRef.current?.querySelector<HTMLElement>(
+    const row = listRef.current?.querySelector<HTMLElement>(
       `[data-template-id="${CSS.escape(newTemplateId)}"]`,
     );
     row?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -131,204 +195,208 @@ export default function DiagramTypesPanel({ onDialogChange }: DiagramTypesPanelP
     return () => window.clearTimeout(timer);
   }, [newTemplateId]);
 
-  const handleAdd = (name: string, type: string, inputs: string[], outputs: string[]) => {
-    revealNew(addTemplate(name, type, inputs, outputs));
-    setShowAddModal(false);
-  };
-
-  const handleEdit = (name: string, type: string, inputs: string[], outputs: string[]) => {
-    if (editingTemplate) {
-      updateTemplate(editingTemplate.id, name, type, inputs, outputs);
-      setEditingTemplate(null);
-    }
-  };
-
-  const handleDeleteClick = (id: string, name: string) => {
-    const instanceCount = instanceCounts.get(id) ?? 0;
-    if (instanceCount > 0) {
-      setConfirmDelete({ id, name, instanceCount });
+  const handleSave = () => {
+    if (!canSave || !selection) return;
+    const values = { ...draft, name: draft.name.trim() };
+    if (selection.kind === "new") {
+      const id = addTemplate(values.name, values.type, values.inputs, values.outputs);
+      if (id) {
+        setNewTemplateId(id);
+        show({ kind: "type", id }, values);
+      } else {
+        show(null, EMPTY);
+      }
     } else {
-      removeTemplate(id);
+      updateTemplate(selection.id, values.name, values.type, values.inputs, values.outputs);
+      show(selection, values);
     }
   };
 
-  const handleConfirmDelete = () => {
-    if (confirmDelete) {
-      removeTemplate(confirmDelete.id);
-      setConfirmDelete(null);
-    }
+  const remove = (id: string) => {
+    removeTemplate(id);
+    if (selection?.kind === "type" && selection.id === id) show(null, EMPTY);
   };
 
-  const handleSave = async (tmpl: N2Template) => {
-    await saveTemplate(tmpl);
+  const handleRemoveClick = (id: string, name: string) => {
+    const instanceCount = instanceCounts.get(id) ?? 0;
+    if (instanceCount > 0) setConfirmDelete({ id, name, instanceCount });
+    else remove(id);
+  };
+
+  const handleSaveToLibrary = async (template: N2Template) => {
+    await saveTemplate(template);
     refreshSaved();
   };
 
-  const renderDiagramCard = (tmpl: N2Template) => (
-    <TemplateCard
-      key={tmpl.id}
-      template={tmpl}
-      onOpen={() => setDetail(tmpl)}
-      instanceCount={instanceCounts.get(tmpl.id) ?? 0}
-      isNew={newTemplateId === tmpl.id}
-      arrow={{
-        side: "left",
-        variant: "trash",
-        label: `Remove ${tmpl.name} from the diagram`,
-        onClick: () => handleDeleteClick(tmpl.id, tmpl.name),
-        testId: "remove-from-diagram-btn",
-      }}
-    />
-  );
+  const clearFilters = () => {
+    setSearch("");
+    setTypeTab("all");
+  };
 
-  /** Every action for the type whose detail modal is open. */
-  const renderDetailActions = (tmpl: N2Template) => (
-    <>
-      <button
-        onClick={() => {
-          setDetail(null);
-          setEditingTemplate({
-            id: tmpl.id,
-            values: { name: tmpl.name, type: tmpl.type, inputs: [...tmpl.inputs], outputs: [...tmpl.outputs] },
-          });
-        }}
-        title="Edit the name, type, and ports"
-        className={`${actionClass} text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100`}
-        data-testid="edit-type-btn"
-      >
-        Edit
-      </button>
-      <button
-        onClick={() => handleSave(tmpl)}
-        title={savedIds.has(tmpl.id) ? "Update the copy in your library" : "Save this type to your library"}
-        className={`${actionClass} ${
-          savedIds.has(tmpl.id)
-            ? "text-accent-400 hover:bg-accent-500/15"
-            : "text-chrome-200 hover:bg-chrome-800"
-        }`}
-        data-testid="save-type-btn"
-      >
-        {savedIds.has(tmpl.id) ? "Saved" : "Save to library"}
-      </button>
-      <button
-        onClick={() => {
-          setDetail(null);
-          handleDeleteClick(tmpl.id, tmpl.name);
-        }}
-        title="Remove this type from the diagram"
-        className={`${actionClass} text-error-400 hover:bg-error-500/15`}
-        data-testid="remove-from-diagram-detail-btn"
-      >
-        Remove from diagram
-      </button>
-    </>
-  );
+  const renderPane = () => {
+    if (!selection || vanished) {
+      return (
+        <InspectorBody>
+          <p className="text-sm text-chrome-300" data-testid="diagram-empty-pane">Select a type to edit it</p>
+          <p className="mt-1 text-xs text-chrome-400">
+            Changing a type here changes every element in this diagram that uses it.
+          </p>
+        </InspectorBody>
+      );
+    }
+
+    const used = selected ? instanceCounts.get(selected.id) ?? 0 : 0;
+    const inLibrary = selected ? savedIds.has(selected.id) : false;
+    return (
+      <>
+        <InspectorHeader
+          title={selected ? baseline.name : "New Type"}
+          unsaved={dirty}
+          unsavedTestId="diagram-unsaved-indicator"
+          action={
+            selected && (
+              <button
+                onClick={() => handleSaveToLibrary(selected)}
+                // What is written is the type as the diagram holds it, so an
+                // unsaved edit would be left behind without a word.
+                disabled={dirty}
+                title={
+                  dirty
+                    ? "Save your changes to the diagram first"
+                    : inLibrary
+                      ? "Update the copy in your library"
+                      : "Save this type to your library"
+                }
+                className={`-mr-2 h-7 shrink-0 ${ghostButton} ${inLibrary ? "text-accent-300" : ""}`}
+                data-testid="save-type-btn"
+              >
+                {inLibrary ? "In library" : "Save to library"}
+              </button>
+            )
+          }
+        >
+          <TypeName type={draft.type} label={templateTypeLabel(draft.type)} />
+          {selected && (
+            <span className="text-chrome-400" data-testid="type-instances">
+              {used === 0 ? "Not used yet" : `Used by ${used} ${used === 1 ? "element" : "elements"}`}
+            </span>
+          )}
+        </InspectorHeader>
+        <InspectorBody testId="diagram-edit-pane">
+          <TemplateFields values={draft} onChange={setDraft} duplicateName={duplicateName} nameInputRef={nameRef} />
+        </InspectorBody>
+        <InspectorFooter>
+          <button
+            onClick={handleSave}
+            disabled={!canSave}
+            title={selected ? "Save the changes to this type" : "Add this type to the diagram"}
+            className={primaryButton}
+            data-testid="save-diagram-type-btn"
+          >
+            {selected ? "Save" : "Create"}
+          </button>
+          <button
+            onClick={() => setDraft(baseline)}
+            disabled={!dirty}
+            title="Discard unsaved changes to this type"
+            className={ghostButton}
+            data-testid="revert-diagram-type-btn"
+          >
+            Revert
+          </button>
+          {selected && (
+            <button
+              onClick={() => handleRemoveClick(selected.id, selected.name)}
+              title={`Remove ${selected.name} from the diagram`}
+              className={`ml-auto ${dangerButton}`}
+              data-testid="remove-from-diagram-btn"
+            >
+              Remove
+            </button>
+          )}
+        </InspectorFooter>
+      </>
+    );
+  };
 
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col">
-        {/* Heading, type filter, and search share one line and wrap only when
-            the window is too narrow to hold them. */}
-        <div
-          className="flex shrink-0 flex-wrap items-start gap-x-3 gap-y-1.5 border-b border-chrome-700 bg-chrome-900 px-5 py-2.5"
-          data-testid="diagram-header"
-        >
-          <TypeFilterHeader
-            title="In This Diagram"
-            count={visibleTemplates.length}
-            typeTab={typeTab}
-            onSelectTab={setTypeTab}
-            search={search}
-            onSearchChange={setSearch}
-            controls="diagram-list"
-          />
-          <button
-            onClick={() => setShowAddModal(true)}
-            title="Define a new element type in this diagram (N)"
-            className="touch-roomy h-7 shrink-0 rounded-md bg-accent-solid px-3 text-xs font-medium text-accent-ink hover:bg-accent-solid-hover"
-            data-testid="add-type-btn"
-          >
-            New Type
-          </button>
-        </div>
+        <LibraryBar testId="diagram-header">
+          <KindFilter counts={counts} typeTab={typeTab} onSelectTab={setTypeTab} controls="diagram-list" />
+          <LibraryBarActions>
+            <GroupByToggle grouped={grouped} onToggle={onToggleGrouped} />
+            <FilterSearch value={search} onChange={setSearch} label="Filter types by name" testId="type-search" />
+            <button
+              onClick={startNew}
+              title="Define a new element type in this diagram (N)"
+              className={`touch-roomy h-7 shrink-0 ${primaryButton}`}
+              data-testid="add-type-btn"
+            >
+              New Type
+            </button>
+          </LibraryBarActions>
+        </LibraryBar>
 
-        {/* The types this diagram defines. Placing an element from the library
-            lands a copy here on its own, so nothing has to be added up front. */}
-        <div
-          id="diagram-list"
-          role="tabpanel"
-          aria-labelledby={`type-tab-${typeTab}`}
-          ref={diagramListRef}
-          data-testid="diagram-list"
-          className="min-h-0 flex-1 overflow-y-auto px-5 py-4"
-        >
-          {templates.length === 0 ? (
-            <EmptyMessage
-              title="No custom types in this diagram"
-              hint="Its elements use the built-in kinds. A type appears here once an element is added from the library."
-              testId="empty-state"
-            >
-              <button
-                onClick={() => setShowAddModal(true)}
-                title="Define a new element type (N)"
-                className="mt-4 rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
+        <div className="flex min-h-0 flex-1">
+          {/* The types this diagram defines. Placing an element from the library
+              lands a copy here on its own, so nothing has to be added up front. */}
+          <div
+            id="diagram-list"
+            role="tabpanel"
+            aria-labelledby={`type-tab-${typeTab}`}
+            ref={listRef}
+            data-testid="diagram-list"
+            className="min-w-0 flex-1 overflow-y-auto bg-chrome-900"
+          >
+            {templates.length === 0 ? (
+              <TableMessage
+                title="No custom types in this diagram"
+                hint="Its elements use the built-in kinds. A type appears here once an element is added from the library."
+                testId="empty-state"
+              />
+            ) : visible.length === 0 ? (
+              <TableMessage
+                title="No types match this filter"
+                hint={search.trim() ? `Nothing named "${search.trim()}"` : undefined}
+                testId="no-matches"
               >
-                New Type
-              </button>
-            </EmptyMessage>
-          ) : visibleTemplates.length === 0 ? (
-            <EmptyMessage
-              title="No types match this filter"
-              hint={search.trim() ? `Nothing named "${search.trim()}"` : undefined}
-              testId="no-matches"
-            >
-              <button
-                onClick={() => {
-                  setSearch("");
-                  setTypeTab("all");
-                }}
-                title="Clear the search and type filter"
-                className="mt-3 rounded-md px-3 py-1.5 text-xs text-accent-300 hover:bg-chrome-800"
-              >
-                Clear filters
-              </button>
-            </EmptyMessage>
-          ) : (
-            visibleTemplates.map(renderDiagramCard)
-          )}
+                <button
+                  onClick={clearFilters}
+                  title="Clear the search and kind filter"
+                  className={`mt-3 h-7 ${ghostButton} text-accent-300`}
+                >
+                  Clear filters
+                </button>
+              </TableMessage>
+            ) : (
+              <TypeTable
+                rows={rows}
+                selectedKey={selection?.kind === "type" ? selection.id : null}
+                onOpen={(row) => open(row.template)}
+                openLabel={(row) => `Edit ${row.template.name}`}
+                grouped={grouped}
+                showUsed
+              />
+            )}
+          </div>
+
+          <Inspector label="Type editor" testId="diagram-editor-pane">
+            {renderPane()}
+          </Inspector>
         </div>
       </div>
 
-      <TemplateDetailModal
-        template={detail}
-        onClose={() => setDetail(null)}
-        instanceCount={detail ? instanceCounts.get(detail.id) ?? 0 : undefined}
-        actions={detail ? renderDetailActions(detail) : undefined}
-      />
-
-      <TemplateModal
-        open={showAddModal}
-        onClose={() => setShowAddModal(false)}
-        onSubmit={handleAdd}
-        existingNames={existingNames}
-      />
-
-      <TemplateModal
-        open={editingTemplate !== null}
-        onClose={() => setEditingTemplate(null)}
-        onSubmit={handleEdit}
-        mode="edit"
-        initialValues={editingTemplate?.values}
-        existingNames={existingNames}
-      />
-
       {confirmDelete && (
         <ConfirmDialog
-          title="Delete Type"
+          title="Remove Type"
           message={`This will unlink ${confirmDelete.instanceCount} ${confirmDelete.instanceCount === 1 ? "element" : "elements"} from "${confirmDelete.name}". The elements will keep their current values but become independent.`}
-          confirmLabel="Delete"
+          confirmLabel="Remove"
           onCancel={() => setConfirmDelete(null)}
-          onConfirm={handleConfirmDelete}
+          onConfirm={() => {
+            remove(confirmDelete.id);
+            setConfirmDelete(null);
+          }}
           backdropTestId="delete-confirm-backdrop"
           confirmTestId="confirm-delete-btn"
         />

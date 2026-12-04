@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ThemeProvider } from "../context/ThemeContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
@@ -86,9 +86,56 @@ describe("GroupLibraryPanel", () => {
   it("lists the saved groups", async () => {
     renderPanel();
 
-    expect(await screen.findByTestId("group-card-loop")).toBeInTheDocument();
-    expect(screen.getByTestId("group-card-trim")).toBeInTheDocument();
+    expect(await screen.findByTestId("group-row-loop")).toBeInTheDocument();
+    expect(screen.getByTestId("group-row-trim")).toBeInTheDocument();
     expect(screen.getByTestId("group-library-header")).toHaveTextContent("2");
+  });
+
+  it("says in the row how much is inside, the group itself not counted", async () => {
+    renderPanel();
+
+    const row = await screen.findByTestId("group-row-loop");
+    // Aero, the Inner partition, and Struct within it; one connection.
+    expect(within(row).getAllByRole("cell").map((c) => c.textContent)).toEqual([
+      "",
+      "Aerostructural Loop",
+      "aero + struct",
+      "3",
+      "1",
+    ]);
+  });
+
+  it("names each member's kind beside it", async () => {
+    renderPanel();
+    await openFirst();
+
+    const rows = within(screen.getByTestId("group-members")).getAllByRole("listitem");
+    expect(rows.map((r) => r.firstElementChild!.textContent)).toEqual([
+      "Aeroexplicit",
+      "Innerpartition",
+      "Structexplicit",
+    ]);
+  });
+
+  // The screen owns the question about unsaved edits; the panel only has to
+  // ask it before swapping one group's form for another's.
+  it("runs a change of row through the guard", async () => {
+    const guard = vi.fn();
+    render(
+      <ThemeProvider>
+        <DiagramStyleProvider>
+          <GroupLibraryPanel guard={guard} />
+        </DiagramStyleProvider>
+      </ThemeProvider>,
+    );
+
+    await openFirst();
+    expect(guard).toHaveBeenCalledOnce();
+    // Held: nothing opens until the guard runs the change.
+    expect(screen.queryByTestId("group-pane")).toBeNull();
+
+    act(() => guard.mock.calls[0]![0]());
+    expect(screen.getByTestId("group-pane")).toBeInTheDocument();
   });
 
   it("points at where groups come from when there are none", async () => {
@@ -105,13 +152,13 @@ describe("GroupLibraryPanel", () => {
     const search = await screen.findByTestId("group-search");
 
     await userEvent.type(search, "trim");
-    expect(screen.queryByTestId("group-card-loop")).toBeNull();
-    expect(screen.getByTestId("group-card-trim")).toBeInTheDocument();
+    expect(screen.queryByTestId("group-row-loop")).toBeNull();
+    expect(screen.getByTestId("group-row-trim")).toBeInTheDocument();
 
     await userEvent.clear(search);
     await userEvent.type(search, "struct");
-    expect(screen.getByTestId("group-card-loop")).toBeInTheDocument();
-    expect(screen.queryByTestId("group-card-trim")).toBeNull();
+    expect(screen.getByTestId("group-row-loop")).toBeInTheDocument();
+    expect(screen.queryByTestId("group-row-trim")).toBeNull();
   });
 
   it("opens a group, showing its contents and connection count", async () => {
@@ -139,7 +186,7 @@ describe("GroupLibraryPanel", () => {
 
     await waitFor(() => expect(updateSavedGroupMeta).toHaveBeenCalled());
     expect(updateSavedGroupMeta.mock.calls[0].slice(1)).toEqual(["Coupled Loop", "aero + struct"]);
-    expect(await screen.findByTestId("group-card-loop")).toHaveTextContent("Coupled Loop");
+    expect(await screen.findByTestId("group-row-loop")).toHaveTextContent("Coupled Loop");
   });
 
   it("reports unsaved edits upward, and stops once saved", async () => {
@@ -198,7 +245,7 @@ describe("GroupLibraryPanel", () => {
     await userEvent.click(screen.getByTestId("confirm-delete-group-btn"));
 
     await waitFor(() => expect(deleteSavedGroup).toHaveBeenCalledWith("loop"));
-    await waitFor(() => expect(screen.queryByTestId("group-card-loop")).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId("group-row-loop")).toBeNull());
     expect(screen.getByTestId("group-empty-pane")).toBeInTheDocument();
   });
 
@@ -210,7 +257,7 @@ describe("GroupLibraryPanel", () => {
     await userEvent.click(screen.getByTestId("delete-group-confirm-backdrop"));
 
     expect(deleteSavedGroup).not.toHaveBeenCalled();
-    expect(screen.getByTestId("group-card-loop")).toBeInTheDocument();
+    expect(screen.getByTestId("group-row-loop")).toBeInTheDocument();
   });
 
   it("says where the library lives when the host cannot store one", async () => {

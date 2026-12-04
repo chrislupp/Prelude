@@ -20,9 +20,13 @@ from the diagram) lists the types this diagram uses. **Back to Diagram** or
 its type into the diagram, so a file always carries the definitions it needs and
 opens the same way on another machine.
 
-From here you can add a type, edit one, or remove one. Removing a type that
-elements are using unlinks them: they keep the values they have and become
-independent, rather than losing their variables.
+Each row is one type: its name, kind, the names of its inputs and outputs, and
+how many elements use it. Select a row to edit it in the column on the right,
+and press **Save** to write the change to the diagram; **New Type**
+(<kbd>N</kbd>) opens a blank form in the same place. **Save to library** copies
+the type into your catalog. **Remove** takes it out of the diagram; removing a
+type that elements are using unlinks them: they keep the values they have and
+become independent, rather than losing their variables.
 
 ## The library
 
@@ -37,7 +41,10 @@ opens from the launch screen (<kbd>Ctrl/⌘</kbd>+<kbd>L</kbd>). It has two kind
 - **Saved types** are yours. Create them with **New Type**, edit them in the
   right-hand pane, and save.
 
-Both lists filter by kind and by name.
+Both tables filter by kind and by name; each kind's tab shows how many types it
+holds. **Group by kind** (<kbd>G</kbd>) puts the rows under a heading per kind
+instead of in one alphabetical list. The choice applies to both tabs and is
+remembered.
 
 Saved types are stored in a `.prelude` folder in your home directory, not inside
 any diagram, so they survive reinstalling the app.

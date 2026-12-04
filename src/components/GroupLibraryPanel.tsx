@@ -3,18 +3,37 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { N2DisciplineInput } from "mdo-n2";
-import GroupCard from "./GroupCard";
 import GroupPreview from "./GroupPreview";
 import ConfirmDialog from "./ConfirmDialog";
 import FilterSearch from "./FilterSearch";
-import { ColumnHeading } from "./TypeFilterHeader";
+import {
+  FieldLabel,
+  Inspector,
+  InspectorBody,
+  InspectorFooter,
+  InspectorHeader,
+  LibraryBar,
+  LibraryBarActions,
+  TableMessage,
+  dangerButton,
+  ghostButton,
+  inspectorField,
+  inspectorFieldBad,
+  inspectorFieldOk,
+  primaryButton,
+} from "./LibraryParts";
 import { useGroupLibrary, filterGroups } from "../hooks/useGroupLibrary";
 import { deleteSavedGroup, isDuplicateGroupName, updateSavedGroupMeta } from "../utils/savedGroups";
 import type { SavedGroup } from "../utils/savedGroups";
 import { hasFileStorage } from "../utils/desktop";
-import TypeBadge from "./TypeBadge";
+import { TypeName } from "./TypeBadge";
 
 interface GroupLibraryPanelProps {
+  /**
+   * Runs a change that would drop the form's contents, asking first when it
+   * holds unsaved edits. Without one the change simply runs.
+   */
+  guard?: (change: () => void) => void;
   /**
    * Reports unsaved edits upward, so the screen around this panel can gate
    * leaving it. The panel is unmounted when the user leaves, which is what
@@ -23,34 +42,44 @@ interface GroupLibraryPanelProps {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
-/** The group's members, indented the way they nest. */
-function MemberList({ discs, depth = 0 }: { discs: N2DisciplineInput[]; depth?: number }) {
+/** The group's members as ruled rows, indented the way they nest. */
+function MemberRows({ discs, depth = 1 }: { discs: N2DisciplineInput[]; depth?: number }) {
   return (
-    <ul className={depth === 0 ? "" : "border-l border-chrome-800 pl-3"}>
+    <>
       {discs.map((disc) => (
-        <li key={disc.id} className="py-0.5">
-          <div className="flex items-center gap-2">
-            <span className="min-w-0 truncate text-sm text-chrome-200">{disc.name}</span>
-            <TypeBadge type={disc.type ?? "explicit"} />
+        <li key={disc.id} className="contents">
+          <div
+            className="flex h-[30px] items-center justify-between gap-3 border-b border-chrome-700 text-[13px] text-chrome-200"
+            style={{ paddingLeft: `${depth * 1.125}rem` }}
+          >
+            <TypeName type={disc.type ?? "explicit"} label={disc.name} />
+            <span className="shrink-0 text-xs capitalize text-chrome-400">{disc.type ?? "explicit"}</span>
           </div>
           {disc.disciplines && disc.disciplines.length > 0 && (
-            <MemberList discs={disc.disciplines} depth={depth + 1} />
+            <ul className="contents">
+              <MemberRows discs={disc.disciplines} depth={depth + 1} />
+            </ul>
           )}
         </li>
       ))}
-    </ul>
+    </>
   );
 }
 
+const COLS =
+  "grid items-center gap-x-4 px-6 grid-cols-[4.75rem_minmax(0,1fr)_4.5rem] lg:grid-cols-[4.75rem_minmax(0,1fr)_minmax(0,1.6fr)_4.5rem_6rem]";
+const heading = "label-section text-chrome-400";
+
 /**
  * The group half of the Library screen: what a user saved out of a diagram,
- * with the drawing of each on the left and one of them opened on the right.
+ * as a table that leads each row with the group's drawing, and one of them
+ * opened in the inspector on the right.
  *
  * Only the name and description are editable. A group's contents are edited by
  * placing it in a diagram and saving it again — a structural editor here would
  * be a second, weaker N2 canvas, and the real one is one click away.
  */
-export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelProps) {
+export default function GroupLibraryPanel({ guard = (change) => change(), onDirtyChange }: GroupLibraryPanelProps) {
   const { groups, refresh } = useGroupLibrary();
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -81,13 +110,14 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
   const duplicateName = isDuplicateGroupName(draft.name, groups, selectedId ?? undefined);
   const canSave = editable && draft.name.trim() !== "" && !duplicateName && dirty;
 
-  const open = (group: SavedGroup) => {
-    const values = { name: group.name, description: group.description };
-    setSelectedId(group.id);
-    setDraft(values);
-    setBaseline(values);
-    setError(null);
-  };
+  const open = (group: SavedGroup) =>
+    guard(() => {
+      const values = { name: group.name, description: group.description };
+      setSelectedId(group.id);
+      setDraft(values);
+      setBaseline(values);
+      setError(null);
+    });
 
   const handleSave = async () => {
     if (!canSave || !selected) return;
@@ -120,97 +150,92 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
   const renderPane = () => {
     if (!selected) {
       return (
-        <div className="flex h-full flex-col items-center justify-center px-6 text-center text-chrome-400">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="mb-3 h-12 w-12">
-            <rect x="3" y="3" width="18" height="18" rx="2" strokeDasharray="4 3" />
-            <rect x="6.5" y="6.5" width="5" height="5" rx="1" />
-            <rect x="12.5" y="12.5" width="5" height="5" rx="1" />
-          </svg>
-          <p className="text-sm" data-testid="group-empty-pane">
+        <InspectorBody>
+          <p className="text-sm text-chrome-300" data-testid="group-empty-pane">
             {groups.length === 0 ? "No saved groups yet" : "Select a group to see it"}
           </p>
-          <p className="mt-1 max-w-xs text-xs">
+          <p className="mt-1 text-xs text-chrome-400">
             {editable
               ? "Select a group in a diagram and choose Save Group. Saved groups can be placed in any diagram from the + menu."
               : "Your group library needs the desktop app."}
           </p>
-        </div>
+        </InspectorBody>
       );
     }
 
+    const members = selected.json.disciplines[0].disciplines ?? [];
+    const connections = selected.json.connections?.length ?? 0;
+    // Everything inside at any depth, as the table counts it.
+    const inside = selected.elementCount - 1;
     return (
-      <div data-testid="group-pane">
-        {/* Framed against the same floor the recent-diagram tiles use rather
-            than cropped tight: a three-element group blown up to fill a wide
-            pane reads as a poster of itself. Capped in height so the drawing
-            stays a picture of the group and not the whole pane. */}
+      <>
+        {/* The drawing leads, on the inspector's own floor — the page color the
+            preview is rendered against — at a fixed height, so it stays a
+            picture of the group and not the whole pane. */}
         <div
-          className="mb-4 flex aspect-[4/3] max-h-64 w-full items-center justify-center overflow-hidden rounded-lg border border-chrome-700 bg-chrome-950"
+          className="flex h-60 shrink-0 items-center justify-center overflow-hidden border-b border-chrome-700 p-3"
           data-testid="group-detail-preview"
         >
           <GroupPreview content={selected.content} className="h-full w-full" />
         </div>
-
-        <label htmlFor="group-name" className="mb-1 block text-sm font-medium text-chrome-300">
-          Name
-        </label>
-        <input
-          id="group-name"
-          type="text"
-          value={draft.name}
-          onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-          disabled={!editable}
-          className={`w-full rounded-md border bg-chrome-950 px-3 py-2 text-sm text-chrome-100 focus:outline-none focus:ring-1 disabled:opacity-60 ${
-            duplicateName
-              ? "mb-1 border-error-500/70 focus:border-error-500 focus:ring-error-500"
-              : "mb-3 border-chrome-500 focus:border-accent-500 focus:ring-accent-500"
-          }`}
-          data-testid="group-name-input"
-        />
-        {duplicateName && (
-          <p className="mb-3 text-xs text-error-400" data-testid="duplicate-group-name">
-            Another group already goes by that name
-          </p>
-        )}
-
-        <label htmlFor="group-description" className="mb-1 block text-sm font-medium text-chrome-300">
-          Description <span className="font-normal text-chrome-400">(optional)</span>
-        </label>
-        <input
-          id="group-description"
-          type="text"
-          value={draft.description}
-          onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
-          disabled={!editable}
-          placeholder="e.g. Aero and structures, coupled"
-          className="mb-4 w-full rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 disabled:opacity-60"
-          data-testid="group-description-input"
-        />
-
-        <h4 className="mb-1 label-section text-chrome-400">Contents</h4>
-        <div className="mb-2" data-testid="group-members">
-          <MemberList discs={selected.json.disciplines[0].disciplines ?? []} />
-          {(selected.json.disciplines[0].disciplines ?? []).length === 0 && (
-            <p className="text-xs text-chrome-400">Empty</p>
+        <InspectorHeader title={baseline.name} unsaved={dirty} unsavedTestId="group-unsaved-indicator">
+          <span data-testid="group-connection-count">
+            {inside} {inside === 1 ? "element" : "elements"} · {connections}{" "}
+            {connections === 1 ? "connection" : "connections"}
+          </span>
+        </InspectorHeader>
+        <InspectorBody testId="group-pane">
+          <FieldLabel htmlFor="group-name">Name</FieldLabel>
+          <input
+            id="group-name"
+            type="text"
+            value={draft.name}
+            onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+            disabled={!editable}
+            className={`${inspectorField} ${duplicateName ? inspectorFieldBad : inspectorFieldOk}`}
+            data-testid="group-name-input"
+          />
+          {duplicateName && (
+            <p className="mt-1 text-xs text-error-400" data-testid="duplicate-group-name">
+              Another group already goes by that name
+            </p>
           )}
-        </div>
-        <p className="font-mono text-[11px] text-chrome-400" data-testid="group-connection-count">
-          {selected.json.connections?.length ?? 0}{" "}
-          {(selected.json.connections?.length ?? 0) === 1 ? "connection" : "connections"}
-        </p>
 
-        {error && (
-          <p className="mt-2 text-xs text-error-400" data-testid="group-library-error">
-            {error}
-          </p>
-        )}
+          <FieldLabel htmlFor="group-description">Description</FieldLabel>
+          <input
+            id="group-description"
+            type="text"
+            value={draft.description}
+            onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
+            disabled={!editable}
+            placeholder="e.g. Aero and structures, coupled"
+            className={`${inspectorField} ${inspectorFieldOk}`}
+            data-testid="group-description-input"
+          />
 
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-chrome-700 pt-4">
+          <FieldLabel>Contents</FieldLabel>
+          {members.length === 0 ? (
+            <p className="border-y border-chrome-700 py-1.5 text-[13px] text-chrome-400" data-testid="group-members">
+              Empty
+            </p>
+          ) : (
+            <ul className="block border-t border-chrome-700" data-testid="group-members">
+              <MemberRows discs={members} depth={0} />
+            </ul>
+          )}
+
+          {error && (
+            <p className="mt-3 text-xs text-error-400" data-testid="group-library-error">
+              {error}
+            </p>
+          )}
+        </InspectorBody>
+        <InspectorFooter>
           <button
             onClick={handleSave}
             disabled={!canSave}
             title={editable ? "Save the changes to this group" : "Available in the desktop app"}
-            className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
+            className={primaryButton}
             data-testid="save-group-meta-btn"
           >
             Save
@@ -222,7 +247,7 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
             }}
             disabled={!dirty}
             title="Discard unsaved changes to this group"
-            className="rounded-md px-3 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100 disabled:cursor-not-allowed disabled:opacity-50"
+            className={ghostButton}
             data-testid="revert-group-btn"
           >
             Revert
@@ -231,83 +256,105 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
             onClick={() => setConfirmDelete(selected)}
             disabled={!editable}
             title={editable ? "Delete this group from your library" : "Available in the desktop app"}
-            className="ml-auto rounded-md px-3 py-2 text-sm text-error-400 hover:bg-error-500/15 disabled:cursor-not-allowed disabled:opacity-50"
+            className={`ml-auto ${dangerButton}`}
             data-testid="delete-group-btn"
           >
             Delete
           </button>
-        </div>
-      </div>
+        </InspectorFooter>
+      </>
     );
   };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 border-b border-chrome-700 bg-chrome-900">
-        <div
-          className="flex w-1/2 flex-wrap items-start gap-x-3 gap-y-1.5 border-r border-chrome-700 px-5 py-2.5"
-          data-testid="group-library-header"
-        >
-          <ColumnHeading title="Groups" count={visible.length} />
-          <div className="flex min-w-0 flex-1 justify-end">
-            <FilterSearch
-              value={search}
-              onChange={setSearch}
-              label="Filter groups by name"
-              testId="group-search"
-            />
-          </div>
-        </div>
-
-        <div className="flex w-1/2 items-start gap-2 px-5 py-2.5" data-testid="group-editor-header">
-          <ColumnHeading title={selected ? "Group" : "Details"} />
-          {dirty && (
-            <span
-              className="flex h-7 items-center gap-1.5 text-[11px] text-accent-300"
-              data-testid="group-unsaved-indicator"
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-accent-400" />
-              Unsaved
-            </span>
-          )}
-        </div>
-      </div>
+      <LibraryBar testId="group-library-header">
+        <h2 className="flex h-[46px] items-center gap-1.5 text-[13px] font-[550] text-chrome-100">
+          Saved groups
+          <span className="font-mono text-[11px] font-medium tabular-nums text-chrome-400" data-testid="group-count">
+            {visible.length}
+          </span>
+        </h2>
+        <LibraryBarActions>
+          <FilterSearch value={search} onChange={setSearch} label="Filter groups by name" testId="group-search" />
+        </LibraryBarActions>
+      </LibraryBar>
 
       <div className="flex min-h-0 flex-1">
-        <div
-          className="w-1/2 overflow-y-auto border-r border-chrome-700 px-5 py-4"
-          data-testid="group-library-list"
-        >
+        <div className="min-w-0 flex-1 overflow-y-auto bg-chrome-900" data-testid="group-library-list">
           {visible.length === 0 ? (
-            <div className="px-4 py-16 text-center text-sm text-chrome-400" data-testid="no-group-matches">
-              {groups.length === 0 ? "Your group library is empty" : "No groups match this filter"}
+            <TableMessage
+              title={groups.length === 0 ? "Your group library is empty" : "No groups match this filter"}
+              testId="no-group-matches"
+            >
               {groups.length > 0 && (
-                <div>
-                  <button
-                    onClick={() => setSearch("")}
-                    title="Clear the search and show every group"
-                    className="mt-3 rounded-md px-3 py-1.5 text-xs text-accent-300 hover:bg-chrome-800"
-                  >
-                    Clear filter
-                  </button>
-                </div>
+                <button
+                  onClick={() => setSearch("")}
+                  title="Clear the search and show every group"
+                  className={`mt-3 h-7 ${ghostButton} text-accent-300`}
+                >
+                  Clear filter
+                </button>
               )}
-            </div>
+            </TableMessage>
           ) : (
-            visible.map((group) => (
-              <GroupCard
-                key={group.id}
-                group={group}
-                onOpen={() => open(group)}
-                selected={group.id === selectedId}
-              />
-            ))
+            <div role="table" aria-label="Saved groups">
+              <div role="row" className={`sticky top-0 z-10 h-8 border-b border-chrome-700 bg-chrome-900 ${COLS}`}>
+                <span role="columnheader">
+                  <span className="sr-only">Drawing</span>
+                </span>
+                <span role="columnheader" className={heading}>Name</span>
+                <span role="columnheader" className={`hidden lg:block ${heading}`}>Description</span>
+                <span role="columnheader" className={`text-right ${heading}`}>Elements</span>
+                <span role="columnheader" className={`hidden text-right lg:block ${heading}`}>Connections</span>
+              </div>
+              {visible.map((group) => {
+                const current = group.id === selectedId;
+                return (
+                  <div
+                    key={group.id}
+                    role="row"
+                    aria-selected={current}
+                    data-testid={`group-row-${group.id}`}
+                    className={`relative h-[60px] border-b border-chrome-800 transition-colors ${COLS} ${
+                      current ? "bg-accent-500/10" : "hover:bg-chrome-950"
+                    }`}
+                  >
+                    <span role="cell" className="flex h-[46px] items-center justify-center overflow-hidden border border-chrome-700 bg-chrome-950">
+                      {/* Cropped to the group: at this size a shared scale would
+                          leave a small group as a speck in its tile. */}
+                      <GroupPreview content={group.content} crop className="h-full w-full" />
+                    </span>
+                    <span role="cell" className="flex min-w-0">
+                      <button
+                        onClick={() => open(group)}
+                        aria-label={`Open ${group.name}`}
+                        title={`Show the details of ${group.name}`}
+                        aria-current={current ? "true" : undefined}
+                        className="min-w-0 truncate text-left text-sm font-semibold text-chrome-100 outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent-500"
+                      >
+                        {group.name}
+                      </button>
+                    </span>
+                    <span role="cell" className="hidden truncate text-[13px] text-chrome-300 lg:block">
+                      {group.description || <span className="text-chrome-400">—</span>}
+                    </span>
+                    <span role="cell" className="text-right font-mono text-xs tabular-nums text-chrome-300">
+                      {group.elementCount - 1}
+                    </span>
+                    <span role="cell" className="hidden text-right font-mono text-xs tabular-nums text-chrome-300 lg:block">
+                      {group.json.connections?.length ?? 0}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
 
-        <div className="w-1/2 overflow-y-auto px-5 py-4" data-testid="group-editor-pane">
+        <Inspector label="Group details" testId="group-editor-pane">
           {renderPane()}
-        </div>
+        </Inspector>
       </div>
 
       {confirmDelete && (

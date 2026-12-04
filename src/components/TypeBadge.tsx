@@ -20,6 +20,34 @@ export function useTypeColor(type: string): string {
   return theme?.theme === "dark" ? tintForDarkCanvas(stroke) : stroke;
 }
 
+/** The square of a type's own color that stands beside its name. */
+export function TypeSwatch({ type }: { type: string }) {
+  const color = useTypeColor(type);
+  return <span aria-hidden="true" className="h-2 w-2 shrink-0" style={{ backgroundColor: color }} />;
+}
+
+interface TypeNameProps {
+  type: string;
+  /** Replaces the short label, e.g. "Explicit Discipline" over "Explicit". */
+  label?: string;
+  className?: string;
+  testId?: string;
+}
+
+/**
+ * An element type named in running text: its swatch, then its label, with no
+ * plate behind them. This is the form a table cell or a heading takes; the
+ * plated `TypeBadge` is for a type named inside a menu row.
+ */
+export function TypeName({ type, label, className = "", testId }: TypeNameProps) {
+  return (
+    <span className={`inline-flex min-w-0 items-center gap-2 ${className}`} data-testid={testId}>
+      <TypeSwatch type={type} />
+      <span className="truncate">{label ?? elementTypeLabel(type)}</span>
+    </span>
+  );
+}
+
 interface TypeBadgeProps {
   type: string;
   className?: string;

@@ -300,7 +300,7 @@ The diagram is drawn by `mdo-n2` in the paper's colors: navy for explicit elemen
 
 **The One Key Rule.** Inside the editor a solid ocean-blue key means the current tool, and only that. A toggle whose panel is open (Problems, Views) is tinted, not solid: `accent-500` at 15% under `accent-400`. Two solid keys on the toolbar would say there are two current tools.
 
-**The Type Color Names The Type Rule.** The accent is not the paper's partition teal, and no chrome *state* — selected, current, insert here — ever takes a notation color: when the accent was teal, a partition, a selection, and an insertion target were one color on the canvas. A notation color appears off the canvas in exactly one job: naming an element type. `TypeBadge` puts a small swatch of the type's own color (the paper's on a light surface, its dark-canvas tint on a dark one, from the diagram style in force) beside the type's label, in the Library, the type detail, the add menu, and a saved group's contents. The label always carries the meaning; the swatch is never the only cue.
+**The Type Color Names The Type Rule.** The accent is not the paper's partition teal, and no chrome *state* — selected, current, insert here — ever takes a notation color: when the accent was teal, a partition, a selection, and an insertion target were one color on the canvas. A notation color appears off the canvas in exactly one job: naming an element type. A small square swatch of the type's own color (the paper's on a light surface, its dark-canvas tint on a dark one, from the diagram style in force) stands beside the type's label: as plain text (`TypeName`) in the Library's tables, kind tabs, group headings, and inspectors, and on a small plate (`TypeBadge`) in the add menu. The label always carries the meaning; the swatch is never the only cue.
 
 ## Typography
 
@@ -335,7 +335,7 @@ The width is set with `font-stretch` in the stylesheet (112% and 88%); the front
 Every screen is a shell exactly the size of the window. The document itself never scrolls; each pane scrolls its own contents. There are three screen shapes.
 
 - **Column and paper (Home, Settings).** An ink column 256px wide on the left, marked off by a hairline, with 16px of padding inside it and rows on a single icon axis. The rest is the page. Home's page is padded 24px at the sides and 28px above and below, 32px all round from 768px up, and lists diagrams as a grid of tiles with a 16px gap: one column, two from 640px, three from 1280px, capped at 62rem so a tile never stretches into a banner. Settings pads its panel 40px and caps it at 72rem. Below 768px Home's column stacks above the page and its actions run across in three columns from 640px.
-- **Bar and split (Library).** A header bar in the plate color carries the screen's title and a segmented control; below it two panes of half the width each, list and editor, divided by a hairline, each padded 20px at the sides and 16px above and below.
+- **Table and inspector (Library).** An ink header bar 56px high carries the screen's title and its section tabs. Under it, each tab is a 46px bar (what narrows the list on the left, actions on the right) over a ruled table that takes the width, with an inspector column 400px wide (never more than 46% of the window) down the right edge, divided from the table by a hairline. Table, bar, and inspector are padded 24px at the sides so their left edges agree. Below 1024px the table drops its secondary columns before anything gets narrower.
 - **Canvas and plates (the editor).** The canvas runs edge to edge. Plates float over it, anchored to its edges: the document chip 16px from the top left; the toolbar a vertical strip 16px from the left edge, centered vertically; the view pill 16px from the left and 24px from the bottom; an action bar centered 24px from the bottom; export controls 24px from the bottom right; the inspector docked down the right side at 320px wide with a 16px margin all round. A flyout that grows from the view pill starts 56px in, clear of the toolbar.
 
 Inside a plate the rhythm is tight: 4px of padding around the buttons and 2px between them. Paddings here and below are given as vertical by horizontal: a text button is padded 8px by 16px, or 6px by 12px in an action bar; a field 8px by 12px.
@@ -361,7 +361,7 @@ A dialog that must be answered sits centered over a scrim of black at 40%, on th
 
 ## Shapes
 
-Corners are tight and come in two sizes that say what a thing is: a control is 6px (buttons, fields, navigation rows, tooltips) and a plate or card is 10px (toolbar, bars, panels, tiles, dialogs, the document chip). A row inside a list or a segmented track is 8px. Small badges are 4px. Full rounding is kept for things that are dots or pills by nature: variable chips, the unsaved dot, the Problems count.
+Corners are tight and come in two sizes that say what a thing is: a control is 6px (buttons, fields, navigation rows, tooltips) and a plate or tile is 10px (toolbar, bars, panels, tiles, dialogs, the document chip). A row of a table has no corners at all: it is a line between two hairlines, and so are its thumbnail and its type swatch, which are square. Small badges are 4px. Full rounding is kept for things that are dots or pills by nature: variable chips, the unsaved dot, the Problems count.
 
 Borders are single 1px hairlines in `chrome-700`; a field's is the stronger `chrome-500`. An empty shelf is outlined with a dashed hairline. Nothing is outlined on one side only as decoration; a rule appears where one region ends and another begins.
 
@@ -398,7 +398,7 @@ The two standing plates of the editor: a vertical strip of tools on the left, a 
 A plate centered at the bottom of the canvas (padding 8px by 10px, 10px gap) that exists only while there is something to act on: the selection bar, the process draft bar. It holds the subject as chips, then the primary action, then secondary and ghost actions, each label followed by its formatted shortcut.
 
 ### Chips and badges
-- **Variable chip:** a pill (2px by 8px) in mono at 12px. An input is neutral (`chrome-800` under `chrome-200`); an output is tinted (`accent-500` at 15% under `accent-300`). A removable chip carries a 12px cross.
+- **Variable chip:** on the canvas's plates (the element inspector, the connection editor), a pill (2px by 8px) in mono at 12px. An input is neutral (`chrome-800` under `chrome-200`); an output is tinted (`accent-500` at 15% under `accent-300`). A removable chip carries a 12px cross.
 - **Selection chip:** a 6px-cornered neutral chip in body text inside an action bar. Clicking it removes that element from the selection, and its hover says so by turning to the error tint.
 - **Badge:** the badge label on a 4px-cornered `chrome-800` ground, or outlined with a hairline as a pill.
 
@@ -422,8 +422,17 @@ How a diagram is shown on Home and on a cloud shelf.
 - **Ink column:** 256px, the plate step of the ink ramp, a hairline on its inner edge. Rows are 6px-cornered, padded 10px by 12px, with a 20px icon and 12px gap on one axis down the column. Hover is the raised step under primary text.
 - **Home rows:** a name (600) over a one-line description in caption, muted. New is the page's one primary action and is the solid key. Settings sits alone at the foot of the column in muted text, with empty column as the only separation.
 - **Settings rows:** the selected section is `accent-500` at 10% under `accent-300` at weight 500. The way out sits above the screen's title.
-- **Segmented control (Library):** a track in the page color with 2px of padding and 8px corners; the selected segment is the raised step with primary text at 500, the others muted.
+- **Section tabs (Library):** text on the bar at weight 550 with a 2px rule under the current one, on the bar's bottom edge: `accent-500` on the ink header, primary text on a tab's own bar. Every tab keeps one weight, so choosing one moves nothing. A kind tab carries the kind's swatch before its name and its count after, in mono; a kind with nothing in it is dimmed, not removed.
 - **Small screens:** below 768px Home's column stacks on top.
+
+### Library table and inspector
+How the Library lists what is saved, on all three of its tabs.
+- **Table:** the plate color, edge to edge. A sticky header row 32px high of section labels over a hairline; rows 38px high (60px where a row leads with a group's drawing) separated by `chrome-800` rules. One grid serves every row, so a column never moves: grouped, the name runs across the Kind track.
+- **Row:** the name at weight 600, the kind as a swatch and a word, then inputs and outputs written out by name in mono, cut off with an ellipsis and given in full by the cell's tooltip. A dash stands where there are none. A type that cannot be edited ends in a small lock; in a diagram the last column is the number of elements using the type. Hover is the page color; the open row is `accent-500` at 10%. The name is the row's button and its hit area is the whole row.
+- **Grouping:** Group by kind (G) puts the rows under kind headings, in the vocabulary's own order: a 36px band in the page color with the kind's swatch, its name as a section label, and its count. The Kind column folds into the headings. The choice is one for both type tabs and is remembered.
+- **Inspector column:** the page color, flush to the window's edge and the full height of the tab. It is part of the screen's frame, not a plate, so it has no radius and no shadow. A header with the open row's stored name as a title and one line saying what it is; a scrolling body of labelled fields; a footer over a hairline with the primary action first, Revert beside it, and the destructive action at the far end. Fields here are the plate color, since the column around them is the page color.
+- **Variable lists:** in the Library a variable is a ruled row 30px high in mono with a cross at its end, and the last row is where the next one is typed. It is not a chip here: a list that is read down and edited one line at a time is a list.
+- **Empty states:** two lines of text where the rows or the form would be, top-aligned in the inspector and centered in the table. No icon.
 
 ### Inspector
 An element is added and edited in a panel docked down the right side of the canvas, not in a dialog. It is a plate (320px wide, 16px from the window's edges, 10px radius, the float shadow) with three bands separated by hairlines: a header with the title in the expanded cut at 14px and a close button; a scrolling body of labelled fields (padded 20px at the sides, 16px above and below); a footer with a ghost Cancel and a primary action on the right. The canvas stays live beside it.
@@ -448,6 +457,8 @@ State only. Color transitions on hover and press. Home fades in over 150ms, all 
 
 **The No Standing Instruction Rule.** An editor bar appears only when it has something to act on, and carries actions, never a sentence telling the user what to tap. A bar with nothing to act on is not drawn.
 
+**The Rows Not Cards Rule.** A list of like things is a table: one line each between hairlines, columns that can be read across and compared. Nothing in a list gets a border, a radius, or a shadow of its own, and a value is not put in a pill to make it look like data. Corners belong to controls and to plates that float. A tile is kept for the one place a picture is the content, a diagram on Home.
+
 **The Matrix Is The Mark Rule.** Wherever the app names a model, the spy glyph goes beside the name, with the same three roles: diagonal muted, feed-forward in ink, feedback in the accent. Do not recolor it, and do not use it as ornament where no model is being named.
 
 ## Do's and Don'ts
@@ -462,6 +473,7 @@ State only. Color transitions on hover and press. Home fades in over 150ms, all 
 - **Do** set variables, ids, paths, and counts in Geist Mono, and everything else in Mona Sans.
 - **Do** format every shortcut with `src/utils/shortcuts.ts`, and give every button a `title` that names what it does and its shortcut.
 - **Do** put the spy glyph beside a model's name wherever a model is named.
+- **Do** list like things as a ruled table with an inspector beside it, and write a row's values out as text.
 - **Do** keep text and controls at WCAG AA in both appearances and every palette, and keep the keyboard focus ring visible.
 - **Do** gate hover styling on a device that can hover, and grow free-standing controls to 44px under a coarse pointer.
 
@@ -472,6 +484,7 @@ State only. Color transitions on hover and press. Home fades in over 150ms, all 
 - **Don't** apply `.ink` to a plate on the canvas, and don't make a navigation column follow the theme.
 - **Don't** blur, tint, or make translucent a surface that floats over the canvas, and don't add a second shadow for it.
 - **Don't** set labels, buttons, headings, or sentences in monospace.
+- **Don't** draw a list as a stack of bordered, rounded cards, or wrap a value in a pill inside a table or an inspector's list.
 - **Don't** write ⌘, Ctrl, or a named key into a label by hand.
 - **Don't** swap Pan's filled arrow for a hand.
 - **Don't** put instructional hint text in an editor bar, or draw a bar that has nothing to act on.

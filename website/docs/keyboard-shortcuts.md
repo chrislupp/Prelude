@@ -70,6 +70,14 @@ match your hardware.
 | <kbd>Backspace</kbd> or <kbd>Ctrl/⌘</kbd>+<kbd>Z</kbd> | Take back the last step |
 | <kbd>Esc</kbd> | Discard the draft |
 
+## The Library
+
+| Key | Action |
+| --- | --- |
+| <kbd>N</kbd> | New type, on either type tab |
+| <kbd>G</kbd> | Group the types by kind, or show them as one list |
+| <kbd>Esc</kbd> | Back to where the Library was opened from |
+
 ## View
 
 | Shortcut | Action |

@@ -1100,7 +1100,7 @@
       },
       {
         "name": "The Ink Column Rule",
-        "body": "The navigation columns of Home and Settings are ink in both appearances. Every plate on or beside the canvas follows the theme: white in light, ink in dark. A column is made by one class (`.ink`), which swaps the palette's dark ramp in under the ordinary token names, so nothing inside a column needs classes of its own. Do not apply it to a plate on the canvas.",
+        "body": "The navigation columns of Home and Settings, and the Library's header bar, are ink in both appearances. Every plate on or beside the canvas follows the theme: white in light, ink in dark. A column is made by one class (`.ink`), which swaps the palette's dark ramp in under the ordinary token names, so nothing inside a column needs classes of its own. Do not apply it to a plate on the canvas.",
         "section": "colors"
       },
       {
@@ -1109,8 +1109,8 @@
         "section": "colors"
       },
       {
-        "name": "The Canvas Colors Stay On The Canvas Rule",
-        "body": "The accent is not the paper's partition teal, and no chrome element takes a notation color. When the accent was teal, a partition, a selection, and an insertion target were one color on the canvas.",
+        "name": "The Type Color Names The Type Rule",
+        "body": "No chrome state (selected, current, insert here) ever takes a notation color. A notation color appears off the canvas in exactly one job: naming an element type. A small square swatch of the type's own color stands beside its label, as plain text (`TypeName`) in the Library's tables, kind tabs, group headings, and inspectors, and on a small plate (`TypeBadge`) in the add menu. The label always carries the meaning; the swatch is never the only cue.",
         "section": "colors"
       },
       {
@@ -1156,6 +1156,11 @@
       {
         "name": "The Matrix Is The Mark Rule",
         "body": "Wherever the app names a model, the spy glyph goes beside the name, with the same three roles: diagonal muted, feed-forward in ink, feedback in the accent. Do not recolor it, and do not use it as ornament where no model is being named.",
+        "section": "components"
+      },
+      {
+        "name": "The Rows Not Cards Rule",
+        "body": "A list of like things is a table: one line each between hairlines, columns that can be read across and compared. Nothing in a list gets a border, a radius, or a shadow of its own, and a value is not put in a pill to make it look like data. Corners belong to controls and to plates that float. A tile is kept for the one place a picture is the content, a diagram on Home.",
         "section": "components"
       }
     ],
