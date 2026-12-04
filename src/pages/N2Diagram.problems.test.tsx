@@ -15,7 +15,7 @@ import { applyExtraFields } from "../utils/diagramFile";
 import N2Diagram from "./N2Diagram";
 
 // Real timers throughout: fake ones corrupt d3-timer's cached clock (see
-// N2Diagram.test.tsx and CLAUDE.md).
+// N2Diagram.test.tsx and AGENTS.md).
 
 /**
  * Aero and Struct feed each other inside a collapsed group with no solver,
