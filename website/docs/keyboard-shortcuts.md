@@ -28,7 +28,7 @@ match your hardware.
 | <kbd>C</kbd> | Edit connections |
 | <kbd>X</kbd> | Edit processes |
 | <kbd>E</kbd> | Export |
-| <kbd>T</kbd> | Element types for this diagram |
+| <kbd>T</kbd> | The Library, on this diagram's element types |
 
 ## The diagram
 

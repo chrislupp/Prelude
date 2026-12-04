@@ -87,6 +87,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- The Element Types and Keyboard Shortcuts pages describe the Library's This Diagram tab.
 - Added `docs/design-review.md`, the December 2026 design review: scores, findings with fixes, and a status column tracking each one.
 - Release builds read a CloudKit Web Services API token from the `CLOUDKIT_API_TOKEN` repository secret and compile it into the desktop app. Without it the app builds as before and does not offer iCloud for saving; Settings › Cloud says the build was made without it, rather than leaving the section out. The iPadOS app gains the iCloud (CloudKit) entitlement for the `iCloud.com.clupp.prelude` container.
 - Pinned `source-map-js` to 1.2.2, clearing a high-severity denial-of-service advisory (GHSA-68fv-2mgg-jv7q) in the build and test toolchain. The dependency audit in CI now ignores GHSA-hp3w-g68c-fv3c in `sprintf-js`, which has no patched release and is reached only through Electron's dev-only download tooling, which never ships.
