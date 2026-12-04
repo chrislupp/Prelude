@@ -430,31 +430,41 @@ the corresponding release and comparison links at the end of the file.
   pushes do not, because the point is to catch a Windows-only break before it
   reaches a tag, not to re-run it on every merge. Pull requests into `develop`
   also run Bun dependency auditing and a secret scan.
-- The label-driven release pipeline (`.github/workflows/release.yml`) runs when
-  a labeled PR is merged into `main`. It requires exactly one release label
-  (`release` or `prerelease`) and one version-bump label (`major`, `minor`, or
-  `patch`). Prereleases additionally require exactly one qualifier (`alpha`,
-  `beta`, or `rc`). It dates the `CHANGELOG.md` section, creates a
-  signed commit and tag, builds and validates a signed/notarized
-  arm64 macOS DMG and zip, a Linux AppImage, and an x64 Windows NSIS
-  installer, creates the GitHub Release with those installers and their update
-  feeds, and merges `main` back into `develop` (or opens a
-  conflict-resolution PR).
-- The version is set before the merge, by `.github/workflows/release-version.yml`
-  on every event of a PR into `main`. Labeled as a release, the PR's branch
-  gets a `chore(release): set version` commit carrying the next version in
-  `package.json` and the iPadOS `MARKETING_VERSION`. Relabeled, it gets the new
-  one. Unlabeled, or closed without merging, it gets `main`'s version back, so a
-  release that does not happen leaves no number on `develop`. Bad labels or an
-  empty `[Unreleased]` fail that check on the PR. The restore only touches a
-  branch carrying one of those commits since it left `main`.
+- A release is built before it is merged, and the merge only publishes.
+  Release PRs carry exactly one release label (`release` or `prerelease`), one
+  version-bump label (`major`, `minor`, or `patch`), and for a prerelease one
+  qualifier (`alpha`, `beta`, or `rc`).
+- Before the merge, `.github/workflows/release-version.yml` ("Release PR") runs
+  on every event of a PR into `main`:
+  - Labeled as a release, the PR's branch gets a `chore(release): set version`
+    commit carrying the next version in `package.json` and the iPadOS
+    `MARKETING_VERSION`. Relabeled, it gets the new one. Unlabeled, or closed
+    without merging, it gets `main`'s version back, so a release that does not
+    happen leaves no number on `develop`. The restore only touches a branch
+    carrying one of those commits since it left `main`.
+  - Once the head commit carries that version and contains `main`, it builds
+    every installer from that commit with `.github/workflows/release-build.yml`:
+    the signed, notarized arm64 macOS DMG and zip, the Linux AppImage, and the
+    x64 Windows NSIS installer, each verified, kept as artifacts for 90 days.
+    A push to the branch while the PR is open builds again.
+  - `Release builds verified` is the check `main`'s rules require. It fails on
+    a release PR with bad labels, an empty `[Unreleased]`, a head that does not
+    contain `main`, or an installer that did not build, so a release that would
+    fail cannot be merged. It passes for a PR that is not a release.
+- After the merge, `.github/workflows/release.yml` builds nothing. It first
+  finds the installers verified on the PR's head commit, and stops before
+  writing anything if they are missing or the merge differs from what was
+  built. Then it dates the `CHANGELOG.md` section, creates a signed commit and
+  tag, publishes those exact files as the GitHub Release, and merges `main`
+  back into `develop` (or opens a conflict-resolution PR). Publishing the PR's
+  build is sound because the app bundles only `out/**`: the dated changelog in
+  the release commit is not in the binaries.
 - `release.yml` computes the version from `main`'s package.json *before* the
   merge (the merge commit's first parent), never from `main` as it is — that
-  already holds the new version, and bumping it would skip one. It applies the
-  version again anyway, so a PR merged before `release-version.yml` finished
-  still ships the right number. Both workflows use `scripts/release.mjs`, whose
-  rules (`scripts/release-version.mjs`) are tested; never edit a version by
-  hand or reimplement the rules in a workflow.
+  already holds the new version, and bumping it would skip one — and refuses to
+  tag if `main` does not carry it. Both workflows use `scripts/release.mjs`,
+  whose rules (`scripts/release-version.mjs`) are tested; never edit a version
+  by hand or reimplement the rules in a workflow.
 - One artifact per platform is the rule: an arm64 DMG, an x86_64 AppImage, and
   an x64 NSIS installer. The macOS zip is the exception and is not a download —
   electron-updater installs macOS updates from a zip and never from a DMG, so a
@@ -479,22 +489,18 @@ the corresponding release and comparison links at the end of the file.
   prompt on every install — one that names an unknown publisher, since this
   build is unsigned. `allowToChangeInstallationDirectory` is ignored unless
   `oneClick` is false, so the two travel together.
-- The release commit and tag are pushed before any installer is built, so a
-  build failure leaves a tag behind with no GitHub Release. Recovery depends on
-  why the build failed:
-  - **Transient or infrastructure failures** (a runner outage, a flaky
-    notarization call, an expired secret): manually dispatch the release
-    workflow with that existing version. Recovery builds reuse the tag without
-    creating another release commit or version.
-  - **Failures caused by the repository content at that tag** (a packaging
-    misconfiguration, a broken build script): a manual dispatch cannot help.
-    Every build job checks out `ref: <tag>`, so it rebuilds the same broken
-    tree and fails identically. Fix it at the source instead: confirm no
-    GitHub Release was published, delete the tag, reset `main` back to the
-    release PR's merge commit to drop the release commit, land the fix on
-    `develop`, and open a fresh release PR. The version label recomputes the
-    same version, because the bump is derived from `package.json` on `main`.
-- Required repository configuration: labels listed above; `RELEASE_TOKEN`
+- A merged release can still fail to publish: the tag push, or creating the
+  GitHub Release. The tag is pushed only after the verified installers have
+  been found, so a failure before it leaves nothing behind; open a fresh
+  release PR. A failure after it leaves a tag with no GitHub Release. Recover
+  by dispatching `release.yml` with that version, which rebuilds the tag with
+  `release-build.yml` and publishes the result without another release commit:
+  `gh workflow run release.yml --ref develop -f version=<tag> -f prerelease=false`.
+  Dispatch from `develop` when the fix is to a workflow file: a dispatched run
+  takes its workflow files from the ref it is dispatched on, while every build
+  still checks out the tag.
+- Required repository configuration: labels listed above; `Release builds
+  verified` as a required status check in `main`'s ruleset; `RELEASE_TOKEN`
   (a PAT able to push, tag, create releases, and open pull requests);
   `CSC_LINK` (base64 Developer ID Application `.p12`); `CSC_KEY_PASSWORD`;
   `APPLE_ID`; `APPLE_APP_SPECIFIC_PASSWORD`; and `APPLE_TEAM_ID`. Never commit

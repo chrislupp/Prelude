@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Documentation & Infrastructure
 
 - The macOS release build runs on GitHub's `macos-latest` runner instead of a pinned version. The `macos-14` image it asked for is no longer offered, so the 0.7.0 release stopped with its tag pushed and no macOS build; the Windows and Linux builds had finished.
+- A release is built before it is merged. The release PR now builds and verifies every installer from its head commit, and `main` requires that build to pass, so a release that would fail can no longer be merged. After the merge, the release workflow builds nothing: it publishes the installers verified on the PR, and pushes the tag only once it has found them. The build jobs live in one reusable workflow, `release-build.yml`, shared with the manual rebuild of an existing tag.
 
 ## [0.7.0] - 2026-12-04
 
