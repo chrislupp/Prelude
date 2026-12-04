@@ -847,7 +847,7 @@ export default function N2Diagram() {
       if (e.key === "c") setToolMode("connections");
       if (e.key === "x") setToolMode("processes");
       if (e.key === "e") setToolMode("export");
-      if (e.key === "t") navigate("/types");
+      if (e.key === "t") navigate("/library", { state: { from: "/diagram" } });
       // Shift alone zooms too: no modifier claims it on any host.
       if (e.shiftKey && (e.key === "+" || e.key === "=")) {
         e.preventDefault();

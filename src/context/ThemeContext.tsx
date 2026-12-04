@@ -10,6 +10,7 @@ import {
   paletteCssVariables,
 } from "../theme/palette";
 import type { Appearance, Palette, PaletteTokens } from "../theme/palette";
+import { setDarkCanvasChrome } from "../utils/diagramStyle";
 
 /**
  * The resolved appearance. It stays a binary even though the user can now ask
@@ -107,6 +108,19 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const theme = resolveAppearance(appearanceMode, systemPrefersDark);
   const palette = useMemo(() => findPalette(paletteId), [paletteId]);
+
+  // Set during render, like the diagram style, so the module holds the ramp
+  // before any child effect draws a diagram with it.
+  useMemo(() => {
+    const { chrome } = palette.modes.dark;
+    setDarkCanvasChrome({
+      plate: chrome[700],
+      band: chrome[600],
+      couplingFill: chrome[900],
+      couplingStroke: chrome[200],
+      process: chrome[100],
+    });
+  }, [palette]);
 
   useEffect(() => {
     const root = document.documentElement;

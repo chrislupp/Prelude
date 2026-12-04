@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router";
-import TypeEditor from "./TypeEditor";
+import LibraryEditor from "../pages/LibraryEditor";
 import { N2Data, N2Template, N2Element } from "mdo-n2";
 import { BUILTIN_ELEMENT_TEMPLATES } from "../utils/builtinTemplates";
 
@@ -33,12 +33,19 @@ const mockSaveTemplate = vi.fn(async () => {});
 vi.mock("../utils/savedTemplates", () => ({
   loadSavedTemplates: () => mockLoadSavedTemplates(),
   saveTemplate: (...args: unknown[]) => mockSaveTemplate(...(args as [])),
+  updateSavedTemplate: vi.fn(),
+  createSavedTemplate: vi.fn(),
+  deleteSavedTemplate: vi.fn(),
+  duplicateTemplateToLibrary: vi.fn(),
 }));
+
+/** The Library as the diagram's toolbar opens it: on the This Diagram tab. */
+const FROM_DIAGRAM = { pathname: "/library", state: { from: "/diagram" } };
 
 function renderPage() {
   return render(
-    <MemoryRouter>
-      <TypeEditor />
+    <MemoryRouter initialEntries={[FROM_DIAGRAM]}>
+      <LibraryEditor />
     </MemoryRouter>,
   );
 }
@@ -55,7 +62,7 @@ const openDetail = (i = 0) =>
 // Scroll offsets and which cards are visible are not observable here: jsdom
 // implements no layout. These tests pin down the contract around it.
 
-describe("TypeEditor", () => {
+describe("Library › This Diagram", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockN2Data = null;
@@ -190,12 +197,14 @@ describe("TypeEditor", () => {
     it("saves a diagram type up into the library", async () => {
       renderPage();
       await openDetail();
+      await waitFor(() => expect(mockLoadSavedTemplates).toHaveBeenCalled());
+      const loadsBefore = mockLoadSavedTemplates.mock.calls.length;
 
       await userEvent.click(screen.getByTestId("save-type-btn"));
 
       expect(mockSaveTemplate).toHaveBeenCalledWith(mockN2Data!.templates[0]);
       // Refreshed, so the button can switch to "Saved".
-      await waitFor(() => expect(mockLoadSavedTemplates).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(mockLoadSavedTemplates.mock.calls.length).toBeGreaterThan(loadsBefore));
     });
   });
 
@@ -220,9 +229,10 @@ describe("TypeEditor", () => {
     expect(screen.queryByTestId("template-detail-backdrop")).toBeNull();
   });
 
-  it("has a Back to Diagram button", () => {
+  it("opens on this diagram's types and leads back to the diagram", () => {
     mockN2Data = new N2Data();
     renderPage();
+    expect(screen.getByTestId("library-tab-diagram")).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("Back to Diagram")).toBeInTheDocument();
   });
 
@@ -230,9 +240,9 @@ describe("TypeEditor", () => {
     mockN2Data = new N2Data();
     mockN2Data.templates = [new N2Template("t1", "Solver", "solver")];
     render(
-      <MemoryRouter initialEntries={["/types"]}>
+      <MemoryRouter initialEntries={[FROM_DIAGRAM]}>
         <Routes>
-          <Route path="/types" element={<TypeEditor />} />
+          <Route path="/library" element={<LibraryEditor />} />
           <Route path="/diagram" element={<p>the diagram</p>} />
         </Routes>
       </MemoryRouter>,

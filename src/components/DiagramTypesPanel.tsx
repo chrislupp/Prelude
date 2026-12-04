@@ -2,18 +2,16 @@
 // Copyright 2026 Christopher Lupp
 
 import { useState, useEffect, useMemo, useRef } from "react";
-import { useNavigate } from "react-router";
 import { useDiagram } from "../context/DiagramContext";
-import TemplateModal from "../components/TemplateModal";
-import type { TemplateValues } from "../components/TemplateModal";
-import TemplateCard from "../components/TemplateCard";
-import TemplateDetailModal from "../components/TemplateDetailModal";
-import ConfirmDialog from "../components/ConfirmDialog";
+import TemplateModal from "./TemplateModal";
+import type { TemplateValues } from "./TemplateModal";
+import TemplateCard from "./TemplateCard";
+import TemplateDetailModal from "./TemplateDetailModal";
+import ConfirmDialog from "./ConfirmDialog";
 import { saveTemplate } from "../utils/savedTemplates";
-import TypeFilterHeader from "../components/TypeFilterHeader";
-import type { TypeTab } from "../components/TypeFilterHeader";
+import TypeFilterHeader from "./TypeFilterHeader";
+import type { TypeTab } from "./TypeFilterHeader";
 import { useTemplateLibrary } from "../hooks/useTemplateLibrary";
-import { formatKey } from "../utils/shortcuts";
 import type { N2Template } from "mdo-n2";
 
 /** How long a freshly added row keeps its highlight ring. */
@@ -58,8 +56,21 @@ function EmptyMessage({ title, hint, testId, children }: {
   );
 }
 
-export default function TypeEditor() {
-  const navigate = useNavigate();
+interface DiagramTypesPanelProps {
+  /**
+   * Told whenever one of the panel's dialogs opens or closes, so the screen
+   * around it can keep Escape for the dialog instead of leaving.
+   */
+  onDialogChange?: (open: boolean) => void;
+}
+
+/**
+ * The element types the open diagram defines, as the Library's "This Diagram"
+ * tab. They used to be a screen of their own beside the Library, with a
+ * different back button and a different word for the same action; they are
+ * one half of one idea, types, so they live in one place.
+ */
+export default function DiagramTypesPanel({ onDialogChange }: DiagramTypesPanelProps) {
   const { n2Data, addTemplate, updateTemplate, removeTemplate } = useDiagram();
   const { savedIds, refresh: refreshSaved } = useTemplateLibrary();
   const [showAddModal, setShowAddModal] = useState(false);
@@ -71,7 +82,12 @@ export default function TypeEditor() {
   const [detail, setDetail] = useState<N2Template | null>(null);
   const diagramListRef = useRef<HTMLDivElement>(null);
 
-  // Escape key navigates back to diagram (unless a modal is open)
+  const dialogOpen = showAddModal || editingTemplate !== null || confirmDelete !== null || detail !== null;
+  useEffect(() => {
+    onDialogChange?.(dialogOpen);
+  }, [dialogOpen, onDialogChange]);
+
+  // N defines a new type, unless a dialog is open or a field has the keys.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
@@ -79,15 +95,14 @@ export default function TypeEditor() {
         e.target instanceof HTMLTextAreaElement ||
         e.target instanceof HTMLSelectElement
       ) return;
-      if (showAddModal || editingTemplate || confirmDelete || detail) return;
+      if (dialogOpen) return;
       // Modifier combos belong to the chords, not to the single-key shortcuts.
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "Escape") navigate("/diagram");
       if (e.key === "n") setShowAddModal(true);
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [navigate, showAddModal, editingTemplate, confirmDelete, detail]);
+  }, [dialogOpen]);
 
   const templates = n2Data?.templates ?? [];
   const disciplines = n2Data?.disciplines ?? [];
@@ -210,28 +225,7 @@ export default function TypeEditor() {
   );
 
   return (
-    <div className="flex h-full flex-col bg-chrome-950">
-      <div className="flex shrink-0 items-center justify-between border-b border-chrome-700 bg-chrome-900 px-6 py-4">
-        <h1 className="text-xl font-semibold text-chrome-100">Element Types</h1>
-        <div className="flex gap-2">
-          <button
-            onClick={() => navigate("/diagram")}
-            title={`Return to the diagram (${formatKey("escape")})`}
-            className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
-          >
-            Back to Diagram
-          </button>
-          <button
-            onClick={() => setShowAddModal(true)}
-            title="Define a new element type (N)"
-            className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
-            data-testid="add-type-btn"
-          >
-            New Type
-          </button>
-        </div>
-      </div>
-
+    <>
       <div className="flex min-h-0 flex-1 flex-col">
         {/* Heading, type filter, and search share one line and wrap only when
             the window is too narrow to hold them. */}
@@ -248,6 +242,14 @@ export default function TypeEditor() {
             onSearchChange={setSearch}
             controls="diagram-list"
           />
+          <button
+            onClick={() => setShowAddModal(true)}
+            title="Define a new element type in this diagram (N)"
+            className="touch-roomy h-7 shrink-0 rounded-md bg-accent-solid px-3 text-xs font-medium text-accent-ink hover:bg-accent-solid-hover"
+            data-testid="add-type-btn"
+          >
+            New Type
+          </button>
         </div>
 
         {/* The types this diagram defines. Placing an element from the library
@@ -331,6 +333,6 @@ export default function TypeEditor() {
           confirmTestId="confirm-delete-btn"
         />
       )}
-    </div>
+    </>
   );
 }

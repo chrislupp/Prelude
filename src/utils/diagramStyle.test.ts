@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import * as d3 from "d3";
 import { convert } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
-import { DEFAULT_DIAGRAM_STYLE, legibleGroupLabel, recolorForDarkCanvas } from "./diagramStyle";
+import { DEFAULT_DIAGRAM_STYLE, legibleGroupLabel, recolorForDarkCanvas, setDarkCanvasChrome } from "./diagramStyle";
 import { contrastRatio, parseColor } from "../theme/oklch";
 
 const ratio = (a: string, b: string) => contrastRatio(parseColor(a), parseColor(b));
@@ -92,5 +92,36 @@ describe("recolorForDarkCanvas", () => {
     const { typeTints } = DEFAULT_DIAGRAM_STYLE.dark;
     expect(d3.color(fill("Geometry") ?? "")?.formatHex()).toBe(typeTints["#00274c"]);
     expect(d3.color(fill("Aerodynamics") ?? "")?.formatHex()).toBe(typeTints["#2f65a7"]);
+  });
+});
+
+// Under a green or rust theme the dark canvas's neutral marks used to stay
+// Prelude's blue-gray; they follow the theme's own ramp now.
+describe("setDarkCanvasChrome", () => {
+  const chrome = { plate: "#203028", band: "#2c3d33", couplingFill: "#101812", couplingStroke: "#b9cfc0", process: "#e6efe9" };
+  afterEach(() => setDarkCanvasChrome(null));
+
+  it("draws plates, bands, coupling points, and process lines from the theme", () => {
+    document.body.innerHTML = "";
+    setDarkCanvasChrome(chrome);
+    const { data } = convert({
+      disciplines: [
+        { id: "a", name: "A", type: "explicit", outputs: ["x"] },
+        { id: "b", name: "B", type: "explicit", inputs: ["x"] },
+      ],
+      connections: [{ source: "a.x", sink: "b.x" }],
+    });
+    data.isDarkMode = true;
+    const n2 = d3.select(document.body).append("svg").append("g") as unknown as d3.Selection<SVGGElement, unknown, null, undefined>;
+    data.createDiagram(0, 0, n2);
+    recolorForDarkCanvas(n2, data);
+
+    const plate = n2.select<SVGRectElement>("rect#a").node()!;
+    expect(d3.color(plate.style.fill)?.formatHex()).toBe(chrome.plate);
+    const strokes = n2.select("#connections").selectAll<SVGElement, unknown>("polyline, path, line").nodes().map((el) => el.getAttribute("stroke"));
+    expect(strokes).toContain(chrome.band);
+    const circle = n2.select("#coupling").select<SVGCircleElement>("circle").node()!;
+    expect(circle.getAttribute("fill")).toBe(chrome.couplingFill);
+    expect(circle.getAttribute("stroke")).toBe(chrome.couplingStroke);
   });
 });

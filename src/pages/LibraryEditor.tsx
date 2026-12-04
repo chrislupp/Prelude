@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { useState, useEffect, useMemo } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import TemplateCard from "../components/TemplateCard";
 import TemplateFields, { isDuplicateTemplateName } from "../components/TemplateFields";
 import type { TemplateValues } from "../components/TemplateFields";
@@ -10,6 +10,7 @@ import ConfirmDialog from "../components/ConfirmDialog";
 import TypeFilterHeader, { ColumnHeading } from "../components/TypeFilterHeader";
 import type { TypeTab } from "../components/TypeFilterHeader";
 import GroupLibraryPanel from "../components/GroupLibraryPanel";
+import DiagramTypesPanel from "../components/DiagramTypesPanel";
 import { useTemplateLibrary, filterLibrary } from "../hooks/useTemplateLibrary";
 import type { LibraryEntry } from "../hooks/useTemplateLibrary";
 import {
@@ -23,13 +24,19 @@ import { hasFileStorage } from "../utils/desktop";
 import { formatKey } from "../utils/shortcuts";
 import { N2Template } from "mdo-n2";
 
-/** Which half of the library is open. */
-type LibraryTab = "types" | "groups";
+/** Which part of the library is open. */
+type LibraryTab = "diagram" | "types" | "groups";
 
-const TABS: { id: LibraryTab; label: string }[] = [
-  { id: "types", label: "Element Types" },
-  { id: "groups", label: "Groups" },
+const DIAGRAM_TAB = { id: "diagram" as const, label: "This Diagram", title: "Show the element types this diagram defines" };
+const TABS: { id: LibraryTab; label: string; title: string }[] = [
+  { id: "types", label: "Element Types", title: "Show your saved element types" },
+  { id: "groups", label: "Groups", title: "Show your saved groups" },
 ];
+
+/** Where the Library was opened from, as `navigate(…, { state })` passes it. */
+export interface LibraryLocationState {
+  from?: "/diagram";
+}
 
 /** What the right pane is showing. */
 type Selection =
@@ -59,22 +66,28 @@ function sameValues(a: TemplateValues, b: TemplateValues): boolean {
 }
 
 /**
- * Everything the user has saved for reuse, without a diagram open: the element
- * type catalog, and the groups saved out of diagrams.
+ * Everything about types and groups in one place: the element types the open
+ * diagram defines, the catalog saved for reuse, and the groups saved out of
+ * diagrams.
  *
- * One screen with two halves rather than two screens, because "my library" is
- * one idea — and both halves are the same two columns, the catalog on the left
- * and the selected entry on the right.
+ * Opened from a diagram it starts on that diagram's types and leads back to
+ * it; opened from Home it has no diagram to show and leads back there.
  */
 export default function LibraryEditor() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const cameFromDiagram = (location.state as LibraryLocationState | null)?.from === "/diagram";
+  const backTo = cameFromDiagram ? "/diagram" : "/";
+  const backLabel = cameFromDiagram ? "Back to Diagram" : "Back to Home";
+  const tabs = cameFromDiagram ? [DIAGRAM_TAB, ...TABS] : TABS;
+  const [diagramDialogOpen, setDiagramDialogOpen] = useState(false);
   const { savedTemplates, library, refresh } = useTemplateLibrary();
   const [typeTab, setTypeTab] = useState<TypeTab>("all");
   const [search, setSearch] = useState("");
   const [selection, setSelection] = useState<Selection>(null);
   const [draft, setDraft] = useState<TemplateValues>(EMPTY);
   const [baseline, setBaseline] = useState<TemplateValues>(EMPTY);
-  const [tab, setTab] = useState<LibraryTab>("types");
+  const [tab, setTab] = useState<LibraryTab>(cameFromDiagram ? "diagram" : "types");
   const [groupsDirty, setGroupsDirty] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<{ id: string; name: string } | null>(null);
   const [pending, setPending] = useState<(() => void) | null>(null);
@@ -94,7 +107,9 @@ export default function LibraryEditor() {
   }, [selection, selected]);
 
   const typesDirty = selection !== null && !sameValues(draft, baseline);
-  const dirty = tab === "types" ? typesDirty : groupsDirty;
+  // The diagram's types are edited in dialogs that apply as they close, so that
+  // tab never holds unsaved work.
+  const dirty = tab === "types" ? typesDirty : tab === "groups" ? groupsDirty : false;
 
   const otherNames = useMemo(
     () =>
@@ -201,7 +216,7 @@ export default function LibraryEditor() {
         e.target instanceof HTMLTextAreaElement ||
         e.target instanceof HTMLSelectElement
       ) return;
-      if (confirmDeleteId || pending) return;
+      if (confirmDeleteId || pending || diagramDialogOpen) return;
       // A modifier combo is somebody else's chord — ⌘N from Home must not also
       // land here as the bare "new type" key.
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -210,7 +225,7 @@ export default function LibraryEditor() {
         // group half has no such step, so it goes straight for the door —
         // through the same guard, which is what asks about unsaved edits.
         if (dirty && tab === "types") closePane();
-        else guard(() => navigate("/"));
+        else guard(() => navigate(backTo));
       }
       if (e.key === "n" && editable && tab === "types") startNew();
     };
@@ -345,13 +360,13 @@ export default function LibraryEditor() {
         <div className="flex items-center gap-4">
           <h1 className="text-xl font-semibold text-chrome-100">Library</h1>
           <div role="tablist" aria-label="Library section" className="flex items-center gap-0.5 rounded-lg bg-chrome-950 p-0.5">
-            {TABS.map((t) => (
+            {tabs.map((t) => (
               <button
                 key={t.id}
                 role="tab"
                 aria-selected={tab === t.id}
                 onClick={() => guard(() => setTab(t.id))}
-                title={`Show your saved ${t.label.toLowerCase()}`}
+                title={t.title}
                 className={`rounded-md px-3 py-1 text-xs transition-colors ${
                   tab === t.id
                     ? "bg-chrome-800 font-medium text-chrome-100"
@@ -365,13 +380,15 @@ export default function LibraryEditor() {
           </div>
         </div>
         <button
-          onClick={() => guard(() => navigate("/"))}
-          title={dirty && tab === "types" ? "Return to Home" : `Return to Home (${formatKey("escape")})`}
+          onClick={() => guard(() => navigate(backTo))}
+          title={`${cameFromDiagram ? "Return to the diagram" : "Return to Home"}${dirty && tab === "types" ? "" : ` (${formatKey("escape")})`}`}
           className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
         >
-          Back to Home
+          {backLabel}
         </button>
       </div>
+
+      {tab === "diagram" && <DiagramTypesPanel onDialogChange={setDiagramDialogOpen} />}
 
       {tab === "groups" && <GroupLibraryPanel onDirtyChange={setGroupsDirty} />}
 

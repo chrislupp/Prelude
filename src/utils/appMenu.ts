@@ -21,7 +21,7 @@ import type { MenuPlacement, NativeMenuEntry, NativeMenuGroup } from "./desktop"
 export type { MenuPlacement, MenuState, NativeMenuEntry, NativeMenuGroup } from "./desktop";
 
 /** The pages, by route, that a command can run on. */
-export type MenuRoute = "home" | "diagram" | "library" | "settings" | "types";
+export type MenuRoute = "home" | "diagram" | "library" | "settings";
 
 export interface MenuCommand {
   id: string;
@@ -162,7 +162,6 @@ export function menuRoute(pathname: string): MenuRoute | null {
     "/diagram": "diagram",
     "/library": "library",
     "/settings": "settings",
-    "/types": "types",
   };
   return routes[pathname] ?? null;
 }

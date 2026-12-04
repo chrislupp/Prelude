@@ -123,6 +123,32 @@ export function legibleGroupLabel(stroke: string, dark: boolean): string {
 
 let active: DiagramStyle = DEFAULT_DIAGRAM_STYLE;
 
+/**
+ * The active theme's dark gray ramp, which the dark canvas's neutral marks
+ * are drawn from: element plates, data bands, coupling points, and process
+ * lines. Without it they stayed Prelude's blue-gray under every theme, so a
+ * forest or rust theme showed blue-gray plates on a green or brown canvas.
+ */
+export interface DarkCanvasChrome {
+  /** Element plates, a step above the canvas. */
+  plate: string;
+  /** Data bands, just off the canvas. */
+  band: string;
+  /** A coupling point's hole, the color of the panel. */
+  couplingFill: string;
+  /** A coupling point's ring. */
+  couplingStroke: string;
+  /** Process lines, the strongest ink. */
+  process: string;
+}
+
+let darkChrome: DarkCanvasChrome | null = null;
+
+/** Sets the ramp the dark canvas draws its neutral marks from; null restores the defaults. */
+export function setDarkCanvasChrome(chrome: DarkCanvasChrome | null): void {
+  darkChrome = chrome;
+}
+
 /** The active diagram style template. */
 export function getDiagramStyle(): DiagramStyle {
   return active;
@@ -178,7 +204,8 @@ function buildDarkTints(resolved: N2Style): Record<string, string> {
 }
 
 function themeConnectionLinesForDark(n2: N2Selection, resolved: N2Style) {
-  const { connectionDefault, connection } = active.dark;
+  const { connectionDefault } = active.dark;
+  const connection = darkChrome?.band ?? active.dark.connection;
   // Only the stock light-gray band is glaring on the dark canvas; a custom
   // connection color is the user's deliberate choice, so it stands.
   if (normalizeColor(resolved.connection.lineColor) !== connectionDefault) return;
@@ -190,7 +217,7 @@ function themeConnectionLinesForDark(n2: N2Selection, resolved: N2Style) {
 
 function themeProcessLinesForDark(n2: N2Selection, resolved: N2Style) {
   const stockProcess = normalizeColor(resolved.process.lineColor) === normalizeColor(N2_DEFAULT_STYLE.process.lineColor);
-  const process = stockProcess ? active.dark.process : tintForDarkCanvas(resolved.process.lineColor);
+  const process = stockProcess ? darkChrome?.process ?? active.dark.process : tintForDarkCanvas(resolved.process.lineColor);
   const recolorStroke = (node: SVGElement & { style: CSSStyleDeclaration }) => {
     const el = d3.select(node);
     if (node.style.stroke && node.style.stroke !== "none") node.style.stroke = process;
@@ -234,7 +261,8 @@ function lightenElementColors(n2: N2Selection, typeTints: Record<string, string>
 
 function themeCouplingPointsForDark(n2: N2Selection, resolved: N2Style) {
   const stock = N2_DEFAULT_STYLE.couplingPoint;
-  const { fill, stroke } = active.dark.coupling;
+  const fill = darkChrome?.couplingFill ?? active.dark.coupling.fill;
+  const stroke = darkChrome?.couplingStroke ?? active.dark.coupling.stroke;
   // As with the bands, a coupling color the user chose stands.
   const stockFill = normalizeColor(resolved.couplingPoint.fill) === normalizeColor(stock.fill);
   const stockStroke = normalizeColor(resolved.couplingPoint.stroke) === normalizeColor(stock.stroke);
@@ -245,9 +273,20 @@ function themeCouplingPointsForDark(n2: N2Selection, resolved: N2Style) {
   });
 }
 
+function themePlatesForDark(n2: N2Selection, resolved: N2Style) {
+  const plate = darkChrome?.plate;
+  // Only the stock plate follows the theme; a plate color the user chose stands.
+  if (!plate || normalizeColor(resolved.fill.darkMode) !== normalizeColor(N2_DEFAULT_STYLE.fill.darkMode)) return;
+  const stock = normalizeColor(N2_DEFAULT_STYLE.fill.darkMode);
+  n2.selectAll<SVGRectElement, unknown>("g.element-group > rect").each(function () {
+    if (normalizeColor(this.style.fill) === stock) this.style.fill = plate;
+  });
+}
+
 /** Lift the active style's white-sheet element colors to legible tints on the dark canvas. */
 export function recolorForDarkCanvas(n2: N2Selection, data: N2Data) {
   const resolved = data.getResolvedStyle();
+  themePlatesForDark(n2, resolved);
   themeProcessLinesForDark(n2, resolved);
   themeConnectionLinesForDark(n2, resolved);
   themeCouplingPointsForDark(n2, resolved);

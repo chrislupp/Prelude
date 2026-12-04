@@ -9,7 +9,7 @@ can be picked up again later.
 Work order agreed: **(a) color system → (b) diagram canvas & controls → (c)
 rest of the app.**
 
-Progress: **(a), (b), and (c) landed** on `feature/design-review` — see the Status column. Open: F8 and F32/F33 (mdo-n2), F37 and F46 (decisions), the docked inspector half of F40.
+Progress: **(a), (b), and (c) landed** on `feature/design-review` — see the Status column. Open: the docked-inspector half of F40; F8 waits on an mdo-n2 release.
 
 Decisions (2026-12-03):
 - Dark mode keeps the paper's hierarchy (quiet bands, strong process lines).
@@ -98,8 +98,8 @@ belongs in the library rather than the app.
 | F29 | P2 | ~25 files (`SelectionBar.tsx:43`, `ProcessDraftBar.tsx:40`, `ViewControls.tsx:185` …) | Raw `hover:text-red-300`, `bg-red-500/15` skip the severity tokens; #fca5a5 is 1.9:1 on white. | `text-error-400`, `bg-error-500/15`. | done |
 | F30 | P2 | `border-chrome-700` on inputs | Control borders 1.32:1 dark / 1.42:1 light; WCAG 1.4.11 wants 3:1. | A chrome-500 step for control borders: dark #606b7b, light #8a96a6. | done |
 | F31 | P2 | `palette.ts:282-343` | Palettes named "T3 Chat", descriptions "…from T3 Code". Pink accent ~25° from error red. | Rename (e.g. Mauve, Forest, Marine, Rust, Iris), drop "from T3 Code"; move pink ≥60° from error. **Decision pending:** keep six themes or cut to one tuned light + dark. | done — renamed; all six themes kept (user, 2026-12-03); Mauve hue left as is |
-| F32 | P3 | mdo-n2 `fill.darkMode` #2d3748 | Element plates are Tailwind gray-700, off the chrome ramp; blue-gray plates on green/brown shells under other palettes. | `style.fill.darkMode` = palette chrome-700. | deferred — mdo-n2 |
-| F33 | P3 | mdo-n2 coupling-point stroke #655A52 | Warm brown stroke on cool palettes. | Light #46535f; dark per F22. | deferred — mdo-n2 |
+| F32 | P3 | mdo-n2 `fill.darkMode` #2d3748 | Element plates are Tailwind gray-700, off the chrome ramp; blue-gray plates on green/brown shells under other palettes. | `style.fill.darkMode` = palette chrome-700. | done — dark plates, bands, coupling points, and process lines follow the theme's ramp (`setDarkCanvasChrome`) |
+| F33 | P3 | mdo-n2 coupling-point stroke #655A52 | Warm brown stroke on cool palettes. | Light #46535f; dark per F22. | not changed — #655A52 is part of the same palette as the element colors (navy #00274C, purple #702082, rust #9A3324, teal #00B2A9); changing one library default would retone every figure |
 
 ### (b) Diagram canvas and its controls (visual fine-tuning)
 
@@ -112,7 +112,7 @@ belongs in the library rather than the app.
 | F5 | P2 | `N2Diagram.tsx:1407` | Save-group and delete are 14px discs 18px apart (4px gap). | Centers 24px apart at 18px, or Save at the boundary's top-left after the name tab. | done — 26px apart |
 | F6 | P3 | `N2Diagram.tsx:1430-1438` | Bookmark glyph 5.2×7px in a 14px disc. | 8×10px, 1.5 stroke, in an 18px disc. | done |
 | F7 | P2 | `N2Diagram.tsx:1173-1182` | "+" sits on the group corner over "Coupled MDA"; insertion outline is teal dashed — identical to a partition. | Solid 1.5px accent @ 60%, 6% fill, outset 4px. Name-tab inset 12 → 24 when the + takes the top-left. | done — solid outline; label inset 24 |
-| F8 | P2 | mdo-n2 layout | Group rectangle lies on its edge children; dashes print over Newton Solver and Displacement Transfer. | Outset container 6px, or `containerPadding` in `N2DimensionStyles`. | deferred — mdo-n2 |
+| F8 | P2 | mdo-n2 layout | Group rectangle lies on its edge children; dashes print over Newton Solver and Displacement Transfer. | Outset container 6px, or `containerPadding` in `N2DimensionStyles`. | done in mdo-n2 (`feature/container-padding`, `dimensions.containerPadding`, default 6); reaches Prelude with the next mdo-n2 release |
 | F9 | P2 | `N2Diagram.tsx ~1131-1143` | Selection stroke paints over the 2px type border; 8% fill invisible on #2d3748. | Outset ring: x−3, y−3, w+6, h+6, radius +3, 2px accent, no fill. | done |
 | F10 | P2 | `N2Diagram.tsx:2076-2099` | Step badges at (x+11, y+11) cover each label's first letter. | Corner badge: cx = x + k·20, cy = y, r = 8, 10px/600. | done |
 | F11 | P3 | `N2Diagram.tsx:2064-2071` | Draft path (1.5px, 5/4 dash, 0.7) lost in 10px bands. | 2.5px, 6/4 dash, opacity 1, above the bands. | done — also drawn beneath elements |
@@ -133,7 +133,7 @@ belongs in the library rather than the app.
 | F34 | P1 | `ViewControls.tsx:147-191` | View actions are `<span role="button">` nested in a `<button>`, unfocusable, hover-only; rename is double-click only. | Row as a div with real sibling buttons; 60% opacity on coarse pointers; long-press menu. | done — real sibling buttons; shown on hover, focus, and coarse pointers |
 | F35 | P2 | only `ProblemsPanel.tsx:37`, RecentFiles define `focus-visible` | Rail, pill, bars and popovers fall back to Chromium's ring. | Global `:focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 2px }`. | done — base-layer :focus-visible ring |
 | F36 | P2 | `Home.tsx:414`, `Settings.tsx:130`, `AppearancePanel.tsx:69`, `CloudPanel.tsx:104`, `ProblemsPanel.tsx:147`, `ConnectionPopover.tsx:293`, `TypeFilterHeader.tsx:38`, `RecentFiles.tsx:176`, `ColorPickerModal.tsx:70` | Six section-label styles (9-11px), mono as decoration; Settings `<h1>` is a 10px label (detector flagged 5 sites <11px). | One `.label-section`: 11px Plex Sans 600 uppercase 0.06em chrome-400. Mono for variables/IDs/paths only. Settings title 20px/600. | done — label-section / label-badge utilities; Settings has a 20px title |
-| F37 | P2 | `TypeEditor.tsx` vs `LibraryEditor.tsx` | Two type managers: "Add Type" vs "New Type", "Back to Diagram" vs "Back to Home". | One Library with a "This diagram \| Library" scope toggle; one label "New Type". **Decision pending** (product change). | partly — "New Type" everywhere; merging the two pages still needs a decision |
+| F37 | P2 | `TypeEditor.tsx` vs `LibraryEditor.tsx` | Two type managers: "Add Type" vs "New Type", "Back to Diagram" vs "Back to Home". | One Library with a "This diagram \| Library" scope toggle; one label "New Type". **Decision pending** (product change). | done — Types is the Library's "This Diagram" tab, opened from the toolbar (T) with Back to Diagram; /types redirects there |
 | F38 | P2 | Types page | "IN THIS DIAGRAM 0 · No element types defined yet" beside 9 typed elements. | List kinds in use, or "No custom types — elements use the built-in kinds." | done |
 | F39 | P2 | Library | 104px cards with empty "IN — / OUT —"; READ-ONLY badge ×7. | 44px rows, name + kind badge, hide empty I/O, one "Built-in · read-only" header. | done — port-less cards drop to 56px; lock icon replaces the pill; input chips neutral, off-token hues removed app-wide |
 | F40 | P2 | Element editor modal | Centered modal blurs the canvas, hiding the element being edited; I/O chip hues off-token. | No blur, 40% dim, keep the element highlighted — or a docked 320px inspector. | partly — no blur, 40% dim, element keeps a ring; a docked inspector (dialog no longer covering the element) is not done |
@@ -142,7 +142,7 @@ belongs in the library rather than the app.
 | F43 | P2 | Export panel | Opens bottom-right far from its rail button, covers Atmosphere; Align uses unlabeled glyphs. | Flyout beside the rail like Problems/Views; labeled segmented "Left \| Center". | partly — centering labeled in words; panel kept bottom-right, clear of the centered page and the Problems/Views strip |
 | F44 | P3 | `Home.tsx:67-68`; `RecentFiles.tsx:130-131` | 550ms staggered rise-in on every return to Home. | 150ms fade, no stagger. | done — 150ms fade, no stagger |
 | F45 | P3 | Recent card | Thumbnail top-left with ~40% dead space; path shows a hash-named folder. | Center/fit with 16px padding; last two path segments. | no change — path already shows two segments (the hash folder was the test fixture); thumbnail is centered |
-| F46 | P3 | `N2Diagram.tsx:216` | Diagrams open in Pan; the first click on an element does nothing. | Open in Edit or remember the last mode. **Check first:** Pan-as-default may be deliberate (view-state controls live in Pan mode). | open — needs a decision (Pan default may be deliberate) |
+| F46 | P3 | `N2Diagram.tsx:216` | Diagrams open in Pan; the first click on an element does nothing. | Open in Edit or remember the last mode. **Check first:** Pan-as-default may be deliberate (view-state controls live in Pan mode). | kept — Pan as the opening mode is deliberate (user, 2026-12-03) |
 | F47 | P3 | — | No in-app shortcut reference. | ⌘/ sheet generated from `shortcuts.ts`; docs link in Settings. | done — Help › Keyboard Shortcuts on the desktop, docs list ⇧0/⇧1 |
 
 ## Persona red flags
@@ -164,5 +164,4 @@ belongs in the library rather than the app.
 
 ## Open questions
 
-1. Is merging Types into the Library (F37) in scope?
-2. Is Pan-as-default deliberate (F46)?
+None — F37 (merge) and F46 (keep Pan) were decided on 2026-12-03.

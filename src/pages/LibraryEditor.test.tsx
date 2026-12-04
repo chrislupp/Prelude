@@ -402,3 +402,15 @@ describe("LibraryEditor", () => {
     });
   });
 });
+
+// Opened from Home there is no diagram to show: the This Diagram tab is not
+// offered and the way out leads Home.
+describe("LibraryEditor from Home", () => {
+  it("offers only the saved halves and leads back Home", async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId("library-tab-types")).toBeInTheDocument());
+    expect(screen.queryByTestId("library-tab-diagram")).toBeNull();
+    expect(screen.getByTestId("library-tab-types")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Back to Home")).toBeInTheDocument();
+  });
+});
