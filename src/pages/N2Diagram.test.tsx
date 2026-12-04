@@ -411,7 +411,7 @@ describe("N2Diagram", () => {
       });
 
       // No modal: the type already answered everything the form would ask.
-      expect(screen.queryByTestId("add-element-backdrop")).toBeNull();
+      expect(screen.queryByTestId("element-inspector")).toBeNull();
       expect(screen.queryByTestId("add-element-menu")).toBeNull();
 
       const slug = slugOf(builtin.name);
@@ -474,7 +474,7 @@ describe("N2Diagram", () => {
         await userEvent.click(screen.getByTestId("add-custom-element"));
       });
 
-      expect(screen.getByTestId("add-element-backdrop")).toBeInTheDocument();
+      expect(screen.getByTestId("element-inspector")).toBeInTheDocument();
       expect(probe()).toBe("|");
     });
   });
@@ -1572,6 +1572,33 @@ describe("modifier click as multi-select", () => {
 
   const selected = (container: HTMLElement) => container.querySelectorAll(".select-highlight").length;
 
+  // The inspector is docked beside the canvas and blocks nothing, so another
+  // element can be clicked mid-edit. It moves there freely when nothing is
+  // unsaved, and asks first when something is.
+  it("moves the inspector to another element, asking first when there are unsaved edits", async () => {
+    const container = await renderTwoElements();
+    const handles = () => container.querySelectorAll<SVGRectElement>(".edit-click-handle");
+    const click = async (i: number) => {
+      await act(async () => {
+        handles()[i].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+    };
+    const inspector = () => screen.getByTestId("element-inspector");
+
+    await click(0);
+    expect(within(inspector()).getByDisplayValue("A")).toBeInTheDocument();
+    await click(1);
+    expect(within(inspector()).getByDisplayValue("B")).toBeInTheDocument();
+    expect(screen.queryByTestId("discard-element-edits-backdrop")).toBeNull();
+
+    await userEvent.type(within(inspector()).getByDisplayValue("B"), "2");
+    await click(0);
+    expect(screen.getByTestId("discard-element-edits-backdrop")).toBeInTheDocument();
+    expect(within(inspector()).getByDisplayValue("B2")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("confirm-discard-element-edits-btn"));
+    expect(within(inspector()).getByDisplayValue("A")).toBeInTheDocument();
+  });
+
   it("selects on Cmd+click", async () => {
     const container = await renderTwoElements();
     await clickHandle(container, { metaKey: true });
@@ -1588,7 +1615,7 @@ describe("modifier click as multi-select", () => {
     const container = await renderTwoElements();
     await clickHandle(container, {});
     expect(selected(container)).toBe(0);
-    expect(screen.getByTestId("add-element-backdrop")).toBeInTheDocument();
+    expect(screen.getByTestId("element-inspector")).toBeInTheDocument();
     // The dialog dims the canvas rather than hiding it, and the element it is
     // editing keeps a ring so it can be found under it.
     expect(container.querySelectorAll(".edit-highlight")).toHaveLength(1);
@@ -1631,7 +1658,7 @@ describe("the element editor", () => {
     });
     expect(screen.getByText("Edit Element")).toBeInTheDocument();
     // The editor's Save, not the toolbar's
-    await userEvent.click(within(screen.getByTestId("add-element-backdrop")).getByRole("button", { name: "Save" }));
+    await userEvent.click(within(screen.getByTestId("element-inspector")).getByRole("button", { name: "Save" }));
     expect(screen.queryByText("Edit Element")).toBeNull();
     expect(screen.getByTestId("conns")).toHaveTextContent("1");
   });

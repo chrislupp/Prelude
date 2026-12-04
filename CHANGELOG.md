@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
+- Elements are edited in an inspector docked to the right edge instead of a dialog over the middle of the diagram. The diagram stays in view and usable: the element being edited keeps its ring and is slid clear of the panel when it would sit under it, clicking another element moves the inspector there (asking first if there are unsaved edits), and Escape or the close button puts the diagram back. Adding a custom element uses the same panel.
 - The element types a diagram defines are now the Library's **This Diagram** tab instead of a screen of their own. The toolbar's Types button and T open the Library on that tab, beside your saved Element Types and Groups, and Back to Diagram or Escape returns to the diagram; opened from Home, the Library shows only the saved halves.
 - ⇧0 returns the canvas to actual size and ⇧1 fits the diagram to the window — Shift+0 and Shift+1 on Windows and Linux. The view controls' reset button now reads "1:1" instead of a second house icon beside the toolbar's Home.
 - Opening the Problems panel slides the diagram clear of it when the panel would cover it, and closing it slides the diagram back unless you have moved the camera since.
@@ -58,7 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Section labels and small badges share one style in the interface's own type, instead of six sizes of spaced-out monospace, and Settings has a proper title.
 - The Types page no longer reports "No element types defined yet" beside a diagram full of elements: it says the diagram has no custom types and its elements use the built-in kinds. Both type screens say New Type.
 - Library cards for types without ports — every built-in optimizer — are compact, and built-ins carry a small lock instead of a Read-only pill on every card. Input variables are shown in neutral chips everywhere, and the element editor's group and linked-type colors follow the theme, so none of them wash out on the light theme.
-- Dialogs dim the canvas without blurring it, and the element being edited keeps a ring.
+- Dialogs dim the canvas without blurring it.
 - Under the Mauve, Grove, Ocean, Ember, and Iris themes, the dark diagram's element plates, data bands, coupling points, and process lines take the theme's own grays instead of Prelude's blue-gray.
 - Settings separates its sidebar from its content, and the Diagram Style preview lines up with the controls under it.
 - Export's centering controls are labeled Horizontally and Vertically.

@@ -96,12 +96,30 @@ describe("AddElementModal", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("calls onClose on backdrop click", async () => {
+  // Docked beside the canvas rather than over it: nothing behind it is
+  // blocked, and a click elsewhere does not throw the edits away.
+  it("is a docked panel that a click outside leaves open", async () => {
     const onClose = vi.fn();
     renderModal({ onClose });
+    const panel = screen.getByTestId("element-inspector");
+    expect(panel).toHaveAttribute("aria-modal", "false");
+    await userEvent.click(document.body);
+    expect(onClose).not.toHaveBeenCalled();
+  });
 
-    await userEvent.click(screen.getByTestId("add-element-backdrop"));
+  it("closes from its header's Close button", async () => {
+    const onClose = vi.fn();
+    renderModal({ onClose });
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("reports unsaved edits, and only once something changed", async () => {
+    const onDirtyChange = vi.fn();
+    renderModal({ mode: "edit", initialValues: { name: "Aero", id: "aero", type: "explicit" }, onDirtyChange });
+    expect(onDirtyChange).not.toHaveBeenLastCalledWith(true);
+    await userEvent.type(screen.getByDisplayValue("Aero"), "x");
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
   });
 
   it("calls onClose on Escape key", async () => {

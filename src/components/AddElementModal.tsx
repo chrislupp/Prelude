@@ -18,6 +18,10 @@ const ELEMENT_TYPES: { value: string; label: string }[] = [
 
 const IO_SUPPORTED_TYPES = new Set(["explicit", "implicit", "solver", "driver", "datablock"]);
 
+function snapshotOf(v: { name: string; id: string; type: string; inputs: string[]; outputs: string[]; parentId: string }): string {
+  return JSON.stringify([v.name, v.id, v.type, v.inputs, v.outputs, v.parentId]);
+}
+
 function uniqueId(base: string, existing: string[]): string {
   if (!existing.includes(base)) return base;
   let n = 2;
@@ -56,9 +60,22 @@ interface AddElementModalProps {
     onAdd: (elementId: string) => void;
     onRemove: (elementId: string) => void;
   };
+  /**
+   * Told whether the fields differ from what the panel opened with, so the
+   * editor can ask before another element's click replaces unsaved edits.
+   */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
-export default function AddElementModal({ open, onClose, onSubmit, mode = "add", initialValues, existingIds = [], templates = [], onUnlink, containers = [], defaultParentId, memberEditing }: AddElementModalProps) {
+/**
+ * The element inspector: adds an element, or edits the one clicked on the
+ * canvas. It is docked to the right edge rather than centered over the
+ * diagram, because the element being edited — its row, its column, its
+ * couplings — is the thing worth looking at while editing it, and a centered
+ * dialog covered it. Nothing behind it is blocked: clicking another element
+ * moves the inspector to it.
+ */
+export default function AddElementModal({ open, onClose, onSubmit, mode = "add", initialValues, existingIds = [], templates = [], onUnlink, containers = [], defaultParentId, memberEditing, onDirtyChange }: AddElementModalProps) {
   const [name, setName] = useState("");
   const [id, setId] = useState("");
   const [type, setType] = useState<string>("explicit");
@@ -71,6 +88,10 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
   const [parentId, setParentId] = useState<string>("");
   const [memberToAdd, setMemberToAdd] = useState("");
   const nameInputRef = useRef<HTMLInputElement>(null);
+  // What the fields held when the panel opened, for the dirty check. Set by
+  // the reset below from the same values it writes, so it can never capture
+  // the previous element's fields mid-switch.
+  const baseline = useRef("");
 
   const supportsIO = IO_SUPPORTED_TYPES.has(type);
 
@@ -83,14 +104,23 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
   useEffect(() => {
     if (open) {
       if (mode === "edit" && initialValues) {
-        setName(initialValues.name);
-        setId(initialValues.id);
-        setType(initialValues.type);
+        const start = {
+          name: initialValues.name,
+          id: initialValues.id,
+          type: initialValues.type,
+          inputs: initialValues.inputs ? [...initialValues.inputs] : [],
+          outputs: initialValues.outputs ? [...initialValues.outputs] : [],
+          parentId: initialValues.parentId ?? "",
+        };
+        setName(start.name);
+        setId(start.id);
+        setType(start.type);
         setIdManuallyEdited(true);
-        setInputs(initialValues.inputs ? [...initialValues.inputs] : []);
-        setOutputs(initialValues.outputs ? [...initialValues.outputs] : []);
+        setInputs(start.inputs);
+        setOutputs(start.outputs);
         setIsLinked(!!initialValues.templateId);
-        setParentId(initialValues.parentId ?? "");
+        setParentId(start.parentId);
+        baseline.current = snapshotOf(start);
       } else {
         setName("");
         setId("");
@@ -100,6 +130,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         setOutputs([]);
         setIsLinked(false);
         setParentId(defaultParentId ?? "");
+        baseline.current = snapshotOf({ name: "", id: "", type: "explicit", inputs: [], outputs: [], parentId: defaultParentId ?? "" });
       }
       setInputText("");
       setOutputText("");
@@ -107,6 +138,25 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
       requestAnimationFrame(() => nameInputRef.current?.focus());
     }
   }, [open, mode, initialValues, defaultParentId]);
+
+  const snapshot = snapshotOf({ name, id, type, inputs, outputs, parentId });
+  const dirty = open && baseline.current !== "" && snapshot !== baseline.current;
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  // Escape closes the panel wherever focus is — it no longer traps focus, so
+  // a key pressed on the canvas has to reach it too. Inside a field the
+  // panel's own handler gets it first.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
 
   const handleTypeChange = (newType: string) => {
     setType(newType);
@@ -165,6 +215,8 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
+      // Handled here; the document listener sees it as already handled.
+      e.preventDefault();
       onClose();
     } else if (e.key === "Enter" && canSubmit) {
       handleSubmit();
@@ -177,19 +229,30 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
     : null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-      onClick={onClose}
+    <aside
+      role="dialog"
+      aria-modal="false"
+      aria-label={isEdit ? "Edit element" : "Add element"}
       onKeyDown={handleKeyDown}
-      data-testid="add-element-backdrop"
+      data-testid="element-inspector"
+      className="safe-t safe-b safe-r fixed bottom-0 right-0 top-0 z-40 flex"
     >
-      <div
-        className="w-96 rounded-xl border border-chrome-700 bg-chrome-900 p-6 shadow-2xl shadow-black/50"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 className="mb-4 text-lg font-semibold text-chrome-100">
-          {isEdit ? "Edit Element" : "Add Element"}
-        </h2>
+      <div className="m-4 flex w-80 flex-col overflow-hidden rounded-xl border border-chrome-700 bg-chrome-900 shadow-float">
+        <div className="flex shrink-0 items-center justify-between border-b border-chrome-700 px-5 py-3">
+          <h2 className="text-sm font-semibold text-chrome-100">{isEdit ? "Edit Element" : "Add Element"}</h2>
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            title={`${isEdit ? "Close without saving" : "Close without adding"} (${formatKey("escape")})`}
+            className="rounded-md p-1 text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
 
         {/* Linked template banner (edit mode) */}
         {isEdit && isLinked && linkedTemplateName && (
@@ -494,7 +557,8 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           </>
         )}
 
-        <div className="touch-roomy flex justify-end gap-2">
+        </div>
+        <div className="touch-roomy flex shrink-0 justify-end gap-2 border-t border-chrome-700 px-5 py-3">
           <button
             onClick={onClose}
             title={`${isEdit ? "Close without saving" : "Close without adding"} (${formatKey("escape")})`}
@@ -518,6 +582,6 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           </button>
         </div>
       </div>
-    </div>
+    </aside>
   );
 }

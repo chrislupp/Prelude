@@ -9,7 +9,7 @@ can be picked up again later.
 Work order agreed: **(a) color system → (b) diagram canvas & controls → (c)
 rest of the app.**
 
-Progress: **(a), (b), and (c) landed** on `feature/design-review` — see the Status column. Open: the docked-inspector half of F40;
+Progress: **(a), (b), and (c) landed** on `feature/design-review` — see the Status column. Every finding is now done, deferred with a reason, or decided.
 
 Decisions (2026-12-03):
 - Dark mode keeps the paper's hierarchy (quiet bands, strong process lines).
@@ -136,7 +136,7 @@ belongs in the library rather than the app.
 | F37 | P2 | `TypeEditor.tsx` vs `LibraryEditor.tsx` | Two type managers: "Add Type" vs "New Type", "Back to Diagram" vs "Back to Home". | One Library with a "This diagram \| Library" scope toggle; one label "New Type". **Decision pending** (product change). | done — Types is the Library's "This Diagram" tab, opened from the toolbar (T) with Back to Diagram; /types redirects there |
 | F38 | P2 | Types page | "IN THIS DIAGRAM 0 · No element types defined yet" beside 9 typed elements. | List kinds in use, or "No custom types — elements use the built-in kinds." | done |
 | F39 | P2 | Library | 104px cards with empty "IN — / OUT —"; READ-ONLY badge ×7. | 44px rows, name + kind badge, hide empty I/O, one "Built-in · read-only" header. | done — port-less cards drop to 56px; lock icon replaces the pill; input chips neutral, off-token hues removed app-wide |
-| F40 | P2 | Element editor modal | Centered modal blurs the canvas, hiding the element being edited; I/O chip hues off-token. | No blur, 40% dim, keep the element highlighted — or a docked 320px inspector. | partly — no blur, 40% dim, element keeps a ring; a docked inspector (dialog no longer covering the element) is not done |
+| F40 | P2 | Element editor modal | Centered modal blurs the canvas, hiding the element being edited; I/O chip hues off-token. | No blur, 40% dim, keep the element highlighted — or a docked 320px inspector. | done — element inspector docked on the right; canvas stays live, the camera slides the edited element clear, and switching elements asks before dropping unsaved edits |
 | F41 | P2 | Settings › Diagram Style | Preview card at ~312px vs STYLE/COLORS at ~376px; "Save as template..." with three dots and a one-off button. | Same padding; "Save as Template…" with the standard secondary button. | done |
 | F42 | P3 | `Settings.tsx:93` | Sidebar and main both chrome-900 (white on white in light), unlike Home. | Main area chrome-950. | done |
 | F43 | P2 | Export panel | Opens bottom-right far from its rail button, covers Atmosphere; Align uses unlabeled glyphs. | Flyout beside the rail like Problems/Views; labeled segmented "Left \| Center". | partly — centering labeled in words; panel kept bottom-right, clear of the centered page and the Problems/Views strip |

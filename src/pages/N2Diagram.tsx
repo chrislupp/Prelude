@@ -13,6 +13,7 @@ import type { ExportFormat } from "../components/ExportControls";
 import AddElementModal from "../components/AddElementModal";
 import type { ElementValues } from "../components/AddElementModal";
 import AddElementMenu from "../components/AddElementMenu";
+import ConfirmDialog from "../components/ConfirmDialog";
 import type { N2Template } from "mdo-n2";
 import ConnectionPopover, { isDriverLike } from "../components/ConnectionPopover";
 import type { PopoverPlacement } from "../components/ConnectionPopover";
@@ -248,6 +249,19 @@ export default function N2Diagram() {
   const dataRef = useRef<N2Data>(new N2Data());
   const [editingElement, setEditingElement] = useState<{ id: string; values: ElementValues } | null>(null);
   const editingElementId = editingElement?.id ?? null;
+  // The inspector does not block the canvas, so another element can be clicked
+  // while it holds unsaved edits; that click waits here for a decision.
+  const editorDirtyRef = useRef(false);
+  const [pendingEdit, setPendingEdit] = useState<{ id: string; values: ElementValues } | null>(null);
+  const editingElementIdRef = useRef<string | null>(null);
+  editingElementIdRef.current = editingElementId;
+  const requestEdit = (next: { id: string; values: ElementValues }) => {
+    if (editingElementIdRef.current === next.id) return;
+    if (editingElementIdRef.current !== null && editorDirtyRef.current) setPendingEdit(next);
+    else setEditingElement(next);
+  };
+  const requestEditRef = useRef(requestEdit);
+  requestEditRef.current = requestEdit;
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string; count: number; x: number; y: number } | null>(null);
   const [savingGroup, setSavingGroup] = useState<GroupSnapshot | null>(null);
@@ -560,6 +574,35 @@ export default function N2Diagram() {
     panelShiftRef.current = { dx: overlap, after };
     d3.select(svg).transition().duration(700).ease(appleEase).call(zb.transform, after);
   }, [problemsOpen]);
+
+  // The inspector docks on the right; when the element it edits would sit
+  // under it, the camera slides left just far enough to keep it in view, and
+  // slides back on close unless the camera has moved since.
+  const inspectorShiftRef = useRef<{ dx: number; after: d3.ZoomTransform } | null>(null);
+  useEffect(() => {
+    const svg = svgRef.current;
+    const zb = zoomBehaviorRef.current;
+    if (!svg || !zb) return;
+    if (!editingElementId) {
+      const shift = inspectorShiftRef.current;
+      inspectorShiftRef.current = null;
+      const now = d3.zoomTransform(svg);
+      if (shift && now.x === shift.after.x && now.y === shift.after.y && now.k === shift.after.k) {
+        d3.select(svg).transition().duration(700).ease(appleEase).call(zb.translateBy, shift.dx / now.k, 0);
+      }
+      return;
+    }
+    const box = svg.querySelector<SVGRectElement>(`g.element-group > rect#${CSS.escape(editingElementId)}`)?.getBoundingClientRect();
+    if (!box || box.width === 0) return;
+    // m-4 margin + w-80 panel + a 24px breath
+    const panelLeft = window.innerWidth - 16 - 320 - 24;
+    const overlap = box.right - panelLeft;
+    if (overlap <= 0) return;
+    const before = d3.zoomTransform(svg);
+    const after = before.translate(-overlap / before.k, 0);
+    inspectorShiftRef.current = { dx: overlap + (inspectorShiftRef.current?.dx ?? 0), after };
+    d3.select(svg).transition().duration(700).ease(appleEase).call(zb.transform, after);
+  }, [editingElementId]);
 
   /** Left edge of the canvas area the panel leaves uncovered, in svg pixels. */
   const panelInset = (): number => {
@@ -1192,7 +1235,7 @@ export default function N2Diagram() {
             toggleSelection(elem.id);
             return;
           }
-          setEditingElement({
+          requestEditRef.current({
             id: elem.id,
             values: { name: elem.name, id: elem.id, type: elem.type, inputs: [...elem.inputs], outputs: [...elem.outputs], templateId: elem.templateId, parentId },
           });
@@ -2868,6 +2911,9 @@ export default function N2Diagram() {
         open={editingElement !== null}
         onClose={() => setEditingElement(null)}
         onSubmit={handleEditElement}
+        onDirtyChange={(dirty) => {
+          editorDirtyRef.current = dirty;
+        }}
         mode="edit"
         initialValues={editingElement?.values}
         existingIds={allIds}
@@ -2876,6 +2922,21 @@ export default function N2Diagram() {
         containers={editContainerOptions}
         memberEditing={memberEditing}
       />
+      {pendingEdit && (
+        <ConfirmDialog
+          title="Discard changes?"
+          message={`${editingElement?.values.name ?? "This element"} has edits that have not been saved. Opening ${pendingEdit.values.name} loses them.`}
+          confirmLabel="Discard"
+          onCancel={() => setPendingEdit(null)}
+          onConfirm={() => {
+            editorDirtyRef.current = false;
+            setEditingElement(pendingEdit);
+            setPendingEdit(null);
+          }}
+          backdropTestId="discard-element-edits-backdrop"
+          confirmTestId="confirm-discard-element-edits-btn"
+        />
+      )}
       <ConnectionPopover
         open={connCell !== null}
         onClose={closeConnCell}
