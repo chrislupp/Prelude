@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
-- The macOS release build runs on GitHub's `macos-15` runner. The `macos-14` image it asked for is no longer offered, so the 0.7.0 release stopped with its tag pushed and no macOS build; the Windows and Linux builds had finished.
+- The macOS release build runs on GitHub's `macos-latest` runner instead of a pinned version. The `macos-14` image it asked for is no longer offered, so the 0.7.0 release stopped with its tag pushed and no macOS build; the Windows and Linux builds had finished.
 
 ## [0.7.0] - 2026-12-04
 
