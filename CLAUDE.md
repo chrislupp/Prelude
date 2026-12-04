@@ -498,7 +498,10 @@ the corresponding release and comparison links at the end of the file.
   `gh workflow run release.yml --ref develop -f version=<tag> -f prerelease=false`.
   Dispatch from `develop` when the fix is to a workflow file: a dispatched run
   takes its workflow files from the ref it is dispatched on, while every build
-  still checks out the tag.
+  still checks out the tag. A rebuild uses the tag's lockfile, so its
+  electron-builder can predate a change in the runner's macOS: 0.7.0 pins
+  26.15.3, which cannot sign on macOS 26 and was rebuilt on `macos-15` from a
+  short-lived branch that changed only `runs-on` in `release-build.yml`.
 - Required repository configuration: labels listed above; `Release builds
   verified` as a required status check in `main`'s ruleset; `RELEASE_TOKEN`
   (a PAT able to push, tag, create releases, and open pull requests);
