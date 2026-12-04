@@ -452,6 +452,17 @@ For a question that must be answered before going on: save where, confirm a loss
 ### Tooltips
 Drawn by one layer for the whole app from each control's `title`: a small plate (6px radius, 4px by 8px, 12px at weight 500, the float shadow). It appears 350ms after a pointer rests and at once on keyboard focus, fades in over 120ms, sits below the control or to the right of a vertical strip or column (the toolbar, Home's navigation), and never appears for a finger.
 
+### Mark and wordmark
+The mark is a half note with its stem down. It is the p of prelude, and its open head is meant to recall the ring of the notation's coupling point. It is one flat color, the accent of the ground it sits on (#70b9ee on ink, #2672af on white), with no gradient, no shadow, and no second color. The head is an 84 by 60 ellipse turned 20 degrees with a steeper ellipse cut out of it, so its stroke swells and thins like a drawn note. The stem leaves the head where the head's left edge is vertical, so the outline runs from one into the other without a corner, and it ends in a square cut.
+
+The note has two cuts. `assets/brand/mark.svg` is the icon cut, heavier so that it holds at 16px. The note inside `assets/brand/type.svg` is the text cut: its stem is the stem of the r and the l, and its head is thinned to the lettering's weight.
+
+- **App icon:** a flat tile in the plate color (ink #0e1826, or white), the mark at two thirds of its edge, and a hairline around a rounded tile so that a white tile holds on a white page and an ink one on a dark Dock. The note's weight is in its head, so it is set 10.6 units right and 6 down of centre on the 300-unit tile; centred on its bounding box it hangs left and high. Each raster size then moves it by under half a pixel so the stem's left edge falls on a pixel boundary. The light tile is what is installed; Settings can switch to the dark one.
+- **Wordmark:** "prelude" in lowercase, Mona Sans at 112% width and weight 560, with the note standing in for the p and its head at the x-height. On ink the lettering is primary text and the note the accent (`assets/prelude_wordmark.svg`); on paper both take the light appearance's values (`assets/prelude_wordmark_light.svg`). It heads the README, the social card, and the website's menu bar. Where it is centred in a space, it is set a quarter of the stem's drop below the middle of its box, so the lettering and not the stem sits near the centre line.
+- **Launch screen and favicon:** the mark alone.
+
+`bun run brand` regenerates every icon, favicon, launch image, and banner from those two masters.
+
 ### Spy glyph (signature)
 A model's coupling matrix as a mark: an n by n grid of square cells with the diagonal in `chrome-500`, feed-forward couplings above the diagonal in `chrome-100`, and feedback below it in `accent-500`. Feedback is what an engineer looks for first, so it is the part in color. The gap between cells closes as the matrix grows (18% of a cell up to 8 elements, 12% up to 16, 4% beyond, where cells also lose their rounding and snap to pixel edges), so a large model reads as a texture and not as a gray square. It is drawn wherever a model is named: at 30px on a tile, at 22px in the document chip. It is decorative beside a name and hidden from assistive technology. Never caption it with its size as "n × n": a count of elements says nothing about an N2 diagram.
 
@@ -470,6 +481,8 @@ State only. Color transitions on hover and press. Home fades in over 150ms, all 
 
 **The Rows Not Cards Rule.** A list of like things is a table: one line each between hairlines, columns that can be read across and compared. Nothing in a list gets a border, a radius, or a shadow of its own, and a value is not put in a pill to make it look like data. Corners belong to controls and to plates that float. A tile is kept for the one place a picture is the content, a diagram on Home.
 
+**The Note Is The P Rule.** The wordmark's p is the mark. Where the name is spelled out, use the wordmark; where there is room for one glyph, use the mark alone. Never set the mark beside the wordmark or beside the typed name, because that says p twice. Nothing is written under the wordmark: the name is enough.
+
 **The Matrix Is The Mark Rule.** Wherever the app names a model, the spy glyph goes beside the name, with the same three roles: diagonal muted, feed-forward in ink, feedback in the accent. Do not recolor it, and do not use it as ornament where no model is being named.
 
 ## Do's and Don'ts
@@ -484,6 +497,7 @@ State only. Color transitions on hover and press. Home fades in over 150ms, all 
 - **Do** set variables, ids, paths, and counts in Geist Mono, and everything else in Mona Sans.
 - **Do** format every shortcut with `src/utils/shortcuts.ts`, and give every button a `title` that names what it does and its shortcut.
 - **Do** put the spy glyph beside a model's name wherever a model is named.
+- **Do** change the mark or the wordmark in `assets/brand/` and regenerate with `bun run brand`; never edit a generated icon.
 - **Do** list like things as a ruled table with an inspector beside it, and write a row's values out as text.
 - **Do** keep text and controls at WCAG AA in both appearances and every palette, and keep the keyboard focus ring visible.
 - **Do** gate hover styling on the pointer in use (`html[data-pointer]`, set from the pointer events), and grow free-standing controls to 44px under a coarse pointer.
@@ -500,6 +514,7 @@ State only. Color transitions on hover and press. Home fades in over 150ms, all 
 - **Don't** draw a list as a stack of bordered, rounded cards, or wrap a value in a pill inside a table or an inspector's list.
 - **Don't** write ⌘, Ctrl, or a named key into a label by hand.
 - **Don't** swap Pan's filled arrow for a hand.
+- **Don't** set the mark beside the wordmark, write a tagline under it, or give the mark a gradient, a shadow, or a second color.
 - **Don't** put instructional hint text in an editor bar, or draw a bar that has nothing to act on.
 - **Don't** reveal a control to a finger from a hover or from the mouse events a tap leaves behind, and don't decide which input is in use from a media query.
 - **Don't** wrap the toolbar or an action bar onto a second row or column, and don't print a shortcut on a bar before a hardware keyboard has been used.

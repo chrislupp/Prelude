@@ -66,7 +66,7 @@ const config: Config = {
       respectPrefersColorScheme: false,
     },
     navbar: {
-      title: "prelude",
+      // No title beside it: the logo is the wordmark, whose p is the mark.
       logo: { alt: "Prelude", src: "img/logo.svg" },
       items: [
         { type: "docSidebar", sidebarId: "docs", position: "right", label: "Docs" },
