@@ -158,7 +158,12 @@ jobs:
   build-macos:
     name: Build signed and notarized macOS DMG
     needs: prepare-release
-    runs-on: macos-14
+    # A pinned image, not macos-latest, so a new macOS never arrives
+    # unannounced in a signing and notarization build. GitHub retires these:
+    # macos-14 stopped being offered in 2026 and the job was cancelled before
+    # its first step, after the release tag had already been pushed. When this
+    # label is retired, move to the next one GitHub lists.
+    runs-on: macos-15
     steps:
       - name: Check out Prelude release
         uses: actions/checkout@v6
