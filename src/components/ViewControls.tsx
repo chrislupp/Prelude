@@ -32,7 +32,7 @@ interface ViewControlsProps {
 
 const iconBtn = "rounded-md p-1 text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100";
 // 32px targets around 18px icons, the rail's proportions at the pill's size
-const pillBtn = "rounded-lg p-[7px] text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100";
+const pillBtn = "rounded-md p-[7px] text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100 active:bg-chrome-700";
 
 /**
  * Freeform-style horizontal view-controls pill in the bottom-left corner,
@@ -98,7 +98,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
       {/* left-14 keeps the flyout clear of the vertical toolbar column */}
       {open && (
         <div
-          className="flyout-in absolute bottom-full left-14 mb-2 w-64 origin-bottom-left rounded-xl border border-chrome-700 bg-chrome-900 shadow-float "
+          className="flyout-in absolute bottom-full left-14 mb-2 w-64 origin-bottom-left rounded-xl bg-chrome-900 shadow-float"
           data-testid="views-panel"
         >
           <div className="flex items-center justify-between px-3 py-2.5">
@@ -210,7 +210,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
           </div>
         </div>
       )}
-      <div className="touch-roomy flex items-center gap-0.5 rounded-xl border border-chrome-700 bg-chrome-900 p-1 shadow-float ">
+      <div className="touch-roomy flex items-center gap-0.5 rounded-xl bg-chrome-900 p-1 shadow-float">
         <button
           aria-label="Zoom out"
           title={`Zoom out (${formatShiftKey("minus")})`}
@@ -278,7 +278,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
           onClick={() => setOpen((o) => !o)}
           aria-label="Views"
           title="Saved views"
-          className={open ? "rounded-lg p-[7px] bg-accent-500/20 text-accent-400 transition-colors" : pillBtn}
+          className={open ? "rounded-md p-[7px] bg-accent-500/15 text-accent-400 transition-colors" : pillBtn}
           data-testid="views-pill"
         >
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">

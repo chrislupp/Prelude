@@ -27,15 +27,20 @@ interface ToolbarProps {
   rootRef?: Ref<HTMLDivElement>;
 }
 
-const btn = "rounded-lg p-2 text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100";
-const btnActive = "rounded-lg p-2 bg-accent-500/20 text-accent-400 transition-colors";
+const btn = "rounded-md p-2 text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100 active:bg-chrome-700";
+// The current tool is a solid key on the ink plate, not a tint: it has to be
+// findable from across a room on a projector.
+const btnActive = "rounded-md p-2 bg-accent-solid text-accent-ink transition-colors";
+// An open panel's toggle is tinted, not solid: the solid key means one thing,
+// the current tool, and two of them would say there are two.
+const btnOpen = "rounded-md p-2 bg-accent-500/15 text-accent-400 transition-colors";
 
 export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirty = false, onHome, onUndo, onRedo, canUndo = false, canRedo = false, onSettings, onProblems, problemsOpen = false, problemCounts, rootRef }: ToolbarProps) {
   const errorCount = problemCounts?.error ?? 0;
   const badgeCount = errorCount + (problemCounts?.warning ?? 0);
   const navigate = useNavigate();
   return (
-    <div ref={rootRef} data-tooltip-side="right" className="touch-roomy safe-l absolute left-4 top-1/2 flex -translate-y-1/2 flex-col gap-1 rounded-xl border border-chrome-700 bg-chrome-900 p-1.5 shadow-float">
+    <div ref={rootRef} data-tooltip-side="right" className="touch-roomy safe-l absolute left-4 top-1/2 flex -translate-y-1/2 flex-col gap-0.5 rounded-xl bg-chrome-900 p-1 shadow-float">
       <button
         onClick={() => (onHome ? onHome() : navigate("/"))}
         aria-label="Home"
@@ -60,7 +65,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
           <rect x="14" y="14" width="7" height="7" />
         </svg>
       </button>
-      <hr className="mx-2 border-chrome-700" />
+      <hr className="mx-1.5 my-1 border-chrome-700" />
       <button
         aria-label="Pan"
         title="Pan (V)"
@@ -112,7 +117,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
           <path d="M16 15l3 3-3 3" />
         </svg>
       </button>
-      <hr className="mx-2 border-chrome-700" />
+      <hr className="mx-1.5 my-1 border-chrome-700" />
       <button
         aria-label="Undo"
         title={`Undo (${formatActionShortcut("z")})`}
@@ -167,7 +172,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
           <line x1="12" y1="15" x2="12" y2="3" />
         </svg>
       </button>
-      <hr className="mx-2 border-chrome-700" />
+      <hr className="mx-1.5 my-1 border-chrome-700" />
       {onProblems && (
         <button
           aria-label="Problems"
@@ -175,7 +180,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
           aria-keyshortcuts={ariaKeyShortcut("m", { shift: true })}
           title={`Problems (${formatActionShortcut("m", { shift: true })})`}
           onClick={onProblems}
-          className={`relative ${problemsOpen ? btnActive : btn}`}
+          className={`relative ${problemsOpen ? btnOpen : btn}`}
         >
           {badgeCount > 0 && (
             // Colored by the worst thing counted, like the dirty dot on Save

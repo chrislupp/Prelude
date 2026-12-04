@@ -6,6 +6,9 @@ import { useTheme } from "../context/ThemeContext";
 import { useDiagramStyle } from "../context/DiagramStyleContext";
 import { diagramFileLabel, peekDiagramFile } from "../utils/diagramFile";
 import { renderDiagramPreview, previewDataUrl } from "../utils/diagramPreview";
+import { spyMatrixFromContent } from "../utils/spyMatrix";
+import type { SpyMatrix } from "../utils/spyMatrix";
+import SpyGlyph from "./SpyGlyph";
 
 /**
  * Where a preview stands. `missing` and `empty` are kept apart because they
@@ -112,6 +115,17 @@ export default function RecentFiles({ paths, onOpen, onDelete, deleteTitle, dele
     return out;
   }, [paths, contents, styleInput, theme, tokens]);
 
+  // The coupling matrix depends on the file alone, not on the theme or the
+  // diagram style, so it is worked out apart from the previews.
+  const matrices = useMemo(() => {
+    const out: Record<string, SpyMatrix | null> = {};
+    for (const path of paths) {
+      const content = contents[path];
+      out[path] = content ? spyMatrixFromContent(content) : null;
+    }
+    return out;
+  }, [paths, contents]);
+
   if (paths.length === 0) return null;
 
   return (
@@ -124,6 +138,8 @@ export default function RecentFiles({ paths, onOpen, onDelete, deleteTitle, dele
         {paths.map((path) => {
           const { name, location } = diagramFileLabel(path);
           const preview = previews[path] ?? { status: "loading" as const };
+          const matrix = matrices[path];
+          const feedback = matrix ? matrix.cells.filter(([row, col]) => row > col).length : 0;
           return (
             <li
               key={path}
@@ -137,7 +153,7 @@ export default function RecentFiles({ paths, onOpen, onDelete, deleteTitle, dele
               <button
                 onClick={() => onOpen(path)}
                 title={location ? `${name}\n${location}` : name}
-                className="group flex w-full flex-col overflow-hidden rounded-xl border border-chrome-700 bg-chrome-900/60 text-left backdrop-blur transition hover:border-accent-500/60 hover:bg-chrome-800 active:scale-[0.98] active:border-accent-500/60"
+                className="group flex w-full flex-col overflow-hidden rounded-xl border border-chrome-700 bg-chrome-900 text-left transition-colors hover:border-accent-500 active:border-accent-500"
               >
                 <span
                   className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden border-b border-chrome-800 group-hover:border-accent-500/30"
@@ -178,12 +194,22 @@ export default function RecentFiles({ paths, onOpen, onDelete, deleteTitle, dele
                     </span>
                   )}
                 </span>
-                <span className="flex min-w-0 flex-col gap-0.5 px-3 py-2.5">
-                  <span className="truncate text-xs font-medium text-chrome-200 group-hover:text-chrome-100">
-                    {name}
-                  </span>
-                  <span className="truncate font-mono text-[10px] text-chrome-400 group-hover:text-chrome-300">
-                    {shortLocation(location) || " "}
+                {/* The model's coupling matrix beside its name: the structure
+                    is recognisable before the filename is read, and the same
+                    glyph names the model in the editor. */}
+                <span className="flex min-w-0 items-center gap-3 px-3.5 py-3">
+                  {matrix && <SpyGlyph matrix={matrix} size={30} />}
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="truncate text-sm font-semibold text-chrome-100">{name}</span>
+                    {matrix && (
+                      <span className="truncate font-mono text-[11px] text-chrome-300" data-testid="recent-size">
+                        {matrix.n} × {matrix.n}
+                        {feedback > 0 ? ` · ${feedback} feedback` : ""}
+                      </span>
+                    )}
+                    <span className="truncate font-mono text-[11px] text-chrome-400">
+                      {shortLocation(location) || " "}
+                    </span>
                   </span>
                 </span>
               </button>
@@ -195,7 +221,7 @@ export default function RecentFiles({ paths, onOpen, onDelete, deleteTitle, dele
                   onClick={() => onDelete(path)}
                   title={deleteTitle ? deleteTitle(name) : `Delete “${name}”`}
                   aria-label={`Delete ${name}`}
-                  className="touch-roomy absolute right-2 top-2 flex items-center justify-center rounded-md border border-chrome-700 bg-chrome-900/90 p-1.5 text-chrome-300 opacity-0 backdrop-blur transition hover:border-error-500/60 hover:text-error-400 focus-visible:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:opacity-100"
+                  className="touch-roomy absolute right-2 top-2 flex items-center justify-center rounded-md border border-chrome-700 bg-chrome-900 p-1.5 text-chrome-300 opacity-0 transition hover:border-error-500/60 hover:text-error-400 focus-visible:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:opacity-100"
                   data-testid="recent-delete"
                 >
                   <svg

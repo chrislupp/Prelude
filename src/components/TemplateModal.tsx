@@ -70,10 +70,10 @@ export default function TemplateModal({
       data-testid="template-modal-backdrop"
     >
       <div
-        className="w-96 rounded-xl border border-chrome-700 bg-chrome-900 p-6 shadow-2xl shadow-black/50"
+        className="w-96 rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="mb-4 text-lg font-semibold text-chrome-100">
+        <h2 className="mb-4 title-display text-lg text-chrome-100">
           {isEdit ? "Edit Type" : "New Type"}
         </h2>
 

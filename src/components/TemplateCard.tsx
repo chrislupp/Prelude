@@ -148,7 +148,7 @@ export default function TemplateCard({
       data-template-id={template.id}
       data-new={isNew ? "true" : undefined}
       data-selected={selected ? "true" : undefined}
-      className={`mb-3 flex ${hasPorts ? "h-24" : "h-14"} overflow-hidden rounded-xl border bg-chrome-900 transition-colors ${border}`}
+      className={`${hasPorts ? "mb-3 h-24" : "mb-1.5 h-10"} flex overflow-hidden rounded-xl border bg-chrome-900 transition-colors ${border}`}
     >
       {arrow?.side === "left" && <ArrowRail arrow={arrow} />}
 
@@ -164,7 +164,7 @@ export default function TemplateCard({
         }`}
       >
         <div className="flex items-center gap-2">
-          <h3 className="min-w-0 flex-1 truncate font-medium text-chrome-100" data-testid="template-card-name">
+          <h3 className="min-w-0 flex-1 truncate text-sm font-semibold text-chrome-100" data-testid="template-card-name">
             {template.name}
           </h3>
           {instanceCount !== undefined && instanceCount > 0 && (
@@ -198,7 +198,7 @@ export default function TemplateCard({
             </span>
           )}
           <span
-            className="shrink-0 rounded bg-chrome-800 px-1.5 py-0.5 font-mono text-[10px] text-chrome-300"
+            className="shrink-0 rounded bg-chrome-800 px-1.5 py-0.5 label-badge text-chrome-300"
             data-testid="template-card-type"
           >
             {elementTypeLabel(template.type)}

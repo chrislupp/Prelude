@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
+- Prelude has a new look. The interface is set in Mona Sans — a little wide for titles, a little narrow for small labels — with Geist Mono kept for what is literally code: variables, ids, paths, and counts. Its surfaces are tinted with the navy the notation draws an explicit element in, rather than a neutral gray. Home's and Settings' navigation columns are ink navy in both appearances; everything on or beside the canvas — the toolbar, the view controls, bars, panels, tooltips, the inspector — is a crisp plate that follows the theme, white with a hairline in light and ink in dark. The current tool is a solid blue key, and an open panel's button is only tinted, so there is never a second "current" one. The diagram itself is unchanged.
+- Every model is known by its coupling matrix: a small n × n glyph of what feeds what, with feedback couplings below the diagonal in blue. It sits beside the model's name on Home's tiles, with its size and feedback count, and on a new chip at the top left of the editor that names the open diagram and shows when it has unsaved changes.
 - Elements are edited in an inspector docked to the right edge instead of a dialog over the middle of the diagram. The diagram stays in view and usable: the element being edited keeps its ring and is slid clear of the panel when it would sit under it, clicking another element moves the inspector there (asking first if there are unsaved edits), and Escape or the close button puts the diagram back. Adding a custom element uses the same panel.
 - The element types a diagram defines are now the Library's **This Diagram** tab instead of a screen of their own. The toolbar's Types button and T open the Library on that tab, beside your saved Element Types and Groups, and Back to Diagram or Escape returns to the diagram; opened from Home, the Library shows only the saved halves.
 - ⇧0 returns the canvas to actual size and ⇧1 fits the diagram to the window — Shift+0 and Shift+1 on Windows and Linux. The view controls' reset button now reads "1:1" instead of a second house icon beside the toolbar's Home.
@@ -89,6 +91,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- Added `PRODUCT.md` (who Prelude is for and what must not change) and `DESIGN.md` (the visual system as built: tokens, type, and its named rules), with the direction's brief under `.impeccable/`. Replaced IBM Plex with Mona Sans and Geist Mono (`@fontsource-variable`).
 - Updated `mdo-n2` to 0.2.0, which pads expanded groups and partitions (`dimensions.containerPadding`).
 - The Element Types and Keyboard Shortcuts pages describe the Library's This Diagram tab.
 - Added `docs/design-review.md`, the December 2026 design review: scores, findings with fixes, and a status column tracking each one.

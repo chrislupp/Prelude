@@ -28,7 +28,7 @@ export default function ConfirmDialog({
       data-testid={backdropTestId}
     >
       <div
-        className="w-80 rounded-xl border border-chrome-700 bg-chrome-900 p-6 shadow-2xl shadow-black/50"
+        className="w-80 rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="mb-2 font-semibold text-chrome-100">{title}</h3>

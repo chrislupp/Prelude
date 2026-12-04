@@ -45,7 +45,7 @@ export default function UpdatesPanel() {
             disabled={!supported}
             onChange={(e) => void updateSettings({ autoCheck: e.target.checked })}
             data-testid="update-auto-check"
-            className="h-3.5 w-3.5 shrink-0 accent-accent-500"
+            className="h-3.5 w-3.5 shrink-0 accent-accent-solid"
           />
           Automatically check for updates
         </label>
@@ -57,7 +57,7 @@ export default function UpdatesPanel() {
             disabled={!supported}
             onChange={(e) => void updateSettings({ allowPrerelease: e.target.checked })}
             data-testid="update-allow-prerelease"
-            className="h-3.5 w-3.5 shrink-0 accent-accent-500"
+            className="h-3.5 w-3.5 shrink-0 accent-accent-solid"
           />
           Include prerelease versions
         </label>

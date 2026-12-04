@@ -153,7 +153,7 @@ describe("palette", () => {
   });
 
   it("puts Prelude's blue under dark ink in dark mode and white ink in light mode", () => {
-    expect(PRELUDE_PALETTE.modes.dark.solid).toEqual({ fill: "#70b9ee", hover: "#83ccff", ink: "#0b0e14" });
+    expect(PRELUDE_PALETTE.modes.dark.solid).toEqual({ fill: "#70b9ee", hover: "#83ccff", ink: "#09111c" });
     expect(PRELUDE_PALETTE.modes.light.solid).toEqual({ fill: "#2672af", hover: "#0c609c", ink: "#ffffff" });
   });
 
@@ -234,17 +234,17 @@ describe("palette", () => {
 
   it("draws the light diagram on the panel white and the dark one on the page", () => {
     expect(canvasColor(PRELUDE_PALETTE.modes.light, "light")).toBe("#ffffff");
-    expect(canvasColor(PRELUDE_PALETTE.modes.dark, "dark")).toBe("#0b0e14");
+    expect(canvasColor(PRELUDE_PALETTE.modes.dark, "dark")).toBe("#09111c");
   });
 
   describe("paletteCssVariables", () => {
     it("names every variable the way Tailwind's @theme block does", () => {
       const variables = paletteCssVariables(PRELUDE_PALETTE.modes.dark);
-      expect(variables["--color-chrome-950"]).toBe("#0b0e14");
+      expect(variables["--color-chrome-950"]).toBe("#09111c");
       expect(variables["--color-accent-500"]).toBe("#70b9ee");
       expect(variables["--color-accent-solid"]).toBe("#70b9ee");
       expect(variables["--color-accent-solid-hover"]).toBe("#83ccff");
-      expect(variables["--color-accent-ink"]).toBe("#0b0e14");
+      expect(variables["--color-accent-ink"]).toBe("#09111c");
       // The three solid-accent roles ride along with the two ramps.
       expect(Object.keys(variables)).toHaveLength(CHROME_STEPS.length + ACCENT_STEPS.length + 3);
     });
@@ -262,6 +262,6 @@ describe("palette", () => {
 
   it("previews a palette as page, panel, accent", () => {
     const palette: Palette = PRELUDE_PALETTE;
-    expect(paletteSwatches(palette, "dark")).toEqual(["#0b0e14", "#1a2029", "#70b9ee"]);
+    expect(paletteSwatches(palette, "dark")).toEqual(["#09111c", "#152234", "#70b9ee"]);
   });
 });

@@ -94,12 +94,12 @@ export default function SaveDiagramModal({
         role="dialog"
         aria-modal="true"
         aria-label="Save Diagram"
-        className="w-96 max-w-[90vw] rounded-xl border border-chrome-700 bg-chrome-900 p-6 shadow-2xl shadow-black/50"
+        className="w-96 max-w-[90vw] rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="mb-4 text-lg font-semibold text-chrome-100">Save Diagram</h2>
+        <h2 className="mb-4 title-display text-lg text-chrome-100">Save Diagram</h2>
 
-        <label htmlFor="save-diagram-name" className="mb-1 block text-sm font-medium text-chrome-300">
+        <label htmlFor="save-diagram-name" className="mb-1.5 block label-section text-chrome-400">
           Name
         </label>
         <input

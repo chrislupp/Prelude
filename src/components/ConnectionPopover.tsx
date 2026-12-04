@@ -275,7 +275,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
   return (
     <div
       ref={popoverRef}
-      className="fixed z-50 w-[26rem] rounded-xl border border-chrome-700 bg-chrome-900 p-3 shadow-float "
+      className="fixed z-50 w-[26rem] rounded-xl bg-chrome-900 p-3 shadow-float"
       style={{ left: pos.x, top: pos.y }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {

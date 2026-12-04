@@ -258,11 +258,11 @@ export default function LibraryEditor() {
       return (
         <div data-testid="builtin-pane">
           <div className="mb-4 flex items-center gap-2">
-            <h3 className="min-w-0 flex-1 truncate text-lg font-semibold text-chrome-100">{tmpl.name}</h3>
+            <h3 className="min-w-0 flex-1 truncate title-display text-lg text-chrome-100">{tmpl.name}</h3>
             <span className="shrink-0 rounded-full border border-chrome-700 px-1.5 py-0.5 label-badge text-chrome-400">
               Read-only
             </span>
-            <span className="shrink-0 rounded bg-chrome-800 px-1.5 py-0.5 font-mono text-[10px] text-chrome-300">
+            <span className="shrink-0 rounded bg-chrome-800 px-1.5 py-0.5 label-badge text-chrome-300">
               {elementTypeLabel(tmpl.type)}
             </span>
           </div>
@@ -358,7 +358,7 @@ export default function LibraryEditor() {
     <div className="flex h-full flex-col bg-chrome-950">
       <div className="touch-roomy flex shrink-0 items-center justify-between border-b border-chrome-700 bg-chrome-900 px-6 py-4">
         <div className="flex items-center gap-4">
-          <h1 className="text-xl font-semibold text-chrome-100">Library</h1>
+          <h1 className="title-display text-xl text-chrome-100">Library</h1>
           <div role="tablist" aria-label="Library section" className="flex items-center gap-0.5 rounded-lg bg-chrome-950 p-0.5">
             {tabs.map((t) => (
               <button
@@ -382,8 +382,12 @@ export default function LibraryEditor() {
         <button
           onClick={() => guard(() => navigate(backTo))}
           title={`${cameFromDiagram ? "Return to the diagram" : "Return to Home"}${dirty && tab === "types" ? "" : ` (${formatKey("escape")})`}`}
-          className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
+          className="flex items-center gap-2 rounded-md px-3 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
         >
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="h-4 w-4">
+            <line x1="19" y1="12" x2="5" y2="12" />
+            <polyline points="12 19 5 12 12 5" />
+          </svg>
           {backLabel}
         </button>
       </div>

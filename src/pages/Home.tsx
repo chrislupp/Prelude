@@ -63,26 +63,18 @@ function RailAction({ label, hint, shortcutKey, primary, onClick, icon }: RailAc
       aria-label={label}
       title={`${label} (${formatActionShortcut(shortcutKey)})`}
       aria-keyshortcuts={ariaKeyShortcut(shortcutKey)}
-      className={`rise-in group flex items-center gap-3 rounded-lg border px-3 py-3 text-left transition ${
+      className={`rise-in group flex items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors ${
         primary
-          ? "border-accent-500/40 bg-accent-500/10 hover:border-accent-500/70 hover:bg-accent-500/20"
-          : "border-chrome-800 hover:border-chrome-600 hover:bg-chrome-800"
+          ? "bg-accent-solid text-accent-ink hover:bg-accent-solid-hover"
+          : "text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
       }`}
     >
-      <span
-        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition ${
-          primary
-            ? "bg-accent-500/25 text-accent-300 group-hover:bg-accent-500/35"
-            : "bg-chrome-800 text-chrome-300 group-hover:bg-chrome-700 group-hover:text-accent-400"
-        }`}
-      >
-        {icon}
-      </span>
+      {/* The icon sits on the row itself, on the same axis as Settings' gear
+          below; the one filled row is the page's primary action. */}
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center">{icon}</span>
       <span className="flex min-w-0 flex-col">
-        <span className="text-sm font-semibold text-chrome-100">{label}</span>
-        {/* On the accent tint the muted step drops to 4:1, so the primary row's
-            hint takes the secondary one. */}
-        <span className={`text-xs leading-snug ${primary ? "text-chrome-300" : "text-chrome-400"}`}>{hint}</span>
+        <span className={`text-sm font-semibold ${primary ? "text-accent-ink" : "text-chrome-100"}`}>{label}</span>
+        <span className={`text-xs leading-snug ${primary ? "text-accent-ink/75" : "text-chrome-400"}`}>{hint}</span>
       </span>
     </button>
   );
@@ -324,14 +316,14 @@ export default function Home() {
         />
       )}
 
-      <aside className="safe-pt safe-pb safe-pl shrink-0 overflow-y-auto border-b border-chrome-800 bg-chrome-900 md:w-72 md:border-b-0 md:border-r">
+      <aside className="ink safe-pt safe-pb safe-pl shrink-0 overflow-y-auto border-chrome-700 bg-chrome-900 md:w-64 md:border-r">
         {/* No wordmark at the head of the rail: the window title bar already
             carries the app's name, and repeating it here would spend the top of
             the screen saying what the screen is rather than what it offers. The
             padding matches the shelf's, so the first action lines up with the
             heading beside it. */}
-        <div className="touch-roomy flex h-full flex-col px-5 py-7 md:py-8">
-          <nav className="grid grid-cols-1 gap-2 sm:grid-cols-3 md:grid-cols-1">
+        <div className="touch-roomy flex h-full flex-col px-4 py-7 md:py-8">
+          <nav className="grid grid-cols-1 gap-1 sm:grid-cols-3 md:grid-cols-1">
             <RailAction
               label="New"
               hint="Start a blank diagram"
@@ -386,12 +378,12 @@ export default function Home() {
             aria-label="Settings"
             title={`Settings (${formatActionShortcut(",")})`}
             aria-keyshortcuts={ariaKeyShortcut(",")}
-            className="rise-in -mb-4 mt-8 flex w-full items-center gap-3 rounded-lg border border-transparent px-3 py-1.5 text-left text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100 md:mt-auto"
+            className="rise-in -mb-4 mt-8 flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100 md:mt-auto"
           >
             {/* Only as tall as the gear, but the full 32px wide the action rows
                 give their icon plates, which is what holds the column's icon
                 axis while keeping this row shorter than they are. */}
-            <span className="flex h-5 w-8 shrink-0 items-center justify-center">
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
                 <circle cx="12" cy="12" r="3" />
                 <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
@@ -406,11 +398,7 @@ export default function Home() {
         <div className="safe-pt safe-pb safe-pr h-full overflow-y-auto">
           <div className="px-6 py-7 md:px-8 md:py-8">
             <RecoveredDiagrams entries={recoveries} onRestore={handleRestore} onDiscard={handleDiscardRecovery} />
-            <p
-              className="rise-in mb-4 label-section text-chrome-400"
-            >
-              Recent
-            </p>
+            <h2 className="rise-in mb-4 title-display text-xl text-chrome-100">Recent</h2>
 
             {recentFiles.length > 0 ? (
               <RecentFiles paths={recentFiles} onOpen={handleOpenRecent} />

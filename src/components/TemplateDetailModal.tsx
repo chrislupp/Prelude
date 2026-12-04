@@ -69,7 +69,7 @@ export default function TemplateDetailModal({
       data-testid="template-detail-backdrop"
     >
       <div
-        className="max-h-[80vh] w-[26rem] overflow-y-auto rounded-xl border border-chrome-700 bg-chrome-900 p-6 shadow-2xl shadow-black/50"
+        className="max-h-[80vh] w-[26rem] overflow-y-auto rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"

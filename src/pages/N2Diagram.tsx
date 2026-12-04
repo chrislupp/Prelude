@@ -13,6 +13,7 @@ import type { ExportFormat } from "../components/ExportControls";
 import AddElementModal from "../components/AddElementModal";
 import type { ElementValues } from "../components/AddElementModal";
 import AddElementMenu from "../components/AddElementMenu";
+import DocumentChip from "../components/DocumentChip";
 import ConfirmDialog from "../components/ConfirmDialog";
 import type { N2Template } from "mdo-n2";
 import ConnectionPopover, { isDriverLike } from "../components/ConnectionPopover";
@@ -1860,7 +1861,6 @@ export default function N2Diagram() {
         .attr("height", h)
         .attr("rx", 6)
         .attr("fill", tokens.chrome[900])
-        .attr("fill-opacity", 0.95)
         .attr("stroke", tokens.chrome[700]);
       card
         .append("text")
@@ -2835,6 +2835,7 @@ export default function N2Diagram() {
         className="touch-canvas h-full w-full select-none"
         style={{ cursor, background: toolMode === "export" ? tokens.chrome[800] : canvasColor(tokens, theme) }}
       />
+      {toolMode !== "export" && <DocumentChip name={saveTargetName} data={n2Data} dirty={dirty} />}
       <Toolbar
         activeMode={toolMode}
         onModeChange={setToolMode}
@@ -2965,7 +2966,7 @@ export default function N2Diagram() {
         const conns = hoverConn.conns;
         return (
           <div
-            className="pointer-events-none fixed z-50 rounded-lg border border-chrome-700 bg-chrome-900 px-3 py-2 shadow-float "
+            className="pointer-events-none fixed z-50 rounded-lg bg-chrome-900 px-3 py-2 shadow-float"
             style={{ left: hoverConn.x + 14, top: hoverConn.y + 14 }}
             data-testid="connection-inspect-tooltip"
           >
@@ -3035,7 +3036,7 @@ export default function N2Diagram() {
           data-testid="delete-choice-backdrop"
         >
           <div
-            className="absolute w-64 rounded-xl border border-chrome-700 bg-chrome-900 p-3 shadow-2xl shadow-black/50"
+            className="absolute w-64 rounded-xl bg-chrome-900 p-3 shadow-float"
             style={{
               left: Math.min(pendingDelete.x, window.innerWidth - 272),
               top: Math.min(pendingDelete.y + 8, window.innerHeight - 170),

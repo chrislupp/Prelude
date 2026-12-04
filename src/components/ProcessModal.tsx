@@ -98,10 +98,10 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
       data-testid="process-modal-backdrop"
     >
       <div
-        className="w-96 rounded-xl border border-chrome-700 bg-chrome-900 p-6 shadow-2xl shadow-black/50"
+        className="w-96 rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="mb-4 text-lg font-semibold text-chrome-100">Edit Process</h2>
+        <h2 className="mb-4 title-display text-lg text-chrome-100">Edit Process</h2>
 
         <label className="mb-2 block text-sm font-medium text-chrome-300">Steps</label>
         <div className="mb-3 space-y-2" data-testid="steps-list">
@@ -187,7 +187,7 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
             type="checkbox"
             checked={arrow}
             onChange={(e) => setArrow(e.target.checked)}
-            className="rounded accent-accent-500"
+            className="rounded accent-accent-solid"
             data-testid="arrow-checkbox"
           />
           Show arrowheads

@@ -6,6 +6,13 @@ Prelude is an augmented N2 Diagram Editor: an Electron desktop application for
 creating, editing, viewing, and exporting N2 (Design Structure Matrix) diagrams
 used in multidisciplinary design optimization. It is licensed under Apache-2.0.
 
+`PRODUCT.md` records who Prelude is for and what a redesign may not change —
+above all, that the diagram stays faithful to the paper's notation. `DESIGN.md`
+records the visual system as built: its tokens, type, and named rules (ink
+navigation columns, theme-following plates on the canvas, one solid key for the
+current tool, monospace only for code). Read both before changing how anything
+looks, and keep `DESIGN.md` true when a rule changes.
+
 ## Build System
 
 ### Requirements

@@ -63,7 +63,7 @@ function PortEditor({ label, values, onChange, testIds, tone }: PortEditorProps)
                 aria-label={`Remove ${label} ${val}`}
                 title={`Remove the ${label} ${val}`}
               >
-                ×
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-3 w-3"><path d="M18 6L6 18M6 6l12 12" /></svg>
               </button>
             </span>
           ))}
@@ -91,10 +91,10 @@ function PortEditor({ label, values, onChange, testIds, tone }: PortEditorProps)
           type="button"
           onClick={add}
           title={`Add the ${label} you typed (${formatKey("enter")})`}
-          className={`rounded-md px-2 py-1 text-sm ${tone.button}`}
+          className={`flex w-9 shrink-0 items-center justify-center rounded-md ${tone.button}`}
           data-testid={testIds.add}
         >
-          +
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-4 w-4"><path d="M12 5v14M5 12h14" /></svg>
         </button>
       </div>
     </div>
@@ -116,7 +116,7 @@ export default function TemplateFields({
 
   return (
     <>
-      <label className="mb-1 block text-sm font-medium text-chrome-300">Name</label>
+      <label className="mb-1.5 block label-section text-chrome-400">Name</label>
       <input
         ref={nameInputRef}
         type="text"
@@ -136,7 +136,7 @@ export default function TemplateFields({
         </p>
       )}
 
-      <label className="mb-1 block text-sm font-medium text-chrome-300">Type</label>
+      <label className="mb-1.5 block label-section text-chrome-400">Type</label>
       <select
         value={values.type}
         onChange={(e) => set({ type: e.target.value })}
@@ -150,7 +150,7 @@ export default function TemplateFields({
         ))}
       </select>
 
-      <label className="mb-1 block text-sm font-medium text-chrome-300">Inputs</label>
+      <label className="mb-1.5 block label-section text-chrome-400">Inputs</label>
       <PortEditor
         label="input"
         values={values.inputs}
@@ -169,7 +169,7 @@ export default function TemplateFields({
         }}
       />
 
-      <label className="mb-1 block text-sm font-medium text-chrome-300">Outputs</label>
+      <label className="mb-1.5 block label-section text-chrome-400">Outputs</label>
       <PortEditor
         label="output"
         values={values.outputs}

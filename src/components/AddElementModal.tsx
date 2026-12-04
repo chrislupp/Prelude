@@ -237,9 +237,9 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
       data-testid="element-inspector"
       className="safe-t safe-b safe-r fixed bottom-0 right-0 top-0 z-40 flex"
     >
-      <div className="m-4 flex w-80 flex-col overflow-hidden rounded-xl border border-chrome-700 bg-chrome-900 shadow-float">
+      <div className="m-4 flex w-80 flex-col overflow-hidden rounded-xl bg-chrome-900 shadow-float">
         <div className="flex shrink-0 items-center justify-between border-b border-chrome-700 px-5 py-3">
-          <h2 className="text-sm font-semibold text-chrome-100">{isEdit ? "Edit Element" : "Add Element"}</h2>
+          <h2 className="title-display text-sm text-chrome-100">{isEdit ? "Edit Element" : "Add Element"}</h2>
           <button
             onClick={onClose}
             aria-label="Close"
@@ -272,7 +272,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         )}
 
         {/* A linked element takes its type from the type it points at. */}
-        <label className="mb-1 block text-sm font-medium text-chrome-300">Type</label>
+        <label className="mb-1.5 block label-section text-chrome-400">Type</label>
         <select
           value={type}
           onChange={(e) => handleTypeChange(e.target.value)}
@@ -290,7 +290,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           ))}
         </select>
 
-        <label className="mb-1 block text-sm font-medium text-chrome-300">Name</label>
+        <label className="mb-1.5 block label-section text-chrome-400">Name</label>
         <input
           ref={nameInputRef}
           type="text"
@@ -307,7 +307,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           data-testid="element-name-input"
         />
 
-        <label className="mb-1 block text-sm font-medium text-chrome-300">ID</label>
+        <label className="mb-1.5 block label-section text-chrome-400">ID</label>
         <input
           type="text"
           value={id}
@@ -316,7 +316,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
             setIdManuallyEdited(true);
           }}
           placeholder="e.g. aero"
-          className={`w-full rounded-md border bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${isDuplicateId ? "border-error-500/70 focus:border-error-500 focus:ring-error-500" : "border-chrome-500 focus:border-accent-500 focus:ring-accent-500"} ${isDuplicateId ? "mb-1" : "mb-4"}`}
+          className={`w-full rounded-md border bg-chrome-950 px-3 py-2 font-mono text-sm text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${isDuplicateId ? "border-error-500/70 focus:border-error-500 focus:ring-error-500" : "border-chrome-500 focus:border-accent-500 focus:ring-accent-500"} ${isDuplicateId ? "mb-1" : "mb-4"}`}
           data-testid="element-id-input"
         />
         {isDuplicateId && (
@@ -327,7 +327,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
 
         {containers.length > 0 && (
           <>
-            <label className="mb-1 block text-sm font-medium text-chrome-300">Place inside</label>
+            <label className="mb-1.5 block label-section text-chrome-400">Place inside</label>
             <select
               value={parentId}
               onChange={(e) => setParentId(e.target.value)}
@@ -346,7 +346,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
 
         {memberEditing && (
           <>
-            <label className="mb-1 block text-sm font-medium text-chrome-300">Members</label>
+            <label className="mb-1.5 block label-section text-chrome-400">Members</label>
             <div className="mb-3" data-testid="members-section">
               {memberEditing.members.length > 0 ? (
                 <div className="mb-1 flex flex-wrap gap-1">
@@ -364,7 +364,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                         aria-label={`Remove member ${m.name}`}
                         title={`Remove ${m.name} from this ${type}`}
                       >
-                        ×
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-3 w-3"><path d="M18 6L6 18M6 6l12 12" /></svg>
                       </button>
                     </span>
                   ))}
@@ -397,10 +397,10 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                     }}
                     disabled={!memberToAdd}
                     title={memberToAdd ? `Add the chosen element to this ${type}` : "Choose an element to add first"}
-                    className="rounded-md bg-chrome-800 px-2 py-1 text-sm text-chrome-200 hover:bg-chrome-700 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="flex w-9 shrink-0 items-center justify-center rounded-md bg-chrome-800 text-chrome-200 hover:bg-chrome-700 disabled:cursor-not-allowed disabled:opacity-40"
                     data-testid="member-add-btn"
                   >
-                    +
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-4 w-4"><path d="M12 5v14M5 12h14" /></svg>
                   </button>
                 </div>
               )}
@@ -411,7 +411,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
 
         {supportsIO && (
           <>
-            <label className="mb-1 block text-sm font-medium text-chrome-300">Inputs</label>
+            <label className="mb-1.5 block label-section text-chrome-400">Inputs</label>
             {isTemplateActive ? (
               <div className="mb-3" data-testid="inputs-section">
                 {inputs.length > 0 ? (
@@ -448,7 +448,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                           aria-label={`Remove input ${val}`}
                           title={`Remove input ${val}`}
                         >
-                          ×
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-3 w-3"><path d="M18 6L6 18M6 6l12 12" /></svg>
                         </button>
                       </span>
                     ))}
@@ -474,16 +474,16 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                     type="button"
                     onClick={handleAddInput}
                     title={`Add the typed input (${formatKey("enter")})`}
-                    className="rounded-md bg-chrome-800 px-2 py-1 text-sm text-chrome-200 hover:bg-chrome-700"
+                    className="flex w-9 shrink-0 items-center justify-center rounded-md bg-chrome-800 text-chrome-200 hover:bg-chrome-700"
                     data-testid="add-input-btn"
                   >
-                    +
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-4 w-4"><path d="M12 5v14M5 12h14" /></svg>
                   </button>
                 </div>
               </div>
             )}
 
-            <label className="mb-1 block text-sm font-medium text-chrome-300">Outputs</label>
+            <label className="mb-1.5 block label-section text-chrome-400">Outputs</label>
             {isTemplateActive ? (
               <div className="mb-4" data-testid="outputs-section">
                 {outputs.length > 0 ? (
@@ -520,7 +520,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                           aria-label={`Remove output ${val}`}
                           title={`Remove output ${val}`}
                         >
-                          ×
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-3 w-3"><path d="M18 6L6 18M6 6l12 12" /></svg>
                         </button>
                       </span>
                     ))}
@@ -546,10 +546,10 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                     type="button"
                     onClick={handleAddOutput}
                     title={`Add the typed output (${formatKey("enter")})`}
-                    className="rounded-md bg-accent-500/15 px-2 py-1 text-sm text-accent-300 hover:bg-accent-500/25"
+                    className="flex w-9 shrink-0 items-center justify-center rounded-md bg-accent-500/15 text-accent-300 hover:bg-accent-500/25"
                     data-testid="add-output-btn"
                   >
-                    +
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-4 w-4"><path d="M12 5v14M5 12h14" /></svg>
                   </button>
                 </div>
               </div>

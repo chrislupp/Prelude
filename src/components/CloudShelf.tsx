@@ -96,7 +96,7 @@ export default function CloudShelf({ provider, onOpen, onDeleted }: CloudShelfPr
 
   return (
     <section className="rise-in mt-10" data-testid={`cloud-shelf-${provider}`}>
-      <p className="mb-4 label-section text-chrome-400">{store.label}</p>
+      <h2 className="mb-4 title-display text-xl text-chrome-100">{store.label}</h2>
 
       {state.status === "loading" && (
         <div className="h-16 max-w-lg animate-pulse rounded-xl bg-chrome-800/40" data-testid="cloud-shelf-loading" />

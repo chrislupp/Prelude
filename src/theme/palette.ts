@@ -254,43 +254,44 @@ function derived(
 export const PRELUDE_PALETTE: Palette = {
   id: "prelude",
   label: "Prelude",
-  description: "Graphite instrument chrome with ocean blue",
+  description: "Ink navy and paper, with ocean blue",
   modes: {
+    // The ramp is tinted with the navy the paper draws an explicit element in,
+    // so the app's own surfaces are the notation's ink rather than a neutral
+    // gray beside it.
     dark: {
       chrome: {
-        950: "#0b0e14",
-        900: "#11151d",
-        800: "#1a2029",
-        700: "#252d39",
-        600: "#333d4d",
-        // Field borders: 3.4:1 on the panel.
-        500: "#606b7b",
-        // Lifted from #5b6878, which read at 3.22:1 on the panel — below AA,
-        // and the step carries the app's smallest type.
-        400: "#738090",
-        300: "#8b97a7",
-        200: "#c2cad4",
-        100: "#e8ecf0",
+        950: "#09111c",
+        900: "#0e1826",
+        800: "#152234",
+        700: "#1e2e45",
+        600: "#2b3e59",
+        // Field borders: 3.6:1 on the panel.
+        500: "#5d7090",
+        // Muted text: 5.3:1 on the panel; it carries the app's smallest type.
+        400: "#7c8da6",
+        300: "#96a5ba",
+        200: "#c5cfdc",
+        100: "#e9eef5",
       },
       // Ocean's blue rather than the paper's partition teal: teal is a diagram
       // color, and as the UI accent it made a partition, a selection, and an
-      // insertion target the same thing on the canvas. Values are the ramp
-      // `deriveTokens` gives Ocean's accent on this palette's own chrome.
+      // insertion target the same thing on the canvas.
       accent: { 600: "#5d99c4", 500: "#70b9ee", 400: "#81c9fd", 300: "#a5dbff" },
-      solid: { fill: "#70b9ee", hover: "#83ccff", ink: "#0b0e14" },
+      solid: { fill: "#70b9ee", hover: "#83ccff", ink: "#09111c" },
     },
     light: {
       chrome: {
-        950: "#eef1f5",
+        950: "#f2f4f8",
         900: "#ffffff",
-        800: "#e6eaf0",
-        700: "#d2d9e2",
-        600: "#b3bdc9",
-        500: "#7b8797",
-        400: "#5e6b7c",
-        300: "#46535f",
-        200: "#2b3542",
-        100: "#131a22",
+        800: "#e8ecf2",
+        700: "#d5dbe5",
+        600: "#b4bfce",
+        500: "#74839a",
+        400: "#586780",
+        300: "#42506a",
+        200: "#253349",
+        100: "#0b1626",
       },
       accent: { 600: "#155586", 500: "#2672af", 400: "#17649f", 300: "#1e537f" },
       solid: { fill: "#2672af", hover: "#0c609c", ink: "#ffffff" },
@@ -398,6 +399,20 @@ export function paletteCssVariables(tokens: PaletteTokens): Record<string, strin
   variables["--color-accent-solid"] = tokens.solid.fill;
   variables["--color-accent-solid-hover"] = tokens.solid.hover;
   variables["--color-accent-ink"] = tokens.solid.ink;
+  return variables;
+}
+
+/**
+ * The ink column's own copy of the tokens. The navigation columns are ink in
+ * both appearances, so they read from the palette's *dark* ramp whatever the
+ * page is doing. `.ink` in index.css swaps these in for the `--color-*` names,
+ * which is why a control inside a column needs no classes of its own.
+ */
+export function inkCssVariables(palette: Palette): Record<string, string> {
+  const variables: Record<string, string> = {};
+  for (const [name, value] of Object.entries(paletteCssVariables(palette.modes.dark))) {
+    variables[name.replace("--color-", "--ink-")] = value;
+  }
   return variables;
 }
 

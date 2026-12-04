@@ -29,7 +29,7 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
   if (selected.length === 0) return null;
   return (
     <div
-      className="touch-roomy safe-b fixed bottom-6 left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-xl border border-chrome-700 bg-chrome-900 px-4 py-2.5 shadow-float "
+      className="touch-roomy safe-b fixed bottom-6 left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-2.5 rounded-xl bg-chrome-900 px-2.5 py-2 shadow-float"
       data-testid="selection-bar"
     >
       <>

@@ -150,7 +150,8 @@ function NumberField({
 }
 
 /**
- * The width every run of controls is set to, centred under the preview.
+ * The width every run of controls is set to, on the same left edge as every
+ * other settings panel.
  *
  * It is two color rows and the gap between them — the widest thing here that
  * cannot be reflowed — so the rows fill their tracks instead of leaving a
@@ -158,7 +159,7 @@ function NumberField({
  * is the one place the extra width buys anything: it is the picture, and the
  * controls are the measure underneath it.
  */
-const MEASURE = "mx-auto w-full max-w-[59rem]";
+const MEASURE = "w-full";
 
 /** One row of the color table: what it is called, what it is, and how to set it. */
 interface ColorRowSpec {
@@ -340,9 +341,9 @@ export default function DiagramStylePanel() {
                     data-testid={`style-template-${template.id}-delete-btn`}
                     aria-label={`Delete ${template.name}`}
                     title={`Delete ${template.name}`}
-                    className="absolute right-2 top-2 rounded-md bg-chrome-900/80 px-2 py-1 text-xs leading-none text-chrome-400 backdrop-blur transition hover:bg-chrome-800 hover:text-error-400"
+                    className="absolute right-2 top-2 rounded-md bg-chrome-900 px-2 py-1 text-xs leading-none text-chrome-400 transition hover:bg-chrome-800 hover:text-error-400"
                   >
-                    &times;
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-3 w-3"><path d="M18 6L6 18M6 6l12 12" /></svg>
                   </button>
                 )}
               </div>

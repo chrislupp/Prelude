@@ -94,10 +94,10 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
       data-testid="save-group-backdrop"
     >
       <div
-        className="w-96 rounded-xl border border-chrome-700 bg-chrome-900 p-6 shadow-2xl shadow-black/50"
+        className="w-96 rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="mb-1 text-lg font-semibold text-chrome-100">Save Group</h2>
+        <h2 className="mb-1 title-display text-lg text-chrome-100">Save Group</h2>
         <p className="mb-4 text-xs text-chrome-400">
           Saved to your library, ready to place in any diagram.
         </p>
@@ -109,7 +109,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
           <GroupPreview content={previewContent} crop className="h-full w-full" />
         </div>
 
-        <label htmlFor="save-group-name" className="mb-1 block text-sm font-medium text-chrome-300">
+        <label htmlFor="save-group-name" className="mb-1.5 block label-section text-chrome-400">
           Name
         </label>
         <input
@@ -131,7 +131,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
           </p>
         )}
 
-        <label htmlFor="save-group-description" className="mb-1 block text-sm font-medium text-chrome-300">
+        <label htmlFor="save-group-description" className="mb-1.5 block label-section text-chrome-400">
           Description <span className="font-normal text-chrome-400">(optional)</span>
         </label>
         <input

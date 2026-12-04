@@ -528,7 +528,7 @@ describe("AddElementModal", () => {
     it("shows member chips for the container's children", () => {
       renderModal({ mode: "edit", initialValues: groupValues, memberEditing });
       const chips = screen.getAllByTestId("member-chip");
-      expect(chips.map((c) => c.textContent)).toEqual(["Aerodynamics×", "Structures×"]);
+      expect(chips.map((c) => c.textContent)).toEqual(["Aerodynamics", "Structures"]);
     });
 
     it("removing a member calls onRemove with its id", async () => {

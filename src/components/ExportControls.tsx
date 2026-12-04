@@ -65,7 +65,7 @@ export default function ExportControls({
   };
 
   return (
-    <div className="touch-roomy safe-b safe-r absolute bottom-6 right-6 z-10 rounded-xl border border-chrome-700 bg-chrome-900 p-4 shadow-float ">
+    <div className="touch-roomy safe-b safe-r absolute bottom-6 right-6 z-10 rounded-xl bg-chrome-900 p-4 shadow-float">
       {/* Format toggle */}
       <div className="mb-3 flex rounded-lg bg-chrome-950 p-0.5">
         {(["svg", "pdf"] as const).map((f) => (

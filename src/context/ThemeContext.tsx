@@ -7,6 +7,7 @@ import {
   BUILT_IN_PALETTES,
   DEFAULT_PALETTE_ID,
   findPalette,
+  inkCssVariables,
   paletteCssVariables,
 } from "../theme/palette";
 import type { Appearance, Palette, PaletteTokens } from "../theme/palette";
@@ -129,6 +130,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     // Inline properties outrank the `@theme` and `html.light` blocks in
     // index.css, which stay as the pre-hydration default.
     for (const [name, value] of Object.entries(paletteCssVariables(palette.modes[theme]))) {
+      root.style.setProperty(name, value);
+    }
+    for (const [name, value] of Object.entries(inkCssVariables(palette))) {
       root.style.setProperty(name, value);
     }
   }, [palette, theme]);

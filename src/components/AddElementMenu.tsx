@@ -128,7 +128,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
   return (
     <div
       ref={menuRef}
-      className="fixed z-50 flex w-56 flex-col rounded-xl border border-chrome-700 bg-chrome-900 py-1 shadow-float "
+      className="fixed z-50 flex w-56 flex-col rounded-xl bg-chrome-900 py-1 shadow-float"
       style={{ left: anchorX, top: anchorY, maxHeight: "min(400px, 60vh)" }}
       data-testid="add-element-menu"
       onKeyDown={handleKeyDown}
