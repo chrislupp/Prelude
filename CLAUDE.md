@@ -6,6 +6,13 @@ Prelude is an augmented N2 Diagram Editor: an Electron desktop application for
 creating, editing, viewing, and exporting N2 (Design Structure Matrix) diagrams
 used in multidisciplinary design optimization. It is licensed under Apache-2.0.
 
+`PRODUCT.md` records who Prelude is for and what a redesign may not change —
+above all, that the diagram stays faithful to the paper's notation. `DESIGN.md`
+records the visual system as built: its tokens, type, and named rules (ink
+navigation columns, theme-following plates on the canvas, one solid key for the
+current tool, monospace only for code). Read both before changing how anything
+looks, and keep `DESIGN.md` true when a rule changes.
+
 ## Build System
 
 ### Requirements
@@ -78,7 +85,7 @@ src/
 ├── components/      # React UI components and colocated tests
 ├── context/         # Diagram, theme, and diagram-style React contexts
 ├── data/templates/  # Built-in element types bundled into the app (one JSON per type)
-├── pages/           # Home, N2 editor, and type-editor routes
+├── pages/           # Home, N2 editor, Library (types and groups), and Settings routes
 ├── platform/        # Host bridges (electron, web) behind one capability record
 ├── utils/           # File, export, style, and desktop bridge helpers
 └── types/           # Renderer-side Electron API declarations
@@ -252,7 +259,10 @@ validation/conversion, layout, SVG rendering, and export helpers.
 
 - `website/` is a Docusaurus site: a hand-written landing page at `/` and the
   docs plugin at `/docs`. `.github/workflows/pages.yml` builds it on pull
-  requests and publishes it to GitHub Pages on pushes to `main`.
+  requests and publishes it to GitHub Pages on pushes to `main`. Pull requests
+  into `develop` that touch the site also run `bun audit` in `website/`, with
+  no exceptions: clear a finding by updating within range, or by pinning the
+  patched version under `overrides` in `website/package.json`.
 - `baseUrl` is `/Prelude/` because the site is served as a project page. It has
   to match the repository name; renaming the repository means changing it.
 - The landing page reads the app version from the root `package.json` at build
@@ -290,7 +300,10 @@ validation/conversion, layout, SVG rendering, and export helpers.
   renderer, and the web auth token never crosses IPC. The token is single-use —
   each response carries its replacement — so the client serializes requests.
   It is kept encrypted with `safeStorage` in `userData`, not in the app-data
-  directory, which the renderer can read.
+  directory, which the renderer can read. Touch `safeStorage` only when there is a
+  token to read or write (`electron/sessionStore.ts`): on macOS any call,
+  `isEncryptionAvailable` included, reads the login keychain, and an
+  ad-hoc–signed development binary gets a password dialog for it.
 - Sign-in runs in a separate window (`electron/cloud.ts`): sandboxed, no
   preload, an in-memory partition, navigation limited to Apple's hosts by
   `electron/cloudSignInPolicy.ts`. Apple redirects to the callback registered

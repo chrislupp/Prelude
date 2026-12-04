@@ -19,7 +19,7 @@ const ELEMENT_TYPES = [
 ] as const;
 
 function SectionLabel({ children }: { children: string }) {
-  return <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">{children}</p>;
+  return <p className="mb-3 label-section text-chrome-400">{children}</p>;
 }
 
 /**
@@ -59,7 +59,7 @@ function ColorTextField({
       }}
       spellCheck={false}
       data-testid={testId}
-      className={`${widthClass} shrink-0 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 font-mono text-[10px] text-chrome-200 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500`}
+      className={`${widthClass} shrink-0 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 font-mono text-[10px] text-chrome-200 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500`}
     />
   );
 }
@@ -143,14 +143,15 @@ function NumberField({
           if (!Number.isNaN(n)) onChange(Math.min(max, Math.max(min, n)));
         }}
         data-testid={testId}
-        className="w-16 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 text-right text-xs text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+        className="w-16 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-right text-xs text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
       />
     </label>
   );
 }
 
 /**
- * The width every run of controls is set to, centred under the preview.
+ * The width every run of controls is set to, on the same left edge as every
+ * other settings panel.
  *
  * It is two color rows and the gap between them — the widest thing here that
  * cannot be reflowed — so the rows fill their tracks instead of leaving a
@@ -158,7 +159,7 @@ function NumberField({
  * is the one place the extra width buys anything: it is the picture, and the
  * controls are the measure underneath it.
  */
-const MEASURE = "mx-auto w-full max-w-[59rem]";
+const MEASURE = "w-full";
 
 /** One row of the color table: what it is called, what it is, and how to set it. */
 interface ColorRowSpec {
@@ -288,15 +289,15 @@ export default function DiagramStylePanel() {
           takes as much of the window as it can without crowding out the
           controls it belongs to — and grows with the column, so widening one
           does not leave the drawing marooned in more empty sheet. */}
-      <div className="sticky top-0 z-10 -mt-10 bg-chrome-900 pb-4 pt-10">
+      <div className="sticky top-0 z-10 -mt-10 bg-chrome-950 pb-4 pt-10">
         <StylePreview
           style={styleInput}
           boundary={boundary}
-          className="h-[min(46vh,30rem)] w-full rounded-xl border border-chrome-700"
+          className={`${MEASURE} h-[min(46vh,30rem)] rounded-xl border border-chrome-700`}
           testId="style-live-preview"
         />
         <div
-          className="pointer-events-none absolute inset-x-0 top-full h-6 bg-gradient-to-b from-chrome-900 to-transparent"
+          className="pointer-events-none absolute inset-x-0 top-full h-6 bg-gradient-to-b from-chrome-950 to-transparent"
           aria-hidden
         />
       </div>
@@ -325,7 +326,7 @@ export default function DiagramStylePanel() {
                     {selected && isCustom && (
                       <span
                         data-testid="style-edited-badge"
-                        className="shrink-0 rounded-sm bg-chrome-700 px-1.5 py-px font-mono text-[9px] uppercase tracking-wider text-chrome-300"
+                        className="shrink-0 rounded-sm bg-chrome-700 px-1.5 py-px label-badge text-chrome-300"
                       >
                         Edited
                       </span>
@@ -340,9 +341,9 @@ export default function DiagramStylePanel() {
                     data-testid={`style-template-${template.id}-delete-btn`}
                     aria-label={`Delete ${template.name}`}
                     title={`Delete ${template.name}`}
-                    className="absolute right-2 top-2 rounded-md bg-chrome-900/80 px-2 py-1 text-xs leading-none text-chrome-400 backdrop-blur transition hover:bg-chrome-800 hover:text-red-400"
+                    className="absolute right-2 top-2 rounded-md bg-chrome-900 px-2 py-1 text-xs leading-none text-chrome-400 transition hover:bg-chrome-800 hover:text-error-400"
                   >
-                    &times;
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-3 w-3"><path d="M18 6L6 18M6 6l12 12" /></svg>
                   </button>
                 )}
               </div>
@@ -369,8 +370,8 @@ export default function DiagramStylePanel() {
                 data-testid="style-template-name-input"
                 className={`w-64 rounded-md border bg-chrome-950 px-2.5 py-1.5 text-xs text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${
                   isDuplicateName
-                    ? "border-red-500/70 focus:border-red-500 focus:ring-red-500"
-                    : "border-chrome-700 focus:border-accent-500 focus:ring-accent-500"
+                    ? "border-error-500/70 focus:border-error-500 focus:ring-error-500"
+                    : "border-chrome-500 focus:border-accent-500 focus:ring-accent-500"
                 }`}
               />
               <button
@@ -382,7 +383,7 @@ export default function DiagramStylePanel() {
                     : `Save the current style as a template (${formatKey("enter")})`
                 }
                 data-testid="style-template-save-confirm-btn"
-                className="rounded-md bg-accent-500 px-3 py-1.5 text-xs font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-md bg-accent-solid px-3 py-1.5 text-xs font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Save
               </button>
@@ -402,7 +403,7 @@ export default function DiagramStylePanel() {
                 data-testid="style-template-save-btn"
                 className="rounded-md bg-chrome-800 px-3 py-1.5 text-xs text-chrome-200 hover:bg-chrome-700 hover:text-chrome-100"
               >
-                Save as template…
+                Save as Template…
               </button>
               {isCustom && (
                 <button
@@ -550,7 +551,7 @@ export default function DiagramStylePanel() {
                   value={resolved.text.fontFamily}
                   onChange={(e) => updateStyle({ text: { fontFamily: e.target.value } })}
                   data-testid="style-font-family"
-                  className="w-28 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 text-xs text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+                  className="w-28 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-xs text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
                 />
               </label>
               <NumberField

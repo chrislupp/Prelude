@@ -56,12 +56,12 @@ const makeSaved = (id = "aero", name = "Aero") => {
   return t;
 };
 
-/** Clicks the card whose name matches, then waits for the pane to catch up. */
-const selectCard = async (name: string) => {
-  const card = list()
-    .getAllByTestId("template-card")
+/** Clicks the row whose name matches, then waits for the pane to catch up. */
+const selectRow = async (name: string) => {
+  const row = list()
+    .getAllByTestId("type-row")
     .find((c) => within(c).queryByText(name))!;
-  await userEvent.click(within(card).getByTestId("template-card-open"));
+  await userEvent.click(within(row).getByTestId("type-row-open"));
 };
 
 describe("LibraryEditor", () => {
@@ -69,6 +69,8 @@ describe("LibraryEditor", () => {
     vi.clearAllMocks();
     saved = [];
     hasFileStorageValue = true;
+    // The grouping choice is remembered; no test may inherit another's.
+    localStorage.clear();
   });
 
   it("lists saved types and built-ins together", async () => {
@@ -76,10 +78,10 @@ describe("LibraryEditor", () => {
     renderPage();
     await waitFor(() => expect(list().getByText("AAA Saved")).toBeInTheDocument());
 
-    expect(list().getAllByTestId("template-card")).toHaveLength(
+    expect(list().getAllByTestId("type-row")).toHaveLength(
       BUILTIN_ELEMENT_TEMPLATES.length + 1,
     );
-    expect(list().getAllByTestId("template-card-badge")).toHaveLength(
+    expect(list().getAllByTestId("type-row-lock")).toHaveLength(
       BUILTIN_ELEMENT_TEMPLATES.length,
     );
   });
@@ -90,19 +92,44 @@ describe("LibraryEditor", () => {
     expect(screen.queryByText("In This Diagram")).toBeNull();
   });
 
-  it("counts the list but not the editor, which has nothing to count", async () => {
+  it("counts each kind on its tab, under the name filter in force", async () => {
     saved = [makeSaved()];
     renderPage();
     await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
 
-    expect(screen.getByTestId("library-header")).toHaveTextContent(
+    expect(screen.getByTestId("type-count-all")).toHaveTextContent(
       String(BUILTIN_ELEMENT_TEMPLATES.length + 1),
     );
-    expect(screen.getByTestId("editor-header")).toHaveTextContent(/^Editor$/);
+    expect(screen.getByTestId("type-count-explicit")).toHaveTextContent("1");
 
-    await selectCard("Aero");
-    expect(screen.getByTestId("editor-header")).toHaveTextContent(/^Editing/);
-    expect(screen.getByTestId("editor-header").textContent).not.toMatch(/\d/);
+    await userEvent.type(screen.getByTestId("type-search"), "aer");
+    expect(screen.getByTestId("type-count-all")).toHaveTextContent("1");
+    expect(screen.getByTestId("type-count-driver")).toHaveTextContent("0");
+  });
+
+  it("shows a type's ports in the row, by name", async () => {
+    saved = [makeSaved()];
+    renderPage();
+    await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
+
+    const row = list()
+      .getAllByTestId("type-row")
+      .find((c) => within(c).queryByText("Aero"))!;
+    expect(within(row).getByTestId("type-row-inputs")).toHaveTextContent("alpha");
+    expect(within(row).getByTestId("type-row-outputs")).toHaveTextContent("CL");
+  });
+
+  it("names the open type over the form", async () => {
+    saved = [makeSaved()];
+    renderPage();
+    await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
+
+    await selectRow("Aero");
+    expect(pane().getByTestId("inspector-title")).toHaveTextContent("Aero");
+
+    // The heading is the stored name; it does not follow the field as it is typed.
+    await userEvent.type(screen.getByTestId("template-name-input"), "dynamics");
+    expect(pane().getByTestId("inspector-title")).toHaveTextContent(/^Aero$/);
   });
 
   it("goes back to Home", async () => {
@@ -116,11 +143,11 @@ describe("LibraryEditor", () => {
       saved = [makeSaved()];
     });
 
-    it("loads the type into the form when its card is selected", async () => {
+    it("loads the type into the form when its row is selected", async () => {
       renderPage();
       await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
 
-      await selectCard("Aero");
+      await selectRow("Aero");
 
       expect(screen.getByTestId("edit-pane")).toBeInTheDocument();
       expect(screen.getByTestId("template-name-input")).toHaveValue("Aero");
@@ -128,21 +155,22 @@ describe("LibraryEditor", () => {
       expect(pane().getByText("CL")).toBeInTheDocument();
     });
 
-    it("marks the card as selected", async () => {
+    it("marks the row as selected", async () => {
       renderPage();
       await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
-      await selectCard("Aero");
+      await selectRow("Aero");
 
-      const card = list()
-        .getAllByTestId("template-card")
+      const row = list()
+        .getAllByTestId("type-row")
         .find((c) => within(c).queryByText("Aero"))!;
-      expect(card).toHaveAttribute("data-selected", "true");
+      expect(row).toHaveAttribute("data-selected", "true");
+      expect(row).toHaveAttribute("aria-selected", "true");
     });
 
     it("only enables Save once something changes", async () => {
       renderPage();
       await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
-      await selectCard("Aero");
+      await selectRow("Aero");
 
       expect(screen.getByTestId("save-library-type-btn")).toBeDisabled();
       expect(screen.queryByTestId("unsaved-indicator")).toBeNull();
@@ -156,7 +184,7 @@ describe("LibraryEditor", () => {
     it("writes the edit through the id, so a rename stays one entry", async () => {
       renderPage();
       await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
-      await selectCard("Aero");
+      await selectRow("Aero");
 
       await userEvent.clear(screen.getByTestId("template-name-input"));
       await userEvent.type(screen.getByTestId("template-name-input"), "Aerodynamics");
@@ -166,14 +194,14 @@ describe("LibraryEditor", () => {
       const written = mockUpdateSavedTemplate.mock.calls[0]![0];
       expect(written.id).toBe("aero");
       expect(written.name).toBe("Aerodynamics");
-      // The list is reloaded so the card reflects the new name.
+      // The list is reloaded so the row reflects the new name.
       expect(mockLoadSavedTemplates).toHaveBeenCalledTimes(2);
     });
 
     it("clears the unsaved marker after saving", async () => {
       renderPage();
       await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
-      await selectCard("Aero");
+      await selectRow("Aero");
       await userEvent.type(screen.getByTestId("template-name-input"), "!");
       expect(screen.getByTestId("unsaved-indicator")).toBeInTheDocument();
 
@@ -185,7 +213,7 @@ describe("LibraryEditor", () => {
     it("reverts back to the stored values", async () => {
       renderPage();
       await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
-      await selectCard("Aero");
+      await selectRow("Aero");
 
       await userEvent.type(screen.getByTestId("template-name-input"), "xyz");
       await userEvent.click(screen.getByTestId("revert-library-type-btn"));
@@ -199,7 +227,7 @@ describe("LibraryEditor", () => {
       saved = [makeSaved("aero", "Aero"), makeSaved("mass", "Mass")];
       renderPage();
       await waitFor(() => expect(list().getByText("Mass")).toBeInTheDocument());
-      await selectCard("Aero");
+      await selectRow("Aero");
 
       await userEvent.clear(screen.getByTestId("template-name-input"));
       await userEvent.type(screen.getByTestId("template-name-input"), "Mass");
@@ -211,7 +239,7 @@ describe("LibraryEditor", () => {
     it("does not call its own name a duplicate", async () => {
       renderPage();
       await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
-      await selectCard("Aero");
+      await selectRow("Aero");
 
       await userEvent.type(screen.getByTestId("template-input-text"), "mach");
       await userEvent.click(screen.getByTestId("template-add-input-btn"));
@@ -223,7 +251,7 @@ describe("LibraryEditor", () => {
     it("confirms before deleting", async () => {
       renderPage();
       await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
-      await selectCard("Aero");
+      await selectRow("Aero");
 
       await userEvent.click(screen.getByTestId("delete-library-type-btn"));
       expect(mockDeleteSavedTemplate).not.toHaveBeenCalled();
@@ -242,10 +270,10 @@ describe("LibraryEditor", () => {
     it("asks before switching to another type", async () => {
       renderPage();
       await waitFor(() => expect(list().getByText("Mass")).toBeInTheDocument());
-      await selectCard("Aero");
+      await selectRow("Aero");
       await userEvent.type(screen.getByTestId("template-name-input"), "!");
 
-      await selectCard("Mass");
+      await selectRow("Mass");
 
       // Still on the edited type until the question is answered.
       expect(screen.getByTestId("discard-changes-backdrop")).toBeInTheDocument();
@@ -258,10 +286,10 @@ describe("LibraryEditor", () => {
     it("keeps the edits when the switch is cancelled", async () => {
       renderPage();
       await waitFor(() => expect(list().getByText("Mass")).toBeInTheDocument());
-      await selectCard("Aero");
+      await selectRow("Aero");
       await userEvent.type(screen.getByTestId("template-name-input"), "!");
 
-      await selectCard("Mass");
+      await selectRow("Mass");
       await userEvent.click(screen.getByText("Cancel"));
 
       expect(screen.getByTestId("template-name-input")).toHaveValue("Aero!");
@@ -271,7 +299,7 @@ describe("LibraryEditor", () => {
     it("asks before leaving for Home", async () => {
       renderPage();
       await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
-      await selectCard("Aero");
+      await selectRow("Aero");
       await userEvent.type(screen.getByTestId("template-name-input"), "!");
 
       await userEvent.click(screen.getByText("Back to Home"));
@@ -327,9 +355,11 @@ describe("LibraryEditor", () => {
 
     it("shows them read-only rather than in the form", async () => {
       renderPage();
-      await selectCard(builtin.name);
+      await selectRow(builtin.name);
 
       expect(screen.getByTestId("builtin-pane")).toBeInTheDocument();
+      // A shipped optimizer declares no variables: one line, not two empty lists.
+      expect(screen.getByTestId("builtin-no-ports")).toBeInTheDocument();
       expect(screen.queryByTestId("edit-pane")).toBeNull();
       expect(screen.queryByTestId("template-name-input")).toBeNull();
       expect(screen.queryByTestId("delete-library-type-btn")).toBeNull();
@@ -344,7 +374,7 @@ describe("LibraryEditor", () => {
         return copy;
       });
       renderPage();
-      await selectCard(builtin.name);
+      await selectRow(builtin.name);
 
       await userEvent.click(screen.getByTestId("duplicate-builtin-btn"));
 
@@ -366,7 +396,7 @@ describe("LibraryEditor", () => {
       expect(create).toBeDisabled();
       expect(create).toHaveAttribute("title", "Available in the desktop app");
 
-      await selectCard(BUILTIN_ELEMENT_TEMPLATES[0]!.name);
+      await selectRow(BUILTIN_ELEMENT_TEMPLATES[0]!.name);
       const duplicate = screen.getByTestId("duplicate-builtin-btn");
       expect(duplicate).toBeDisabled();
       expect(duplicate).toHaveAttribute("title", "Available in the desktop app");
@@ -374,7 +404,7 @@ describe("LibraryEditor", () => {
 
     it("still lets you browse the built-ins", () => {
       renderPage();
-      expect(list().getAllByTestId("template-card")).toHaveLength(
+      expect(list().getAllByTestId("type-row")).toHaveLength(
         BUILTIN_ELEMENT_TEMPLATES.length,
       );
     });
@@ -386,7 +416,7 @@ describe("LibraryEditor", () => {
       await userEvent.click(screen.getByTestId("type-tab-driver"));
 
       const types = list()
-        .getAllByTestId("template-card-type")
+        .getAllByTestId("type-row-kind")
         .map((n) => n.textContent);
       expect(types.length).toBeGreaterThan(0);
       expect(new Set(types)).toEqual(new Set(["Driver"]));
@@ -396,9 +426,92 @@ describe("LibraryEditor", () => {
       renderPage();
       await userEvent.type(screen.getByTestId("type-search"), "zzzz");
 
-      expect(list().queryByTestId("template-card")).toBeNull();
+      expect(list().queryByTestId("type-row")).toBeNull();
       await userEvent.click(screen.getByText("Clear filters"));
-      expect(list().getAllByTestId("template-card").length).toBeGreaterThan(0);
+      expect(list().getAllByTestId("type-row").length).toBeGreaterThan(0);
     });
+  });
+
+  describe("grouping by kind", () => {
+    beforeEach(() => {
+      saved = [makeSaved("aero", "Aero"), makeSaved("mass", "Mass")];
+    });
+
+    it("starts as one list with a Kind column", async () => {
+      renderPage();
+      await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
+
+      expect(screen.getByTestId("group-by-kind-btn")).toHaveAttribute("aria-pressed", "false");
+      expect(list().queryByTestId("type-group-explicit")).toBeNull();
+      expect(list().getAllByTestId("type-row-kind").length).toBeGreaterThan(0);
+    });
+
+    it("puts the rows under kind headings and folds the Kind column into them", async () => {
+      renderPage();
+      await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
+
+      await userEvent.click(screen.getByTestId("group-by-kind-btn"));
+
+      expect(screen.getByTestId("group-by-kind-btn")).toHaveAttribute("aria-pressed", "true");
+      expect(list().getByTestId("type-group-explicit")).toHaveTextContent("Explicit2");
+      expect(list().getByTestId("type-group-driver")).toHaveTextContent(
+        `Driver${BUILTIN_ELEMENT_TEMPLATES.filter((t) => t.type === "driver").length}`,
+      );
+      expect(list().queryByTestId("type-row-kind")).toBeNull();
+      // A kind with nothing in it gets no heading.
+      expect(list().queryByTestId("type-group-datablock")).toBeNull();
+    });
+
+    it("orders the groups as the vocabulary does, not alphabetically", async () => {
+      renderPage();
+      await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
+      await userEvent.click(screen.getByTestId("group-by-kind-btn"));
+
+      const names = list()
+        .getAllByTestId("type-row-name")
+        .map((n) => n.textContent);
+      // Explicit comes before Driver, so the saved types lead the built-ins.
+      expect(names.slice(0, 2)).toEqual(["Aero", "Mass"]);
+    });
+
+    it("toggles on G and remembers the choice for the next visit", async () => {
+      const first = renderPage();
+      await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
+
+      fireEvent.keyDown(document, { key: "g" });
+      expect(list().getByTestId("type-group-explicit")).toBeInTheDocument();
+      first.unmount();
+
+      renderPage();
+      await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
+      expect(screen.getByTestId("group-by-kind-btn")).toHaveAttribute("aria-pressed", "true");
+      expect(list().getByTestId("type-group-explicit")).toBeInTheDocument();
+    });
+
+    it("keeps a row selected across the switch", async () => {
+      renderPage();
+      await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
+      await selectRow("Aero");
+
+      await userEvent.click(screen.getByTestId("group-by-kind-btn"));
+
+      const row = list()
+        .getAllByTestId("type-row")
+        .find((c) => within(c).queryByText("Aero"))!;
+      expect(row).toHaveAttribute("data-selected", "true");
+      expect(screen.getByTestId("template-name-input")).toHaveValue("Aero");
+    });
+  });
+});
+
+// Opened from Home there is no diagram to show: the This Diagram tab is not
+// offered and the way out leads Home.
+describe("LibraryEditor from Home", () => {
+  it("offers only the saved halves and leads back Home", async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId("library-tab-types")).toBeInTheDocument());
+    expect(screen.queryByTestId("library-tab-diagram")).toBeNull();
+    expect(screen.getByTestId("library-tab-types")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Back to Home")).toBeInTheDocument();
   });
 });

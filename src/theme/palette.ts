@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { contrastRatio, formatOklch, lerp, parseOklch } from "./oklch";
+import { clamp, contrastRatio, formatOklch, lerp, parseOklch } from "./oklch";
 import type { Oklch } from "./oklch";
 
 /**
@@ -21,22 +21,32 @@ export type Appearance = "light" | "dark";
  * "the text" in both appearances, which is what lets one set of utility
  * classes serve light and dark without a single `dark:` variant.
  */
-export const CHROME_STEPS = [950, 900, 800, 700, 600, 400, 300, 200, 100] as const;
+export const CHROME_STEPS = [950, 900, 800, 700, 600, 500, 400, 300, 200, 100] as const;
 export type ChromeStep = (typeof CHROME_STEPS)[number];
 
 export const ACCENT_STEPS = [600, 500, 400, 300] as const;
 export type AccentStep = (typeof ACCENT_STEPS)[number];
 
+/**
+ * A filled accent surface and what is written on it: primary buttons, and the
+ * "+" and collapse discs on the canvas. It is its own role rather than
+ * accent-500 because the brand color is tuned to read *on the page*, not to
+ * carry text — Prelude's former teal took white at 2.6:1, and light mode's dark ink
+ * flipped to near-white on it at 2.3:1. `fill` and `ink` are held to AA for
+ * normal text in every palette and appearance.
+ */
+export interface AccentSolid {
+  fill: string;
+  /** Hover moves the fill away from the ink, so it never loses contrast. */
+  hover: string;
+  /** Text and glyphs on `fill` and `hover`. */
+  ink: string;
+}
+
 export interface PaletteTokens {
   chrome: Record<ChromeStep, string>;
   accent: Record<AccentStep, string>;
-  /**
-   * For a glyph sitting on an accent-500 fill — the "+" in the add button, the
-   * chevron in the collapse toggle. It cannot be a fixed white: Grove and Ember
-   * carry accents light enough in dark mode that a white glyph disappears into
-   * them.
-   */
-  accentForeground: string;
+  solid: AccentSolid;
 }
 
 export interface Palette {
@@ -58,8 +68,8 @@ export interface Palette {
  * background, away from the text.
  */
 const RAMP_POSITIONS: Record<Appearance, Record<ChromeStep, number>> = {
-  dark: { 950: 0, 900: 0.0411, 800: 0.1006, 700: 0.1689, 600: 0.2498, 400: 0.4485, 300: 0.654, 200: 0.8645, 100: 1 },
-  light: { 950: 0, 900: -0.0579, 800: 0.0287, 700: 0.1002, 600: 0.2192, 400: 0.5844, 300: 0.7023, 200: 0.8508, 100: 1 },
+  dark: { 950: 0, 900: 0.0411, 800: 0.1006, 700: 0.1689, 600: 0.2498, 500: 0.36, 400: 0.4485, 300: 0.654, 200: 0.8645, 100: 1 },
+  light: { 950: 0, 900: -0.0579, 800: 0.0287, 700: 0.1002, 600: 0.2192, 500: 0.4, 400: 0.5844, 300: 0.7023, 200: 0.8508, 100: 1 },
 };
 
 /**
@@ -87,13 +97,16 @@ const ACCENT_600_DARKENING = 0.1;
 const ACCENT_CHROMA: Record<AccentStep, number> = { 600: 0.85, 500: 1, 400: 0.98, 300: 0.76 };
 
 /**
- * Above this lightness an accent needs dark glyphs on it rather than light.
- * Set above Prelude's own accent (0.688) on purpose: a white "+" on that teal
- * is the look the app already ships, and the threshold is here to catch the
- * genuinely light accents — Grove's and Ember's dark-mode greens — not to
- * relitigate a working one.
+ * WCAG 1.4.11 for the boundary of a control. chrome-500 is the border of a
+ * field, and 700 — the step fields used before it existed — measured 1.3:1.
  */
-const ACCENT_INK_THRESHOLD = 0.72;
+const CONTROL_CONTRAST_FLOOR = 3;
+
+/** WCAG AA for normal text: a button label is body-size type. */
+export const SOLID_CONTRAST_FLOOR = 4.5;
+
+/** How far the hover fill steps away from the ink, in OKLCH lightness. */
+const SOLID_HOVER_STEP = 0.06;
 
 /**
  * WCAG AA for normal text. chrome-400 is the muted label — the smallest type
@@ -120,8 +133,8 @@ const CONTRAST_ROUNDING_MARGIN = 0.02;
  * text end is lighter, in light mode it is darker, so the same call lifts or
  * deepens as the appearance requires.
  */
-function enforceContrast(color: Oklch, backgrounds: Oklch[], limit: number): Oklch {
-  const target = MUTED_CONTRAST_FLOOR + CONTRAST_ROUNDING_MARGIN;
+function enforceContrast(color: Oklch, backgrounds: Oklch[], limit: number, floor = MUTED_CONTRAST_FLOOR): Oklch {
+  const target = floor + CONTRAST_ROUNDING_MARGIN;
   const clears = (candidate: Oklch) =>
     backgrounds.every((background) => contrastRatio(candidate, background) >= target);
   if (clears(color)) return color;
@@ -178,6 +191,7 @@ export function deriveTokens(appearance: Appearance, keys: KeyColors): PaletteTo
   // dark mode the panel sits above the page and is the closer of the two, but
   // light mode puts white cards on a tinted page, which inverts that.
   ramp[400] = enforceContrast(ramp[400], [ramp[900], ramp[950]], text.l);
+  ramp[500] = enforceContrast(ramp[500], [ramp[900], ramp[950]], text.l, CONTROL_CONTRAST_FLOOR);
 
   const chrome = {} as Record<ChromeStep, string>;
   for (const step of CHROME_STEPS) chrome[step] = formatOklch(ramp[step]);
@@ -192,16 +206,29 @@ export function deriveTokens(appearance: Appearance, keys: KeyColors): PaletteTo
     });
   }
 
-  // The ramp ends are the palette's own extremes, but which one is dark flips
-  // with the appearance, so they are picked by lightness rather than by name.
-  const [darkInk, lightInk] =
-    canvas.l < text.l ? [chrome[950], chrome[100]] : [chrome[100], chrome[950]];
+  return { chrome, accent: accents, solid: deriveSolid(appearance, accent, ramp) };
+}
 
-  return {
-    chrome,
-    accent: accents,
-    accentForeground: accent.l > ACCENT_INK_THRESHOLD ? darkInk : lightInk,
-  };
+/**
+ * The filled-accent role for a derived palette. On a light page the fill takes
+ * light ink and deepens until it carries it — the convention for a filled
+ * button on paper. On a dark page the accent keeps whichever ink it already
+ * favours, so a vivid green stays vivid under dark text and a deep violet
+ * stays deep under light text. Either way the fill only ever moves away from
+ * its ink, toward the floor and no further.
+ */
+function deriveSolid(appearance: Appearance, accent: Oklch, ramp: Record<ChromeStep, Oklch>): AccentSolid {
+  // The ramp's extremes, picked by lightness: which end is dark flips with the
+  // appearance, and in light mode the panel (900) is lighter than the page.
+  const steps = CHROME_STEPS.map((step) => ramp[step]);
+  const darkest = steps.reduce((a, b) => (b.l < a.l ? b : a));
+  const lightest = steps.reduce((a, b) => (b.l > a.l ? b : a));
+  const ink =
+    appearance === "light" || contrastRatio(accent, lightest) > contrastRatio(accent, darkest) ? lightest : darkest;
+  const away = ink === lightest ? 0 : 1;
+  const fill = enforceContrast(accent, [ink], away, SOLID_CONTRAST_FLOOR);
+  const hover = { ...fill, l: clamp(fill.l + (away === 1 ? SOLID_HOVER_STEP : -SOLID_HOVER_STEP), 0, 1) };
+  return { fill: formatOklch(fill), hover: formatOklch(hover), ink: formatOklch(ink) };
 }
 
 function derived(
@@ -227,45 +254,55 @@ function derived(
 export const PRELUDE_PALETTE: Palette = {
   id: "prelude",
   label: "Prelude",
-  description: "Graphite instrument chrome with partition teal",
+  description: "Ink navy and paper, with ocean blue",
   modes: {
+    // The ramp is tinted with the navy the paper draws an explicit element in,
+    // so the app's own surfaces are the notation's ink rather than a neutral
+    // gray beside it.
     dark: {
       chrome: {
-        950: "#0b0e14",
-        900: "#11151d",
-        800: "#1a2029",
-        700: "#252d39",
-        600: "#333d4d",
-        // Lifted from #5b6878, which read at 3.22:1 on the panel — below AA,
-        // and the step carries the app's smallest type.
-        400: "#738090",
-        300: "#8b97a7",
-        200: "#c2cad4",
-        100: "#e8ecf0",
+        950: "#09111c",
+        900: "#0e1826",
+        800: "#152234",
+        700: "#1e2e45",
+        600: "#2b3e59",
+        // Field borders: 3.6:1 on the panel.
+        500: "#5d7090",
+        // Muted text: 5.3:1 on the panel; it carries the app's smallest type.
+        400: "#7c8da6",
+        300: "#96a5ba",
+        200: "#c5cfdc",
+        100: "#e9eef5",
       },
-      accent: { 600: "#008f88", 500: "#00b2a9", 400: "#2cc8c0", 300: "#7fdedb" },
-      accentForeground: "#ffffff",
+      // Ocean's blue rather than the paper's partition teal: teal is a diagram
+      // color, and as the UI accent it made a partition, a selection, and an
+      // insertion target the same thing on the canvas.
+      accent: { 600: "#5d99c4", 500: "#70b9ee", 400: "#81c9fd", 300: "#a5dbff" },
+      solid: { fill: "#70b9ee", hover: "#83ccff", ink: "#09111c" },
     },
     light: {
       chrome: {
-        950: "#eef1f5",
+        950: "#f2f4f8",
         900: "#ffffff",
-        800: "#e6eaf0",
-        700: "#d2d9e2",
-        600: "#b3bdc9",
-        400: "#5e6b7c",
-        300: "#46535f",
-        200: "#2b3542",
-        100: "#131a22",
+        800: "#e8ecf2",
+        700: "#d5dbe5",
+        600: "#b4bfce",
+        500: "#74839a",
+        400: "#586780",
+        300: "#42506a",
+        200: "#253349",
+        100: "#0b1626",
       },
-      accent: { 600: "#008f88", 500: "#00b2a9", 400: "#009a92", 300: "#0a7d77" },
-      accentForeground: "#ffffff",
+      accent: { 600: "#155586", 500: "#2672af", 400: "#17649f", 300: "#1e537f" },
+      solid: { fill: "#2672af", hover: "#0c609c", ink: "#ffffff" },
     },
   },
 };
 
 /**
- * The five palettes T3 Code ships, carried over by their key colors.
+ * Five alternative palettes, carried over by their key colors from T3 Code.
+ * The ids are kept from that origin because they are stored in localStorage;
+ * the labels are Prelude's own.
  *
  * T3 Code paints from a role vocabulary (`toolbarControlHover`, `sidebarRowSelected`,
  * fifty-odd others) that has no counterpart here, so the values are not copied
@@ -280,7 +317,7 @@ export const PRELUDE_PALETTE: Palette = {
  * a fill, so `focus` is the matching role.
  */
 export const T3_PALETTES: Palette[] = [
-  derived("t3-chat", "T3 Chat", "Pink on warm mauve, from T3 Code", {
+  derived("t3-chat", "Mauve", "Pink on warm mauve", {
     light: {
       canvas: "oklch(0.982446 0.010114 325.653)",
       text: "oklch(0.325698 0.116116 325.037)",
@@ -292,7 +329,7 @@ export const T3_PALETTES: Palette[] = [
       accent: "oklch(0.591646 0.217985 0.584)",
     },
   }),
-  derived("grove", "Grove", "Deep forest green, from T3 Code", {
+  derived("grove", "Grove", "Deep forest green", {
     light: {
       canvas: "oklch(0.972369 0.005497 157.15)",
       text: "oklch(0.222003 0.03479 328.979)",
@@ -304,7 +341,7 @@ export const T3_PALETTES: Palette[] = [
       accent: "oklch(0.796228 0.133058 157.319)",
     },
   }),
-  derived("ocean", "Ocean", "Cool marine blue, from T3 Code", {
+  derived("ocean", "Ocean", "Cool marine blue", {
     light: {
       canvas: "oklch(0.974199 0.002856 241.597)",
       text: "oklch(0.222003 0.03479 328.979)",
@@ -316,7 +353,7 @@ export const T3_PALETTES: Palette[] = [
       accent: "oklch(0.758933 0.105833 241.548)",
     },
   }),
-  derived("ember", "Ember", "Warm rust and amber, from T3 Code", {
+  derived("ember", "Ember", "Warm rust and amber", {
     light: {
       canvas: "oklch(0.976527 0.002685 60.725)",
       text: "oklch(0.222003 0.03479 328.979)",
@@ -328,7 +365,7 @@ export const T3_PALETTES: Palette[] = [
       accent: "oklch(0.762174 0.124117 52.082)",
     },
   }),
-  derived("iris", "Iris", "Violet on cool slate, from T3 Code", {
+  derived("iris", "Iris", "Violet on cool slate", {
     light: {
       canvas: "oklch(0.976531 0.003855 303.226)",
       text: "oklch(0.222003 0.03479 328.979)",
@@ -359,7 +396,33 @@ export function paletteCssVariables(tokens: PaletteTokens): Record<string, strin
   const variables: Record<string, string> = {};
   for (const step of CHROME_STEPS) variables[`--color-chrome-${step}`] = tokens.chrome[step];
   for (const step of ACCENT_STEPS) variables[`--color-accent-${step}`] = tokens.accent[step];
+  variables["--color-accent-solid"] = tokens.solid.fill;
+  variables["--color-accent-solid-hover"] = tokens.solid.hover;
+  variables["--color-accent-ink"] = tokens.solid.ink;
   return variables;
+}
+
+/**
+ * The ink column's own copy of the tokens. The navigation columns are ink in
+ * both appearances, so they read from the palette's *dark* ramp whatever the
+ * page is doing. `.ink` in index.css swaps these in for the `--color-*` names,
+ * which is why a control inside a column needs no classes of its own.
+ */
+export function inkCssVariables(palette: Palette): Record<string, string> {
+  const variables: Record<string, string> = {};
+  for (const [name, value] of Object.entries(paletteCssVariables(palette.modes.dark))) {
+    variables[name.replace("--color-", "--ink-")] = value;
+  }
+  return variables;
+}
+
+/**
+ * The surface the diagram is drawn on. Dark mode draws on the page itself; light
+ * mode draws on the panel white, which is the sheet an export is printed on, so
+ * what the canvas shows is what the figure will look like.
+ */
+export function canvasColor(tokens: PaletteTokens, appearance: Appearance): string {
+  return appearance === "light" ? tokens.chrome[900] : tokens.chrome[950];
 }
 
 /**

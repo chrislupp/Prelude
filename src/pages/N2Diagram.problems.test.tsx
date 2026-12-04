@@ -322,6 +322,6 @@ describe("N2Diagram problems panel", () => {
     expect(container.querySelector(".problem-highlight")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Problems" }));
     expect(screen.getByTestId("problems-panel")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Pan" }).className).toContain("bg-accent-500/20");
+    expect(screen.getByRole("button", { name: "Pan" }).className).toContain("bg-accent-solid");
   });
 });

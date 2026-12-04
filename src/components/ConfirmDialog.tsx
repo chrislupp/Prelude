@@ -23,12 +23,12 @@ export default function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
       onClick={onCancel}
       data-testid={backdropTestId}
     >
       <div
-        className="w-80 rounded-xl border border-chrome-700 bg-chrome-900 p-6 shadow-2xl shadow-black/50"
+        className="w-80 rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="mb-2 font-semibold text-chrome-100">{title}</h3>
@@ -44,7 +44,7 @@ export default function ConfirmDialog({
           <button
             onClick={onConfirm}
             title={confirmLabel}
-            className="rounded-md bg-red-500 px-4 py-2 text-sm font-medium text-white hover:bg-red-400"
+            className="rounded-md bg-error-solid px-4 py-2 text-sm font-medium text-white hover:bg-error-solid-hover"
             data-testid={confirmTestId}
           >
             {confirmLabel}

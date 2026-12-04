@@ -53,6 +53,20 @@ jobs:
         working-directory: Prelude/website
         run: bun run build
 
+      # The site's dependencies are build tooling, and none of it is in the
+      # published files, but an advisory in a bundler is still code that runs
+      # here and on every contributor's machine. Unaudited, this lockfile had
+      # drifted to 57 advisories. Checked on pull requests into develop only,
+      # as CI checks the app's: an advisory published overnight should stop a
+      # change being merged, not stop a release from publishing its download
+      # links. After the build, so a site that no longer compiles is reported
+      # as that. Fix a finding by updating within range, or by pinning the
+      # patched version under `overrides` in website/package.json.
+      - name: Audit dependencies
+        if: github.event_name == 'pull_request' && github.base_ref == 'develop'
+        working-directory: Prelude/website
+        run: bun audit
+
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v4

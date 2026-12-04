@@ -31,7 +31,7 @@ export default function UpdatesPanel() {
 
   return (
     <div className="max-w-2xl">
-      <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">Updates</p>
+      <p className="mb-3 label-section text-chrome-400">Updates</p>
 
       <p className="text-sm text-chrome-200" data-testid="update-current-version">
         Prelude {version || "—"}
@@ -45,7 +45,7 @@ export default function UpdatesPanel() {
             disabled={!supported}
             onChange={(e) => void updateSettings({ autoCheck: e.target.checked })}
             data-testid="update-auto-check"
-            className="h-3.5 w-3.5 shrink-0 accent-accent-500"
+            className="h-3.5 w-3.5 shrink-0 accent-accent-solid"
           />
           Automatically check for updates
         </label>
@@ -57,7 +57,7 @@ export default function UpdatesPanel() {
             disabled={!supported}
             onChange={(e) => void updateSettings({ allowPrerelease: e.target.checked })}
             data-testid="update-allow-prerelease"
-            className="h-3.5 w-3.5 shrink-0 accent-accent-500"
+            className="h-3.5 w-3.5 shrink-0 accent-accent-solid"
           />
           Include prerelease versions
         </label>
@@ -81,7 +81,7 @@ export default function UpdatesPanel() {
                 onClick={() => void download()}
                 title={`Download Prelude ${state.availableVersion}`}
                 data-testid="update-panel-download-btn"
-                className="rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-400"
+                className="rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
               >
                 Download {state.availableVersion}
               </button>
@@ -91,7 +91,7 @@ export default function UpdatesPanel() {
                 onClick={() => void install()}
                 title="Restart Prelude to install the update"
                 data-testid="update-panel-restart-btn"
-                className="rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-400"
+                className="rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
               >
                 Restart Now
               </button>

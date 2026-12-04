@@ -85,7 +85,7 @@ export default function SaveDiagramModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
       onClick={onCancel}
       onKeyDown={handleKeyDown}
       data-testid="save-diagram-backdrop"
@@ -94,12 +94,12 @@ export default function SaveDiagramModal({
         role="dialog"
         aria-modal="true"
         aria-label="Save Diagram"
-        className="w-96 max-w-[90vw] rounded-xl border border-chrome-700 bg-chrome-900 p-6 shadow-2xl shadow-black/50"
+        className="w-96 max-w-[90vw] rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="mb-4 text-lg font-semibold text-chrome-100">Save Diagram</h2>
+        <h2 className="mb-4 title-display text-lg text-chrome-100">Save Diagram</h2>
 
-        <label htmlFor="save-diagram-name" className="mb-1 block text-sm font-medium text-chrome-300">
+        <label htmlFor="save-diagram-name" className="mb-1.5 block label-section text-chrome-400">
           Name
         </label>
         <input
@@ -108,12 +108,12 @@ export default function SaveDiagramModal({
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className="mb-3 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+          className="mb-3 w-full rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
           data-testid="save-diagram-name"
         />
 
         {error && (
-          <p className="mb-1 text-xs text-red-400" data-testid="save-diagram-error">
+          <p className="mb-1 text-xs text-error-400" data-testid="save-diagram-error">
             {error}
           </p>
         )}
@@ -148,7 +148,7 @@ export default function SaveDiagramModal({
               }
               className={
                 index === 0
-                  ? "rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
+                  ? "rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
                   : "rounded-md border border-chrome-700 px-4 py-2 text-sm text-chrome-200 hover:border-chrome-600 hover:bg-chrome-800 disabled:cursor-not-allowed disabled:opacity-50"
               }
               data-testid={`save-diagram-cloud-${cloud.id}`}

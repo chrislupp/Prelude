@@ -47,7 +47,7 @@ export default function ErrorDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
       onClick={onDismiss}
       data-testid="error-dialog-backdrop"
     >
@@ -55,7 +55,7 @@ export default function ErrorDialog({
         role="alertdialog"
         aria-modal="true"
         aria-label={title ?? message}
-        className="w-80 max-w-[90vw] rounded-xl border border-chrome-700 bg-chrome-900 p-5 shadow-2xl shadow-black/50"
+        className="w-80 max-w-[90vw] rounded-xl bg-chrome-900 p-5 shadow-float"
         onClick={(e) => e.stopPropagation()}
         data-testid="error-dialog"
       >
@@ -63,7 +63,7 @@ export default function ErrorDialog({
             it. Nothing is set off to a side, so a one-line message sits as
             squarely as a three-line one. */}
         <div className="flex flex-col items-start">
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/15 text-amber-400">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-warning-500/15 text-warning-400">
             <svg
               xmlns="http://www.w3.org/2000/svg"
               viewBox="0 0 24 24"
@@ -94,7 +94,7 @@ export default function ErrorDialog({
             ref={dismissRef}
             onClick={onDismiss}
             title={`Close this message (${formatKey("enter")})`}
-            className="touch-roomy mt-5 w-full rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400"
+            className="touch-roomy mt-5 w-full rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
             data-testid="error-dialog-dismiss"
           >
             {dismissLabel}

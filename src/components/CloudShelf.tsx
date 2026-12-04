@@ -95,8 +95,8 @@ export default function CloudShelf({ provider, onOpen, onDeleted }: CloudShelfPr
   );
 
   return (
-    <section className="rise-in mt-10" style={{ animationDelay: "200ms" }} data-testid={`cloud-shelf-${provider}`}>
-      <p className="mb-4 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">{store.label}</p>
+    <section className="rise-in mt-10" data-testid={`cloud-shelf-${provider}`}>
+      <h2 className="mb-4 title-display text-xl text-chrome-100">{store.label}</h2>
 
       {state.status === "loading" && (
         <div className="h-16 max-w-lg animate-pulse rounded-xl bg-chrome-800/40" data-testid="cloud-shelf-loading" />
@@ -124,7 +124,7 @@ export default function CloudShelf({ provider, onOpen, onDeleted }: CloudShelfPr
                   onClick={() => void signIn()}
                   disabled={signingIn}
                   title={`Sign in to ${store.label}`}
-                  className="shrink-0 rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:opacity-50"
+                  className="shrink-0 rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:opacity-50"
                   data-testid="cloud-shelf-sign-in"
                 >
                   {signingIn ? "Signing In…" : "Sign In"}

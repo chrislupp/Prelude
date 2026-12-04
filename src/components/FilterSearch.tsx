@@ -42,7 +42,7 @@ export default function FilterSearch({ value, onChange, label, testId }: FilterS
         placeholder="Filter"
         aria-label={label}
         data-testid={testId}
-        className="h-7 w-36 rounded-md border border-chrome-700 bg-chrome-950 pl-7 pr-2 text-xs text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+        className="h-7 w-36 rounded-md border border-chrome-500 bg-chrome-950 pl-7 pr-2 text-xs text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
       />
     </div>
   );

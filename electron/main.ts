@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, session } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } from "electron";
 import type { IpcMainInvokeEvent, OpenDialogOptions, SaveDialogOptions } from "electron";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { basename, dirname, join, resolve } from "node:path";
@@ -36,6 +36,8 @@ const grantedFilePaths = new Map<number, Set<string>>();
 const closeGuards = new Map<number, CloseGuard>();
 const closeChoices: CloseChoice[] = ["save", "discard", "cancel"];
 const maxDocumentNameLength = 256;
+/** A fixed page of the project's documentation, opened from the Help menu. */
+const KEYBOARD_SHORTCUTS_URL = "https://chrislupp.github.io/Prelude/docs/keyboard-shortcuts";
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -425,6 +427,7 @@ if (!app.requestSingleInstanceLock()) {
     buildAppMenu({
       onCheckForUpdates: () => void checkForUpdates("manual"),
       onOpenReleasePage: () => void openReleasesPage(),
+      onOpenShortcuts: () => void shell.openExternal(KEYBOARD_SHORTCUTS_URL),
     });
     initUpdater();
     registerUpdateIpc(() => {

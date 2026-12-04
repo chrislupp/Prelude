@@ -27,10 +27,10 @@ const twoSelected = [
 describe("SelectionBar", () => {
   // jsdom reports no platform, which is not an Apple one, so the hint names
   // the modifier a PC keyboard has.
-  it("shows the action-click hint when nothing is selected", () => {
+  // A bar with nothing to act on would be a standing instruction.
+  it("stays away while nothing is selected", () => {
     renderBar();
-    expect(screen.getByText(/Ctrl-click elements to select them/)).toBeInTheDocument();
-    expect(screen.queryByTestId("wrap-group-btn")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("selection-bar")).not.toBeInTheDocument();
   });
 
   it("names the modifier the platform in hand has", () => {

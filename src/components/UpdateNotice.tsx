@@ -42,7 +42,7 @@ export default function UpdateNotice() {
       aria-live="polite"
       aria-atomic="true"
       data-testid="update-notice"
-      className="safe-b safe-r fixed right-4 bottom-4 z-40 w-96 rounded-xl border border-chrome-700 bg-chrome-900 p-4 shadow-2xl shadow-black/50"
+      className="safe-b safe-r fixed right-4 bottom-4 z-40 w-96 rounded-xl bg-chrome-900 p-4 shadow-float"
     >
       <button
         onClick={dismiss}
@@ -72,7 +72,7 @@ export default function UpdateNotice() {
               onClick={() => void download()}
               title={`Download Prelude ${state.availableVersion}`}
               data-testid="update-download-btn"
-              className="rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-400"
+              className="rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
             >
               Download
             </button>
@@ -114,7 +114,7 @@ export default function UpdateNotice() {
               onClick={handleInstall}
               title="Restart Prelude to install the update"
               data-testid="update-restart-btn"
-              className="rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-400"
+              className="rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
             >
               Restart Now
             </button>

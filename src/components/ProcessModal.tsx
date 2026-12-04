@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from "react";
 import type { N2Element } from "mdo-n2";
 import { isProcessStep, memberSteps, mergeRepeats } from "../utils/processSteps";
 import { formatKey } from "../utils/shortcuts";
+import SelectField from "./SelectField";
 
 export interface ProcessValues {
   index: number;
@@ -92,16 +93,16 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
       onClick={onClose}
       onKeyDown={handleKeyDown}
       data-testid="process-modal-backdrop"
     >
       <div
-        className="w-96 rounded-xl border border-chrome-700 bg-chrome-900 p-6 shadow-2xl shadow-black/50"
+        className="w-96 rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="mb-4 text-lg font-semibold text-chrome-100">Edit Process</h2>
+        <h2 className="mb-4 title-display text-lg text-chrome-100">Edit Process</h2>
 
         <label className="mb-2 block text-sm font-medium text-chrome-300">Steps</label>
         <div className="mb-3 space-y-2" data-testid="steps-list">
@@ -113,12 +114,13 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
               <div key={i}>
                 <div className="flex items-center gap-2">
                   <span className="w-5 text-right font-mono text-xs text-chrome-400">{i + 1}.</span>
-                  <select
+                  <SelectField
+                    wrapperClassName="flex-1"
                     ref={i === 0 ? firstSelectRef : undefined}
                     value={step}
                     onChange={(e) => handleStepChange(i, e.target.value)}
-                    className={`flex-1 rounded-md border bg-chrome-950 px-3 py-1.5 text-sm text-chrome-100 focus:outline-none focus:ring-1 ${
-                      container || missing ? "border-error-500/70 focus:border-error-500 focus:ring-error-500" : "border-chrome-700 focus:border-accent-500 focus:ring-accent-500"
+                    className={`rounded-md border bg-chrome-950 px-3 py-1.5 text-sm text-chrome-100 focus:outline-none focus:ring-1 ${
+                      container || missing ? "border-error-500/70 focus:border-error-500 focus:ring-error-500" : "border-chrome-500 focus:border-accent-500 focus:ring-accent-500"
                     }`}
                     data-testid={`step-select-${i}`}
                   >
@@ -136,7 +138,7 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
                     {choices.map((e) => (
                       <option key={e.id} value={e.id}>{e.name}</option>
                     ))}
-                  </select>
+                  </SelectField>
                   <button
                     onClick={() => handleRemoveStep(i)}
                     disabled={steps.length <= 2}
@@ -187,7 +189,7 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
             type="checkbox"
             checked={arrow}
             onChange={(e) => setArrow(e.target.checked)}
-            className="rounded accent-accent-500"
+            className="rounded accent-accent-solid"
             data-testid="arrow-checkbox"
           />
           Show arrowheads
@@ -197,7 +199,7 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
           <button
             onClick={handleDelete}
             title="Delete this process from the diagram"
-            className="rounded-md bg-red-500/15 px-4 py-2 text-sm font-medium text-red-400 hover:bg-red-500/25"
+            className="rounded-md bg-error-500/15 px-4 py-2 text-sm font-medium text-error-400 hover:bg-error-500/25"
             data-testid="delete-process-btn"
           >
             Delete
@@ -214,7 +216,7 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
               onClick={handleSubmit}
               disabled={!canSubmit}
               title={canSubmit ? `Save the changes to this process (${formatKey("enter")})` : "Pick an element for every step first"}
-              className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               Save
             </button>

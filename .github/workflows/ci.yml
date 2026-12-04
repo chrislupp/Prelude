@@ -118,11 +118,6 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # GHSA-hp3w-g68c-fv3c (sprintf-js, moderate) has no patched release. It
-      # arrives only through Electron's download tooling, a dev dependency that
-      # never ships, and only formats strings roarr itself chose. Drop the
-      # ignore once a fixed sprintf-js exists.
-      #
       # GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4 (minimatch, moderate) are
       # fixed only in minimatch 11, and app-builder-lib — electron-builder's
       # packager, a dev dependency that never ships — requires ^10 up to its
@@ -131,4 +126,4 @@ jobs:
       # repository's own packaging globs. Drop both once app-builder-lib moves
       # to minimatch 11.
       - name: Audit dependencies
-        run: bun audit --ignore=GHSA-hp3w-g68c-fv3c --ignore=GHSA-g3hv-75wg-m249 --ignore=GHSA-c859-jr93-m5j4
+        run: bun audit --ignore=GHSA-g3hv-75wg-m249 --ignore=GHSA-c859-jr93-m5j4

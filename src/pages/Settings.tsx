@@ -90,13 +90,13 @@ export default function Settings() {
   }, []);
 
   return (
-    <div className="flex h-full w-full bg-chrome-900">
+    <div className="flex h-full w-full bg-chrome-950">
       {/* The safe-area helpers set the padding of the edge they name, so they
           have to be the only padding on it — a `px`/`py` beside them is
           silently dropped. The rail's own padding goes on the wrapper inside. */}
       <nav
         aria-label="Settings sections"
-        className="safe-pt safe-pb safe-pl w-64 shrink-0 overflow-y-auto border-r border-chrome-700"
+        className="ink safe-pt safe-pb safe-pl w-64 shrink-0 overflow-y-auto border-r border-chrome-700 bg-chrome-900"
       >
         <div className="flex flex-col px-4 py-5">
           {/* The way out sits above the page's own name, the way a back control
@@ -127,7 +127,7 @@ export default function Settings() {
             <span className="truncate">{back.label}</span>
           </button>
 
-          <h1 className="mb-2.5 mt-8 px-3 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">
+          <h1 className="mb-3 mt-6 px-3 title-display text-xl text-chrome-100">
             Settings
           </h1>
 
@@ -157,7 +157,7 @@ export default function Settings() {
           the room rather than banking it against the rail with the rest of the
           screen left empty. */}
       <div className="safe-pt safe-pb safe-pr min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-6xl px-10 py-10">{PANELS[section]}</div>
+        <div className="max-w-6xl px-10 py-10">{PANELS[section]}</div>
       </div>
     </div>
   );

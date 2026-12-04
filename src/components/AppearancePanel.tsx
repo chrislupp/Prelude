@@ -66,7 +66,7 @@ function ModePreview({ palette, mode }: { palette: Palette; mode: AppearanceMode
 
 function SectionLabel({ children }: { children: string }) {
   return (
-    <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">{children}</p>
+    <p className="mb-3 label-section text-chrome-400">{children}</p>
   );
 }
 
@@ -184,7 +184,7 @@ export default function AppearancePanel() {
             >
               <PalettePreview tokens={option.modes[theme]} />
               <span className="text-sm font-medium text-chrome-100">{option.label}</span>
-              <span className="text-xs text-chrome-400">{option.description}</span>
+              <span className={`text-xs ${palette.id === option.id ? "text-chrome-300" : "text-chrome-400"}`}>{option.description}</span>
             </button>
           ))}
         </div>

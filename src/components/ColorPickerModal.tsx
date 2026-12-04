@@ -34,7 +34,7 @@ const HUE_TRACK =
   "linear-gradient(to right, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000)";
 
 const fieldClasses =
-  "w-full rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1.5 text-center font-mono text-xs text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500";
+  "w-full rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1.5 text-center font-mono text-xs text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500";
 
 /**
  * One numeric channel. Holds what was typed and commits as soon as it reads as
@@ -67,7 +67,7 @@ function ChannelField({
 
   return (
     <label className="flex flex-col gap-1">
-      <span className="text-center font-mono text-[9px] uppercase tracking-wider text-chrome-400">
+      <span className="text-center label-section text-chrome-400">
         {label}
       </span>
       <input
@@ -177,7 +177,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       onPointerDown={cancel}
       data-testid="color-picker-backdrop"
     >
@@ -187,7 +187,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
         aria-label={`${label} color`}
         onPointerDown={(e) => e.stopPropagation()}
         data-testid="color-picker"
-        className="flex w-[38rem] max-w-full flex-col rounded-xl border border-chrome-700 bg-chrome-900 shadow-2xl shadow-black/40"
+        className="flex w-[38rem] max-w-full flex-col rounded-xl bg-chrome-900 shadow-float"
       >
         <div className="border-b border-chrome-800 px-5 py-3.5">
           <h2 className="text-sm font-semibold text-chrome-100">{label}</h2>
@@ -246,7 +246,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
               onChange={(e) => setHsvAndEmit({ ...hsv, h: Number(e.target.value) })}
               aria-label="Hue"
               data-testid="color-picker-hue"
-              className="hue-slider h-3.5 w-full cursor-pointer appearance-none rounded-full border border-chrome-700 focus:outline-none focus:ring-2 focus:ring-accent-500"
+              className="hue-slider h-3.5 w-full cursor-pointer appearance-none rounded-full border border-chrome-500 focus:outline-none focus:ring-2 focus:ring-accent-500"
               style={{ background: HUE_TRACK }}
             />
           </div>
@@ -265,7 +265,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
                   data-testid="color-picker-original"
                 >
                   <span
-                    className={`font-mono text-[9px] uppercase tracking-wider ${
+                    className={`label-badge ${
                       isLightColor(original) ? "text-black/55" : "text-white/60"
                     }`}
                   >
@@ -278,7 +278,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
                   data-testid="color-picker-new"
                 >
                   <span
-                    className={`font-mono text-[9px] uppercase tracking-wider ${
+                    className={`label-badge ${
                       isLightColor(hex) ? "text-black/55" : "text-white/60"
                     }`}
                   >
@@ -290,7 +290,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
             </div>
 
             <div>
-              <p className="mb-1.5 font-mono text-[9px] uppercase tracking-wider text-chrome-400">RGB</p>
+              <p className="mb-1.5 label-section text-chrome-400">RGB</p>
               <div className="grid grid-cols-3 gap-2">
                 <ChannelField label="R" value={rgb.r} max={255} onCommit={(r) => commitRgb({ r })} testId="color-picker-r" />
                 <ChannelField label="G" value={rgb.g} max={255} onCommit={(g) => commitRgb({ g })} testId="color-picker-g" />
@@ -299,7 +299,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
             </div>
 
             <div>
-              <p className="mb-1.5 font-mono text-[9px] uppercase tracking-wider text-chrome-400">CMYK %</p>
+              <p className="mb-1.5 label-section text-chrome-400">CMYK %</p>
               <div className="grid grid-cols-4 gap-2">
                 <ChannelField label="C" value={cmyk.c} max={100} onCommit={(c) => commitCmyk({ c })} testId="color-picker-c" />
                 <ChannelField label="M" value={cmyk.m} max={100} onCommit={(m) => commitCmyk({ m })} testId="color-picker-m" />
@@ -323,7 +323,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
             onClick={onClose}
             title="Keep this color and close"
             data-testid="color-picker-done"
-            className="rounded-md bg-accent-500 px-4 py-1.5 text-sm font-medium text-white hover:bg-accent-400"
+            className="rounded-md bg-accent-solid px-4 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
           >
             Done
           </button>

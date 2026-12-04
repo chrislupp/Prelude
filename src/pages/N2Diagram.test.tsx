@@ -106,7 +106,8 @@ describe("N2Diagram", () => {
     act(() => {
       runMenuCommand("mode-select");
     });
-    expect(screen.getByTestId("selection-bar")).toBeInTheDocument();
+    // Edit mode draws the snapping "+"; nothing else marks it on the canvas.
+    expect(container.querySelector(".add-element-btn")).toBeInTheDocument();
     act(() => {
       runMenuCommand("problems");
     });
@@ -283,7 +284,7 @@ describe("N2Diagram", () => {
   // The on-canvas controls are drawn in D3, out of reach of a utility class,
   // so they read the palette directly. A control left on a literal would keep
   // Prelude's teal on every theme.
-  it("draws the '+' button in the active theme's accent", async () => {
+  it("draws the '+' button in the active theme's filled accent", async () => {
     localStorage.setItem("prelude-palette", "ember");
     const { container } = renderDiagram();
     await act(async () => {
@@ -291,9 +292,24 @@ describe("N2Diagram", () => {
     });
     const ember = findPalette("ember").modes.dark;
     const circle = container.querySelector(".add-element-btn circle") as SVGCircleElement;
-    expect(circle).toHaveAttribute("fill", ember.accent[500]);
-    expect(circle).toHaveAttribute("stroke", ember.accentForeground);
+    expect(circle).toHaveAttribute("fill", ember.solid.fill);
+    expect(circle).toHaveAttribute("stroke", ember.solid.ink);
     expect(container.querySelector(".add-target-outline")).toHaveAttribute("stroke", ember.accent[500]);
+  });
+
+  // Sized in diagram units the controls shrank with the camera — about 7px at
+  // 48%, exactly when a zoomed-out diagram needs them most.
+  it("holds the on-canvas controls at their screen size as the camera zooms", async () => {
+    const { container } = renderDiagram();
+    await act(async () => {
+      await userEvent.keyboard("a");
+    });
+    const svg = container.querySelector("svg") as SVGSVGElement & { __zoom: { k: number } };
+    fireEvent.keyDown(document, { key: "-", code: "Minus", shiftKey: true });
+    const k = svg.__zoom.k;
+    expect(k).toBeLessThan(1);
+    const fixed = container.querySelector(".add-element-btn .zoom-fixed");
+    expect(fixed?.getAttribute("transform")).toBe(`scale(${1 / k})`);
   });
 
   it("'+' button does not appear in pan mode", () => {
@@ -395,7 +411,7 @@ describe("N2Diagram", () => {
       });
 
       // No modal: the type already answered everything the form would ask.
-      expect(screen.queryByTestId("add-element-backdrop")).toBeNull();
+      expect(screen.queryByTestId("element-inspector")).toBeNull();
       expect(screen.queryByTestId("add-element-menu")).toBeNull();
 
       const slug = slugOf(builtin.name);
@@ -458,7 +474,7 @@ describe("N2Diagram", () => {
         await userEvent.click(screen.getByTestId("add-custom-element"));
       });
 
-      expect(screen.getByTestId("add-element-backdrop")).toBeInTheDocument();
+      expect(screen.getByTestId("element-inspector")).toBeInTheDocument();
       expect(probe()).toBe("|");
     });
   });
@@ -1134,6 +1150,27 @@ describe("group name tabs", () => {
     expect(container.querySelector('.group-name-tab[data-group-id="grp"]')).toHaveAttribute("data-anchor", "top-left");
   });
 
+  // The export preview shows the sheet: under a dark theme it must not show
+  // dark plates and lifted tints the exported file will never contain.
+  it("previews an export in the sheet's colors under the dark theme, and restores them after", async () => {
+    const { container } = renderDiagramWithData(makeGrouped());
+    const tab = () => container.querySelector('.group-name-tab[data-group-id="grp"] text') as SVGTextElement;
+    const darkLabel = tab().style.fill;
+    await act(async () => {
+      await userEvent.keyboard("e");
+    });
+    // On the sheet the pale boundary's label is deepened to read on white.
+    expect(tab().style.fill).not.toBe(darkLabel);
+    const overlay = container.querySelector(".export-overlay");
+    expect(overlay).toBeInTheDocument();
+    // The veil sits over the diagram so out-of-frame content is dimmed too.
+    expect(overlay?.nextElementSibling === null || overlay?.nextElementSibling?.classList.contains("export-frame")).toBe(true);
+    await act(async () => {
+      await userEvent.keyboard("{Escape}");
+    });
+    expect(tab().style.fill).toBe(darkLabel);
+  });
+
   it("keeps the dashed group styling and tab after an export round-trip", async () => {
     const { container } = renderDiagramWithData(makeGrouped());
     // Enter export mode (redraws internally) then leave it
@@ -1329,7 +1366,7 @@ describe("home view", () => {
       expect(svg.__zoom.k).not.toBe(1);
 
       await act(async () => {
-        await userEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
+        await userEvent.click(screen.getByRole("button", { name: "Actual size" }));
       });
       expect(container.querySelector("rect#a")).toBeInTheDocument();
 
@@ -1340,6 +1377,24 @@ describe("home view", () => {
       expect(svg.__zoom.k).toBeCloseTo(opened.k);
       expect(svg.__zoom.x).toBeCloseTo(opened.x);
       expect(svg.__zoom.y).toBeCloseTo(opened.y);
+    } finally {
+      restore();
+    }
+  });
+
+  it("returns to 100% with Shift+0, as the Actual Size button does", async () => {
+    const restore = withCanvasSize();
+    try {
+      const { container } = renderOpened(makeGrouped());
+      const svg = container.querySelector("svg") as ZoomedSvg;
+      const opened = { ...svg.__zoom };
+      fireEvent.wheel(svg, { deltaY: -100, clientX: 200, clientY: 150 });
+      expect(svg.__zoom.k).not.toBe(1);
+      fireEvent.keyDown(document, { key: ")", code: "Digit0", shiftKey: true });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 1200));
+      });
+      expect(svg.__zoom.k).toBeCloseTo(opened.k);
     } finally {
       restore();
     }
@@ -1356,7 +1411,7 @@ describe("home view", () => {
       fireEvent.wheel(svg, { deltaY: -100, clientX: 200, clientY: 150 });
 
       await act(async () => {
-        await userEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
+        await userEvent.click(screen.getByRole("button", { name: "Actual size" }));
       });
       await act(async () => {
         await new Promise((r) => setTimeout(r, 1200));
@@ -1517,6 +1572,33 @@ describe("modifier click as multi-select", () => {
 
   const selected = (container: HTMLElement) => container.querySelectorAll(".select-highlight").length;
 
+  // The inspector is docked beside the canvas and blocks nothing, so another
+  // element can be clicked mid-edit. It moves there freely when nothing is
+  // unsaved, and asks first when something is.
+  it("moves the inspector to another element, asking first when there are unsaved edits", async () => {
+    const container = await renderTwoElements();
+    const handles = () => container.querySelectorAll<SVGRectElement>(".edit-click-handle");
+    const click = async (i: number) => {
+      await act(async () => {
+        handles()[i].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+    };
+    const inspector = () => screen.getByTestId("element-inspector");
+
+    await click(0);
+    expect(within(inspector()).getByDisplayValue("A")).toBeInTheDocument();
+    await click(1);
+    expect(within(inspector()).getByDisplayValue("B")).toBeInTheDocument();
+    expect(screen.queryByTestId("discard-element-edits-backdrop")).toBeNull();
+
+    await userEvent.type(within(inspector()).getByDisplayValue("B"), "2");
+    await click(0);
+    expect(screen.getByTestId("discard-element-edits-backdrop")).toBeInTheDocument();
+    expect(within(inspector()).getByDisplayValue("B2")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("confirm-discard-element-edits-btn"));
+    expect(within(inspector()).getByDisplayValue("A")).toBeInTheDocument();
+  });
+
   it("selects on Cmd+click", async () => {
     const container = await renderTwoElements();
     await clickHandle(container, { metaKey: true });
@@ -1533,7 +1615,10 @@ describe("modifier click as multi-select", () => {
     const container = await renderTwoElements();
     await clickHandle(container, {});
     expect(selected(container)).toBe(0);
-    expect(screen.getByTestId("add-element-backdrop")).toBeInTheDocument();
+    expect(screen.getByTestId("element-inspector")).toBeInTheDocument();
+    // The dialog dims the canvas rather than hiding it, and the element it is
+    // editing keeps a ring so it can be found under it.
+    expect(container.querySelectorAll(".edit-highlight")).toHaveLength(1);
   });
 });
 
@@ -1573,7 +1658,7 @@ describe("the element editor", () => {
     });
     expect(screen.getByText("Edit Element")).toBeInTheDocument();
     // The editor's Save, not the toolbar's
-    await userEvent.click(within(screen.getByTestId("add-element-backdrop")).getByRole("button", { name: "Save" }));
+    await userEvent.click(within(screen.getByTestId("element-inspector")).getByRole("button", { name: "Save" }));
     expect(screen.queryByText("Edit Element")).toBeNull();
     expect(screen.getByTestId("conns")).toHaveTextContent("1");
   });

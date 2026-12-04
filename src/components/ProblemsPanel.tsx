@@ -144,7 +144,7 @@ function Part({ part }: { part: MessagePart }) {
 function SectionHeading({ title, count, children }: { title: ReactNode; count: number; children?: ReactNode }) {
   return (
     <span className="flex h-7 w-full items-center gap-2 px-2">
-      <span className="text-[10px] font-semibold uppercase tracking-[0.09em] text-chrome-400">{title}</span>
+      <span className="label-section text-chrome-400">{title}</span>
       <span className="rounded-full bg-chrome-800 px-1.5 py-px font-mono text-[10px] leading-4 text-chrome-400">{count}</span>
       {children}
     </span>
@@ -430,7 +430,7 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
       tabIndex={-1}
       onKeyDown={handleKeyDown}
       style={anchorStyle}
-      className={`flyout-in safe-l fixed left-20 z-40 flex w-80 flex-col rounded-xl border border-chrome-700 bg-chrome-900/95 shadow-2xl shadow-black/50 outline-none backdrop-blur ${
+      className={`flyout-in safe-l fixed left-20 z-40 flex w-80 flex-col rounded-xl border border-chrome-700 bg-chrome-900 shadow-float outline-none  ${
         anchorTop !== undefined ? "" : "top-1/2 max-h-[min(70vh,calc(100vh-9rem))] -translate-y-1/2"
       }`}
       role="region"

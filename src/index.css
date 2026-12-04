@@ -1,9 +1,9 @@
-@import "@fontsource/ibm-plex-sans/400.css";
-@import "@fontsource/ibm-plex-sans/500.css";
-@import "@fontsource/ibm-plex-sans/600.css";
-@import "@fontsource/ibm-plex-sans/700.css";
-@import "@fontsource/ibm-plex-mono/400.css";
-@import "@fontsource/ibm-plex-mono/500.css";
+/* Mona Sans carries a width axis as well as a weight one: titles run a little
+   expanded and small caps labels a little condensed, so one family gives the
+   interface three voices. Geist Mono sets what is literally code — variables,
+   ids, paths, and counts. */
+@import "@fontsource-variable/mona-sans/wdth.css";
+@import "@fontsource-variable/geist-mono/wght.css";
 @import "tailwindcss";
 
 /* Tailwind emits `hover:` utilities ungated, so on a touch host iOS applies
@@ -19,25 +19,39 @@
 }
 
 @theme {
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-sans: "Mona Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
 
-  /* Instrument chrome — graphite shell around the white canvas */
-  --color-chrome-950: #0b0e14;
-  --color-chrome-900: #11151d;
-  --color-chrome-800: #1a2029;
-  --color-chrome-700: #252d39;
-  --color-chrome-600: #333d4d;
-  --color-chrome-400: #738090;
-  --color-chrome-300: #8b97a7;
-  --color-chrome-200: #c2cad4;
-  --color-chrome-100: #e8ecf0;
+  /* Tight corners: a control is 6px, a plate or card 10px. */
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.75rem;
 
-  /* Accent: partition teal from the augmented-N2 palette */
-  --color-accent-600: #008f88;
-  --color-accent-500: #00b2a9;
-  --color-accent-400: #2cc8c0;
-  --color-accent-300: #7fdedb;
+  /* Ink — the navy the paper draws an explicit element in, as the app's own
+     ramp. Mirrors PRELUDE_PALETTE in src/theme/palette.ts. */
+  --color-chrome-950: #09111c;
+  --color-chrome-900: #0e1826;
+  --color-chrome-800: #152234;
+  --color-chrome-700: #1e2e45;
+  --color-chrome-600: #2b3e59;
+  --color-chrome-500: #5d7090; /* field borders, 3:1 for WCAG 1.4.11 */
+  --color-chrome-400: #7c8da6;
+  --color-chrome-300: #96a5ba;
+  --color-chrome-200: #c5cfdc;
+  --color-chrome-100: #e9eef5;
+
+  /* Accent: an ocean blue for selection, focus, and primary actions. Not the
+     paper's partition teal — that is a diagram color, and the UI borrowing it
+     made "partition", "selected", and "insert here" one color on the canvas. */
+  --color-accent-600: #5d99c4;
+  --color-accent-500: #70b9ee;
+  --color-accent-400: #81c9fd;
+  --color-accent-300: #a5dbff;
+
+  /* A filled accent surface and its ink — primary buttons and the canvas
+     discs. Held to 4.5:1 in every palette (src/theme/palette.ts). */
+  --color-accent-solid: #70b9ee;
+  --color-accent-solid-hover: #83ccff;
+  --color-accent-ink: #09111c;
 
   /* Severity — the Problems panel's errors and warnings. Fixed per appearance
      rather than per palette: red and amber mean the same thing under every
@@ -48,32 +62,147 @@
   --color-warning-500: #f59e0b;
   --color-warning-400: #fbbf24;
   --color-warning-300: #fcd34d;
+
+  /* A filled destructive surface under white: the same in both appearances,
+     because the dark ramp's 500 is a tint that carries white at only 3.8:1. */
+  --color-error-solid: #dc2626;
+  --color-error-solid-hover: #b91c1c;
 }
 
 /* Light theme: the chrome ramp inverts (950 stays "page background",
    100 stays "strongest text") so every component keeps its classes */
 html.light {
-  --color-chrome-950: #eef1f5;
+  --color-chrome-950: #f2f4f8;
   --color-chrome-900: #ffffff;
-  --color-chrome-800: #e6eaf0;
-  --color-chrome-700: #d2d9e2;
-  --color-chrome-600: #b3bdc9;
-  --color-chrome-400: #5e6b7c;
-  --color-chrome-300: #46535f;
-  --color-chrome-200: #2b3542;
-  --color-chrome-100: #131a22;
+  --color-chrome-800: #e8ecf2;
+  --color-chrome-700: #d5dbe5;
+  --color-chrome-600: #b4bfce;
+  --color-chrome-500: #74839a;
+  --color-chrome-400: #586780;
+  --color-chrome-300: #42506a;
+  --color-chrome-200: #253349;
+  --color-chrome-100: #0b1626;
 
-  /* Pale accent tints don't read on white — darken the text-leaning steps */
-  --color-accent-400: #009a92;
-  --color-accent-300: #0a7d77;
+  /* Pale accent tints don't read on white — the light ramp runs darker */
+  --color-accent-600: #155586;
+  --color-accent-500: #2672af;
+  --color-accent-400: #17649f;
+  --color-accent-300: #1e537f;
+  --color-accent-solid: #2672af;
+  --color-accent-solid-hover: #0c609c;
+  --color-accent-ink: #ffffff;
 
   /* The same for severity: the dark steps are tints, on white they are text */
   --color-error-500: #dc2626;
-  --color-error-400: #dc2626;
+  /* A step darker than 500: red text is read on the gray page as well as on a
+     white panel, where #dc2626 falls to 4.4:1. */
+  --color-error-400: #c81e1e;
   --color-error-300: #b91c1c;
   --color-warning-500: #d97706;
   --color-warning-400: #b45309;
   --color-warning-300: #92400e;
+}
+
+/* One elevation for everything that floats over the canvas — the rail, the
+   view pill, bars, popovers, tooltips. Opaque surfaces under it: text panels
+   over a diagram read better solid than as frosted glass. A plate is the
+   panel color with a hairline and a short, tight shadow: in the light theme a
+   white plate on the white canvas, held apart by that hairline alone. */
+:root {
+  --float-shadow: 0 0 0 1px var(--color-chrome-700), 0 6px 18px rgb(0 0 0 / 0.45);
+}
+html.light {
+  --float-shadow: 0 0 0 1px rgb(9 17 28 / 0.12), 0 4px 14px rgb(9 17 28 / 0.1);
+}
+@utility shadow-float {
+  box-shadow: var(--float-shadow);
+}
+
+/* The ink column. The app's navigation columns — Home's and Settings' — are
+   ink in both appearances; everything else follows the theme, so in the light
+   theme the tools on the canvas are light plates. A column reads the palette's
+   dark ramp whatever the page is doing (the `--ink-*` values, set per palette
+   by ThemeContext) under the same `--color-*` names, so what sits inside one
+   needs no classes of its own. The defaults below are Prelude's, for the first
+   paint. */
+:root {
+  --ink-chrome-950: #09111c;
+  --ink-chrome-900: #0e1826;
+  --ink-chrome-800: #152234;
+  --ink-chrome-700: #1e2e45;
+  --ink-chrome-600: #2b3e59;
+  --ink-chrome-500: #5d7090;
+  --ink-chrome-400: #7c8da6;
+  --ink-chrome-300: #96a5ba;
+  --ink-chrome-200: #c5cfdc;
+  --ink-chrome-100: #e9eef5;
+  --ink-accent-600: #5d99c4;
+  --ink-accent-500: #70b9ee;
+  --ink-accent-400: #81c9fd;
+  --ink-accent-300: #a5dbff;
+  --ink-accent-solid: #70b9ee;
+  --ink-accent-solid-hover: #83ccff;
+  --ink-accent-ink: #09111c;
+}
+.ink {
+  --color-chrome-950: var(--ink-chrome-950);
+  --color-chrome-900: var(--ink-chrome-900);
+  --color-chrome-800: var(--ink-chrome-800);
+  --color-chrome-700: var(--ink-chrome-700);
+  --color-chrome-600: var(--ink-chrome-600);
+  --color-chrome-500: var(--ink-chrome-500);
+  --color-chrome-400: var(--ink-chrome-400);
+  --color-chrome-300: var(--ink-chrome-300);
+  --color-chrome-200: var(--ink-chrome-200);
+  --color-chrome-100: var(--ink-chrome-100);
+  --color-accent-600: var(--ink-accent-600);
+  --color-accent-500: var(--ink-accent-500);
+  --color-accent-400: var(--ink-accent-400);
+  --color-accent-300: var(--ink-accent-300);
+  --color-accent-solid: var(--ink-accent-solid);
+  --color-accent-solid-hover: var(--ink-accent-solid-hover);
+  --color-accent-ink: var(--ink-accent-ink);
+  color: var(--color-chrome-100);
+}
+
+/* The two kinds of small caps the interface sets. A section label names a
+   group of controls; a badge tags a single thing. Both in the interface's own
+   sans — monospace is for variables, ids, and paths, the things that are
+   literally code — and neither carries a color, which stays with the caller. */
+@utility label-section {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 650;
+  font-stretch: 88%;
+  line-height: 1rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+@utility label-badge {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 650;
+  font-stretch: 88%;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+/* A screen's or panel's own name: the expanded cut, tight and heavy. */
+@utility title-display {
+  font-family: var(--font-sans);
+  font-weight: 650;
+  font-stretch: 112%;
+  letter-spacing: -0.015em;
+}
+
+/* One keyboard focus ring for every control, in the accent, instead of the
+   browser's default. :focus-visible only, so a click never draws it. In the
+   base layer, so a control with its own focus style (a field's ring, an
+   `outline-none`) still wins. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-accent-500);
+    outline-offset: 2px;
+  }
 }
 
 /* The inherited color matters as much as the background. Without it the
@@ -86,22 +215,119 @@ body {
   font-family: var(--font-sans);
   background-color: var(--color-chrome-950);
   color: var(--color-chrome-100);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-/* Launch-screen entrance: staggered rise via animation-delay */
+/* The browser's own surfaces, from the palette rather than its defaults. */
+html {
+  color-scheme: dark;
+}
+html.light {
+  color-scheme: light;
+}
+.ink {
+  color-scheme: dark;
+}
+input[type="radio"],
+input[type="range"] {
+  accent-color: var(--color-accent-solid);
+}
+/* A checkbox drawn from the ramp rather than by the browser, whose disabled
+   box is a neutral gray that reads as checked on an ink ground and vanishes on
+   paper. Unchecked is a field; checked is the solid key with its ink tick. */
+input[type="checkbox"] {
+  appearance: none;
+  flex: none;
+  width: 0.9375rem;
+  height: 0.9375rem;
+  border: 1px solid var(--color-chrome-500);
+  border-radius: 0.25rem;
+  background: var(--color-chrome-950) center / 0.75rem no-repeat;
+}
+input[type="checkbox"]:checked {
+  position: relative;
+  border-color: var(--color-accent-solid);
+  background-color: var(--color-accent-solid);
+}
+/* The tick is a mask, so it takes the accent's own ink in every palette. */
+input[type="checkbox"]:checked::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--color-accent-ink);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 0.75rem no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 0.75rem no-repeat;
+}
+input[type="checkbox"]:disabled {
+  opacity: 0.55;
+}
+/* A select's chevron, drawn by the app (`SelectField`). The glyph is inset
+   from the right edge by what the text is from the left: its 16px box carries
+   4px of air each side, so 8px from the border puts the stroke 12px in, the
+   same as a field's text. Unlayered, so the right padding that clears the
+   chevron wins over whatever `px-*` the field was given. */
+.select-field {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.select-field > select {
+  appearance: none;
+  width: 100%;
+  padding-right: 2rem;
+  text-overflow: ellipsis;
+}
+.select-field > svg {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  width: 1rem;
+  height: 1rem;
+  translate: 0 -50%;
+  color: var(--color-chrome-300);
+  pointer-events: none;
+}
+.select-field > select:disabled + svg {
+  opacity: 0.5;
+}
+.select-field-compact > select {
+  padding-right: 1.375rem;
+}
+.select-field-compact > svg {
+  right: 0.25rem;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+::selection {
+  background: color-mix(in oklab, var(--color-accent-500) 32%, transparent);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-chrome-600) transparent;
+}
+input,
+textarea {
+  caret-color: var(--color-accent-500);
+}
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Home-screen entrance: a short fade, all at once. Home is a place you
+   return to many times a session, and a staggered half-second rise made every
+   return wait on a performance. */
 @keyframes rise-in {
   from {
     opacity: 0;
-    transform: translateY(14px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
 .rise-in {
-  animation: rise-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: rise-in 0.15s ease-out both;
 }
 
 /* Toolbar flyout entrance: grows out from the toolbar edge. Only scales —

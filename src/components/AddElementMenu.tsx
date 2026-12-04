@@ -3,9 +3,9 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { N2Template } from "mdo-n2";
-import { elementTypeLabel } from "../utils/elementTypeLabels";
 import type { ElementTypeChoice } from "../hooks/useTemplateLibrary";
 import type { SavedGroup } from "../utils/savedGroups";
+import TypeBadge from "./TypeBadge";
 
 interface AddElementMenuProps {
   open: boolean;
@@ -128,7 +128,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
   return (
     <div
       ref={menuRef}
-      className="fixed z-50 flex w-56 flex-col rounded-xl border border-chrome-700 bg-chrome-900/95 py-1 shadow-2xl shadow-black/50 backdrop-blur"
+      className="fixed z-50 flex w-56 flex-col rounded-xl bg-chrome-900 py-1 shadow-float"
       style={{ left: anchorX, top: anchorY, maxHeight: "min(400px, 60vh)" }}
       data-testid="add-element-menu"
       onKeyDown={handleKeyDown}
@@ -141,7 +141,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={groups.length > 0 ? "Search types and groups..." : "Search types..."}
-            className="w-full rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1.5 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+            className="w-full rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1.5 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
             data-testid="template-search"
           />
         </div>
@@ -175,7 +175,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
           const heading = !prev || groupOf(prev) !== group;
           const headingEl = heading && (
             <p
-              className={`px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.09em] text-chrome-400 ${prev ? "mt-1 border-t border-chrome-700" : ""}`}
+              className={`px-3 pb-1 pt-2 label-section text-chrome-400 ${prev ? "mt-1 border-t border-chrome-700" : ""}`}
               data-testid="menu-group-heading"
             >
               {GROUPS[group]}
@@ -215,9 +215,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
                 data-testid="add-from-template"
               >
                 <span>{tmpl.name}</span>
-                <span className="ml-2 shrink-0 rounded bg-chrome-800 px-1.5 py-0.5 font-mono text-xs text-chrome-300">
-                  {elementTypeLabel(tmpl.type)}
-                </span>
+                <TypeBadge type={tmpl.type} className="ml-2" />
               </button>
             </div>
           );

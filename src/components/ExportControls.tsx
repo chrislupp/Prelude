@@ -2,6 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { formatKey } from "../utils/shortcuts";
+import SelectField from "./SelectField";
 
 export type ExportFormat = "svg" | "pdf";
 
@@ -65,7 +66,7 @@ export default function ExportControls({
   };
 
   return (
-    <div className="touch-roomy safe-b safe-r absolute bottom-6 right-6 z-10 rounded-xl border border-chrome-700 bg-chrome-900/95 p-4 shadow-2xl shadow-black/50 backdrop-blur">
+    <div className="touch-roomy safe-b safe-r absolute bottom-6 right-6 z-10 rounded-xl bg-chrome-900 p-4 shadow-float">
       {/* Format toggle */}
       <div className="mb-3 flex rounded-lg bg-chrome-950 p-0.5">
         {(["svg", "pdf"] as const).map((f) => (
@@ -95,7 +96,7 @@ export default function ExportControls({
             const v = parseFloat(e.target.value);
             if (!isNaN(v) && v > 0) onSizeChange(v, figureHeight);
           }}
-          className="w-16 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
+          className="w-16 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
           aria-label="Figure width"
         />
         <span className="text-sm text-chrome-400">&times;</span>
@@ -108,19 +109,21 @@ export default function ExportControls({
             const v = parseFloat(e.target.value);
             if (!isNaN(v) && v > 0) onSizeChange(figureWidth, v);
           }}
-          className="w-16 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
+          className="w-16 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
           aria-label="Figure height"
         />
-        <select
+        <SelectField
+          compact
+          wrapperClassName="shrink-0"
           value={unit}
           onChange={(e) => handleUnitChange(e.target.value as "in" | "mm" | "cm")}
-          className="rounded-md border border-chrome-700 bg-chrome-950 px-1.5 py-1.5 text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
+          className="rounded-md border border-chrome-500 bg-chrome-950 px-1.5 py-1.5 text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
           aria-label="Unit"
         >
           <option value="in">in</option>
           <option value="mm">mm</option>
           <option value="cm">cm</option>
-        </select>
+        </SelectField>
       </div>
 
       {/* Scale slider */}
@@ -153,7 +156,7 @@ export default function ExportControls({
             const v = parseFloat(e.target.value);
             if (!isNaN(v) && v >= 1) onFontSizeChange(v);
           }}
-          className="w-16 rounded-md border border-chrome-700 bg-chrome-950 px-1.5 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
+          className="w-16 rounded-md border border-chrome-500 bg-chrome-950 px-1.5 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
           aria-label="Font size"
         />
         <span className="text-xs text-chrome-400">pt</span>
@@ -183,45 +186,28 @@ export default function ExportControls({
         </button>
       </div>
 
-      {/* Align buttons */}
-      <div className="mb-3 flex items-center gap-1">
-        <span className="mr-1 text-xs text-chrome-400">Align</span>
-        <button
-          onClick={onAlignH}
-          aria-label="Center horizontally"
-          title="Center diagram horizontally"
-          className="rounded-md border border-chrome-700 p-1.5 text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" className="h-3.5 w-3.5">
-            <line x1="8" y1="1" x2="8" y2="15" />
-            <line x1="3" y1="5" x2="8" y2="5" />
-            <line x1="13" y1="5" x2="8" y2="5" />
-            <polyline points="5,3.5 3,5 5,6.5" />
-            <polyline points="11,3.5 13,5 11,6.5" />
-            <line x1="3" y1="11" x2="8" y2="11" />
-            <line x1="13" y1="11" x2="8" y2="11" />
-            <polyline points="5,9.5 3,11 5,12.5" />
-            <polyline points="11,9.5 13,11 11,12.5" />
-          </svg>
-        </button>
-        <button
-          onClick={onAlignV}
-          aria-label="Center vertically"
-          title="Center diagram vertically"
-          className="rounded-md border border-chrome-700 p-1.5 text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" className="h-3.5 w-3.5">
-            <line x1="1" y1="8" x2="15" y2="8" />
-            <line x1="5" y1="3" x2="5" y2="8" />
-            <line x1="5" y1="13" x2="5" y2="8" />
-            <polyline points="3.5,5 5,3 6.5,5" />
-            <polyline points="3.5,11 5,13 6.5,11" />
-            <line x1="11" y1="3" x2="11" y2="8" />
-            <line x1="11" y1="13" x2="11" y2="8" />
-            <polyline points="9.5,5 11,3 12.5,5" />
-            <polyline points="9.5,11 11,13 12.5,11" />
-          </svg>
-        </button>
+      {/* Centering, named in words: the two glyphs it used were mirror images
+          that said nothing until hovered. */}
+      <div className="mb-3 flex items-center gap-2">
+        <span className="text-xs text-chrome-400">Center</span>
+        <div className="flex rounded-lg bg-chrome-950 p-0.5">
+          <button
+            onClick={onAlignH}
+            aria-label="Center horizontally"
+            title="Center the page on the diagram, left to right"
+            className="rounded-md px-2.5 py-1 text-xs text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
+          >
+            Horizontally
+          </button>
+          <button
+            onClick={onAlignV}
+            aria-label="Center vertically"
+            title="Center the page on the diagram, top to bottom"
+            className="rounded-md px-2.5 py-1 text-xs text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
+          >
+            Vertically
+          </button>
+        </div>
       </div>
 
       {/* Action buttons */}
@@ -236,7 +222,7 @@ export default function ExportControls({
         <button
           onClick={onExport}
           title={`Save the figure as ${format.toUpperCase()}`}
-          className="rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-chrome-950 hover:bg-accent-400"
+          className="rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
           data-testid="export-btn"
         >
           Export

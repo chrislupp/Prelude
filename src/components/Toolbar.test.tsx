@@ -21,7 +21,7 @@ describe("Toolbar", () => {
     expect(screen.getByRole("button", { name: "Home" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Types" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pan" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Select" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit connections" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Export" })).toBeInTheDocument();
@@ -85,7 +85,7 @@ describe("Toolbar problems button", () => {
       </MemoryRouter>,
     );
     expect(screen.getByTestId("problems-badge")).toHaveTextContent("4");
-    expect(screen.getByTestId("problems-badge").className).toContain("bg-error-500");
+    expect(screen.getByTestId("problems-badge").className).toContain("bg-error-solid");
   });
 
   it("shows as pressed while the panel is open", () => {

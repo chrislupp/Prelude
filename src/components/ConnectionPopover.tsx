@@ -30,7 +30,20 @@ interface ConnectionPopoverProps {
   onRemove: (outputName: string, inputName: string) => void;
   anchorX: number;
   anchorY: number;
+  /**
+   * Which way the popover opens from the anchor. A cell's two elements sit on
+   * the diagonal — left of and below a cell above it, right of and above a
+   * cell below it — so opening away from them keeps both in view while their
+   * wiring is edited. Defaults to down and right, for anchors that are not a
+   * cell under the pointer.
+   */
+  placement?: PopoverPlacement;
 }
+
+export type PopoverPlacement = "below-right" | "above-right" | "below-left";
+
+/** Gap between the anchor and the popover's nearest corner. */
+const PLACEMENT_OFFSET = 12;
 
 type Side = "out" | "in";
 
@@ -49,7 +62,7 @@ interface PortGeom {
  * with, so its column collapses to a single port and only the other element's
  * candidates are listed. One click on a candidate couples it by name.
  */
-export default function ConnectionPopover({ open, onClose, source, target, connections, onAdd, onRemove, anchorX, anchorY }: ConnectionPopoverProps) {
+export default function ConnectionPopover({ open, onClose, source, target, connections, onAdd, onRemove, anchorX, anchorY, placement = "below-right" }: ConnectionPopoverProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
   const bayRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLElement>());
@@ -74,10 +87,14 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
     }
     const margin = 8;
     const rect = el.getBoundingClientRect();
-    const x = Math.min(anchorX, window.innerWidth - rect.width - margin);
-    const y = Math.min(anchorY, window.innerHeight - rect.height - margin);
+    const preferredX =
+      placement === "below-left" ? anchorX - rect.width - PLACEMENT_OFFSET : placement === "above-right" ? anchorX + PLACEMENT_OFFSET : anchorX;
+    const preferredY =
+      placement === "above-right" ? anchorY - rect.height - PLACEMENT_OFFSET : placement === "below-left" ? anchorY + PLACEMENT_OFFSET : anchorY;
+    const x = Math.min(preferredX, window.innerWidth - rect.width - margin);
+    const y = Math.min(preferredY, window.innerHeight - rect.height - margin);
     setPos({ x: Math.max(margin, x), y: Math.max(margin, y) });
-  }, [open, anchorX, anchorY, connections.length]);
+  }, [open, anchorX, anchorY, placement, connections.length]);
 
   // Wires attach to the row ports, so their endpoints come from the DOM.
   // Runs every render; the equality guard keeps it from looping.
@@ -258,7 +275,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
   return (
     <div
       ref={popoverRef}
-      className="fixed z-50 w-[26rem] rounded-xl border border-chrome-700 bg-chrome-900/95 p-3 shadow-2xl shadow-black/50 backdrop-blur"
+      className="fixed z-50 w-[26rem] rounded-xl bg-chrome-900 p-3 shadow-float"
       style={{ left: pos.x, top: pos.y }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
@@ -290,7 +307,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
       <div ref={bayRef} className="relative">
         <div className="grid grid-cols-2 gap-x-16">
           <div>
-            <p className="mb-1 text-right text-[11px] font-medium uppercase tracking-wide text-chrome-400">{columnTitle("out")}</p>
+            <p className="mb-1 text-right label-section text-chrome-400">{columnTitle("out")}</p>
             <div className="flex flex-col gap-0.5" data-testid="output-list">
               {driverSide === "out" && driverRow("out")}
               {outputs.map((name) => (
@@ -314,7 +331,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
             </div>
           </div>
           <div>
-            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-chrome-400">{columnTitle("in")}</p>
+            <p className="mb-1 label-section text-chrome-400">{columnTitle("in")}</p>
             <div className="flex flex-col gap-0.5" data-testid="input-list">
               {driverSide === "in" && driverRow("in")}
               {inputs.map((name) => (
@@ -346,7 +363,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
             const d = `M ${from.x} ${from.y} C ${from.x + bend} ${from.y}, ${to.x - bend} ${to.y}, ${to.x} ${to.y}`;
             return (
               <g key={`${c.outputName}→${c.inputName}`} className="group">
-                <path d={d} fill="none" className="stroke-accent-400 group-hover:stroke-red-400" strokeWidth={1.5} />
+                <path d={d} fill="none" className="stroke-accent-400 group-hover:stroke-error-400" strokeWidth={1.5} />
                 <path
                   d={d}
                   fill="none"
@@ -369,13 +386,13 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
           {undeclaredNote.join("; ")}. Click its wire to remove it, or add it on the element.
         </p>
       )}
-      <p className="mt-2 text-[11px] text-chrome-400">
-        {driverSide
-          ? `Click a variable to couple it with ${(driverSide === "out" ? source : target).name} · click a wire to remove it`
-          : selected
-            ? `Wiring ${selected.name} — click an ${selected.side === "out" ? "input" : "output"} to connect · Esc to cancel`
-            : "Click an output, then an input to wire them · click a wire to remove it"}
-      </p>
+      {/* Status, not instructions: the popover says what is in progress and
+          leaves how to use it to the wires themselves. */}
+      {selected && !driverSide && (
+        <p className="mt-2 text-[11px] text-chrome-300" data-testid="wiring-status">
+          Wiring <span className="font-mono text-accent-300">{selected.name}</span>
+        </p>
+      )}
     </div>
   );
 }
