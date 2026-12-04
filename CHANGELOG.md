@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-04
+
 ### Features
 
 - Prelude has a new look. The interface is set in Mona Sans — a little wide for titles, a little narrow for small labels — with Geist Mono kept for what is literally code: variables, ids, paths, and counts. Its surfaces are tinted with the navy the notation draws an explicit element in, rather than a neutral gray. Home's and Settings' navigation columns are ink navy in both appearances; everything on or beside the canvas — the toolbar, the view controls, bars, panels, tooltips, the inspector — is a crisp plate that follows the theme, white with a hairline in light and ink in dark. The current tool is a solid blue key, and an open panel's button is only tinted, so there is never a second "current" one. The diagram itself is unchanged.
@@ -336,5 +338,7 @@ change before the first stable major release.
 
 [0.5.0]: https://github.com/chrislupp/Prelude/releases/tag/0.5.0
 
-[Unreleased]: https://github.com/chrislupp/Prelude/compare/0.6.0...HEAD
 [0.6.0]: https://github.com/chrislupp/Prelude/releases/tag/0.6.0
+
+[Unreleased]: https://github.com/chrislupp/Prelude/compare/0.7.0...HEAD
+[0.7.0]: https://github.com/chrislupp/Prelude/releases/tag/0.7.0
