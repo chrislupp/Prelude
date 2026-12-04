@@ -321,7 +321,7 @@ The width is set with `font-stretch` in the stylesheet (112% and 88%); the front
 - **Caption** (400, 0.75rem, 1rem line): hints under a label, tooltips (at 500), inline errors, small tab labels.
 - **Section label** (650, 11px, 1rem line, 88% width, 0.09em, uppercase): names a field or a group of controls. Usually in muted text; the utility carries no color of its own.
 - **Badge label** (650, 10px, 88% width, 0.07em, uppercase): tags a single thing, such as a type's kind or a tile with no preview.
-- **Mono** (Geist Mono 400, 0.75rem or 11px, tabular figures): variable names, element ids, file locations, and counts such as a model's size, the zoom percentage, and a saved view's number.
+- **Mono** (Geist Mono 400, 0.75rem or 11px, tabular figures): variable names, element ids, file locations, and counts such as a model's feedback couplings, the zoom percentage, and a saved view's number.
 
 ### Named Rules
 **The Code Is Mono Rule.** Monospace is only for variables, ids, paths, and counts: the things that are literally code or data. Never set a label, a button, a heading, or a sentence in it. The reverse does not hold: a numeral in running interface text stays in the sans, with tabular figures where it changes in place (the Problems badge).
@@ -408,7 +408,7 @@ How a diagram is shown on Home and on a cloud shelf.
 - **Background:** the plate color, with a 4:3 preview well in the page color above a footer row.
 - **Shadow Strategy:** none (the Flat Shelf Rule).
 - **Border:** a hairline (`chrome-700`); the whole border becomes `accent-500` on hover and press.
-- **Footer:** padded 12px above and below and 14px at the sides: the model's spy glyph at 30px, its name (600), its size in mono as n × n followed by its feedback count, and its location in mono, muted, cut down to the last two folders.
+- **Footer:** padded 12px above and below and 14px at the sides: the model's spy glyph at 30px, its name (600), its count of feedback couplings in mono (a blank line when it has none), and its location in mono, muted, cut down to the last two folders.
 - **Empty shelf:** a dashed hairline outline around a 4 by 4 matrix with only its diagonal tinted, and two lines of text. It is drawn as the thing that would fill it.
 
 ### Inputs / Fields
@@ -445,10 +445,10 @@ For a question that must be answered before going on: save where, confirm a loss
 Drawn by one layer for the whole app from each control's `title`: a small plate (6px radius, 4px by 8px, 12px at weight 500, the float shadow). It appears 350ms after a pointer rests and at once on keyboard focus, fades in over 120ms, sits below the control or to the right of a vertical strip, and never appears for a finger.
 
 ### Spy glyph (signature)
-A model's coupling matrix as a mark: an n by n grid of square cells with the diagonal in `chrome-500`, feed-forward couplings above the diagonal in `chrome-100`, and feedback below it in `accent-500`. Feedback is what an engineer looks for first, so it is the part in color. The gap between cells closes as the matrix grows (18% of a cell up to 8 elements, 12% up to 16, 4% beyond, where cells also lose their rounding and snap to pixel edges), so a large model reads as a texture and not as a gray square. It is drawn wherever a model is named: at 30px on a tile, at 22px in the document chip. It is decorative beside a name and hidden from assistive technology; the size is given as text next to it.
+A model's coupling matrix as a mark: an n by n grid of square cells with the diagonal in `chrome-500`, feed-forward couplings above the diagonal in `chrome-100`, and feedback below it in `accent-500`. Feedback is what an engineer looks for first, so it is the part in color. The gap between cells closes as the matrix grows (18% of a cell up to 8 elements, 12% up to 16, 4% beyond, where cells also lose their rounding and snap to pixel edges), so a large model reads as a texture and not as a gray square. It is drawn wherever a model is named: at 30px on a tile, at 22px in the document chip. It is decorative beside a name and hidden from assistive technology. Never caption it with its size as "n × n": a count of elements says nothing about an N2 diagram.
 
 ### Document chip
-Says which model is open, at the top left of the canvas: a plate holding the spy glyph, the name (600, 13px), a 6px accent dot when there are unsaved changes, and the size in mono. It is not a control and takes no pointer events, so it never gets between a click and the diagram.
+Says which model is open, at the top left of the canvas: a plate holding the spy glyph, the name (600, 13px), and a 6px accent dot when there are unsaved changes. It is not a control and takes no pointer events, so it never gets between a click and the diagram.
 
 ### Motion
 State only. Color transitions on hover and press. Home fades in over 150ms, all at once. A flyout grows from the plate it belongs to (scale 0.95 to 1, 200ms, `cubic-bezier(0.16, 1, 0.3, 1)`). A control on the canvas grows in over 140ms from 30% scale and fades out over 120ms. The camera glides for 700ms on `cubic-bezier(0.32, 0.72, 0, 1)`. The stylesheet's entrances are removed under `prefers-reduced-motion`.

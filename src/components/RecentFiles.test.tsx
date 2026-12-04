@@ -84,6 +84,29 @@ describe("RecentFiles", () => {
     expect(decodeURIComponent(img.getAttribute("src") ?? "")).toContain("Aerodynamics");
   });
 
+  // "n × n" counts elements, which says nothing about an N2 diagram; the
+  // feedback couplings are what an engineer looks for.
+  it("counts the model's feedback couplings, and gives no n × n size", async () => {
+    const coupled = JSON.stringify({
+      disciplines: [
+        { id: "a", name: "A", type: "explicit", inputs: ["y"], outputs: ["x"] },
+        { id: "b", name: "B", type: "explicit", inputs: ["x"], outputs: ["y"] },
+      ],
+      connections: [
+        { source: "a.x", sink: "b.x" },
+        { source: "b.y", sink: "a.y" },
+      ],
+    });
+    files.peek.mockImplementation(async (path: string) => ({ path, content: path === WING ? coupled : DIAGRAM }));
+    renderRecent([WING, TAIL]);
+
+    await waitFor(() => expect(screen.getAllByTestId("recent-feedback")).toHaveLength(2));
+    const [wing, tail] = screen.getAllByTestId("recent-feedback");
+    expect(wing).toHaveTextContent("1 feedback coupling");
+    expect(tail!.textContent!.trim()).toBe("");
+    expect(screen.getByTestId("recent-files").textContent).not.toMatch(/\d+ × \d+/);
+  });
+
   it("carries the full path on the tooltip, for anyone with a pointer", async () => {
     files.peek.mockResolvedValue({ path: WING, content: DIAGRAM });
     renderRecent([WING]);

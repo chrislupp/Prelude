@@ -21,11 +21,12 @@ function model() {
 }
 
 describe("DocumentChip", () => {
-  it("names the open model and gives its size as n × n", () => {
+  // A count of elements as "n × n" says nothing about an N2 diagram, so the
+  // chip gives none.
+  it("names the open model, and nothing else", () => {
     render(<DocumentChip name="wing" data={model()} dirty={false} />);
     const chip = screen.getByTestId("document-chip");
-    expect(chip).toHaveTextContent("wing");
-    expect(chip).toHaveTextContent("2 × 2");
+    expect(chip).toHaveTextContent(/^wing$/);
     expect(screen.getByTestId("spy-glyph")).toBeInTheDocument();
   });
 
