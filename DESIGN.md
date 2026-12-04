@@ -415,6 +415,7 @@ How a diagram is shown on Home and on a cloud shelf.
 - **Style:** a well: the page color inside the plate, a 1px `chrome-500` border, 6px radius, 8px by 12px padding, body text, muted placeholder. Its label is a section label 6px above it.
 - **Focus:** the border and a 1px ring both take `accent-500`. The caret is the accent.
 - **Error / Disabled:** the border takes `error-500` at 70% and a caption in `error-400` sits under the field; a locked field drops to 60% opacity.
+- **Select:** the same well, with the app's own chevron (`SelectField`) in place of the browser's: a 16px outline glyph in `chrome-300` whose stroke sits 12px in from the right edge, the distance the text sits in from the left. The browser's arrow ignores the field's padding and lands 5px from the border. A short select in a dense row (a unit) uses the compact form: a 14px glyph, 7px in. The menu that opens is the host's.
 - **Code:** a field that holds an id is set in mono.
 - **Native controls:** checkboxes, radios, and ranges take `accent-solid`; text selection is `accent-500` at 32%; scrollbars are thin with a `chrome-600` thumb.
 

@@ -2,6 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { formatKey } from "../utils/shortcuts";
+import SelectField from "./SelectField";
 
 export type ExportFormat = "svg" | "pdf";
 
@@ -111,7 +112,9 @@ export default function ExportControls({
           className="w-16 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
           aria-label="Figure height"
         />
-        <select
+        <SelectField
+          compact
+          wrapperClassName="shrink-0"
           value={unit}
           onChange={(e) => handleUnitChange(e.target.value as "in" | "mm" | "cm")}
           className="rounded-md border border-chrome-500 bg-chrome-950 px-1.5 py-1.5 text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
@@ -120,7 +123,7 @@ export default function ExportControls({
           <option value="in">in</option>
           <option value="mm">mm</option>
           <option value="cm">cm</option>
-        </select>
+        </SelectField>
       </div>
 
       {/* Scale slider */}

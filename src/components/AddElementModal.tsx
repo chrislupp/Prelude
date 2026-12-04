@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from "react";
 import type { N2Template } from "mdo-n2";
 import { slugify } from "../utils/elementNaming";
 import { formatKey } from "../utils/shortcuts";
+import SelectField from "./SelectField";
 
 const ELEMENT_TYPES: { value: string; label: string }[] = [
   { value: "explicit", label: "Explicit Discipline" },
@@ -273,11 +274,12 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
 
         {/* A linked element takes its type from the type it points at. */}
         <label className="mb-1.5 block label-section text-chrome-400">Type</label>
-        <select
+        <SelectField
+          wrapperClassName="mb-3"
           value={type}
           onChange={(e) => handleTypeChange(e.target.value)}
           disabled={isLinked}
-          className={`mb-3 w-full rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 ${isLinked ? "opacity-60" : ""}`}
+          className={`rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 ${isLinked ? "opacity-60" : ""}`}
           data-testid="element-type-select"
         >
           {(memberEditing && memberEditing.members.length > 0
@@ -288,7 +290,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
               {t.label}
             </option>
           ))}
-        </select>
+        </SelectField>
 
         <label className="mb-1.5 block label-section text-chrome-400">Name</label>
         <input
@@ -328,10 +330,11 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         {containers.length > 0 && (
           <>
             <label className="mb-1.5 block label-section text-chrome-400">Place inside</label>
-            <select
+            <SelectField
+              wrapperClassName="mb-3"
               value={parentId}
               onChange={(e) => setParentId(e.target.value)}
-              className="mb-3 w-full rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+              className="rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
               data-testid="element-parent-select"
             >
               <option value="">Top level</option>
@@ -340,7 +343,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                   {c.name}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </>
         )}
 
@@ -374,10 +377,12 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
               )}
               {memberEditing.addable.length > 0 && (
                 <div className="flex gap-1">
-                  <select
+                  <SelectField
+                    compact
+                    wrapperClassName="flex-1"
                     value={memberToAdd}
                     onChange={(e) => setMemberToAdd(e.target.value)}
-                    className="flex-1 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+                    className="rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
                     data-testid="member-add-select"
                   >
                     <option value="">Add element…</option>
@@ -386,7 +391,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                         {a.name}
                       </option>
                     ))}
-                  </select>
+                  </SelectField>
                   <button
                     type="button"
                     onClick={() => {

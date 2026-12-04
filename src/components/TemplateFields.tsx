@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import { formatKey } from "../utils/shortcuts";
+import SelectField from "./SelectField";
 import { FieldLabel, inspectorField, inspectorFieldBad, inspectorFieldOk } from "./LibraryParts";
 
 export const TEMPLATE_TYPES = [
@@ -137,7 +138,7 @@ export default function TemplateFields({
       )}
 
       <FieldLabel htmlFor="template-kind">Kind</FieldLabel>
-      <select
+      <SelectField
         id="template-kind"
         value={values.type}
         onChange={(e) => set({ type: e.target.value })}
@@ -149,7 +150,7 @@ export default function TemplateFields({
             {t.label}
           </option>
         ))}
-      </select>
+      </SelectField>
 
       <FieldLabel count={values.inputs.length}>Inputs</FieldLabel>
       <PortEditor
