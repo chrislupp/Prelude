@@ -28,9 +28,14 @@ const native = vi.hoisted(() => ({
   read: vi.fn(),
   write: vi.fn(),
   remove: vi.fn(),
+  selectionChanged: vi.fn(),
 }));
 
 vi.mock("@capacitor/core", () => ({ registerPlugin: () => native }));
+
+// Named on its own: a package under node_modules is loaded as it stands, and
+// does not see the mock of the core it registers itself with.
+vi.mock("@capacitor/haptics", () => ({ Haptics: native }));
 
 vi.mock("@capacitor/filesystem", () => ({
   Filesystem: fs,
@@ -70,6 +75,10 @@ describe("capacitor bridge", () => {
       appIcon: "installed",
       cloud: ["icloud"],
       cloudUnconfigured: [],
+      // The menu bar is drawn from the renderer's description, and WebKit
+      // here keeps Tab for text fields.
+      rendererMenu: true,
+      tabSkipsButtons: true,
     });
   });
 
@@ -305,5 +314,23 @@ describe("capacitor bridge", () => {
     const bridge = createCapacitorBridge();
     await expect(bridge.getUpdateState()).resolves.toMatchObject({ status: "unsupported" });
     await expect(bridge.checkForUpdates()).resolves.toBeUndefined();
+  });
+});
+
+describe("selection feedback", () => {
+  it("ticks through the haptics plugin", () => {
+    native.selectionChanged.mockResolvedValue(undefined);
+    createCapacitorBridge().selectionFeedback();
+    expect(native.selectionChanged).toHaveBeenCalledTimes(1);
+  });
+
+  // It is feedback; nothing waits on it and nothing may break on it.
+  it("never throws, whether the plugin rejects or is not there at all", () => {
+    native.selectionChanged.mockRejectedValue(new Error("no Taptic Engine"));
+    expect(() => createCapacitorBridge().selectionFeedback()).not.toThrow();
+    native.selectionChanged.mockImplementation(() => {
+      throw new TypeError("not implemented");
+    });
+    expect(() => createCapacitorBridge().selectionFeedback()).not.toThrow();
   });
 });

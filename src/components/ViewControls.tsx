@@ -4,6 +4,8 @@
 import { useState, useEffect } from "react";
 import type { SavedView } from "../utils/diagramFile";
 import { formatShiftKey } from "../utils/shortcuts";
+import { commandShortcut } from "../utils/appMenu";
+import { hasRendererMenu } from "../utils/desktop";
 
 interface ViewControlsProps {
   views: SavedView[];
@@ -28,6 +30,16 @@ interface ViewControlsProps {
    */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+}
+
+/**
+ * The chord a tooltip names for a camera command. Where the host's menu bar is
+ * drawn from the renderer's own description, the tooltip says what that menu
+ * says. Elsewhere the menu belongs to the host and zooms the whole window on
+ * the action key, so the canvas is zoomed with Shift.
+ */
+function cameraShortcut(command: string, shiftKey: string): string {
+  return (hasRendererMenu() && commandShortcut(command)) || formatShiftKey(shiftKey);
 }
 
 const iconBtn = "rounded-md p-1 text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100";
@@ -210,10 +222,10 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
           </div>
         </div>
       )}
-      <div className="touch-roomy flex items-center gap-0.5 rounded-xl bg-chrome-900 p-1 shadow-float">
+      <div data-view-pill className="touch-roomy flex items-center gap-0.5 rounded-xl bg-chrome-900 p-1 shadow-float">
         <button
           aria-label="Zoom out"
-          title={`Zoom out (${formatShiftKey("minus")})`}
+          title={`Zoom out (${cameraShortcut("zoom-out", "minus")})`}
           onClick={() => onZoomChange?.(Math.max(0.3, zoomLevel / 1.2))}
           className={pillBtn}
         >
@@ -241,7 +253,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
         </div>
         <button
           aria-label="Zoom in"
-          title={`Zoom in (${formatShiftKey("plus")})`}
+          title={`Zoom in (${cameraShortcut("zoom-in", "plus")})`}
           onClick={() => onZoomChange?.(Math.min(5, zoomLevel * 1.2))}
           className={pillBtn}
         >
@@ -254,7 +266,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
             two houses meaning two things is one too many. */}
         <button
           aria-label="Actual size"
-          title={`Actual size (${formatShiftKey("0")})`}
+          title={`Actual size (${cameraShortcut("zoom-reset", "0")})`}
           onClick={onResetView}
           className={`${pillBtn} min-w-8 text-xs font-semibold tabular-nums`}
         >
@@ -262,7 +274,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
         </button>
         <button
           aria-label="Fit to screen"
-          title={`Fit to screen (${formatShiftKey("1")})`}
+          title={`Fit to screen (${cameraShortcut("zoom-fit", "1")})`}
           onClick={onFitToScreen}
           className={pillBtn}
         >

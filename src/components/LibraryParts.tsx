@@ -10,11 +10,28 @@ import type { ReactNode } from "react";
  * the controls — the same 6px every button and field in the app has.
  */
 
-/** The bar over a table: what narrows the list on the left, actions on the right. */
+/**
+ * The height of a bar's row, and of everything standing in it. One height for
+ * every control in the bar, so a field, a toggle, and a button line up top and
+ * bottom: 28px in a 46px bar under a pointer, 40px in a 60px bar under a
+ * finger. On a coarse pointer the whole bar grows rather than one control,
+ * which is what left New Type a 44px block beside a 28px field.
+ */
+export const barRow = "h-[46px] pointer-coarse:h-[60px]";
+export const barControl = "h-7 pointer-coarse:h-10";
+
+/**
+ * The bar over a table: what narrows the list on the left, the table's own
+ * controls (grouping, the filter) at its right end. It spans the table and
+ * stops at the inspector, which heads itself (`Inspector`'s `bar`), so a
+ * control sits over the thing it acts on. It is a size container: the kind
+ * tabs give way to a picker where the table is too narrow to hold them on one
+ * row, rather than wrapping.
+ */
 export function LibraryBar({ children, testId }: { children: ReactNode; testId: string }) {
   return (
     <div
-      className="flex shrink-0 flex-wrap items-stretch gap-x-5 border-b border-chrome-700 bg-chrome-900 px-6"
+      className="@container flex min-w-0 shrink-0 items-stretch gap-x-5 border-b border-chrome-700 bg-chrome-900 px-6"
       data-testid={testId}
     >
       {children}
@@ -22,12 +39,12 @@ export function LibraryBar({ children, testId }: { children: ReactNode; testId: 
   );
 }
 
-/** The right-hand end of a bar. One row high, so it centers when the tabs wrap under it. */
+/** The right-hand end of a bar. */
 export function LibraryBarActions({ children }: { children: ReactNode }) {
-  return <div className="ml-auto flex h-[46px] shrink-0 items-center gap-2.5">{children}</div>;
+  return <div className={`ml-auto flex ${barRow} shrink-0 items-center gap-2.5`}>{children}</div>;
 }
 
-/** The solid action of a bar or an inspector footer. */
+/** The solid action of a bar or an inspector footer. Sized by where it stands (`barControl`, a footer). */
 export const primaryButton =
   "rounded-md bg-accent-solid px-3 text-[13px] font-[550] text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50";
 /** A quiet action beside it. */
@@ -54,7 +71,7 @@ export function GroupByToggle({ grouped, onToggle }: GroupByToggleProps) {
       aria-pressed={grouped}
       title={`${grouped ? "Show the types as one list" : "Group the types by kind"} (G)`}
       data-testid="group-by-kind-btn"
-      className={`flex h-7 shrink-0 items-center gap-2 rounded-md px-2.5 text-[13px] font-[550] transition-colors ${
+      className={`flex ${barControl} shrink-0 items-center gap-2 rounded-md px-2.5 text-[13px] font-[550] transition-colors pointer-coarse:px-3 ${
         grouped
           ? "bg-accent-500/15 text-accent-300"
           : "text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
@@ -63,7 +80,9 @@ export function GroupByToggle({ grouped, onToggle }: GroupByToggleProps) {
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-3.5 w-3.5">
         <path d="M3 5h8M7 10h14M7 14h14M3 19h8" />
       </svg>
-      <span className="hidden lg:inline">Group by kind</span>
+      {/* The label goes before the kind tabs do: the icon and its tooltip
+          still say what it does. */}
+      <span className="hidden @min-[54rem]:inline">Group by kind</span>
     </button>
   );
 }
@@ -72,14 +91,24 @@ export function GroupByToggle({ grouped, onToggle }: GroupByToggleProps) {
  * The column a selected row is read and edited in. It is part of the screen's
  * frame, flush to the window's edge and the full height of the tab, not a
  * plate floating over it: there is no canvas underneath to stay clear of.
+ *
+ * It runs to the top of the tab and heads itself with a strip as tall as the
+ * table's bar, holding what makes something new to edit here — New Type opens
+ * its form in this column, so it stands over it. The strip is drawn when it
+ * is empty too, so the hairline under the bar runs straight across.
  */
-export function Inspector({ children, label, testId }: { children: ReactNode; label: string; testId: string }) {
+export function Inspector({ children, label, testId, bar }: { children: ReactNode; label: string; testId: string; bar?: ReactNode }) {
   return (
     <aside
       aria-label={label}
       className="flex w-[25rem] max-w-[46%] shrink-0 flex-col border-l border-chrome-700 bg-chrome-950"
       data-testid={testId}
     >
+      {/* box-content: the hairline goes under the row, as it does under the
+          table's bar, so the two lines meet at one height. */}
+      <div className={`box-content flex ${barRow} shrink-0 items-center justify-end gap-2.5 border-b border-chrome-700 px-6`} data-testid={`${testId}-bar`}>
+        {bar}
+      </div>
       {children}
     </aside>
   );

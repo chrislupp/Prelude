@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { barControl } from "./LibraryParts";
+
 interface FilterSearchProps {
   value: string;
   onChange: (value: string) => void;
@@ -15,7 +17,7 @@ interface FilterSearchProps {
  */
 export default function FilterSearch({ value, onChange, label, testId }: FilterSearchProps) {
   return (
-    <div className="relative h-7 shrink-0">
+    <div className={`relative ${barControl} min-w-0 shrink`}>
       <svg
         xmlns="http://www.w3.org/2000/svg"
         viewBox="0 0 24 24"
@@ -24,7 +26,7 @@ export default function FilterSearch({ value, onChange, label, testId }: FilterS
         strokeWidth={2}
         strokeLinecap="round"
         aria-hidden="true"
-        className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-chrome-400"
+        className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-chrome-400 pointer-coarse:left-2.5 pointer-coarse:h-4 pointer-coarse:w-4"
       >
         <circle cx="11" cy="11" r="7" />
         <line x1="21" y1="21" x2="16.65" y2="16.65" />
@@ -42,7 +44,9 @@ export default function FilterSearch({ value, onChange, label, testId }: FilterS
         placeholder="Filter"
         aria-label={label}
         data-testid={testId}
-        className="h-7 w-36 rounded-md border border-chrome-500 bg-chrome-950 pl-7 pr-2 text-xs text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+        // 16px under a finger: iOS zooms the page into any field set smaller
+        // the moment it is focused.
+        className={`${barControl} w-44 max-w-full rounded-md border border-chrome-500 bg-chrome-950 pl-7 pr-2 text-[13px] text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 pointer-coarse:w-52 pointer-coarse:pl-8 pointer-coarse:text-base`}
       />
     </div>
   );

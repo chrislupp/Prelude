@@ -2,11 +2,12 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { N2Template } from "mdo-n2";
 import AddElementMenu from "./AddElementMenu";
 import { setTemplateMetadata } from "../utils/templateMetadata";
+import { resetInputKind } from "../utils/inputKind";
 import type { ElementTypeChoice } from "../hooks/useTemplateLibrary";
 import type { SavedGroup } from "../utils/savedGroups";
 
@@ -265,5 +266,52 @@ describe("AddElementMenu", () => {
       await userEvent.type(screen.getByTestId("template-search"), "zzz");
       expect(screen.getByText("No matches")).toBeInTheDocument();
     });
+  });
+});
+
+describe("AddElementMenu on a touch host", () => {
+  // Focusing the search raises the on-screen keyboard over a list that is
+  // usually short enough to tap.
+  it("leaves the search field alone under a finger, and still takes the keys", async () => {
+    resetInputKind("touch");
+    renderMenu();
+    await waitFor(() => expect(screen.getByTestId("add-element-menu")).toHaveFocus());
+    expect(screen.getByTestId("template-search")).not.toHaveFocus();
+  });
+
+  it("focuses the search for a pointer, as it always has", async () => {
+    renderMenu();
+    await waitFor(() => expect(screen.getByTestId("template-search")).toHaveFocus());
+  });
+});
+
+describe("AddElementMenu placement", () => {
+  // The "+" used most is the one at the end of the diagonal: the corner of
+  // the window, where a menu opened at the point was mostly outside it.
+  it("flips back onto the screen when asked for near the far corner", () => {
+    Object.defineProperty(window, "innerWidth", { value: 834, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 1210, configurable: true });
+    const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(224);
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(400);
+    render(
+      <AddElementMenu
+        open
+        onClose={vi.fn()}
+        onSelectCustom={vi.fn()}
+        onSelectTemplate={vi.fn()}
+        onSelectGroup={vi.fn()}
+        choices={CHOICES}
+        groups={[]}
+        anchorX={790}
+        anchorY={1100}
+      />,
+    );
+    const menu = screen.getByTestId("add-element-menu");
+    expect(menu.style.left).toBe("566px");
+    expect(menu.style.top).toBe("700px");
+    width.mockRestore();
+    height.mockRestore();
+    Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 768, configurable: true });
   });
 });

@@ -3,6 +3,8 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { formatActionShortcut, formatKey } from "../utils/shortcuts";
+import { useHardwareKeyboard } from "../hooks/useInputKind";
+import ActionBar from "./ActionBar";
 
 export interface DraftStep {
   id: string;
@@ -28,6 +30,8 @@ interface ProcessDraftBarProps {
 export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveStep, onCommit, onCancel }: ProcessDraftBarProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const [clipped, setClipped] = useState(false);
+  // A keycap is printed once a hardware keyboard has been used; see SelectionBar.
+  const keys = useHardwareKeyboard();
 
   useLayoutEffect(() => {
     const list = listRef.current;
@@ -38,15 +42,12 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
 
   if (steps.length === 0) return null;
   return (
-    <div
-      className="touch-roomy safe-b fixed bottom-6 left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-2.5 rounded-xl bg-chrome-900 px-2.5 py-2 shadow-float"
-      data-testid="process-draft-bar"
-    >
+    <ActionBar testId="process-draft-bar">
       <>
           <div
             ref={listRef}
             onScroll={(e) => setClipped(e.currentTarget.scrollLeft > 0)}
-            className={`touch-dense flex max-w-[50vw] items-center gap-1.5 overflow-x-auto ${
+            className={`touch-dense flex min-w-0 max-w-[50vw] items-center gap-1.5 overflow-x-auto ${
               clipped ? "[mask-image:linear-gradient(to_right,transparent,black_24px)]" : ""
             }`}
             data-testid="process-draft-steps"
@@ -83,7 +84,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
             className="shrink-0 rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-40"
             data-testid="draft-commit-btn"
           >
-            Add process {formatKey("Enter")}
+            Add process{keys ? ` ${formatKey("Enter")}` : ""}
           </button>
           <button
             onClick={onCancel}
@@ -94,6 +95,6 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
             Cancel
           </button>
       </>
-    </div>
+    </ActionBar>
   );
 }

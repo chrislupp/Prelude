@@ -201,10 +201,18 @@ validation/conversion, layout, SVG rendering, and export helpers.
 
 ### Touch input
 
-- `src/index.css` redefines Tailwind's `hover` variant to sit inside
-  `@media (hover: hover)`. Without it, iOS applies a `hover:` utility on first
-  tap and leaves it stuck, so a hover hint reads as a selection. Do not
-  hand-write ungated `:hover` rules.
+- `src/index.css` redefines Tailwind's `hover` variant to apply only under
+  `html:not([data-pointer="touch"])`. Without a gate, iOS applies a `hover:`
+  utility on first tap and leaves it stuck, so a hover hint reads as a
+  selection. The gate is not `@media (hover: hover)`: that describes the
+  primary input, and an iPad answers "none" for good, even while a Magic
+  Keyboard's trackpad is hovering. Do not hand-write ungated `:hover` rules.
+- `src/utils/inputKind.ts` is where the input in use is known: the last
+  pointer event's `pointerType` (kept on `<html data-pointer>`), and whether a
+  hardware keyboard has been used. Ask it — `lastPointerIsTouch()`,
+  `hardwareKeyboardSeen()`, or the hooks in `src/hooks/useInputKind.ts` — and
+  never a media query, for anything that has to be right on an iPad with a
+  keyboard attached. `src/setup-tests.ts` resets it after every test.
 - Prefer `pointerdown` over `mousedown` for outside-click dismissal. iOS does
   not reliably synthesize mouse events for a tap.
 - Branch on `event.pointerType`, not on a media query, when a gesture needs a
@@ -214,10 +222,39 @@ validation/conversion, layout, SVG rendering, and export helpers.
 - A long press on an element is the touch equivalent of Cmd+click, toggling it
   in the multi-selection. Mouse input returns early: starting a press timer for
   it would turn a slow ordinary click into a selection.
+- In Edit mode a finger's tap selects, and `SelectionBar` carries the actions
+  (Edit, Delete, Group, Partition, Save Group). A tap on the one selected
+  element opens it; with several selected a tap toggles one; a tap on bare
+  canvas clears the selection. A mouse click still opens the inspector at
+  once. Whether a click was a finger's is read off the `pointerdown` before
+  it, because not every engine gives `click` a `pointerType`.
+- Never reveal a control from `mousemove` without checking
+  `lastPointerIsTouch()`. After a tap WebKit sends the page a mouse move of
+  its own; if a handler for it makes a clickable thing appear, the engine
+  treats the tap as a hover and withholds the click. That is how the first
+  tap in Edit mode used to do nothing but show a delete button.
+- `ActionBar` is the plate both action bars sit on. It measures itself against
+  the view pill (`[data-view-pill]`) and moves beside or above it; give a new
+  bar that plate rather than positioning it by hand. Its width is set to
+  `max-content` on purpose: hung from `left: 50%` and left to size itself, a
+  fixed element is offered only half the window.
+- The inspector's bottom edge is `var(--keyboard-inset)`, which
+  `src/utils/keyboardInset.ts` keeps from the visual viewport. iPadOS draws
+  its keyboard over the web view without resizing it, so anything pinned to
+  the bottom of the window that must stay usable while typing needs the same.
+- Tab focus on iPadOS is moved by `src/utils/tabFocus.ts`, installed where the
+  `tabSkipsButtons` capability is true. WebKit there stops Tab only at text
+  fields and has no setting for it (`tabFocusesLinks` is macOS-only). A
+  component that traps Tab must `preventDefault()` it, which the walker
+  respects.
 - The `safe-p*` utilities set the padding of the edge they name, so each must be
   the only padding on that edge. A `px-`/`py-` on the same element is silently
   dropped — they lose on source order, not specificity — leaving the pane flush
   against the window. Put the real padding on a wrapper inside.
+- The toolbar is centered in a band that stops short of the document chip and
+  the view pill. When the strip does not fit, `Toolbar` moves buttons into a
+  More menu in `OVERFLOW_ORDER`; the tools are not in that list on purpose,
+  so the solid key for the current one never leaves the strip. Do not wrap it.
 - Hit targets grow only where controls are free-standing (`.touch-roomy`, gated
   on `(pointer: coarse)`), and the gap grows with them. Do not apply this across
   dense lists — an expanded hit area overlaps its neighbours there, so the wrong
@@ -226,9 +263,13 @@ validation/conversion, layout, SVG rendering, and export helpers.
   d3-timer's cached clock for the rest of the file and the transition tests fail
   after it, even once real timers are restored.
 - The on-canvas controls in `N2Diagram` are revealed by an svg-level
-  `mousemove` for hover and by a tap (`pointerdown`/`pointerup` within a small
-  slop) for touch. Both call the same `revealNear`, so the two paths cannot
-  drift apart.
+  `mousemove`, for a pointer that can hover. A finger gets none of the corner
+  discs — they are on the selection bar — and only the "+": a tap
+  (`pointerdown`/`pointerup` within a small slop) on bare canvas pins it at the
+  nearest insertion point, with a 44px hit circle that is switched on only for
+  touch. The pinned place is held in `touchGapRef`, outside the effect that
+  draws the controls, because that effect runs again whenever the selection
+  changes and the same tap also clears the selection.
 - Pinch reaches the diagram two ways and both call the same
   `beginPinch`/`updatePinch`/`endPinch`: WebKit's `GestureEvent` for a pinch on
   the screen, and `window.__preludePinch`, which `PreludeViewController` calls
@@ -239,7 +280,10 @@ validation/conversion, layout, SVG rendering, and export helpers.
   `PreludeMenuPlugin.swift`. A command is replayed into the page as the key
   press it names, so the page's keyboard handler stays the only place a
   command is implemented — add a menu entry only for a chord a page already
-  handles, and list the routes it works on. The system matches a menu key
+  handles, and list the routes it works on. A command the page matches by
+  physical key (⇧1 arrives as "!") names its `code` as well. The view pill's
+  tooltips take their chords from this menu where `hasRendererMenu()` is
+  true, so a chord changed here changes there too. The system matches a menu key
   equivalent before the web view sees the key, so a chord bound there and
   not replayed stops working. A system menu with a clashing chord has to be
   removed in `build(into:)`: Find claimed ⌘G and ⇧⌘G until it was.

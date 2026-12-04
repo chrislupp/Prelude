@@ -59,6 +59,8 @@ interface DiagramContextValue {
    */
   addElement: (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], template?: N2Template, parentId?: string, version?: string) => void;
   removeElementById: (elementId: string) => void;
+  /** Removes several elements as one edit, so one undo brings them all back. */
+  removeElementsById: (elementIds: string[]) => void;
   /**
    * Updates an element anywhere in the tree; newParentId moves it (null = top
    * level, undefined = keep), and version sets the version of its type it uses
@@ -369,6 +371,23 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       if (!arr) return;
       const [removedEl] = arr.splice(arr.findIndex((e) => e.id === elementId), 1);
       dropReferences(n2Data, new Set(findAllElements([removedEl]).map((e) => e.id)));
+      commit(n2Data);
+    },
+    [n2Data, commit],
+  );
+
+  const removeElementsById = useCallback(
+    (elementIds: string[]) => {
+      if (!n2Data) return;
+      const removed: N2Element[] = [];
+      for (const id of elementIds) {
+        // One inside a container that has already gone went with it
+        const arr = findContainingArray(n2Data.disciplines, id);
+        if (!arr) continue;
+        removed.push(...arr.splice(arr.findIndex((e) => e.id === id), 1));
+      }
+      if (removed.length === 0) return;
+      dropReferences(n2Data, new Set(findAllElements(removed).map((e) => e.id)));
       commit(n2Data);
     },
     [n2Data, commit],
@@ -869,7 +888,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, markSaved, markUnsaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, loopThroughSolver, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
+    <DiagramContext.Provider value={{ n2Data, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, markSaved, markUnsaved, addElement, removeElementById, removeElementsById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, loopThroughSolver, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo }}>
       {children}
     </DiagramContext.Provider>
   );

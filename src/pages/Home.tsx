@@ -316,13 +316,21 @@ export default function Home() {
         />
       )}
 
-      <aside className="ink safe-pt safe-pb safe-pl shrink-0 overflow-y-auto border-chrome-700 bg-chrome-900 md:w-64 md:border-r">
+      {/* Tips open beside the column: below a row they cover the next row's
+          name, which keyboard focus walks straight into. */}
+      <aside data-tooltip-side="right" className="ink safe-pt safe-pl shrink-0 overflow-y-auto border-chrome-700 bg-chrome-900 md:w-64 md:border-r">
         {/* No wordmark at the head of the rail: the window title bar already
             carries the app's name, and repeating it here would spend the top of
             the screen saying what the screen is rather than what it offers. The
             padding matches the shelf's, so the first action lines up with the
             heading beside it. */}
-        <div className="touch-roomy flex h-full flex-col px-4 py-7 md:py-8">
+        {/* The bottom padding takes the home-indicator inset as part of the
+            gap under Settings rather than on top of it. Added to it, the inset
+            and the column's own padding stacked up and Settings floated a good
+            36pt off the bottom of an iPad, with nothing in between: the
+            indicator is centered, nowhere near this column. The inset still
+            wins where it is the larger of the two. */}
+        <div className="touch-roomy flex h-full flex-col px-4 pb-[max(calc(var(--safe-bottom)+1rem),1.75rem)] pt-7 md:pb-[max(calc(var(--safe-bottom)+1rem),2rem)] md:pt-8">
           <nav className="grid grid-cols-1 gap-1 sm:grid-cols-3 md:grid-cols-1">
             <RailAction
               label="New"

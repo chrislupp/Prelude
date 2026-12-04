@@ -17,6 +17,8 @@
  */
 
 import type { MenuPlacement, NativeMenuEntry, NativeMenuGroup } from "./desktop";
+import { formatActionShortcut, formatKey, formatShiftKey } from "./shortcuts";
+import { markReplayedKey } from "./inputKind";
 
 export type { MenuPlacement, MenuState, NativeMenuEntry, NativeMenuGroup } from "./desktop";
 
@@ -28,6 +30,12 @@ export interface MenuCommand {
   title: string;
   /** The key replayed into the page, as `KeyboardEvent.key`. */
   key: string;
+  /**
+   * The physical key, as `KeyboardEvent.code`, for a command the page matches
+   * that way — ⇧1 arrives as "!" on most layouts, so the page reads the key
+   * and not the character.
+   */
+  code?: string;
   /** Held with the action key (⌘). Absent for a single-key command. */
   action?: boolean;
   shift?: boolean;
@@ -92,6 +100,7 @@ export const APP_MENU: MenuGroup[] = [
         { id: "zoom-in", title: "Zoom In", key: "=", input: "+", action: true, routes: DIAGRAM },
         { id: "zoom-out", title: "Zoom Out", key: "-", action: true, routes: DIAGRAM },
         { id: "zoom-reset", title: "Actual Size", key: "0", action: true, routes: DIAGRAM },
+        { id: "zoom-fit", title: "Fit to Screen", key: "1", code: "Digit1", shift: true, routes: DIAGRAM },
       ],
       [{ id: "problems", title: "Problems", key: "m", action: true, shift: true, routes: DIAGRAM }],
     ],
@@ -119,6 +128,8 @@ export const APP_MENU: MenuGroup[] = [
         { id: "partition", title: "Partition", key: "g", action: true, shift: true, routes: DIAGRAM },
       ],
       [{ id: "save-group", title: "Save Group to Library…", key: "g", action: true, alt: true, routes: DIAGRAM }],
+      // UIKit's name for the delete key is the backspace character.
+      [{ id: "delete", title: "Delete", key: "Backspace", input: "\b", routes: DIAGRAM }],
     ],
   },
   {
@@ -153,6 +164,18 @@ export function nativeMenu(): NativeMenuGroup[] {
       }),
     ),
   }));
+}
+
+/**
+ * A command's shortcut as the keyboard in hand prints it, for a tooltip that
+ * names the same chord the menu does. Empty for a command with no such id.
+ */
+export function commandShortcut(id: string): string {
+  const command = commands().find((c) => c.id === id);
+  if (!command) return "";
+  const key = command.input === "+" ? "plus" : command.key === "-" ? "minus" : command.key;
+  if (command.action) return formatActionShortcut(key, { shift: command.shift, alt: command.alt });
+  return command.shift ? formatShiftKey(key) : formatKey(key);
 }
 
 /** The route a location's pathname belongs to, or null for none. */
@@ -199,16 +222,17 @@ export function isEditingText(element: Element | null): boolean {
 export function runMenuCommand(id: string): boolean {
   const command = commands().find((c) => c.id === id);
   if (!command) return false;
-  document.body.dispatchEvent(
-    new KeyboardEvent("keydown", {
-      key: command.key,
-      metaKey: Boolean(command.action),
-      shiftKey: Boolean(command.shift),
-      altKey: Boolean(command.alt),
-      bubbles: true,
-      cancelable: true,
-    }),
-  );
+  const event = new KeyboardEvent("keydown", {
+    key: command.key,
+    ...(command.code ? { code: command.code } : {}),
+    metaKey: Boolean(command.action),
+    shiftKey: Boolean(command.shift),
+    altKey: Boolean(command.alt),
+    bubbles: true,
+    cancelable: true,
+  });
+  markReplayedKey(event);
+  document.body.dispatchEvent(event);
   return true;
 }
 

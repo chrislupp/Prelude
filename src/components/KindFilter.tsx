@@ -4,6 +4,8 @@
 import { BUILTIN_ELEMENT_TYPES } from "../utils/builtinTemplates";
 import { elementTypeLabel } from "../utils/elementTypeLabels";
 import { TypeSwatch } from "./TypeBadge";
+import SelectField from "./SelectField";
+import { barControl } from "./LibraryParts";
 
 /** "all", then one tab per entry in the element type vocabulary. */
 export const TYPE_TABS = ["all", ...BUILTIN_ELEMENT_TYPES] as const;
@@ -56,12 +58,16 @@ export default function KindFilter({ counts, typeTab, onSelectTab, controls }: K
     document.querySelector<HTMLElement>(`[data-testid="type-tab-${next}"]`)?.focus();
   };
 
+  // Two forms, chosen by the width of the bar they stand in (a container
+  // query on LibraryBar): the tabs where they fit on one row, and a picker
+  // where they would not. The bar is never wrapped onto a second row.
   return (
+    <>
     <div
       role="tablist"
       aria-label="Element kind"
       onKeyDown={handleKeys}
-      className="flex min-w-0 flex-wrap items-stretch gap-x-5"
+      className="hidden min-w-0 flex-nowrap items-stretch gap-x-5 @min-[44rem]:flex"
     >
       {TYPE_TABS.map((t) => {
         const current = typeTab === t;
@@ -76,7 +82,7 @@ export default function KindFilter({ counts, typeTab, onSelectTab, controls }: K
             tabIndex={current ? 0 : -1}
             onClick={() => onSelectTab(t)}
             title={t === "all" ? "Show every element type" : `Show only ${TAB_NOUNS[t]}`}
-            className={`-mb-px flex h-[46px] shrink-0 items-center gap-1.5 border-y-2 border-t-transparent text-[13px] font-[550] transition-colors ${
+            className={`-mb-px flex h-[46px] shrink-0 items-center pointer-coarse:h-[60px] gap-1.5 border-y-2 border-t-transparent text-[13px] font-[550] transition-colors ${
               current
                 ? "border-b-chrome-100 text-chrome-100"
                 : `border-b-transparent text-chrome-400 hover:text-chrome-100 ${counts[t] === 0 ? "opacity-60" : ""}`
@@ -91,5 +97,23 @@ export default function KindFilter({ counts, typeTab, onSelectTab, controls }: K
         );
       })}
     </div>
+    <div className="flex min-w-0 items-center @min-[44rem]:hidden">
+      <SelectField
+        compact
+        wrapperClassName="min-w-0"
+        aria-label="Element kind"
+        value={typeTab}
+        onChange={(e) => onSelectTab(e.target.value as TypeTab)}
+        className={`${barControl} rounded-md border border-chrome-500 bg-chrome-950 pl-2.5 text-[13px] font-[550] text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 pointer-coarse:text-base`}
+        data-testid="type-kind-select"
+      >
+        {TYPE_TABS.map((t) => (
+          <option key={t} value={t}>
+            {t === "all" ? "All" : elementTypeLabel(t)} ({counts[t]})
+          </option>
+        ))}
+      </SelectField>
+    </div>
+    </>
   );
 }

@@ -7,6 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { N2Template } from "mdo-n2";
 import AddElementModal from "./AddElementModal";
 import { setTemplateMetadata } from "../utils/templateMetadata";
+import { resetInputKind } from "../utils/inputKind";
 
 const noop = () => {};
 
@@ -669,5 +670,29 @@ describe("AddElementModal", () => {
       const select = screen.getByTestId("element-type-select") as HTMLSelectElement;
       expect(select.options.length).toBe(7);
     });
+  });
+});
+
+// Focusing a field raises the on-screen keyboard, which covers the diagram
+// the element was just picked from.
+describe("AddElementModal focus under a finger", () => {
+  const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+
+  it("does not put the caret in the name when an element is opened by a tap", async () => {
+    resetInputKind("touch");
+    renderModal({ mode: "edit", initialValues: { name: "Aero", id: "aero", type: "explicit" } });
+    await frame();
+    expect(screen.getByTestId("element-name-input")).not.toHaveFocus();
+  });
+
+  it("still does for a new element, which has to be named", async () => {
+    resetInputKind("touch");
+    renderModal();
+    await waitFor(() => expect(screen.getByTestId("element-name-input")).toHaveFocus());
+  });
+
+  it("still does for a pointer or a keyboard", async () => {
+    renderModal({ mode: "edit", initialValues: { name: "Aero", id: "aero", type: "explicit" } });
+    await waitFor(() => expect(screen.getByTestId("element-name-input")).toHaveFocus());
   });
 });

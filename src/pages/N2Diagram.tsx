@@ -22,6 +22,8 @@ import ProcessModal from "../components/ProcessModal";
 import type { ProcessValues } from "../components/ProcessModal";
 import ProcessDraftBar from "../components/ProcessDraftBar";
 import SelectionBar from "../components/SelectionBar";
+import ElementContextMenu from "../components/ElementContextMenu";
+import type { ContextMenuItem } from "../components/ElementContextMenu";
 import SaveGroupModal from "../components/SaveGroupModal";
 import SaveDiagramModal from "../components/SaveDiagramModal";
 import ViewControls from "../components/ViewControls";
@@ -45,7 +47,7 @@ import { snapshotGroup } from "../utils/groupSnapshot";
 import type { GroupSnapshot } from "../utils/groupSnapshot";
 import { createSavedGroup } from "../utils/savedGroups";
 import type { SavedGroup } from "../utils/savedGroups";
-import { cloudProviders, cloudStore, hasFileStorage } from "../utils/desktop";
+import { cloudProviders, cloudStore, hasFileStorage, selectionFeedback } from "../utils/desktop";
 import type { CloudProviderId } from "../utils/desktop";
 import { diagramFileLabel, saveDiagramFile, saveDiagramToCloud } from "../utils/diagramFile";
 import { setMenuChecked } from "../utils/appMenu";
@@ -55,7 +57,8 @@ import { fitTransform, unionBoxes } from "../utils/camera";
 import { isProcessStep, mergeRepeats, stepsFor } from "../utils/processSteps";
 import type { Box, CameraTransform } from "../utils/camera";
 import { createWheelNavigationClassifier, wheelZoomFactor } from "../utils/wheelNavigation";
-import { isActionChord } from "../utils/shortcuts";
+import { formatActionShortcut, formatKey, isActionChord } from "../utils/shortcuts";
+import { lastPointerIsTouch } from "../utils/inputKind";
 import {
   styleContainerBoundaries,
   recolorForDarkCanvas,
@@ -87,6 +90,8 @@ const CONTROL_PX = {
   hit: 14,
   /** Center-to-center spacing when two discs share a corner. */
   spacing: 26,
+  /** Diameter of the area a finger can land in and still hit a control. */
+  touch: 44,
 } as const;
 
 /**
@@ -182,6 +187,10 @@ const TOOLBAR_INSET = 60;
 
 const toZoomTransform = (t: CameraTransform) => d3.zoomIdentity.translate(t.x, t.y).scale(t.k);
 
+/** Whether two cameras show the same thing, to within what a glide's rounding leaves. */
+const sameCamera = (a: d3.ZoomTransform, b: d3.ZoomTransform) =>
+  Math.abs(a.k - b.k) < 1e-3 && Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5;
+
 /**
  * The route a connection takes, the same geometry as mdo-n2's
  * computeConnectionEndpoints: out of the source's side edge, an elbow at the
@@ -247,6 +256,14 @@ export default function N2Diagram() {
   const [insertIndex, setInsertIndex] = useState<number | null>(null);
   const [insertParentId, setInsertParentId] = useState<string | null>(null);
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
+  /** Where a secondary click opened the element menu, in window pixels. */
+  const [elementMenu, setElementMenu] = useState<{ x: number; y: number } | null>(null);
+  /**
+   * The insertion point a tap pinned the "+" to. Kept outside the effect that
+   * draws it, which runs again whenever the selection changes — and the same
+   * tap that places the "+" also clears the selection.
+   */
+  const touchGapRef = useRef<{ index: number; parentId: string | null } | null>(null);
   const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
   const dataRef = useRef<N2Data>(new N2Data());
   const [editingElement, setEditingElement] = useState<{ id: string; values: ElementValues } | null>(null);
@@ -265,7 +282,7 @@ export default function N2Diagram() {
   const requestEditRef = useRef(requestEdit);
   requestEditRef.current = requestEdit;
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string; count: number; x: number; y: number } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string; count: number; x: number; y: number; above?: boolean } | null>(null);
   const [savingGroup, setSavingGroup] = useState<GroupSnapshot | null>(null);
   const [saveGroupError, setSaveGroupError] = useState<string | null>(null);
   /** The save sheet, open while choosing where a diagram goes. */
@@ -292,7 +309,7 @@ export default function N2Diagram() {
   // included). When unlinked, text is counter-scaled to hold its point size.
   const [linkFontToScale, setLinkFontToScale] = useState(true);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
-  const { n2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver, loopThroughSolver, declareVariables, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
+  const { n2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, markSaved, addElement, removeElementById, removeElementsById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver, loopThroughSolver, declareVariables, addProcess, removeProcess, updateProcess, unlinkElement, undo, redo, canUndo, canRedo } = useDiagram();
   const { theme, tokens } = useTheme();
   const { styleInput: diagramStyleInput, boundary: styleBoundary } = useDiagramStyle();
   const { library } = useTemplateLibrary();
@@ -342,8 +359,20 @@ export default function N2Diagram() {
 
   useEffect(() => {
     toolModeRef.current = toolMode;
-    if (toolMode !== "select") setSelectedIds([]);
+    if (toolMode !== "select") {
+      setSelectedIds([]);
+      setElementMenu(null);
+      touchGapRef.current = null;
+    }
   }, [toolMode]);
+
+  // The inspector and the selection name the same element: opening another
+  // one from the canvas moves a selection of one along with it, so the bar
+  // that comes back when the inspector closes is about what was just edited.
+  useEffect(() => {
+    if (!editingElementId) return;
+    setSelectedIds((ids) => (ids.length === 1 && ids[0] !== editingElementId ? [editingElementId] : ids));
+  }, [editingElementId]);
 
   // Drop selected elements that were hidden (collapse) or removed
   useEffect(() => {
@@ -529,6 +558,45 @@ export default function N2Diagram() {
   const selectedContainerIdRef = useRef(selectedContainerId);
   selectedContainerIdRef.current = selectedContainerId;
 
+  /** Opens the one selected element in the inspector. */
+  const editSelection = () => {
+    const ids = selectedIdsRef.current;
+    if (ids.length !== 1) return;
+    const entry = walkElements(dataRef.current.disciplines).find(({ el }) => el.id === ids[0]);
+    if (!entry) return;
+    const { el, parentId } = entry;
+    requestEditRef.current({
+      id: el.id,
+      values: { name: el.name, id: el.id, type: el.type, inputs: [...el.inputs], outputs: [...el.outputs], templateId: el.templateId, parentId, version: elementVersion(el) },
+    });
+  };
+  const editSelectionRef = useRef(editSelection);
+  editSelectionRef.current = editSelection;
+
+  /**
+   * Deletes what is selected, as one undo step. One container with something
+   * in it is a choice first — its wrapper, or everything — asked beside
+   * `near`: the button that was pressed, or the element when it was a key.
+   */
+  const deleteSelection = (near?: Element | null) => {
+    const ids = selectedIdsRef.current;
+    if (ids.length === 0) return;
+    if (ids.length === 1) {
+      const el = dataRef.current.findElement(ids[0]);
+      if (el && el.children.length > 0) {
+        const anchor =
+          near ?? svgRef.current?.querySelector(`g.element-group > rect#${CSS.escape(el.id)}`) ?? svgRef.current;
+        const box = anchor?.getBoundingClientRect();
+        setPendingDelete({ id: el.id, name: el.name, count: el.children.length, x: box?.left ?? 0, y: box?.top ?? 0, above: near != null });
+        return;
+      }
+    }
+    removeElementsById(ids);
+    setSelectedIds([]);
+  };
+  const deleteSelectionRef = useRef(deleteSelection);
+  deleteSelectionRef.current = deleteSelection;
+
   const closeProblems = () => {
     setProblemsOpen(false);
     setActiveProblemKey(null);
@@ -548,33 +616,45 @@ export default function N2Diagram() {
   const toggleProblemsRef = useRef(toggleProblems);
   toggleProblemsRef.current = toggleProblems;
 
-  // Opening the panel over the diagram slides the camera right just far
-  // enough to clear it, so the list never hides the elements its rows name.
-  // Closing slides it back — unless the camera has moved since, in which case
-  // the user has put the diagram where they want it.
-  const panelShiftRef = useRef<{ dx: number; after: d3.ZoomTransform } | null>(null);
+  // Opening the panel over the diagram moves the camera just far enough to
+  // clear it, so the list never hides the elements its rows name. Where a
+  // slide would only push the far side of the diagram off the window — an
+  // iPad held upright has no width to spare — the camera pulls back instead
+  // until the whole diagram fits beside the panel. Closing puts the camera
+  // back where it was when the panel opened, the trips the panel made to its
+  // problems included — unless the user has moved it since, in which case the
+  // diagram is where they want it.
+  const panelCameraRef = useRef<{ before: d3.ZoomTransform; last: d3.ZoomTransform } | null>(null);
   useEffect(() => {
     const svg = svgRef.current;
     const zb = zoomBehaviorRef.current;
     if (!svg || !zb) return;
+    const glide = (to: d3.ZoomTransform) => d3.select(svg).transition().duration(700).ease(appleEase).call(zb.transform, to);
     if (!problemsOpen) {
-      const shift = panelShiftRef.current;
-      panelShiftRef.current = null;
+      const camera = panelCameraRef.current;
+      panelCameraRef.current = null;
       const now = d3.zoomTransform(svg);
-      if (shift && now.x === shift.after.x && now.y === shift.after.y && now.k === shift.after.k) {
-        d3.select(svg).transition().duration(700).ease(appleEase).call(zb.translateBy, -shift.dx / now.k, 0);
-      }
+      if (camera && sameCamera(now, camera.last) && !sameCamera(now, camera.before)) glide(camera.before);
       return;
     }
+    const before = d3.zoomTransform(svg);
+    panelCameraRef.current = { before, last: before };
     const panelRight = problemsPanelRef.current?.getBoundingClientRect().right ?? 0;
     const content = svg.querySelector<SVGGElement>("g#n2")?.getBoundingClientRect();
     if (!panelRight || !content || content.width === 0) return;
     const overlap = panelRight + 24 - content.left;
     if (overlap <= 0) return;
-    const before = d3.zoomTransform(svg);
-    const after = before.translate(overlap / before.k, 0);
-    panelShiftRef.current = { dx: overlap, after };
-    d3.select(svg).transition().duration(700).ease(appleEase).call(zb.transform, after);
+    const frame = svg.getBoundingClientRect();
+    const wasInView = content.left >= frame.left && content.right <= frame.right;
+    const bounds = visibleLayoutBounds(dataRef.current);
+    let after = before.translate(overlap / before.k, 0);
+    if (wasInView && content.right + overlap > frame.right - 16 && bounds) {
+      after = toZoomTransform(
+        fitTransform(bounds, { width: svg.clientWidth, height: svg.clientHeight }, { insetLeft: panelRight - frame.left + 8, padding: 24, maxScale: before.k }),
+      );
+    }
+    panelCameraRef.current.last = after;
+    glide(after);
   }, [problemsOpen]);
 
   // The inspector docks on the right; when the element it edits would sit
@@ -652,6 +732,8 @@ export default function N2Diagram() {
         fitTransform(box, { width: svg.clientWidth, height: svg.clientHeight }, { insetLeft: inset, padding: 48, maxScale: Math.max(k, 1) }),
       );
       if (openCell) openCellAt(data, openCell.sourceId, openCell.targetId, transform);
+      // A trip the panel made: closing the panel still knows the way back.
+      if (panelCameraRef.current) panelCameraRef.current.last = transform;
       return transform;
     };
 
@@ -852,19 +934,35 @@ export default function N2Diagram() {
           zoomBy(1 / 1.2);
           return;
         }
+        // The same reset as the pill's 1:1 and ⇧0, so "Actual Size" is one
+        // command whether it comes from the menu bar, the keys, or the pill.
         if (e.key === "0" && !e.shiftKey) {
           e.preventDefault();
-          const svg = svgRef.current;
-          const zb = zoomBehaviorRef.current;
-          if (svg && zb) d3.select(svg).call(zb.scaleTo, 1);
+          cameraResetRef.current.actualSize();
           return;
         }
       }
       // Don't let modifier combos (e.g. Cmd+C) trigger single-key tool shortcuts
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "Escape" && toolModeRef.current === "select" && selectedIdsRef.current.length > 0) {
+      // With the inspector open Escape closes that and no more: the selection
+      // it was opened from is still what the bar is about when it comes back.
+      if (e.key === "Escape" && toolModeRef.current === "select" && selectedIdsRef.current.length > 0 && editingElementIdRef.current === null) {
         setSelectedIds([]);
         return;
+      }
+      // What the selection bar's Edit and Delete do, from the keys. A key
+      // pressed on a focused button is that button's, not the selection's.
+      if (toolModeRef.current === "select" && selectedIdsRef.current.length > 0 && !e.shiftKey && !(e.target instanceof HTMLButtonElement)) {
+        if (e.key === "Backspace" || e.key === "Delete") {
+          e.preventDefault();
+          deleteSelectionRef.current();
+          return;
+        }
+        if (e.key === "Enter" && selectedIdsRef.current.length === 1 && editingElementIdRef.current === null) {
+          e.preventDefault();
+          editSelectionRef.current();
+          return;
+        }
       }
       if (e.key === "Escape" && toolModeRef.current === "export") {
         setToolMode("pan");
@@ -1197,7 +1295,20 @@ export default function N2Diagram() {
       // press timer and read by the click that follows, so the press does not
       // also open the editor.
       let longPressed = false;
+      // Whether the click now arriving was a finger's. Read off the press
+      // rather than the click: not every engine gives a click a pointerType.
+      let touchDown = false;
       let pressTimer: ReturnType<typeof setTimeout> | undefined;
+      const editValues = (): ElementValues => ({
+        name: elem.name,
+        id: elem.id,
+        type: elem.type,
+        inputs: [...elem.inputs],
+        outputs: [...elem.outputs],
+        templateId: elem.templateId,
+        parentId,
+        version: elementVersion(elem),
+      });
       const cancelPress = () => {
         if (pressTimer !== undefined) clearTimeout(pressTimer);
         pressTimer = undefined;
@@ -1214,11 +1325,13 @@ export default function N2Diagram() {
         .on("pointerdown", (event: PointerEvent) => {
           // Mouse and trackpad already have Cmd+click, and starting a timer for
           // them would make a slow, ordinary click select instead of edit.
-          if (event.pointerType === "mouse") return;
+          touchDown = event.pointerType !== "mouse";
+          if (!touchDown) return;
           longPressed = false;
           cancelPress();
           pressTimer = setTimeout(() => {
             longPressed = true;
+            selectionFeedback();
             toggleSelection(elem.id);
           }, LONG_PRESS_MS);
         })
@@ -1232,15 +1345,39 @@ export default function N2Diagram() {
             longPressed = false;
             return;
           }
+          const byTouch = touchDown;
+          touchDown = false;
           // Cmd/Ctrl+click builds a multi-selection for wrapping in a group/partition
           if (event.metaKey || event.ctrlKey) {
             toggleSelection(elem.id);
             return;
           }
-          requestEditRef.current({
-            id: elem.id,
-            values: { name: elem.name, id: elem.id, type: elem.type, inputs: [...elem.inputs], outputs: [...elem.outputs], templateId: elem.templateId, parentId, version: elementVersion(elem) },
-          });
+          // A finger selects, and the selection bar carries what a pointer
+          // finds on the element's corners. There is no hover to say which
+          // element a tap is about to act on, so the first tap only says
+          // which; a tap on the one already selected opens it.
+          if (byTouch && editingElementIdRef.current === null) {
+            const ids = selectedIdsRef.current;
+            if (ids.length > 1) {
+              toggleSelection(elem.id);
+              return;
+            }
+            if (ids[0] !== elem.id) {
+              setSelectedIds([elem.id]);
+              return;
+            }
+          }
+          requestEditRef.current({ id: elem.id, values: editValues() });
+        })
+        .on("contextmenu", (event: MouseEvent) => {
+          // A secondary click: the same actions the selection bar carries,
+          // where the pointer is. A finger's long press already means
+          // "select", so it is not given a second meaning here.
+          event.preventDefault();
+          event.stopPropagation();
+          if (lastPointerIsTouch()) return;
+          if (!selectedIdsRef.current.includes(elem.id)) setSelectedIds([elem.id]);
+          setElementMenu({ x: event.clientX, y: event.clientY });
         });
     }
 
@@ -1349,6 +1486,17 @@ export default function N2Diagram() {
       .attr("stroke-width", 1.75)
       .attr("stroke-linecap", "round");
 
+    // Under a finger the button answers across a 44pt circle. It is switched
+    // on only when a tap revealed the button, so a pointer still has to be on
+    // the disc itself, as it always has. Appended last: the disc stays the
+    // first circle, which is the one the hover handlers recolor.
+    const addHit = addBtnInner
+      .append("circle")
+      .attr("class", "add-element-hit")
+      .attr("r", CONTROL_PX.touch / 2)
+      .attr("fill", "transparent")
+      .attr("pointer-events", "none");
+
     addBtn
       .on("mouseenter", function () {
         d3.select(this).select("circle").attr("fill", tokens.solid.hover);
@@ -1359,14 +1507,20 @@ export default function N2Diagram() {
 
     let activeGap = gaps[0];
     let addVisible = false;
-    const showAt = (gap: (typeof gaps)[number]) => {
+    const hideAdd = () => {
+      addVisible = false;
+      addBtn.style("display", "none");
+      targetOutline.style("display", "none");
+    };
+    const showAt = (gap: (typeof gaps)[number], options: { byTouch?: boolean; animate?: boolean } = {}) => {
       // Re-play the grow-in whenever the button appears OR jumps to a new gap,
       // so every materialization reads as the button growing from its center
-      const grow = !addVisible || activeGap !== gap;
+      const grow = options.animate !== false && (!addVisible || activeGap !== gap);
       activeGap = gap;
+      addVisible = true;
+      addHit.attr("pointer-events", options.byTouch ? "all" : "none");
       addBtn.attr("transform", `translate(${gap.x}, ${gap.y})`).style("display", null);
       if (grow) {
-        addVisible = true;
         addBtnInner
           .interrupt()
           .attr("transform", "scale(0.3)")
@@ -1394,6 +1548,7 @@ export default function N2Diagram() {
 
     addBtn.on("click", (event: MouseEvent) => {
       event.stopPropagation();
+      touchGapRef.current = null;
       setInsertIndex(activeGap.index);
       setInsertParentId(activeGap.parentId);
       setMenuAnchor({ x: event.clientX, y: event.clientY });
@@ -1407,8 +1562,21 @@ export default function N2Diagram() {
     const delControls: { id: string; x: number; y: number; w: number; h: number; onButton: (px: number, py: number, k: number) => boolean; show: () => void; hide: () => void }[] = [];
 
     if (elems.length === 0) {
-      showAt(gaps[0]);
+      showAt(gaps[0], { byTouch: lastPointerIsTouch() });
     } else if (svgRef.current) {
+      const nearestGap = (px: number, py: number) => {
+        let best = gaps[0];
+        let bestD = Infinity;
+        for (const g of gaps) {
+          const d = Math.hypot(g.x - px, g.y - py);
+          if (d < bestD) {
+            bestD = d;
+            best = g;
+          }
+        }
+        return { gap: best, distance: bestD };
+      };
+
       const revealNear = (event: MouseEvent | PointerEvent) => {
         const node = n2.node();
         if (!node || !svgRef.current) return;
@@ -1427,45 +1595,52 @@ export default function N2Diagram() {
           else c.hide();
         }
 
-        let best = gaps[0];
-        let bestD = Infinity;
-        for (const g of gaps) {
-          const d = Math.hypot(g.x - px, g.y - py);
-          if (d < bestD) {
-            bestD = d;
-            best = g;
-          }
-        }
+        const { gap, distance } = nearestGap(px, py);
         // Over an element the "+" only appears right at a corner, so it doesn't
         // pop up while the user is focused on the element itself
         const limit = hoveredId !== null ? 28 : 60;
-        if (bestD * k < limit) {
-          showAt(best);
-        } else {
-          addVisible = false;
-          addBtn.style("display", "none");
-          targetOutline.style("display", "none");
-        }
+        if (distance * k < limit) showAt(gap);
+        else hideAdd();
       };
 
       const svgSel = d3.select(svgRef.current);
-      svgSel.on("mousemove.addgap", revealNear);
+      // After a tap WebKit sends the page a mousemove of its own, for sites
+      // that only know about mice. Revealing a button from that one makes the
+      // engine decide the tap was a hover and withhold the click, so the first
+      // tap on anything did nothing but show a control. Only a pointer that
+      // can hover reveals by hovering.
+      svgSel.on("mousemove.addgap", (event: MouseEvent) => {
+        if (lastPointerIsTouch()) return;
+        revealNear(event);
+      });
 
-      // A touch host never sends mousemove, so without this the "+" and the
-      // corner buttons could never be reached at all. A tap stands in for the
-      // hover: it reveals the same controls at the same place, and a second
-      // tap on the revealed button activates it.
+      // A finger has no hover, so it is given no hover-revealed controls: a
+      // tap on an element selects it, and delete, save, and edit are on the
+      // selection bar, where a miss costs nothing. What a finger still needs
+      // on the canvas is the "+", which belongs to a place rather than to an
+      // element. A tap on bare canvas puts it at the nearest insertion point,
+      // and it stays there, pinned, until it is used or the tap moves it.
       //
       // Keyed on pointerType rather than a media query, so an iPad with a
       // trackpad still gets true hover and a Mac with a touchscreen still gets
       // taps. Mouse input returns early, leaving desktop behavior unchanged.
       const TAP_SLOP = 10;
       let tapOrigin: { x: number; y: number } | null = null;
+      const onElementOrControl = (target: EventTarget | null) =>
+        target instanceof Element && target.closest(".edit-click-handle, .add-element-btn, .group-name-tab") !== null;
+
+      const pinned = touchGapRef.current;
+      const pinnedGap = pinned && gaps.find((g) => g.index === pinned.index && g.parentId === pinned.parentId);
+      if (pinnedGap && lastPointerIsTouch()) showAt(pinnedGap, { byTouch: true, animate: false });
+      else touchGapRef.current = null;
 
       svgSel
         .on("pointerdown.addgap", (event: PointerEvent) => {
           if (event.pointerType === "mouse") return;
           tapOrigin = { x: event.clientX, y: event.clientY };
+          // Whatever a trackpad left revealed is put away before a finger
+          // lands near it: a corner button nobody is looking at is armed.
+          for (const c of delControls) c.hide();
         })
         .on("pointerup.addgap", (event: PointerEvent) => {
           if (event.pointerType === "mouse" || !tapOrigin) return;
@@ -1474,7 +1649,23 @@ export default function N2Diagram() {
           const travelled = Math.hypot(event.clientX - tapOrigin.x, event.clientY - tapOrigin.y);
           tapOrigin = null;
           if (travelled > TAP_SLOP) return;
-          revealNear(event);
+          // A tap on an element is that element's business, and one on the
+          // "+" is about to use it.
+          if (onElementOrControl(event.target)) return;
+          const node = n2.node();
+          if (!node || !svgRef.current) return;
+          const [px, py] = d3.pointer(event, node);
+          const k = d3.zoomTransform(svgRef.current).k;
+          const { gap, distance } = nearestGap(px, py);
+          if (distance * k < 60) {
+            touchGapRef.current = { index: gap.index, parentId: gap.parentId };
+            showAt(gap, { byTouch: true });
+          } else {
+            touchGapRef.current = null;
+            hideAdd();
+          }
+          // Bare canvas is also where a selection is let go of.
+          setSelectedIds((ids) => (ids.length > 0 ? [] : ids));
         });
     }
     // Delete buttons cover every element, nested ones included; they stay
@@ -2785,6 +2976,26 @@ export default function N2Diagram() {
     return entry && CONTAINER_TYPES.has(entry.el.type) ? entry.el.id : null;
   })();
 
+  // What a secondary click on an element offers: the selection bar's actions,
+  // in the bar's order, at the pointer.
+  const elementMenuSections: ContextMenuItem[][] = (() => {
+    if (selectedElements.length === 0) return [];
+    const subject = selectedElements.length === 1 ? selectedElements[0].name : `the ${selectedElements.length} selected elements`;
+    return [
+      selectedElements.length === 1
+        ? [{ id: "edit", label: "Edit", title: `Open ${subject} in the inspector`, shortcut: formatKey("enter"), onSelect: () => editSelection() }]
+        : [],
+      [
+        { id: "group", label: "Group", title: `Wrap ${subject} in a group`, shortcut: formatActionShortcut("g"), onSelect: () => wrapSelectionRef.current("group") },
+        { id: "partition", label: "Partition", title: `Wrap ${subject} in a partition`, shortcut: formatActionShortcut("g", { shift: true }), onSelect: () => wrapSelectionRef.current("partition") },
+        ...(savableGroupId
+          ? [{ id: "save-group", label: "Save Group to Library…", title: `Save ${subject} to your library`, shortcut: formatActionShortcut("g", { alt: true }), onSelect: () => requestSaveGroup(savableGroupId) }]
+          : []),
+      ],
+      [{ id: "delete", label: "Delete", title: `Delete ${subject}`, shortcut: formatKey("backspace"), destructive: true, onSelect: () => deleteSelection() }],
+    ];
+  })();
+
   const handleSaveGroup = async (name: string, description: string) => {
     if (!savingGroup) return;
     try {
@@ -3011,8 +3222,15 @@ export default function N2Diagram() {
           onRemoveSelection={(id) => setSelectedIds((s) => s.filter((i) => i !== id))}
           onClear={() => setSelectedIds([])}
           onSaveGroup={savableGroupId ? () => requestSaveGroup(savableGroupId) : undefined}
+          onEdit={selectedElements.length === 1 ? editSelection : undefined}
+          onDelete={deleteSelection}
         />
       )}
+      <ElementContextMenu
+        anchor={toolMode === "select" && selectedElements.length > 0 ? elementMenu : null}
+        sections={elementMenuSections}
+        onClose={() => setElementMenu(null)}
+      />
       <SaveDiagramModal
         open={choosingSaveTarget}
         initialName={saveTargetName}
@@ -3041,8 +3259,12 @@ export default function N2Diagram() {
           <div
             className="absolute w-64 rounded-xl bg-chrome-900 p-3 shadow-float"
             style={{
-              left: Math.min(pendingDelete.x, window.innerWidth - 272),
-              top: Math.min(pendingDelete.y + 8, window.innerHeight - 170),
+              left: Math.max(16, Math.min(pendingDelete.x, window.innerWidth - 272)),
+              // Asked from the selection bar it opens over the button; under
+              // it there is only the bottom of the window.
+              top: pendingDelete.above
+                ? Math.max(16, pendingDelete.y - 178)
+                : Math.min(pendingDelete.y + 8, window.innerHeight - 170),
             }}
             onClick={(e) => e.stopPropagation()}
             data-testid="delete-choice-popover"

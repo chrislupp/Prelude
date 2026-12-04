@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import type { N2Template } from "mdo-n2";
 import type { ElementTypeChoice } from "../hooks/useTemplateLibrary";
 import type { SavedGroup } from "../utils/savedGroups";
 import TypeBadge from "./TypeBadge";
 import { defaultVersionOf, templateMetadata } from "../utils/templateMetadata";
+import { lastPointerIsTouch } from "../utils/inputKind";
+import { placeAtPoint } from "../utils/viewportPlacement";
 
 interface AddElementMenuProps {
   open: boolean;
@@ -95,9 +97,36 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
       setSearch("");
       setActiveIndex(0);
       setExpanded(null);
-      requestAnimationFrame(() => searchRef.current?.focus());
+      // Under a finger the search field is left alone: focusing it raises the
+      // on-screen keyboard over a list that is usually short enough to tap.
+      // The menu takes the focus instead, so its arrow keys still work.
+      const touch = lastPointerIsTouch();
+      requestAnimationFrame(() => (touch ? menuRef.current : searchRef.current)?.focus({ preventScroll: true }));
     }
   }, [open]);
+
+  // Keep the whole menu on screen. It is asked for at the "+", and the "+"
+  // used most is the one at the end of the diagonal, in the corner of the
+  // window where a menu opened down and to the right is mostly outside it.
+  const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!open || !menu) {
+      setPosition(null);
+      return;
+    }
+    const place = () => setPosition(placeAtPoint({ x: anchorX, y: anchorY }, { width: menu.offsetWidth, height: menu.offsetHeight }));
+    place();
+    // The list grows and shrinks with the search, and the on-screen keyboard
+    // takes the bottom of the window when the search is tapped.
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    observer?.observe(menu);
+    window.visualViewport?.addEventListener("resize", place);
+    return () => {
+      observer?.disconnect();
+      window.visualViewport?.removeEventListener("resize", place);
+    };
+  }, [open, anchorX, anchorY]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -161,8 +190,9 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
   return (
     <div
       ref={menuRef}
-      className="fixed z-50 flex w-56 flex-col rounded-xl bg-chrome-900 py-1 shadow-float"
-      style={{ left: anchorX, top: anchorY, maxHeight: "min(400px, 60vh)" }}
+      tabIndex={-1}
+      className="fixed z-50 flex w-56 flex-col rounded-xl bg-chrome-900 py-1 shadow-float outline-none"
+      style={{ left: position?.left ?? anchorX, top: position?.top ?? anchorY, maxHeight: "min(400px, 60vh)" }}
       data-testid="add-element-menu"
       onKeyDown={handleKeyDown}
     >
