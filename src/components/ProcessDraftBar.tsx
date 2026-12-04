@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { useLayoutEffect, useRef, useState } from "react";
 import { formatActionShortcut, formatKey } from "../utils/shortcuts";
+import { useHardwareKeyboard } from "../hooks/useInputKind";
+import ActionBar from "./ActionBar";
 
 export interface DraftStep {
   id: string;
@@ -17,30 +20,48 @@ interface ProcessDraftBarProps {
   onCancel: () => void;
 }
 
+/**
+ * Appears once the first step is clicked: before that it has nothing to act
+ * on, and a bar that only explains the mode is a standing instruction.
+ *
+ * The step list scrolls to its newest step, and whatever has scrolled off the
+ * left fades out instead of being cut through mid-word.
+ */
 export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveStep, onCommit, onCancel }: ProcessDraftBarProps) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const [clipped, setClipped] = useState(false);
+  // A keycap is printed once a hardware keyboard has been used; see SelectionBar.
+  const keys = useHardwareKeyboard();
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    list.scrollLeft = list.scrollWidth;
+    setClipped(list.scrollLeft > 0);
+  }, [steps.length]);
+
+  if (steps.length === 0) return null;
   return (
-    <div
-      className="safe-b fixed bottom-6 left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-xl border border-chrome-700 bg-chrome-900/95 px-4 py-2.5 shadow-2xl shadow-black/50 backdrop-blur"
-      data-testid="process-draft-bar"
-    >
-      {steps.length === 0 ? (
-        <p className="text-sm text-chrome-300">
-          Click elements in order to define a process
-          <span className="ml-2 text-xs text-chrome-400">· click a process line to edit · Esc to leave</span>
-        </p>
-      ) : (
-        <>
-          <div className="flex max-w-[50vw] items-center gap-1.5 overflow-x-auto" data-testid="process-draft-steps">
+    <ActionBar testId="process-draft-bar">
+      <>
+          <div
+            ref={listRef}
+            onScroll={(e) => setClipped(e.currentTarget.scrollLeft > 0)}
+            className={`touch-dense flex min-w-0 max-w-[50vw] items-center gap-1.5 overflow-x-auto ${
+              clipped ? "[mask-image:linear-gradient(to_right,transparent,black_24px)]" : ""
+            }`}
+            data-testid="process-draft-steps"
+          >
             {steps.map((step, i) => (
               <span key={`${step.id}-${i}`} className="flex shrink-0 items-center gap-1.5">
                 {i > 0 && <span className="text-accent-400">→</span>}
                 <button
                   onClick={() => onRemoveStep(i)}
-                  title="Remove step"
-                  className="group flex items-center gap-1 rounded-md bg-chrome-800 px-2 py-1 text-sm text-chrome-200 hover:bg-red-500/15 hover:text-red-300"
+                  title={`Remove this step (${formatKey("Backspace")} or ${formatActionShortcut("z")} removes the last)`}
+                  className="group flex items-center gap-1 rounded-md bg-chrome-800 px-2 py-1 text-sm text-chrome-200 hover:bg-error-500/15 hover:text-error-300"
                   data-testid={`draft-step-${i}`}
                 >
-                  <span className="font-mono text-[10px] text-accent-400 group-hover:text-red-400">{i + 1}</span>
+                  <span className="font-mono text-[10px] text-accent-400 group-hover:text-error-400">{i + 1}</span>
                   {step.name}
                 </button>
               </span>
@@ -51,7 +72,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
               type="checkbox"
               checked={arrow}
               onChange={(e) => onArrowChange(e.target.checked)}
-              className="rounded accent-accent-500"
+              className="rounded accent-accent-solid"
               data-testid="draft-arrow-checkbox"
             />
             Arrows
@@ -59,23 +80,21 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
           <button
             onClick={onCommit}
             disabled={steps.length < 2}
-            className="shrink-0 rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-40"
+            title={steps.length < 2 ? "Add at least two steps first" : `Add this process to the diagram (${formatKey("enter")})`}
+            className="shrink-0 rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-40"
             data-testid="draft-commit-btn"
           >
-            Add process {formatKey("Enter")}
+            Add process{keys ? ` ${formatKey("Enter")}` : ""}
           </button>
           <button
             onClick={onCancel}
+            title={`Discard this process (${formatKey("escape")})`}
             className="shrink-0 rounded-md px-2 py-1.5 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
             data-testid="draft-cancel-btn"
           >
             Cancel
           </button>
-          <span className="shrink-0 text-[10px] text-chrome-400">
-            {formatKey("Backspace")} / {formatActionShortcut("z")} undo step
-          </span>
-        </>
-      )}
-    </div>
+      </>
+    </ActionBar>
   );
 }

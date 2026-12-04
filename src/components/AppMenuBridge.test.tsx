@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { act, render } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { setMenuChecked } from "../utils/appMenu";
+
+const host = vi.hoisted(() => ({
+  setAppMenu: vi.fn(),
+  setAppMenuState: vi.fn(),
+  listener: null as null | ((id: string) => void),
+}));
+
+vi.mock("../utils/desktop", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../utils/desktop")>()),
+  setAppMenu: host.setAppMenu,
+  setAppMenuState: host.setAppMenuState,
+  onAppMenuCommand: (listener: (id: string) => void) => {
+    host.listener = listener;
+    return () => {
+      host.listener = null;
+    };
+  },
+}));
+
+import AppMenuBridge from "./AppMenuBridge";
+
+function renderAt(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <AppMenuBridge />
+    </MemoryRouter>,
+  );
+}
+
+const lastState = () => host.setAppMenuState.mock.calls[host.setAppMenuState.mock.calls.length - 1][0];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  setMenuChecked([]);
+});
+
+describe("AppMenuBridge", () => {
+  it("hands the host the menu once, and the commands for the page", () => {
+    renderAt("/");
+    expect(host.setAppMenu).toHaveBeenCalledTimes(1);
+    expect(lastState()).toEqual({ enabled: ["settings", "new", "open", "library"], checked: [], editingText: false });
+  });
+
+  it("shows the editor's checkmarks only in the editor", () => {
+    renderAt("/diagram");
+    act(() => setMenuChecked(["mode-select"]));
+    expect(lastState().checked).toEqual(["mode-select"]);
+  });
+
+  it("stands single-key commands aside while a text field has focus", () => {
+    renderAt("/diagram");
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    act(() => input.focus());
+    expect(lastState().editingText).toBe(true);
+    expect(lastState().enabled).toContain("save");
+    expect(lastState().enabled).not.toContain("mode-pan");
+    act(() => input.blur());
+    expect(lastState().enabled).toContain("mode-pan");
+    input.remove();
+  });
+
+  it("runs a command the host sends back", () => {
+    renderAt("/");
+    const seen = vi.fn();
+    document.addEventListener("keydown", seen);
+    act(() => host.listener!("open"));
+    document.removeEventListener("keydown", seen);
+    expect(seen.mock.calls[0][0]).toMatchObject({ key: "o", metaKey: true });
+  });
+});

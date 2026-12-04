@@ -2,11 +2,14 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { N2Template } from "mdo-n2";
 import AddElementMenu from "./AddElementMenu";
+import { setTemplateMetadata } from "../utils/templateMetadata";
+import { resetInputKind } from "../utils/inputKind";
 import type { ElementTypeChoice } from "../hooks/useTemplateLibrary";
+import type { SavedGroup } from "../utils/savedGroups";
 
 const choice = (
   id: string,
@@ -21,9 +24,24 @@ const CHOICES = [
   choice("builtin_snopt", "SNOPT", "builtin", "driver"),
 ];
 
-function renderMenu(choices = CHOICES) {
+const savedGroup = (id: string, name: string, description = ""): SavedGroup => ({
+  id,
+  name,
+  description,
+  elementCount: 3,
+  json: {
+    prelude: { kind: "group", version: 1 },
+    disciplines: [{ id, name, type: "group", disciplines: [] }],
+  },
+  content: "{}",
+});
+
+const GROUPS = [savedGroup("loop", "Aerostructural Loop", "aero + struct")];
+
+function renderMenu(choices = CHOICES, groups: SavedGroup[] = []) {
   const onSelectTemplate = vi.fn();
   const onSelectCustom = vi.fn();
+  const onSelectGroup = vi.fn();
   const onClose = vi.fn();
   render(
     <AddElementMenu
@@ -31,12 +49,14 @@ function renderMenu(choices = CHOICES) {
       onClose={onClose}
       onSelectCustom={onSelectCustom}
       onSelectTemplate={onSelectTemplate}
+      onSelectGroup={onSelectGroup}
       choices={choices}
+      groups={groups}
       anchorX={10}
       anchorY={20}
     />,
   );
-  return { onSelectTemplate, onSelectCustom, onClose };
+  return { onSelectTemplate, onSelectCustom, onSelectGroup, onClose };
 }
 
 const headings = () =>
@@ -53,7 +73,9 @@ describe("AddElementMenu", () => {
         onClose={vi.fn()}
         onSelectCustom={vi.fn()}
         onSelectTemplate={vi.fn()}
+        onSelectGroup={vi.fn()}
         choices={CHOICES}
+        groups={[]}
         anchorX={0}
         anchorY={0}
       />,
@@ -110,7 +132,7 @@ describe("AddElementMenu", () => {
   });
 
   it("drops the search box when there are no types at all", () => {
-    renderMenu([]);
+    renderMenu([], []);
     expect(screen.queryByTestId("template-search")).toBeNull();
     expect(screen.getByTestId("add-custom-element")).toBeInTheDocument();
   });
@@ -129,9 +151,167 @@ describe("AddElementMenu", () => {
     expect(onSelectCustom).toHaveBeenCalled();
   });
 
+  describe("versions", () => {
+    const versioned = () => {
+      const c = choice("t1", "Aero", "diagram");
+      setTemplateMetadata(c.template, { versions: ["1.0", "2.0", "3.0"], defaultVersion: "2.0" });
+      return [c, choice("t2", "Plain", "diagram")];
+    };
+
+    it("places a type at its default version in one click", async () => {
+      const choices = versioned();
+      const { onSelectTemplate } = renderMenu(choices);
+      await userEvent.click(screen.getAllByTestId("add-from-template")[0]!);
+      expect(onSelectTemplate).toHaveBeenCalledWith(choices[0]!.template);
+      expect(onSelectTemplate.mock.calls[0]).toHaveLength(1);
+    });
+
+    it("lists a type's versions on request and places the one picked", async () => {
+      const choices = versioned();
+      const { onSelectTemplate } = renderMenu(choices);
+      // Only a type that has versions offers them.
+      expect(screen.getAllByTestId("template-versions-toggle")).toHaveLength(1);
+      expect(screen.queryByTestId("add-from-template-version")).toBeNull();
+
+      await userEvent.click(screen.getByRole("button", { name: "Versions of Aero" }));
+      const rows = screen.getAllByTestId("add-from-template-version");
+      expect(rows.map((r) => r.textContent)).toEqual(["1.0", "2.0default", "3.0"]);
+
+      await userEvent.click(rows[0]!);
+      expect(onSelectTemplate).toHaveBeenCalledWith(choices[0]!.template, "1.0");
+    });
+
+    it("opens the versions with the right arrow and closes them with the left", async () => {
+      const choices = versioned();
+      const { onSelectTemplate } = renderMenu(choices);
+      const search = screen.getByTestId("template-search");
+
+      await userEvent.type(search, "{ArrowDown}{ArrowRight}");
+      expect(screen.getAllByTestId("add-from-template-version")).toHaveLength(3);
+      await userEvent.type(search, "{ArrowDown}{ArrowDown}{ArrowDown}{Enter}");
+      expect(onSelectTemplate).toHaveBeenLastCalledWith(choices[0]!.template, "3.0");
+
+      await userEvent.type(search, "{ArrowLeft}");
+      expect(screen.queryByTestId("add-from-template-version")).toBeNull();
+      await userEvent.type(search, "{Enter}");
+      expect(onSelectTemplate).toHaveBeenLastCalledWith(choices[0]!.template);
+    });
+  });
+
   it("closes on Escape", async () => {
     const { onClose } = renderMenu();
     await userEvent.type(screen.getByTestId("template-search"), "{Escape}");
     expect(onClose).toHaveBeenCalled();
+  });
+
+  describe("saved groups", () => {
+    const groupRows = () => screen.queryAllByTestId("add-from-group").map((b) => b.textContent);
+
+    it("offers them under their own heading, after the types", () => {
+      renderMenu(CHOICES, GROUPS);
+
+      // Above the shipped catalog, which is long enough to bury them.
+      expect(headings()).toEqual(["In this diagram", "Groups", "Library"]);
+      expect(groupRows()[0]).toContain("Aerostructural Loop");
+    });
+
+    it("says how many elements a group brings with it", () => {
+      renderMenu(CHOICES, GROUPS);
+
+      expect(groupRows()[0]).toContain("3");
+    });
+
+    it("hands back the group that was picked", async () => {
+      const { onSelectGroup } = renderMenu(CHOICES, GROUPS);
+
+      await userEvent.click(screen.getByTestId("add-from-group"));
+
+      expect(onSelectGroup).toHaveBeenCalledWith(GROUPS[0]);
+    });
+
+    it("searches groups by name and description alongside the types", async () => {
+      renderMenu(CHOICES, GROUPS);
+      const search = screen.getByTestId("template-search");
+
+      await userEvent.type(search, "aero");
+      expect(groupRows()).toHaveLength(1);
+      expect(rowNames()).toEqual([]);
+
+      await userEvent.clear(search);
+      await userEvent.type(search, "struct");
+      expect(groupRows()).toHaveLength(1);
+    });
+
+    it("reaches them with the arrow keys, in the order they are shown", async () => {
+      const { onSelectGroup } = renderMenu(CHOICES, GROUPS);
+
+      // Custom Element, the diagram's one type, then the group.
+      await userEvent.type(screen.getByTestId("template-search"), "{ArrowDown}{ArrowDown}{Enter}");
+
+      expect(onSelectGroup).toHaveBeenCalledWith(GROUPS[0]);
+    });
+
+    it("keeps the search box when the library holds only groups", () => {
+      renderMenu([], GROUPS);
+
+      expect(screen.getByTestId("template-search")).toBeInTheDocument();
+    });
+
+    it("says nothing matched only when neither a type nor a group did", async () => {
+      renderMenu(CHOICES, GROUPS);
+
+      await userEvent.type(screen.getByTestId("template-search"), "aero");
+      expect(screen.queryByText("No matches")).toBeNull();
+
+      await userEvent.type(screen.getByTestId("template-search"), "zzz");
+      expect(screen.getByText("No matches")).toBeInTheDocument();
+    });
+  });
+});
+
+describe("AddElementMenu on a touch host", () => {
+  // Focusing the search raises the on-screen keyboard over a list that is
+  // usually short enough to tap.
+  it("leaves the search field alone under a finger, and still takes the keys", async () => {
+    resetInputKind("touch");
+    renderMenu();
+    await waitFor(() => expect(screen.getByTestId("add-element-menu")).toHaveFocus());
+    expect(screen.getByTestId("template-search")).not.toHaveFocus();
+  });
+
+  it("focuses the search for a pointer, as it always has", async () => {
+    renderMenu();
+    await waitFor(() => expect(screen.getByTestId("template-search")).toHaveFocus());
+  });
+});
+
+describe("AddElementMenu placement", () => {
+  // The "+" used most is the one at the end of the diagonal: the corner of
+  // the window, where a menu opened at the point was mostly outside it.
+  it("flips back onto the screen when asked for near the far corner", () => {
+    Object.defineProperty(window, "innerWidth", { value: 834, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 1210, configurable: true });
+    const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(224);
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(400);
+    render(
+      <AddElementMenu
+        open
+        onClose={vi.fn()}
+        onSelectCustom={vi.fn()}
+        onSelectTemplate={vi.fn()}
+        onSelectGroup={vi.fn()}
+        choices={CHOICES}
+        groups={[]}
+        anchorX={790}
+        anchorY={1100}
+      />,
+    );
+    const menu = screen.getByTestId("add-element-menu");
+    expect(menu.style.left).toBe("566px");
+    expect(menu.style.top).toBe("700px");
+    width.mockRestore();
+    height.mockRestore();
+    Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 768, configurable: true });
   });
 });

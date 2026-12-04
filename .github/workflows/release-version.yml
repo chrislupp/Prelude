@@ -1,0 +1,157 @@
+name: Release version
+
+# Sets a release PR's version on its head branch before it merges, so the
+# number CI builds, tests, and reviewers see is the one that ships — and takes
+# it back off that branch if the PR stops being a release.
+#
+#   labeled release/prerelease + bump  ->  commit the next version to the head
+#   labels changed                     ->  recompute and commit again
+#   labels removed, or PR closed       ->  restore the version on the base
+#   PR merged                          ->  nothing; release.yml takes over
+#
+# The version is written to package.json and the iPadOS MARKETING_VERSION by
+# scripts/release.mjs, the same rules release.yml uses after the merge. Invalid
+# labels or an empty [Unreleased] section fail this check before the merge
+# instead of failing the release after it.
+
+on:
+  pull_request:
+    types: [opened, reopened, labeled, unlabeled, synchronize, closed]
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  # One run per PR, and the newest wins: a burst of label changes ends in a
+  # single run that reads the labels as they finally are.
+  group: release-version-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  version:
+    name: Release version
+    # A fork's branch cannot be pushed to, and a merged PR is release.yml's.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !(github.event.action == 'closed' && github.event.pull_request.merged)
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+    steps:
+      - name: Find the head branch
+        id: head
+        run: |
+          set -euo pipefail
+          if gh api "repos/$REPOSITORY/branches/$HEAD_REF" --silent 2>/dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "$HEAD_REF no longer exists; there is no version to set or restore."
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The head branch, not the merge ref: the version is committed to it,
+      # and the release script it runs is the one about to ship. The release
+      # token, because a push made with the workflow token starts no CI.
+      - name: Check out the head branch
+        if: steps.head.outputs.exists == 'true'
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN }}
+
+      - name: Decide the version
+        id: decide
+        if: steps.head.outputs.exists == 'true'
+        run: |
+          set -euo pipefail
+          # Read the PR as it is now rather than as the event saw it, so a run
+          # that started before a later label change still acts on the latest.
+          PR_JSON="$(gh pr view "$PR_NUMBER" --repo "$REPOSITORY" --json state,labels)"
+          STATE="$(jq -r .state <<< "$PR_JSON")"
+          LABELS="$(jq -r '[.labels[].name] | join(",")' <<< "$PR_JSON")"
+          BASE_VERSION="$(node scripts/release.mjs version-at "origin/$BASE_REF")"
+
+          if [[ "$STATE" == MERGED ]]; then
+            echo "Merged; release.yml sets the final version."
+            echo "target=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          RELEASE_VERSION=''
+          if [[ "$STATE" == OPEN ]]; then
+            NEXT="$(node scripts/release.mjs next --base "$BASE_VERSION" --labels "$LABELS")"
+            RELEASE_VERSION="$(sed -n 's/^version=//p' <<< "$NEXT")"
+          fi
+
+          if [[ -n "$RELEASE_VERSION" ]]; then
+            node scripts/release.mjs check-changelog
+            echo "target=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+            echo "message=chore(release): set version $RELEASE_VERSION for #$PR_NUMBER" >> "$GITHUB_OUTPUT"
+            echo "### Release version $RELEASE_VERSION" >> "$GITHUB_STEP_SUMMARY"
+            echo "Bumped from $BASE_VERSION on \`$BASE_REF\` by the labels \`$LABELS\`." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Not (or no longer) a release. Put back the base's version, but only
+          # on a branch this workflow has set one on since it left the base —
+          # a hotfix branch that never was a release is left alone.
+          if [[ -z "$(git log "origin/$BASE_REF..HEAD" --format=%H --grep='^chore(release): set version')" ]]; then
+            echo "Not a release, and no release version was set on $HEAD_REF."
+            echo "target=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Another open release PR from the same branch owns its version now.
+          OTHERS="$(gh pr list --repo "$REPOSITORY" --state open --base "$BASE_REF" --head "$HEAD_REF" \
+            --json number,labels \
+            --jq "[.[] | select(.number != $PR_NUMBER) | select(any(.labels[].name; . == \"release\" or . == \"prerelease\"))] | length")"
+          if [[ "$OTHERS" != 0 ]]; then
+            echo "Another open release PR from $HEAD_REF owns its version; leaving it."
+            echo "target=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          REASON="$([[ "$STATE" == CLOSED ]] && echo closed || echo 'no longer a release')"
+          echo "target=$BASE_VERSION" >> "$GITHUB_OUTPUT"
+          echo "message=chore(release): restore version $BASE_VERSION, #$PR_NUMBER $REASON" >> "$GITHUB_OUTPUT"
+          echo "### Restored version $BASE_VERSION" >> "$GITHUB_STEP_SUMMARY"
+          echo "#$PR_NUMBER is $REASON, so \`$HEAD_REF\` goes back to \`$BASE_REF\`'s version." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit the version to the head branch
+        if: steps.decide.outputs.target != ''
+        env:
+          TARGET: ${{ steps.decide.outputs.target }}
+          MESSAGE: ${{ steps.decide.outputs.message }}
+        run: |
+          set -euo pipefail
+          git config user.name github-actions[bot]
+          git config user.email github-actions[bot]@users.noreply.github.com
+
+          # The branch can move under this run — a feature merged into develop
+          # while the release PR is open — so a rejected push starts over from
+          # the branch as it now is rather than forcing anything.
+          for attempt in 1 2 3 4 5; do
+            git fetch origin "$HEAD_REF"
+            git checkout -B "$HEAD_REF" "origin/$HEAD_REF"
+            node scripts/release.mjs apply "$TARGET"
+            if git diff --quiet; then
+              echo "$HEAD_REF already carries $TARGET."
+              exit 0
+            fi
+            git commit -am "$MESSAGE"
+            if git push origin "HEAD:refs/heads/$HEAD_REF"; then
+              exit 0
+            fi
+            echo "::warning::Push to $HEAD_REF was rejected (attempt $attempt); retrying from the new tip."
+            sleep $((attempt * 5))
+          done
+          echo "::error::Could not push the version to $HEAD_REF after 5 attempts"
+          exit 1

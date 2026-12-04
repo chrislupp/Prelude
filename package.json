@@ -1,7 +1,7 @@
 {
   "name": "prelude",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "An augmented N2 diagram editor for multidisciplinary design optimization",
   "author": {
     "name": "Christopher Lupp",
@@ -20,25 +20,27 @@
     "build:web": "tsc && vite build",
     "preview:web": "vite preview",
     "sync:ios": "bun run build:web && cap sync ios",
-    "open:ios": "cap open ios"
+    "open:ios": "cap open ios",
+    "brand": "node scripts/brand.mjs"
   },
   "dependencies": {
-    "@capacitor/core": "^8.5.0",
+    "@capacitor/core": "^8.5.3",
     "@capacitor/filesystem": "^8.1.2",
-    "@capacitor/ios": "^8.5.0",
-    "@fontsource/ibm-plex-mono": "^5.2.7",
-    "@fontsource/ibm-plex-sans": "^5.2.8",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/ios": "^8.5.3",
+    "@fontsource-variable/geist-mono": "^5.3.0",
+    "@fontsource-variable/mona-sans": "^5.3.0",
     "d3": "^7.9.0",
     "electron-updater": "^6.8.9",
     "jspdf": "^4.2.1",
-    "mdo-n2": "^0.1.0",
+    "mdo-n2": "^0.2.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
-    "react-router": "^8.3.0",
+    "react-router": "^8.5.3",
     "svg2pdf.js": "^2.2.4"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.5.0",
+    "@capacitor/cli": "^8.5.3",
     "@tailwindcss/vite": "^4",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
@@ -47,31 +49,34 @@
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^4.6.0",
-    "electron": "^43.2.0",
+    "electron": "^43.8.13",
     "electron-builder": "^26.15.3",
     "electron-vite": "^5.0.0",
     "jsdom": "^27.4.0",
     "tailwindcss": "^4",
     "typescript": "~5.8.3",
-    "vite": "^7.3.6",
-    "vitest": "^3.2.7"
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12"
   },
   "overrides": {
     "@babel/core": "7.29.7",
-    "brace-expansion": "5.0.9",
-    "dompurify": "3.4.13",
+    "brace-expansion": "5.0.12",
+    "cross-spawn": "7.1.2",
+    "dompurify": "3.5.0",
     "electron-builder-squirrel-windows": "26.15.3",
     "esbuild": "0.28.1",
-    "fast-uri": "3.1.5",
-    "js-yaml": "4.3.1",
+    "fast-uri": "3.1.9",
+    "http-cache-semantics": "4.3.0",
+    "js-yaml": "4.3.2",
     "nanoid": "3.3.18",
     "picomatch": "4.0.5",
     "postcss": "8.5.26",
     "rollup": "4.62.2",
-    "tar": "7.5.21",
-    "undici": "7.29.0",
+    "source-map-js": "1.2.2",
+    "tar": "8.1.0",
+    "undici": "7.30.3",
     "uuid": "11.1.1",
-    "ws": "8.21.1"
+    "ws": "8.23.1"
   },
   "build": {
     "appId": "com.clupp.prelude",
@@ -88,7 +93,7 @@
       {
         "provider": "github",
         "owner": "chrislupp",
-        "repo": "Catinaccio"
+        "repo": "Prelude"
       }
     ],
     "directories": {
@@ -100,8 +105,8 @@
     ],
     "extraResources": [
       {
-        "from": "build/icon.png",
-        "to": "icon.png"
+        "from": "build/app-icons",
+        "to": "app-icons"
       }
     ],
     "mac": {
@@ -109,13 +114,13 @@
         {
           "target": "dmg",
           "arch": [
-            "universal"
+            "arm64"
           ]
         },
         {
           "target": "zip",
           "arch": [
-            "universal"
+            "arm64"
           ]
         }
       ],
@@ -146,8 +151,7 @@
     },
     "linux": {
       "target": [
-        "AppImage",
-        "deb"
+        "AppImage"
       ],
       "icon": "build/icon.png",
       "category": "Science"

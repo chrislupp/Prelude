@@ -1,0 +1,423 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Copyright 2026 Christopher Lupp */
+
+.page {
+  --gutter: clamp(1.25rem, 5vw, 3rem);
+  --measure: 1160px;
+  color: var(--p-text);
+}
+
+.inner {
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+
+/* ── Hero ─────────────────────────────────────────────────────────────── */
+
+/* A full screen and nothing more. The copy stays at a fixed distance from the
+   top rather than centring in whatever is left, because the scatter is
+   positioned against that same top edge and would drift out of register with
+   the words if they moved. */
+.hero {
+  position: relative;
+  /* A screen and a short scroll: enough that the screenshot is out of sight
+     until you go looking, not so much that finding it is work. The floor keeps
+     the tiles anchored to the bottom edge clear of the copy on a short window,
+     where a screen plus sixteen rem would not be tall enough to separate
+     them. */
+  min-height: max(calc(100svh - var(--ifm-navbar-height) + 16rem), 62rem);
+  overflow: hidden;
+  /* Flat, not fluid. Every tile is placed in rem from this edge, so a padding
+     that changed with the window would slide the whole scatter off the words
+     it is placed around. */
+  padding: 7rem var(--gutter) 0;
+  text-align: center;
+}
+
+@supports not (height: 100svh) {
+  .hero {
+    min-height: max(calc(100vh - var(--ifm-navbar-height) + 16rem), 62rem);
+  }
+}
+
+/* The whole hero is the scatter's field now, the copy included: a tile may
+   pass behind the words as long as it is on the deep plane, which is dim and
+   far enough out of focus to leave them the sharpest thing on the page. It
+   clips at the hero, so a tile placed past an edge reads as the scatter
+   carrying on beyond the window. */
+.scatter {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* The plane a tile sits in. The scroll position arrives as `--scroll` and each
+   plane multiplies it by its own rate: a near tile overtakes the page, a far
+   one lags it. With no scroll listener attached `--scroll` is unset and the
+   fallback holds every tile still. */
+.track {
+  position: absolute;
+  translate: 0 calc(var(--scroll, 0px) * var(--depth));
+}
+
+/* An element as the diagram draws it: the type's stroke colour, the label in
+   that same colour the way an element carries its own name, and the page
+   showing through rather than the canvas fill. The radius is per type and set
+   in the markup, because it is what separates a driver from a discipline. */
+.tile {
+  display: inline-block;
+  border-style: solid;
+  background: var(--p-ink);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* Every cue points the same way. Size, stroke, opacity, focus, and shadow have
+   to agree with the plane's parallax rate or the scatter reads as assorted
+   sizes rather than as depth. */
+.planeNear {
+  padding: 0.62rem 1.15rem;
+  border-width: 2.5px;
+  font-size: 0.95rem;
+  opacity: 1;
+  box-shadow: 0 30px 60px -28px rgba(0, 0, 0, 1);
+}
+
+.planeMid {
+  padding: 0.5rem 0.9rem;
+  border-width: 2px;
+  font-size: 0.78rem;
+  opacity: 0.75;
+  box-shadow: 0 16px 34px -24px rgba(0, 0, 0, 0.9);
+}
+
+.planeFar {
+  padding: 0.4rem 0.75rem;
+  border-width: 1.5px;
+  font-size: 0.7rem;
+  opacity: 0.5;
+  filter: blur(1.2px);
+}
+
+.planeDistant {
+  padding: 0.4rem 0.7rem;
+  border-width: 1.5px;
+  font-size: 0.68rem;
+  opacity: 0.34;
+  filter: blur(2.4px);
+}
+
+.heroCopy {
+  position: relative;
+  z-index: 1;
+  max-width: 62rem;
+  margin: 0 auto;
+}
+
+/* The copy is the nearest plane on the page, and each line of it is a pane of
+   glass. Tiles are free to drift behind — the pane defocuses and darkens
+   whatever passes under it, so the words stay the only sharp thing there and a
+   tile crossing them reads as depth rather than as a collision.
+
+   One pane per line, each shrunk to the width of its own text and grown by a
+   little padding. A single pane over the whole column would be frosting a
+   great deal of empty page either side of a centred paragraph. */
+.headline,
+.lede,
+.actions,
+.actionMeta {
+  position: relative;
+  width: fit-content;
+  margin-inline: auto;
+}
+
+.headline::before,
+.lede::before,
+.actions::before,
+.actionMeta::before {
+  content: "";
+  position: absolute;
+  inset: -0.55rem -1.2rem;
+  z-index: -1;
+  border-radius: 1.25rem;
+  background: rgba(9, 17, 28, 0.55);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  /* Feathered, so the frosted area never announces itself as a rectangle when
+     a tile slides under its border. */
+  mask-image: radial-gradient(ellipse 96% 94% at 50% 50%, #000 58%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 96% 94% at 50% 50%, #000 58%, transparent 100%);
+  pointer-events: none;
+}
+
+.headline {
+  margin-block: 0;
+  font-family: var(--p-display);
+  font-stretch: var(--p-display-stretch);
+  font-size: clamp(2.6rem, 6.6vw, 5rem);
+  font-weight: 600;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+}
+
+.lede {
+  margin-block: 1.5rem 0;
+  max-width: 40rem;
+  font-size: clamp(1rem, 1.4vw, 1.1rem);
+  line-height: 1.6;
+  color: var(--p-mute);
+}
+
+.actions {
+  margin-block: 2.5rem 0;
+}
+
+/* One button, and it is the brightest thing on the page. */
+.primaryAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.85rem 1.6rem;
+  border-radius: 999px;
+  background: #e9eef5;
+  color: #09111c;
+  font-weight: 600;
+  font-size: 0.95rem;
+  text-decoration: none;
+  transition:
+    background-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.primaryAction:hover {
+  background: #ffffff;
+  color: #09111c;
+  text-decoration: none;
+  transform: translateY(-1px);
+}
+
+.actionMeta {
+  margin-block: 0.85rem 0;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--p-dim);
+}
+
+.shot {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+
+/* ── Window ───────────────────────────────────────────────────────────── */
+
+.window {
+  margin: 0;
+  border: 1px solid var(--p-rule);
+  /* All four corners: a macOS window is rounded at the bottom as well as the
+     top, and this frame is imitating one. */
+  border-radius: 14px;
+  background: var(--p-panel);
+  overflow: hidden;
+  box-shadow: 0 60px 120px -60px rgba(0, 0, 0, 1);
+}
+
+.windowBar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid var(--p-rule);
+  background: var(--p-panel-high);
+}
+
+.dots {
+  display: inline-flex;
+  gap: 0.4rem;
+}
+
+.dots i {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+}
+
+/* Close, minimise and zoom, in their own colours. The window holds a picture
+   of a real application, so it carries the controls that application has. */
+.dots i:nth-child(1) {
+  background: #ff5f57;
+}
+
+.dots i:nth-child(2) {
+  background: #febc2e;
+}
+
+.dots i:nth-child(3) {
+  background: #28c840;
+}
+
+.windowTitle {
+  flex: 1;
+  text-align: center;
+  padding-right: 3.2rem;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.7rem;
+  color: var(--p-dim);
+}
+
+.windowShot {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* ── Sections ─────────────────────────────────────────────────────────── */
+
+.section {
+  padding: clamp(3.5rem, 7vw, 6rem) 0;
+  scroll-margin-top: 4rem;
+}
+
+.sectionHead {
+  max-width: 46rem;
+  margin-bottom: clamp(2rem, 4vw, 3rem);
+}
+
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin: 0 0 1.1rem;
+  font: var(--p-label);
+  font-stretch: var(--p-label-stretch);
+  letter-spacing: var(--p-label-tracking);
+  text-transform: uppercase;
+  color: var(--p-dim);
+}
+
+.eyebrow::before {
+  content: "";
+  width: 24px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--p-mark);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-family: var(--p-display);
+  font-stretch: var(--p-display-stretch);
+  font-size: clamp(1.9rem, 3.4vw, 2.75rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+.sectionLede {
+  margin: 1rem 0 0;
+  max-width: 42rem;
+  color: var(--p-mute);
+  line-height: 1.65;
+}
+
+/* ── Checks ───────────────────────────────────────────────────────────── */
+
+.checkList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.checkList {
+  margin-top: 1.75rem;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--p-mute);
+}
+
+.checkMark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 0.15rem;
+  color: var(--p-accent);
+}
+
+/* ── Split blocks ─────────────────────────────────────────────────────── */
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: clamp(2rem, 5vw, 4rem);
+}
+
+.splitCopy {
+  min-width: 0;
+}
+
+.secondaryAction {
+  /* Flex drops the whitespace between the label and the arrow, so the gap has
+     to be declared rather than typed. */
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.85rem 1.5rem;
+  border: 1px solid var(--p-rule);
+  border-radius: 999px;
+  color: var(--p-text);
+  font-weight: 500;
+  font-size: 0.95rem;
+  text-decoration: none;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.secondaryAction:hover {
+  border-color: var(--p-accent-deep);
+  color: var(--p-accent-bright);
+  text-decoration: none;
+}
+
+/* ── Responsive ───────────────────────────────────────────────────────── */
+
+/* The hard break sets the headline in two even lines on a wide screen; on a
+   narrow one it strands a single word, so the line wraps on its own instead. */
+@media (max-width: 720px) {
+  .headlineBreak {
+    display: none;
+  }
+}
+
+/* Narrower than this there is no room either side of the copy for a tile to
+   stand without being cut off by the window edge, and the positions are laid
+   out to fit exactly this width. */
+@media (max-width: 1200px) {
+  .scatter {
+    display: none;
+  }
+}
+
+@media (max-width: 940px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track {
+    will-change: auto;
+  }
+}

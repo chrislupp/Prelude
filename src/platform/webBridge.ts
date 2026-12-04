@@ -15,11 +15,18 @@ import type { PlatformBridge } from "./types";
  * for them and never needs to branch at the call site.
  */
 export function createWebBridge(): PlatformBridge {
+  // The browser's own leave-page prompt is the only one a tab can show, and it
+  // offers no Save, so there is nothing for onCloseRequested to receive.
+  const holdUnload = (event: BeforeUnloadEvent) => {
+    event.preventDefault();
+    event.returnValue = "";
+  };
   const unsupported = (operation: string) => () => Promise.reject(new PlatformUnsupportedError(operation));
 
   return {
     name: "web",
-    capabilities: { fileStorage: false, nativeFileDialogs: false, autoUpdate: false },
+    capabilities: { fileStorage: false, nativeFileDialogs: false, autoUpdate: false, appIcon: "none", cloud: [], cloudUnconfigured: [], rendererMenu: false, tabSkipsButtons: false },
+    cloudStores: {},
 
     getAppVersion: () => Promise.resolve(""),
 
@@ -37,6 +44,9 @@ export function createWebBridge(): PlatformBridge {
     join: unsupported("join"),
     appDataDir: unsupported("appDataDir"),
 
+    getAppIcon: unsupported("getAppIcon"),
+    setAppIcon: unsupported("setAppIcon"),
+
     getUpdateState: () => Promise.resolve(createInitialUpdateState("", "unsupported")),
     checkForUpdates: () => Promise.resolve(),
     downloadUpdate: () => Promise.resolve(),
@@ -45,5 +55,17 @@ export function createWebBridge(): PlatformBridge {
     setUpdateSettings: () => Promise.resolve({ ...DEFAULT_UPDATE_SETTINGS }),
     openReleasePage: () => Promise.resolve(),
     onUpdateState: () => () => {},
+
+    setDocumentState: (edited) => {
+      if (edited) window.addEventListener("beforeunload", holdUnload);
+      else window.removeEventListener("beforeunload", holdUnload);
+    },
+    onCloseRequested: () => () => {},
+
+    setAppMenu: () => {},
+    setAppMenuState: () => {},
+    onAppMenuCommand: () => () => {},
+
+    selectionFeedback: () => {},
   };
 }

@@ -3,6 +3,9 @@
 
 import { useState, useEffect } from "react";
 import type { SavedView } from "../utils/diagramFile";
+import { formatShiftKey } from "../utils/shortcuts";
+import { commandShortcut } from "../utils/appMenu";
+import { hasRendererMenu } from "../utils/desktop";
 
 interface ViewControlsProps {
   views: SavedView[];
@@ -20,10 +23,28 @@ interface ViewControlsProps {
   /** Glides the camera back to 100% (animated, unlike onZoomChange). */
   onResetView?: () => void;
   onFitToScreen?: () => void;
+  /**
+   * The Views flyout's open state, when the editor holds it. It shares the
+   * strip beside the toolbar with the Problems panel, so opening one closes
+   * the other. Left out, the flyout keeps its own state.
+   */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}
+
+/**
+ * The chord a tooltip names for a camera command. Where the host's menu bar is
+ * drawn from the renderer's own description, the tooltip says what that menu
+ * says. Elsewhere the menu belongs to the host and zooms the whole window on
+ * the action key, so the canvas is zoomed with Shift.
+ */
+function cameraShortcut(command: string, shiftKey: string): string {
+  return (hasRendererMenu() && commandShortcut(command)) || formatShiftKey(shiftKey);
 }
 
 const iconBtn = "rounded-md p-1 text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100";
-const pillBtn = "rounded-md p-1.5 text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100";
+// 32px targets around 18px icons, the rail's proportions at the pill's size
+const pillBtn = "rounded-md p-[7px] text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100 active:bg-chrome-700";
 
 /**
  * Freeform-style horizontal view-controls pill in the bottom-left corner,
@@ -33,8 +54,14 @@ const pillBtn = "rounded-md p-1.5 text-chrome-300 transition-colors hover:bg-chr
  * views. Click a row to glide there, "+" captures the current view instantly,
  * the hover actions recapture/rename/delete, double-click renames.
  */
-export default function ViewControls({ views, activeViewId, onSave, onLoad, onUpdate, onRename, onDelete, zoomLevel = 1, onZoomChange, onResetView, onFitToScreen }: ViewControlsProps) {
-  const [open, setOpen] = useState(false);
+export default function ViewControls({ views, activeViewId, onSave, onLoad, onUpdate, onRename, onDelete, zoomLevel = 1, onZoomChange, onResetView, onFitToScreen, open: openProp, onOpenChange }: ViewControlsProps) {
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = (next: boolean | ((o: boolean) => boolean)) => {
+    const value = typeof next === "function" ? next(open) : next;
+    setOpenState(value);
+    onOpenChange?.(value);
+  };
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
   const [zoomInput, setZoomInput] = useState("");
@@ -83,7 +110,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
       {/* left-14 keeps the flyout clear of the vertical toolbar column */}
       {open && (
         <div
-          className="flyout-in absolute bottom-full left-14 mb-2 w-64 origin-bottom-left rounded-xl border border-chrome-700 bg-chrome-900/95 shadow-2xl shadow-black/50 backdrop-blur"
+          className="flyout-in absolute bottom-full left-14 mb-2 w-64 origin-bottom-left rounded-xl bg-chrome-900 shadow-float"
           data-testid="views-panel"
         >
           <div className="flex items-center justify-between px-3 py-2.5">
@@ -96,9 +123,6 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
             </button>
           </div>
           <div className="max-h-80 overflow-y-auto px-2">
-            {views.length === 0 && (
-              <p className="px-2 pb-2 text-xs text-chrome-400">No views yet — press + to capture the current one.</p>
-            )}
             <ul>
               {views.map((view, i) => {
                 const active = view.id === activeViewId;
@@ -113,70 +137,69 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
                           onKeyDown={handleNameKeyDown}
                           onBlur={confirmName}
                           aria-label="View name"
-                          className="w-full rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+                          className="w-full rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
                         />
                       </div>
                     ) : (
-                      <button
-                        onClick={() => onLoad(view.id)}
-                        onDoubleClick={() => startRename(view)}
-                        aria-current={active || undefined}
-                        className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors ${
+                      // The row's actions are siblings of the button that goes
+                      // to the view, not children of it: a button inside a
+                      // button cannot be focused, so they were unreachable from
+                      // the keyboard. They show on hover, on keyboard focus,
+                      // and always under a finger, which has no hover to wait
+                      // for.
+                      <div
+                        className={`flex items-center rounded-lg transition-colors ${
                           active ? "bg-accent-500/15" : "hover:bg-chrome-800"
                         }`}
-                        data-testid={`views-item-${i}`}
                       >
-                        <span className={`w-4 shrink-0 text-center font-mono text-xs ${active ? "text-accent-400" : "text-chrome-400"}`}>
-                          {i < 9 ? i + 1 : ""}
-                        </span>
-                        <span className={`min-w-0 flex-1 truncate text-sm ${active ? "text-accent-300" : "text-chrome-100"}`}>{view.name}</span>
-                        <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-                          <span
-                            role="button"
+                        <button
+                          onClick={() => onLoad(view.id)}
+                          onDoubleClick={() => startRename(view)}
+                          aria-current={active || undefined}
+                          title={`Go to ${view.name}${i < 9 ? ` (${i + 1})` : ""}`}
+                          className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left"
+                          data-testid={`views-item-${i}`}
+                        >
+                          <span className={`w-4 shrink-0 text-center font-mono text-xs ${active ? "text-accent-400" : "text-chrome-400"}`}>
+                            {i < 9 ? i + 1 : ""}
+                          </span>
+                          <span className={`min-w-0 flex-1 truncate text-sm ${active ? "text-accent-300" : "text-chrome-100"}`}>{view.name}</span>
+                        </button>
+                        <span className="flex shrink-0 items-center gap-0.5 pr-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
+                          <button
                             aria-label={`Update ${view.name}`}
-                            title="Update to current view"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onUpdate(view.id);
-                            }}
+                            title="Update to the current view"
+                            onClick={() => onUpdate(view.id)}
                             className={iconBtn}
                           >
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
                               <path d="M1 4v6h6" />
                               <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
                             </svg>
-                          </span>
-                          <span
-                            role="button"
+                          </button>
+                          <button
                             aria-label={`Rename ${view.name}`}
-                            title="Rename"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              startRename(view);
-                            }}
+                            title={`Rename ${view.name}`}
+                            onClick={() => startRename(view)}
                             className={iconBtn}
                           >
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
                               <path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
                             </svg>
-                          </span>
-                          <span
-                            role="button"
+                          </button>
+                          <button
                             aria-label={`Delete ${view.name}`}
-                            title="Delete"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onDelete(view.id);
-                            }}
-                            className="rounded-md p-1 text-chrome-300 transition-colors hover:bg-red-500/15 hover:text-red-300"
+                            title={`Delete ${view.name}`}
+                            onClick={() => onDelete(view.id)}
+                            className="rounded-md p-1 text-chrome-300 transition-colors hover:bg-error-500/15 hover:text-error-300"
                           >
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
                               <line x1="18" y1="6" x2="6" y2="18" />
                               <line x1="6" y1="6" x2="18" y2="18" />
                             </svg>
-                          </span>
+                          </button>
                         </span>
-                      </button>
+                      </div>
                     )}
                   </li>
                 );
@@ -186,6 +209,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
           <div className="mt-1 border-t border-chrome-700/60 p-2">
             <button
               onClick={onSave}
+              title="Capture the current view as a new view"
               className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100"
               data-testid="views-add-btn"
             >
@@ -198,14 +222,14 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
           </div>
         </div>
       )}
-      <div className="flex items-center gap-0.5 rounded-xl border border-chrome-700 bg-chrome-900/95 p-1 shadow-lg shadow-black/40 backdrop-blur">
+      <div data-view-pill className="touch-roomy flex items-center gap-0.5 rounded-xl bg-chrome-900 p-1 shadow-float">
         <button
           aria-label="Zoom out"
-          title="Zoom out (Shift+Minus)"
+          title={`Zoom out (${cameraShortcut("zoom-out", "minus")})`}
           onClick={() => onZoomChange?.(Math.max(0.3, zoomLevel / 1.2))}
           className={pillBtn}
         >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
             <line x1="5" y1="12" x2="19" y2="12" />
           </svg>
         </button>
@@ -229,34 +253,32 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
         </div>
         <button
           aria-label="Zoom in"
-          title="Zoom in (Shift+Plus)"
+          title={`Zoom in (${cameraShortcut("zoom-in", "plus")})`}
           onClick={() => onZoomChange?.(Math.min(5, zoomLevel * 1.2))}
           className={pillBtn}
         >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
             <line x1="12" y1="5" x2="12" y2="19" />
             <line x1="5" y1="12" x2="19" y2="12" />
           </svg>
         </button>
+        {/* "1:1" rather than a house: the rail's house leaves the diagram, and
+            two houses meaning two things is one too many. */}
         <button
-          aria-label="Reset zoom"
-          title="Home view (100%)"
+          aria-label="Actual size"
+          title={`Actual size (${cameraShortcut("zoom-reset", "0")})`}
           onClick={onResetView}
-          className={pillBtn}
+          className={`${pillBtn} min-w-8 text-xs font-semibold tabular-nums`}
         >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
-            <path d="M4 11l8-7 8 7" />
-            <path d="M6 9.25V20h12V9.25" />
-            <path d="M10 20v-5h4v5" />
-          </svg>
+          1:1
         </button>
         <button
           aria-label="Fit to screen"
-          title="Fit to screen"
+          title={`Fit to screen (${cameraShortcut("zoom-fit", "1")})`}
           onClick={onFitToScreen}
           className={pillBtn}
         >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
             <path d="M8 3H5a2 2 0 0 0-2 2v3" />
             <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
             <path d="M3 16v3a2 2 0 0 0 2 2h3" />
@@ -268,10 +290,10 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
           onClick={() => setOpen((o) => !o)}
           aria-label="Views"
           title="Saved views"
-          className={open ? "rounded-md p-1.5 bg-accent-500/20 text-accent-400 transition-colors" : pillBtn}
+          className={open ? "rounded-md p-[7px] bg-accent-500/15 text-accent-400 transition-colors" : pillBtn}
           data-testid="views-pill"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
             <rect x="3" y="7" width="14" height="12" rx="2" />
             <path d="M8 3h11a2 2 0 0 1 2 2v9" />
           </svg>

@@ -7,6 +7,7 @@ import {
   ariaKeyShortcut,
   formatActionShortcut,
   formatKey,
+  formatShiftKey,
   isActionChord,
 } from "./shortcuts";
 
@@ -115,5 +116,16 @@ describe("isActionChord", () => {
     expect(isActionChord(event({ key: "H", metaKey: true, shiftKey: true }), "h", { shift: true })).toBe(true);
     expect(isActionChord(event({ metaKey: true }), "h", { shift: true })).toBe(false);
     expect(isActionChord(event({ key: "H", metaKey: true, shiftKey: true, altKey: true }), "h", { shift: true })).toBe(false);
+  });
+});
+
+describe("formatShiftKey", () => {
+  it("writes a Shift chord the way each keyboard does", () => {
+    setPlatform("MacIntel");
+    expect(formatShiftKey("1")).toBe("⇧1");
+    expect(formatShiftKey("minus")).toBe("⇧−");
+    setPlatform("Win32");
+    expect(formatShiftKey("1")).toBe("Shift+1");
+    expect(formatShiftKey("plus")).toBe("Shift+Plus");
   });
 });

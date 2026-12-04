@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300">
+<rect width="300" height="300" rx="68" fill="#0e1826"/>
+<rect x="0.75" y="0.75" width="298.5" height="298.5" rx="67.25" fill="none" stroke="#1e2e45" stroke-opacity="1" stroke-width="1.5"/>
+<g color="#70b9ee" transform="translate(37.649180327868855 30.59016393442623) scale(0.819672131147541)">
+  <!-- A half note, stem down: the p of prelude. Its open head recalls the
+       ring of the notation's coupling point. One flat colour, taken from `color` so the
+       brand script can set it per ground; #70b9ee is the ink-ground blue.
+       The head is an 84 by 60 ellipse turned 20 degrees with a steeper one cut
+       out of it, so its stroke swells and thins like a drawn note. The stem
+       leaves the head where the head's left edge is vertical, so the outline
+       runs from one into the other without a corner. This is the icon cut:
+       heavier than the note in type.svg, to hold at 16 px. -->
+  <path fill="currentColor" d="M68.44 109.62h30V274h-30Z"/>
+  <path fill="currentColor" fill-rule="evenodd" d="M71.07 124.73 A84 60 -20 1 0 228.93 67.27 A84 60 -20 1 0 71.07 124.73ZM105.23 126.2 A54 25 -34 1 0 194.77 65.8 A54 25 -34 1 0 105.23 126.2Z"/>
+</g>
+</svg>

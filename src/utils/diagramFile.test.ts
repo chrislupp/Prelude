@@ -39,6 +39,8 @@ vi.mock("./desktop", () => ({
 
 import { serializeN2Data, applyExtraFields, addRecentFile, loadRecentFiles, removeRecentFile } from "./diagramFile";
 import type { N2DataWithViews, N2ElementWithTab } from "./diagramFile";
+import { setTemplateMetadata, templateMetadata } from "./templateMetadata";
+import { elementVersion, setElementVersion } from "./elementVersion";
 
 const RECENT_FILE = "/home/u/.prelude/recent.json";
 
@@ -150,6 +152,111 @@ describe("group tab anchor persistence", () => {
     expect((data2.disciplines[2] as N2ElementWithTab).tabAnchor).toBeUndefined();
     // aero is not a group — anchor ignored
     expect((data2.disciplines[1] as N2ElementWithTab).tabAnchor).toBeUndefined();
+  });
+});
+
+describe("element type metadata persistence", () => {
+  it("round-trips a type's origin, authors, license, and versions through a saved file", () => {
+    const { data } = convert(sample);
+    const meta = { origin: "github.com/org/aero", authors: ["Ada Lovelace", "Alan Turing"], license: "Apache-2.0", versions: ["1.0", "2.0"], defaultVersion: "1.0" };
+    setTemplateMetadata(data.templates[0], meta);
+
+    const text = JSON.stringify(serializeN2Data(data));
+    const json = JSON.parse(text);
+    expect(validateInput(json).valid).toBe(true);
+    expect(json.templates[0]).toMatchObject(meta);
+
+    const { data: data2 } = convert(json as N2Input);
+    applyExtraFields(data2, json);
+    expect(templateMetadata(data2.templates[0])).toEqual(meta);
+  });
+
+  it("round-trips a type's origin through serialize → convert + applyExtraFields", () => {
+    const { data } = convert(sample);
+    setTemplateMetadata(data.templates[0], { origin: "github.com/org/aero" });
+
+    const json = serializeN2Data(data);
+    expect(validateInput(json).valid).toBe(true);
+    expect((json.templates![0] as unknown as Record<string, unknown>).origin).toBe("github.com/org/aero");
+
+    const { data: data2 } = convert(json as N2Input);
+    applyExtraFields(data2, json);
+    expect(templateMetadata(data2.templates[0]).origin).toBe("github.com/org/aero");
+  });
+
+  it("writes no metadata for a type without any", () => {
+    const { data } = convert(sample);
+    const written = serializeN2Data(data).templates![0];
+    expect(["origin", "authors", "license"].filter((k) => k in written)).toEqual([]);
+  });
+});
+
+describe("element version persistence", () => {
+  const versioned = () => {
+    const { data } = convert(sample);
+    setTemplateMetadata(data.templates[0], { versions: ["1.0", "2.0"] });
+    return data;
+  };
+
+  it("round-trips the version an element chose", () => {
+    const data = versioned();
+    const aero = data.disciplines[1];
+    setElementVersion(aero, "1.0", data.templates[0]);
+
+    const json = JSON.parse(JSON.stringify(serializeN2Data(data)));
+    expect(validateInput(json).valid).toBe(true);
+    expect(json.disciplines[1].version).toBe("1.0");
+    expect(json.disciplines[1].versionSource).toBe("chosen");
+
+    const { data: data2 } = convert(json as N2Input);
+    applyExtraFields(data2, json);
+    expect(elementVersion(data2.disciplines[1])).toBe("1.0");
+  });
+
+  it("writes the version an element following its type uses, and that it follows it", () => {
+    const data = versioned();
+    expect(serializeN2Data(data).disciplines[1]).toMatchObject({ version: "2.0", versionSource: "latest" });
+
+    setTemplateMetadata(data.templates[0], { defaultVersion: "1.0" });
+    expect(serializeN2Data(data).disciplines[1]).toMatchObject({ version: "1.0", versionSource: "default" });
+  });
+
+  it("reopens such an element still following its type, not pinned to what was written", () => {
+    const json = JSON.parse(JSON.stringify(serializeN2Data(versioned())));
+    const { data } = convert(json as N2Input);
+    applyExtraFields(data, json);
+    expect(elementVersion(data.disciplines[1])).toBe("");
+
+    setTemplateMetadata(data.templates[0], { versions: ["1.0", "2.0", "3.0"] });
+    expect(serializeN2Data(data).disciplines[1]).toMatchObject({ version: "3.0", versionSource: "latest" });
+  });
+
+  it("writes unspecified for an element whose type lists no versions, and nothing for one with no type", () => {
+    const { data } = convert(sample);
+    const json = serializeN2Data(data);
+    expect(json.disciplines[1]).toMatchObject({ version: "unspecified", versionSource: "unspecified" });
+    expect("version" in json.disciplines[0]).toBe(false);
+    expect("versionSource" in json.disciplines[0]).toBe(false);
+  });
+
+  it("takes a hand-written version with no source as a choice", () => {
+    const json = JSON.parse(JSON.stringify(serializeN2Data(versioned())));
+    json.disciplines[1] = { ...json.disciplines[1], version: "1.0" };
+    delete json.disciplines[1].versionSource;
+    const { data } = convert(json as N2Input);
+    applyExtraFields(data, json);
+    expect(elementVersion(data.disciplines[1])).toBe("1.0");
+  });
+
+  it("drops a version the element's type does not list", () => {
+    const json = JSON.parse(JSON.stringify(serializeN2Data(versioned())));
+    json.disciplines[1].version = "9.9";
+    json.disciplines[0].version = "1.0"; // the optimizer follows no type at all
+
+    const { data } = convert(json as N2Input);
+    applyExtraFields(data, json);
+    expect(elementVersion(data.disciplines[1])).toBe("");
+    expect(elementVersion(data.disciplines[0])).toBe("");
   });
 });
 

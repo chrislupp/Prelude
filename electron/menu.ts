@@ -9,6 +9,8 @@ const checkForUpdatesId = "check-for-updates";
 export interface AppMenuHandlers {
   onCheckForUpdates: () => void;
   onOpenReleasePage: () => void;
+  /** Opens the keyboard-shortcuts page of the documentation. */
+  onOpenShortcuts: () => void;
 }
 
 /**
@@ -57,6 +59,8 @@ export function buildAppMenu(handlers: AppMenuHandlers): void {
       role: "help",
       submenu: [
         ...(isMac ? [] : ([checkForUpdatesItem, { type: "separator" }] satisfies MenuItemConstructorOptions[])),
+        // The same page the iPadOS Help menu opens.
+        { label: "Keyboard Shortcuts", click: () => handlers.onOpenShortcuts() },
         { label: "Release Notes", click: () => handlers.onOpenReleasePage() },
       ],
     },

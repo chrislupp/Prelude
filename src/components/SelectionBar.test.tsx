@@ -5,6 +5,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import SelectionBar from "./SelectionBar";
+import { resetInputKind } from "../utils/inputKind";
 
 const noop = () => {};
 
@@ -27,10 +28,10 @@ const twoSelected = [
 describe("SelectionBar", () => {
   // jsdom reports no platform, which is not an Apple one, so the hint names
   // the modifier a PC keyboard has.
-  it("shows the action-click hint when nothing is selected", () => {
+  // A bar with nothing to act on would be a standing instruction.
+  it("stays away while nothing is selected", () => {
     renderBar();
-    expect(screen.getByText(/Ctrl-click elements to select them/)).toBeInTheDocument();
-    expect(screen.queryByTestId("wrap-group-btn")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("selection-bar")).not.toBeInTheDocument();
   });
 
   it("names the modifier the platform in hand has", () => {
@@ -74,5 +75,42 @@ describe("SelectionBar", () => {
     renderBar({ selected: twoSelected, onClear });
     await userEvent.click(screen.getByTestId("selection-clear-btn"));
     expect(onClear).toHaveBeenCalled();
+  });
+
+  // Under a finger the bar is the only place these are: a pointer finds
+  // delete on an element's corner as it hovers, and a finger has no hover.
+  describe("acting on the selection", () => {
+    it("offers Edit for a selection of one, and names it", async () => {
+      const onEdit = vi.fn();
+      renderBar({ selected: [twoSelected[0]], onEdit });
+      const edit = screen.getByTestId("selection-edit-btn");
+      expect(edit).toHaveAttribute("title", expect.stringContaining("Open Aerodynamics in the inspector"));
+      await userEvent.click(edit);
+      expect(onEdit).toHaveBeenCalledTimes(1);
+    });
+
+    it("has no Edit where the editor was not offered one", () => {
+      renderBar({ selected: twoSelected });
+      expect(screen.queryByTestId("selection-edit-btn")).not.toBeInTheDocument();
+    });
+
+    it("hands Delete the button it was pressed on, to ask a follow-up beside", async () => {
+      const onDelete = vi.fn();
+      renderBar({ selected: twoSelected, onDelete });
+      const del = screen.getByTestId("selection-delete-btn");
+      expect(del).toHaveAttribute("title", expect.stringContaining("Delete the 2 selected elements"));
+      await userEvent.click(del);
+      expect(onDelete).toHaveBeenCalledWith(del);
+    });
+
+    // A keycap on a tablet with no keyboard is a key nobody can press.
+    it("prints shortcuts only once a hardware keyboard has been used", () => {
+      resetInputKind("touch", false);
+      renderBar({ selected: twoSelected, onDelete: noop });
+      expect(screen.getByTestId("wrap-group-btn")).toHaveTextContent(/^Group$/);
+      expect(screen.getByTestId("selection-delete-btn")).toHaveTextContent(/^Delete$/);
+      // The tooltip still says it, for the day a keyboard is attached.
+      expect(screen.getByTestId("wrap-group-btn")).toHaveAttribute("title", expect.stringContaining("Ctrl+G"));
+    });
   });
 });

@@ -43,6 +43,8 @@ const NAMED_KEYS: Record<string, [apple: string, other: string]> = {
   backspace: ["⌫", "Backspace"],
   escape: ["⎋", "Esc"],
   delete: ["⌦", "Del"],
+  minus: ["−", "Minus"],
+  plus: ["+", "Plus"],
 };
 
 /**
@@ -54,6 +56,15 @@ export function formatKey(key: string): string {
   const named = NAMED_KEYS[key.toLowerCase()];
   if (named) return named[isApplePlatform() ? 0 : 1];
   return key.toUpperCase();
+}
+
+/**
+ * A key held with Shift alone: "⇧1" / "Shift+1", "⇧−" / "Shift+Minus". The
+ * canvas zooms on these rather than on the action key, because the desktop
+ * View menu claims ⌘+ and ⌘− for zooming the whole window.
+ */
+export function formatShiftKey(key: string): string {
+  return isApplePlatform() ? `⇧${formatKey(key)}` : `Shift+${formatKey(key)}`;
 }
 
 /**

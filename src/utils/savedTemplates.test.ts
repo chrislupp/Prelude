@@ -47,6 +47,7 @@ const {
 } = await import("./savedTemplates");
 const { BUILTIN_ELEMENT_TEMPLATES } = await import("./builtinTemplates");
 const { slugTemplateId } = await import("./templateNaming");
+const { setTemplateMetadata, templateMetadata } = await import("./templateMetadata");
 
 const DIR = "/home/u/.prelude/templates";
 
@@ -178,6 +179,49 @@ describe("savedTemplates", () => {
       ]);
       expect(loaded[0]).toBeInstanceOf(N2Template);
       expect(loaded[0]!.inputs).toEqual([...builtin.inputs]);
+    });
+  });
+
+  describe("where a type comes from", () => {
+    it("writes authors and license to the entry and reads them back", async () => {
+      const created = await createSavedTemplate(
+        { name: "Aero", type: "explicit", inputs: [], outputs: [], authors: ["Ada Lovelace", "Alan Turing"], license: "MIT" },
+        [],
+      );
+      const entry = JSON.parse(fs.get(`${DIR}/${created.id}.json`)!);
+      expect(entry.authors).toEqual(["Ada Lovelace", "Alan Turing"]);
+      expect(entry.license).toBe("MIT");
+      expect(templateMetadata((await loadSavedTemplates())[0]!)).toEqual({
+        origin: "",
+        authors: ["Ada Lovelace", "Alan Turing"],
+        license: "MIT",
+        versions: [],
+        defaultVersion: "",
+      });
+    });
+
+    it("is written to the entry and read back", async () => {
+      const created = await createSavedTemplate(
+        { name: "Aero", type: "explicit", inputs: [], outputs: [], origin: " github.com/org/aero " },
+        [],
+      );
+      expect(JSON.parse(fs.get(`${DIR}/${created.id}.json`)!).origin).toBe("github.com/org/aero");
+      expect(templateMetadata((await loadSavedTemplates())[0]!).origin).toBe("github.com/org/aero");
+    });
+
+    it("is left out of an entry that has none", async () => {
+      const created = await createSavedTemplate({ name: "Aero", type: "explicit", inputs: [], outputs: [] }, []);
+      const entry = JSON.parse(fs.get(`${DIR}/${created.id}.json`)!);
+      expect(["origin", "authors", "license"].filter((k) => k in entry)).toEqual([]);
+    });
+
+    it("comes along when a type is duplicated or saved from a diagram", async () => {
+      const source = new N2Template("aero", "Aero", "explicit");
+      setTemplateMetadata(source, { origin: "github.com/org/aero" });
+      await saveTemplate(source);
+      await duplicateTemplateToLibrary(source, await loadSavedTemplates());
+      const loaded = await loadSavedTemplates();
+      expect(loaded.map((t) => templateMetadata(t).origin)).toEqual(["github.com/org/aero", "github.com/org/aero"]);
     });
   });
 

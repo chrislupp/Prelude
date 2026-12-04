@@ -8,13 +8,16 @@ import {
   BUILT_IN_PALETTES,
   CHROME_STEPS,
   PRELUDE_PALETTE,
+  SOLID_CONTRAST_FLOOR,
   T3_PALETTES,
+  canvasColor,
   deriveTokens,
   findPalette,
   paletteCssVariables,
   paletteSwatches,
 } from "./palette";
 import type { Appearance, Palette } from "./palette";
+import { SEVERITY_COLORS } from "./severity";
 
 /** Perceptual lightness of a token, whichever notation the palette wrote it in. */
 function lightness(color: string): number {
@@ -43,7 +46,9 @@ describe("palette", () => {
         const tokens = palette.modes[appearance];
         for (const step of CHROME_STEPS) expect(tokens.chrome[step], `${palette.id}/${appearance}/chrome-${step}`).toBeTruthy();
         for (const step of ACCENT_STEPS) expect(tokens.accent[step], `${palette.id}/${appearance}/accent-${step}`).toBeTruthy();
-        expect(tokens.accentForeground).toBeTruthy();
+        expect(tokens.solid.fill).toBeTruthy();
+        expect(tokens.solid.hover).toBeTruthy();
+        expect(tokens.solid.ink).toBeTruthy();
       }
     }
   });
@@ -100,6 +105,29 @@ describe("palette", () => {
     }
   });
 
+  // Red and amber text is read on the page as often as on a panel: Delete at
+  // the foot of the Library's inspector, a caption under one of its fields.
+  // The light red was #dc2626 at both steps, which is 4.8:1 on white and 4.4:1
+  // on the page.
+  it("keeps severity text readable on the page and the panel, under every palette", () => {
+    for (const palette of BUILT_IN_PALETTES) {
+      for (const appearance of APPEARANCES) {
+        const { chrome } = palette.modes[appearance];
+        for (const ramp of ["error", "warning"] as const) {
+          for (const step of [400, 300] as const) {
+            for (const ground of [900, 950] as const) {
+              const ratio = contrastRatio(
+                parseColor(SEVERITY_COLORS[appearance][ramp][step]),
+                parseColor(chrome[ground]),
+              );
+              expect(ratio, `${palette.id}/${appearance}/${ramp}-${step} on chrome-${ground}`).toBeGreaterThanOrEqual(4.5);
+            }
+          }
+        }
+      }
+    }
+  });
+
   it("keeps muted text readable on the page as well as the panel", () => {
     for (const palette of BUILT_IN_PALETTES) {
       for (const appearance of APPEARANCES) {
@@ -134,26 +162,31 @@ describe("palette", () => {
     }
   });
 
-  // A glyph on the accent fill — the "+" in the add button — has to survive
-  // Grove's and Ember's dark-mode accents, which are light enough that white
-  // on them is barely a shape.
-  //
-  // The bar is Prelude's own white-on-teal, which measures 0.31 and is the
-  // look the app has always shipped. This catches a glyph that disappears
-  // into its button, not one that is merely less crisp than the default.
-  it("keeps a glyph legible on every accent fill", () => {
+  // A filled accent carries a button label, so it is held to AA for body text
+  // — in its resting and its hover state. White on Prelude's teal measured
+  // 2.6:1 and light mode's flipped ink 2.3:1 before this role existed.
+  it("holds every filled accent and its hover to 4.5:1 against the ink", () => {
     for (const palette of BUILT_IN_PALETTES) {
       for (const appearance of APPEARANCES) {
-        const { accent, accentForeground } = palette.modes[appearance];
-        const gap = Math.abs(lightness(accentForeground) - lightness(accent[500]));
-        expect(gap, `${palette.id}/${appearance}`).toBeGreaterThanOrEqual(0.31);
+        const { fill, hover, ink } = palette.modes[appearance].solid;
+        const ratio = (a: string) => contrastRatio(parseColor(a), parseColor(ink));
+        expect(ratio(fill), `${palette.id}/${appearance} fill`).toBeGreaterThanOrEqual(SOLID_CONTRAST_FLOOR);
+        expect(ratio(hover), `${palette.id}/${appearance} hover`).toBeGreaterThanOrEqual(ratio(fill));
       }
     }
   });
 
-  it("leaves Prelude's white-on-teal glyph alone", () => {
-    expect(PRELUDE_PALETTE.modes.dark.accentForeground).toBe("#ffffff");
-    expect(PRELUDE_PALETTE.modes.light.accentForeground).toBe("#ffffff");
+  it("puts Prelude's blue under dark ink in dark mode and white ink in light mode", () => {
+    expect(PRELUDE_PALETTE.modes.dark.solid).toEqual({ fill: "#70b9ee", hover: "#83ccff", ink: "#09111c" });
+    expect(PRELUDE_PALETTE.modes.light.solid).toEqual({ fill: "#2672af", hover: "#0c609c", ink: "#ffffff" });
+  });
+
+  // The paper's partition teal is a diagram color. Borrowed as the UI accent it
+  // made a partition, a selection, and an insertion target one color.
+  it("keeps Prelude's accent off the partition teal", () => {
+    for (const appearance of APPEARANCES) {
+      expect(PRELUDE_PALETTE.modes[appearance].accent[500].toLowerCase()).not.toBe("#00b2a9");
+    }
   });
 
   describe("deriveTokens", () => {
@@ -182,21 +215,25 @@ describe("palette", () => {
       for (const step of ACCENT_STEPS) expect(parseOklch(tokens.accent[step]).h).toBe(190);
     });
 
-    it("switches the accent glyph to dark ink once the accent is light", () => {
-      const dark = deriveTokens("dark", { ...keys, accent: "oklch(0.85 0.12 190)" });
-      expect(dark.accentForeground).toBe(dark.chrome[950]);
+    it("keeps the ink a dark-mode accent already favours", () => {
+      const vivid = deriveTokens("dark", { ...keys, accent: "oklch(0.85 0.12 190)" });
+      expect(vivid.solid.ink).toBe(vivid.chrome[950]);
+      expect(vivid.solid.fill).toBe("oklch(0.85 0.12 190)");
       const deep = deriveTokens("dark", { ...keys, accent: "oklch(0.45 0.12 190)" });
-      expect(deep.accentForeground).toBe(deep.chrome[100]);
+      expect(deep.solid.ink).toBe(deep.chrome[100]);
     });
 
-    // In light mode the ramp ends swap which one is the dark ink.
-    it("picks the glyph ink by lightness, not by ramp position", () => {
+    // A filled button on paper takes light ink, so a light accent is deepened
+    // until it carries it rather than taking dark text.
+    it("deepens a light-mode accent under the lightest ink", () => {
       const light = deriveTokens("light", {
         canvas: "oklch(0.97 0.005 260)",
         text: "oklch(0.2 0.03 260)",
         accent: "oklch(0.85 0.12 190)",
       });
-      expect(light.accentForeground).toBe(light.chrome[100]);
+      expect(light.solid.ink).toBe(light.chrome[900]);
+      expect(parseOklch(light.solid.fill).l).toBeLessThan(0.85);
+      expect(parseOklch(light.solid.fill).h).toBe(190);
     });
 
     it("clamps a light-mode panel that would overshoot white", () => {
@@ -219,12 +256,21 @@ describe("palette", () => {
     });
   });
 
+  it("draws the light diagram on the panel white and the dark one on the page", () => {
+    expect(canvasColor(PRELUDE_PALETTE.modes.light, "light")).toBe("#ffffff");
+    expect(canvasColor(PRELUDE_PALETTE.modes.dark, "dark")).toBe("#09111c");
+  });
+
   describe("paletteCssVariables", () => {
     it("names every variable the way Tailwind's @theme block does", () => {
       const variables = paletteCssVariables(PRELUDE_PALETTE.modes.dark);
-      expect(variables["--color-chrome-950"]).toBe("#0b0e14");
-      expect(variables["--color-accent-500"]).toBe("#00b2a9");
-      expect(Object.keys(variables)).toHaveLength(CHROME_STEPS.length + ACCENT_STEPS.length);
+      expect(variables["--color-chrome-950"]).toBe("#09111c");
+      expect(variables["--color-accent-500"]).toBe("#70b9ee");
+      expect(variables["--color-accent-solid"]).toBe("#70b9ee");
+      expect(variables["--color-accent-solid-hover"]).toBe("#83ccff");
+      expect(variables["--color-accent-ink"]).toBe("#09111c");
+      // The three solid-accent roles ride along with the two ramps.
+      expect(Object.keys(variables)).toHaveLength(CHROME_STEPS.length + ACCENT_STEPS.length + 3);
     });
 
     // A palette that left a variable unset would inherit the previous one.
@@ -240,6 +286,6 @@ describe("palette", () => {
 
   it("previews a palette as page, panel, accent", () => {
     const palette: Palette = PRELUDE_PALETTE;
-    expect(paletteSwatches(palette, "dark")).toEqual(["#0b0e14", "#1a2029", "#00b2a9"]);
+    expect(paletteSwatches(palette, "dark")).toEqual(["#09111c", "#152234", "#70b9ee"]);
   });
 });

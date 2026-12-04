@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, expect, it } from "vitest";
-import { createWheelNavigationClassifier } from "./wheelNavigation";
+import { createWheelNavigationClassifier, wheelZoomFactor } from "./wheelNavigation";
 
 type WheelSample = Parameters<ReturnType<typeof createWheelNavigationClassifier>>[0];
 
@@ -56,4 +56,31 @@ describe("wheel navigation classification", () => {
       expect(classify(sample({ deltaY: 4, [modifier]: true }))).toBe("zoom");
     },
   );
+});
+
+describe("wheel zoom factor", () => {
+  it("applies exactly the scale a touchpad pinch reports", () => {
+    // Chromium sends a pinch to 1.25x as deltaY = -100·ln(1.25).
+    // It also reports wheelDeltaY = 120, as a wheel detent would.
+    const deltaY = -100 * Math.log(1.25);
+
+    expect(wheelZoomFactor(sample({ ctrlKey: true, deltaY, wheelDeltaY: 120 }))).toBeCloseTo(1.25, 10);
+    expect(wheelZoomFactor(sample({ ctrlKey: true, deltaY: -deltaY, wheelDeltaY: -120 }))).toBeCloseTo(0.8, 10);
+  });
+
+  it("keeps a pinch that grows and shrinks back where it started", () => {
+    const deltas = [-3.2, -5.1, -0.7, 2.4, 4.9, 1.7];
+    const scale = deltas.reduce((k, deltaY) => k * wheelZoomFactor(sample({ ctrlKey: true, deltaY })), 1);
+
+    expect(scale).toBeCloseTo(1, 10);
+  });
+
+  it.each([
+    { input: "a line-mode wheel", init: { deltaMode: WheelEvent.DOM_DELTA_LINE, deltaY: -3 }, factor: 2 ** 0.15 },
+    { input: "a pixel-mode wheel", init: { deltaY: -100 }, factor: 2 ** 0.4 },
+    { input: "a Ctrl+wheel notch", init: { ctrlKey: true, deltaY: -100, wheelDeltaY: 120 }, factor: 2 ** 0.4 },
+    { input: "Cmd+wheel", init: { metaKey: true, deltaY: -4 }, factor: 2 ** 0.016 },
+  ])("keeps the wheel rate for $input", ({ init, factor }) => {
+    expect(wheelZoomFactor(sample(init))).toBeCloseTo(factor, 10);
+  });
 });

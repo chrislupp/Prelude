@@ -12,7 +12,18 @@ function fakeElectronAPI() {
     mkdir: vi.fn(async () => undefined),
     join: vi.fn(async (...parts: string[]) => parts.join("/")),
     getUpdateState: vi.fn(async () => ({ status: "idle" })),
+    appIconReach: "running",
+    getAppIcon: vi.fn(async () => "dark"),
+    setAppIcon: vi.fn(async (icon: string) => icon),
     onUpdateState: vi.fn(() => () => {}),
+    setDocumentState: vi.fn(async () => undefined),
+    resolveClose: vi.fn(async () => undefined),
+    onCloseRequested: vi.fn((_listener: (choice: "save" | "discard") => void) => () => {}),
+    cloudProviders: [] as string[],
+    cloudUnconfigured: [] as string[],
+    cloudAccount: vi.fn(async () => ({ ok: true, value: { status: "signedIn" } })),
+    cloudWrite: vi.fn(async () => ({ ok: false, code: "conflict", message: "Changed elsewhere" })),
+    cloudRemove: vi.fn(async () => ({ ok: true, value: undefined })),
   };
 }
 
@@ -53,7 +64,17 @@ describe("platform detection", () => {
 
 describe("web bridge", () => {
   it("reports no capabilities", () => {
-    expect(getPlatform().capabilities).toEqual({ fileStorage: false, nativeFileDialogs: false, autoUpdate: false });
+    expect(getPlatform().capabilities).toEqual({
+      fileStorage: false,
+      nativeFileDialogs: false,
+      autoUpdate: false,
+      appIcon: "none",
+      cloud: [],
+      cloudUnconfigured: [],
+      rendererMenu: false,
+      tabSkipsButtons: false,
+    });
+    expect(getPlatform().cloudStores).toEqual({});
   });
 
   // Resolving these to an empty value would let a missing hasFileStorage()
@@ -71,6 +92,8 @@ describe("web bridge", () => {
     ["remove", () => getPlatform().remove("/x")],
     ["homeDir", () => getPlatform().homeDir()],
     ["join", () => getPlatform().join("a", "b")],
+    ["getAppIcon", () => getPlatform().getAppIcon()],
+    ["setAppIcon", () => getPlatform().setAppIcon("dark")],
   ])("rejects %s rather than failing silently", async (_name, call) => {
     await expect(call()).rejects.toBeInstanceOf(PlatformUnsupportedError);
   });
@@ -91,12 +114,96 @@ describe("web bridge", () => {
   it("reports an empty version rather than rejecting", async () => {
     await expect(getPlatform().getAppVersion()).resolves.toBe("");
   });
+
+  it("holds the tab with the browser's prompt only while there are unsaved changes", () => {
+    const platform = getPlatform();
+    const unload = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    platform.setDocumentState(true, "wing.json");
+    expect(unload()).toBe(true);
+    platform.setDocumentState(false, "wing.json");
+    expect(unload()).toBe(false);
+  });
 });
 
 describe("electron bridge", () => {
-  it("reports both capabilities", () => {
+  it("reports its capabilities, the app icon reaching only the running app", () => {
     installElectronAPI(fakeElectronAPI());
-    expect(getPlatform().capabilities).toEqual({ fileStorage: true, nativeFileDialogs: true, autoUpdate: true });
+    expect(getPlatform().capabilities).toEqual({
+      fileStorage: true,
+      nativeFileDialogs: true,
+      autoUpdate: true,
+      appIcon: "running",
+      cloud: [],
+      cloudUnconfigured: [],
+      rendererMenu: false,
+      tabSkipsButtons: false,
+    });
+  });
+
+  it("offers the clouds the main process named, one store each", () => {
+    installElectronAPI({ ...fakeElectronAPI(), cloudProviders: ["icloud"] });
+    const platform = getPlatform();
+    expect(platform.capabilities.cloud).toEqual(["icloud"]);
+    expect(platform.cloudStores.icloud?.label).toBe("iCloud");
+    expect(platform.cloudStores.icloud?.accountManagement).toBe("app");
+  });
+
+  it("unwraps cloud results, turning a failure back into a coded error", async () => {
+    const api = { ...fakeElectronAPI(), cloudProviders: ["icloud"] };
+    installElectronAPI(api);
+    const store = getPlatform().cloudStores.icloud!;
+    await expect(store.account()).resolves.toEqual({ status: "signedIn" });
+    expect(api.cloudAccount).toHaveBeenCalledWith("icloud");
+    await expect(store.write({ name: "a", content: "{}" })).rejects.toMatchObject({
+      name: "CloudError",
+      code: "conflict",
+      message: "Changed elsewhere",
+    });
+    await expect(store.remove("rec", "tag")).resolves.toBeUndefined();
+    expect(api.cloudRemove).toHaveBeenCalledWith("icloud", "rec", "tag");
+  });
+
+  // The main process decides: only a packaged macOS app with a bundle this user
+  // can write keeps the icon after quitting.
+  it("reports the reach the main process passed to the preload", () => {
+    installElectronAPI({ ...fakeElectronAPI(), appIconReach: "installed" });
+    expect(getPlatform().capabilities.appIcon).toBe("installed");
+  });
+
+  it("asks the main process for the app icon, which keeps the choice", async () => {
+    const api = fakeElectronAPI();
+    installElectronAPI(api);
+
+    await expect(getPlatform().getAppIcon()).resolves.toBe("dark");
+    await expect(getPlatform().setAppIcon("light")).resolves.toBe("light");
+    expect(api.setAppIcon).toHaveBeenCalledWith("light");
+  });
+
+  it("reports unsaved changes to the main process", () => {
+    const api = fakeElectronAPI();
+    installElectronAPI(api);
+    getPlatform().setDocumentState(true, "wing.json");
+    expect(api.setDocumentState).toHaveBeenCalledWith(true, "wing.json");
+  });
+
+  it("answers every close request, false when the handler throws", async () => {
+    const api = fakeElectronAPI();
+    installElectronAPI(api);
+    const handler = vi.fn(async (choice: "save" | "discard") => {
+      if (choice === "save") throw new Error("boom");
+      return true;
+    });
+    getPlatform().onCloseRequested(handler);
+    const listener = api.onCloseRequested.mock.calls[0][0];
+
+    listener("discard");
+    await vi.waitFor(() => expect(api.resolveClose).toHaveBeenLastCalledWith(true));
+    listener("save");
+    await vi.waitFor(() => expect(api.resolveClose).toHaveBeenLastCalledWith(false));
   });
 
   it("delegates to the preload API", async () => {

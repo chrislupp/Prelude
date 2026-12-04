@@ -7,6 +7,12 @@ import userEvent from "@testing-library/user-event";
 import ViewControls from "./ViewControls";
 import type { SavedView } from "../utils/diagramFile";
 
+let rendererMenu = false;
+vi.mock("../utils/desktop", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../utils/desktop")>()),
+  hasRendererMenu: () => rendererMenu,
+}));
+
 const twoViews: SavedView[] = [
   { id: "view_1", name: "Overview", transform: { k: 1, x: 0, y: 0 }, collapsedIds: [] },
   { id: "view_2", name: "Aero detail", transform: { k: 2, x: -100, y: -50 }, collapsedIds: ["grp"] },
@@ -67,7 +73,7 @@ describe("ViewControls zoom", () => {
 
   it("glides home via onResetView when the home-view button is clicked", async () => {
     const { handlers } = renderControls(twoViews, null, { zoomLevel: 2 });
-    await userEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
+    await userEvent.click(screen.getByRole("button", { name: "Actual size" }));
     expect(handlers.onResetView).toHaveBeenCalledOnce();
     expect(handlers.onZoomChange).not.toHaveBeenCalled();
   });
@@ -164,9 +170,36 @@ describe("ViewControls views", () => {
     expect(screen.getByTestId("views-item-1")).toHaveTextContent("2");
   });
 
-  it("shows an empty hint when there are no views", async () => {
+  it("offers only Add View when there are no views", async () => {
     renderControls([]);
     await openPanel();
-    expect(screen.getByText(/No views yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/No views yet/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("views-add-btn")).toBeInTheDocument();
+  });
+});
+
+// The pill's tooltips name the chord that works on the host in hand. Where the
+// menu bar is drawn from the renderer's own description, that is the menu's
+// chord; where the host has a View menu of its own, which zooms the whole
+// window on the action key, it is Shift.
+describe("camera shortcuts in the pill's tooltips", () => {
+  const titles = () =>
+    ["Zoom out", "Zoom in", "Actual size", "Fit to screen"].map((name) => screen.getByRole("button", { name }).getAttribute("title"));
+
+  it("names the Shift chords where the host owns the menu bar", () => {
+    Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
+    rendererMenu = false;
+    renderControls();
+    expect(titles()).toEqual(["Zoom out (⇧−)", "Zoom in (⇧+)", "Actual size (⇧0)", "Fit to screen (⇧1)"]);
+    Object.defineProperty(navigator, "platform", { value: "", configurable: true });
+  });
+
+  it("names the menu's own chords where the renderer describes the menu bar", () => {
+    Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
+    rendererMenu = true;
+    renderControls();
+    expect(titles()).toEqual(["Zoom out (⌘−)", "Zoom in (⌘+)", "Actual size (⌘0)", "Fit to screen (⇧1)"]);
+    rendererMenu = false;
+    Object.defineProperty(navigator, "platform", { value: "", configurable: true });
   });
 });

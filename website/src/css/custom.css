@@ -1,0 +1,182 @@
+/* SPDX-License-Identifier: Apache-2.0
+   Copyright 2026 Christopher Lupp
+
+   The site wears the app's own chrome: Mona Sans, the ink navy shell, and
+   ocean blue for what can be pressed, which is also the blue of the mark.
+   Diagram colors are never redefined here
+   — the hero renders through mdo-n2, the same library the app draws with, so
+   what the page shows is what the app produces. */
+
+@import "@fontsource-variable/mona-sans/wdth.css";
+@import "@fontsource-variable/geist-mono/wght.css";
+
+:root {
+  /* The ink ramp, from src/index.css in the app: surfaces tinted with the navy
+     the notation draws an explicit element in. */
+  --p-ink: #09111c;
+  --p-panel: #0e1826;
+  --p-panel-high: #152234;
+  --p-rule: #1e2e45;
+  --p-mute: #96a5ba;
+  --p-dim: #7c8da6;
+  --p-text: #e9eef5;
+  --p-paper: #ffffff;
+
+  /* Interactive accent — the app's ocean blue. The partition teal is a
+     diagram color and stays in the diagrams. */
+  --p-accent: #70b9ee;
+  --p-accent-bright: #81c9fd;
+  --p-accent-deep: #5d99c4;
+
+  /* The mark's blue: the half note is drawn in the accent, flat. Used on one
+     rule; assets/brand/mark.svg is the source. */
+  --p-mark: var(--p-accent);
+
+  /* One family in three voices, as in the app: Mona Sans a little expanded
+     for headlines, at its normal width for everything read, and a little
+     condensed for small caps labels. Geist Mono is for what is literally
+     code. */
+  --p-display: "Mona Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --p-display-stretch: 112%;
+
+  --p-label: 650 0.6875rem/1 "Mona Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --p-label-stretch: 88%;
+  --p-label-tracking: 0.09em;
+
+  --ifm-font-family-base: "Mona Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --ifm-font-family-monospace: "Geist Mono Variable", ui-monospace, monospace;
+  --ifm-color-primary: #70b9ee;
+  --ifm-color-primary-dark: #55acea;
+  --ifm-color-primary-darker: #47a5e9;
+  --ifm-color-primary-darkest: #1c8fe0;
+  --ifm-color-primary-light: #8bc6f2;
+  --ifm-color-primary-lighter: #99cdf3;
+  --ifm-color-primary-lightest: #c1e0f8;
+  --ifm-code-font-size: 92%;
+  --docusaurus-highlighted-code-line-bg: rgba(112, 185, 238, 0.14);
+}
+
+[data-theme="dark"] {
+  --ifm-background-color: var(--p-ink);
+  --ifm-background-surface-color: var(--p-panel);
+  --ifm-navbar-background-color: var(--p-ink);
+  --ifm-footer-background-color: var(--p-panel);
+  --ifm-color-content: var(--p-text);
+  --ifm-color-content-secondary: var(--p-mute);
+  --ifm-toc-border-color: var(--p-rule);
+  --ifm-hr-border-color: var(--p-rule);
+  --ifm-menu-color: var(--p-mute);
+  --ifm-menu-color-background-active: rgba(112, 185, 238, 0.1);
+  --ifm-heading-font-weight: 600;
+}
+
+html,
+body {
+  background-color: var(--p-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* A quiet imprint, centred: the year and the licence on the page's own colour
+   under a hairline. Everything a footer usually carries is already in the menu
+   bar, so there is nothing else to put here. */
+.footer--dark {
+  --ifm-footer-background-color: transparent;
+  border-top: 1px solid var(--p-rule);
+  padding: 2rem 0 2.25rem;
+  font-size: 0.875rem;
+}
+
+.footer__bottom {
+  margin: 0;
+  text-align: center;
+}
+
+.footer__copyright {
+  color: var(--p-dim);
+}
+
+/* Docs headings follow the display face too, so a page reached from the
+   landing page does not change voice on arrival. */
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.navbar__brand,
+h1,
+h2 {
+  font-family: var(--p-display);
+  font-stretch: var(--p-display-stretch);
+  letter-spacing: -0.02em;
+}
+
+/* Opaque, like every plate in the app: a hairline, no frosted glass. */
+.navbar {
+  border-bottom: 1px solid var(--p-rule);
+}
+
+/* The logo is the wordmark. Its note's stem drops well below the baseline,
+   so the image's middle is lower than the lettering's; the offset puts the
+   lettering, not the box, on the bar's centre line. */
+.navbar__logo {
+  position: relative;
+  top: 0.18rem;
+  height: 1.6rem;
+}
+
+.navbar-github::before {
+  content: "";
+  display: block;
+  width: 20px;
+  height: 20px;
+  background: currentColor;
+  mask: url("data:image/svg+xml;charset=utf-8,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2 0 1.9 1.2 1.9 1.2 1 1.8 2.8 1.3 3.4 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3'/%3E%3C/svg%3E")
+    no-repeat center / contain;
+}
+
+/* Docs prose: label-cased eyebrows and hairline tables that match the site. */
+.markdown table {
+  display: table;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.markdown table thead tr {
+  border-bottom: 1px solid var(--p-rule);
+}
+
+.markdown table th {
+  font: var(--p-label);
+  font-stretch: var(--p-label-stretch);
+  letter-spacing: var(--p-label-tracking);
+  text-transform: uppercase;
+  color: var(--p-dim);
+  text-align: left;
+}
+
+/* Rules divide the rows; nothing fills them. Infima's zebra striping fights
+   the hairline grid the rest of the site is drawn with. */
+.markdown table tr {
+  background: transparent;
+  border: 0;
+}
+
+.markdown table td,
+.markdown table th {
+  border: 0;
+  border-bottom: 1px solid var(--p-rule);
+  padding: 0.65rem 1rem 0.65rem 0;
+  background: transparent;
+}
+
+.markdown kbd {
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.8em;
+  border-color: var(--p-rule);
+  background: var(--p-panel-high);
+  color: var(--p-text);
+  box-shadow: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--p-accent-bright);
+  outline-offset: 2px;
+}

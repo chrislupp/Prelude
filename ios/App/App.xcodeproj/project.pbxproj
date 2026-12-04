@@ -13,6 +13,9 @@
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
 		AA11BB22CC33DD44EE55FF01 /* PreludeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55FF02 /* PreludeViewController.swift */; };
 		AA11BB22CC33DD44EE55FF03 /* PreludeFilesPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55FF04 /* PreludeFilesPlugin.swift */; };
+		AA11BB22CC33DD44EE55FF05 /* PreludeAppIconPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55FF06 /* PreludeAppIconPlugin.swift */; };
+		AA11BB22CC33DD44EE55FF07 /* PreludeMenuPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55FF08 /* PreludeMenuPlugin.swift */; };
+		AA11BB22CC33DD44EE55FF0A /* PreludeCloudPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55FF0B /* PreludeCloudPlugin.swift */; };
 		504EC30D1FED79650016851F /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30B1FED79650016851F /* Main.storyboard */; };
 		504EC30F1FED79650016851F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30E1FED79650016851F /* Assets.xcassets */; };
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
@@ -27,6 +30,10 @@
 		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55FF02 /* PreludeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreludeViewController.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55FF04 /* PreludeFilesPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreludeFilesPlugin.swift; sourceTree = "<group>"; };
+		AA11BB22CC33DD44EE55FF06 /* PreludeAppIconPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreludeAppIconPlugin.swift; sourceTree = "<group>"; };
+		AA11BB22CC33DD44EE55FF08 /* PreludeMenuPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreludeMenuPlugin.swift; sourceTree = "<group>"; };
+		AA11BB22CC33DD44EE55FF0B /* PreludeCloudPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreludeCloudPlugin.swift; sourceTree = "<group>"; };
+		AA11BB22CC33DD44EE55FF09 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		504EC30C1FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
 		504EC30E1FED79650016851F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		504EC3111FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
@@ -73,6 +80,10 @@
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				AA11BB22CC33DD44EE55FF02 /* PreludeViewController.swift */,
 				AA11BB22CC33DD44EE55FF04 /* PreludeFilesPlugin.swift */,
+				AA11BB22CC33DD44EE55FF06 /* PreludeAppIconPlugin.swift */,
+				AA11BB22CC33DD44EE55FF08 /* PreludeMenuPlugin.swift */,
+				AA11BB22CC33DD44EE55FF0B /* PreludeCloudPlugin.swift */,
+				AA11BB22CC33DD44EE55FF09 /* App.entitlements */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -167,6 +178,9 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				AA11BB22CC33DD44EE55FF01 /* PreludeViewController.swift in Sources */,
 				AA11BB22CC33DD44EE55FF03 /* PreludeFilesPlugin.swift in Sources */,
+				AA11BB22CC33DD44EE55FF05 /* PreludeAppIconPlugin.swift in Sources */,
+				AA11BB22CC33DD44EE55FF07 /* PreludeMenuPlugin.swift in Sources */,
+				AA11BB22CC33DD44EE55FF0A /* PreludeCloudPlugin.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -307,6 +321,8 @@
 			baseConfigurationReference = 958DCC722DB07C7200EA8C5F /* debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Dark";
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 9FSCH3LXP9;
 				CURRENT_PROJECT_VERSION = 1;
@@ -316,7 +332,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3.0;
+				MARKETING_VERSION = 0.7.0;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = com.clupp.prelude;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -330,6 +346,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Dark";
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 9FSCH3LXP9;
 				CURRENT_PROJECT_VERSION = 1;
@@ -339,7 +357,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.3.0;
+				MARKETING_VERSION = 0.7.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.clupp.prelude;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";

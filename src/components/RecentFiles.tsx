@@ -6,6 +6,9 @@ import { useTheme } from "../context/ThemeContext";
 import { useDiagramStyle } from "../context/DiagramStyleContext";
 import { diagramFileLabel, peekDiagramFile } from "../utils/diagramFile";
 import { renderDiagramPreview, previewDataUrl } from "../utils/diagramPreview";
+import { spyMatrixFromContent } from "../utils/spyMatrix";
+import type { SpyMatrix } from "../utils/spyMatrix";
+import SpyGlyph from "./SpyGlyph";
 
 /**
  * Where a preview stands. `missing` and `empty` are kept apart because they
@@ -34,6 +37,16 @@ export function shortLocation(location: string): string {
 interface RecentFilesProps {
   paths: string[];
   onOpen: (path: string) => void;
+  /**
+   * Offered where the tiles can be deleted, not only forgotten: the cloud
+   * shelves. Recent leaves it out, since dropping a file from the list there
+   * is not deleting it.
+   */
+  onDelete?: (path: string) => void;
+  /** Names what deleting does to the tile with this name, for its tooltip. */
+  deleteTitle?: (name: string) => string;
+  /** The tile being deleted, drawn as busy until it is gone. */
+  deleting?: string | null;
 }
 
 /**
@@ -45,7 +58,7 @@ interface RecentFilesProps {
  * dropped — removing tiles while the list animates in would move the target out
  * from under a finger already on its way down.
  */
-export default function RecentFiles({ paths, onOpen }: RecentFilesProps) {
+export default function RecentFiles({ paths, onOpen, onDelete, deleteTitle, deleting }: RecentFilesProps) {
   const { theme, tokens } = useTheme();
   const { styleInput } = useDiagramStyle();
   const [contents, setContents] = useState<Record<string, string | null>>({});
@@ -102,6 +115,17 @@ export default function RecentFiles({ paths, onOpen }: RecentFilesProps) {
     return out;
   }, [paths, contents, styleInput, theme, tokens]);
 
+  // The coupling matrix depends on the file alone, not on the theme or the
+  // diagram style, so it is worked out apart from the previews.
+  const matrices = useMemo(() => {
+    const out: Record<string, SpyMatrix | null> = {};
+    for (const path of paths) {
+      const content = contents[path];
+      out[path] = content ? spyMatrixFromContent(content) : null;
+    }
+    return out;
+  }, [paths, contents]);
+
   if (paths.length === 0) return null;
 
   return (
@@ -111,11 +135,16 @@ export default function RecentFiles({ paths, onOpen }: RecentFilesProps) {
     // meant to show. The page above owns the heading and the spacing.
     <div className="max-w-[62rem]" data-testid="recent-files">
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {paths.map((path, index) => {
+        {paths.map((path) => {
           const { name, location } = diagramFileLabel(path);
           const preview = previews[path] ?? { status: "loading" as const };
+          const matrix = matrices[path];
+          const feedback = matrix ? matrix.cells.filter(([row, col]) => row > col).length : 0;
           return (
-            <li key={path} className="rise-in" style={{ animationDelay: `${180 + index * 55}ms` }}>
+            <li
+              key={path}
+              className={`rise-in group/tile relative ${deleting === path ? "pointer-events-none opacity-50" : ""}`}
+            >
               {/* The preview is filled with the page's own background, so the
                   outline is the only thing that says where the tile ends. It
                   sits a step clear of the page rather than a step off it —
@@ -124,7 +153,7 @@ export default function RecentFiles({ paths, onOpen }: RecentFilesProps) {
               <button
                 onClick={() => onOpen(path)}
                 title={location ? `${name}\n${location}` : name}
-                className="group flex w-full flex-col overflow-hidden rounded-xl border border-chrome-700 bg-chrome-900/60 text-left backdrop-blur transition hover:border-accent-500/60 hover:bg-chrome-800 active:scale-[0.98] active:border-accent-500/60"
+                className="group flex w-full flex-col overflow-hidden rounded-xl border border-chrome-700 bg-chrome-900 text-left transition-colors hover:border-accent-500 active:border-accent-500"
               >
                 <span
                   className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden border-b border-chrome-800 group-hover:border-accent-500/30"
@@ -159,21 +188,57 @@ export default function RecentFiles({ paths, onOpen }: RecentFilesProps) {
                         <path d="M3 9h18M9 9v12" />
                         {preview.status === "missing" && <path d="m4 20 16-16" />}
                       </svg>
-                      <span className="font-mono text-[9px] uppercase tracking-[0.15em]">
+                      <span className="label-badge">
                         {preview.status === "missing" ? "Missing" : "No preview"}
                       </span>
                     </span>
                   )}
                 </span>
-                <span className="flex min-w-0 flex-col gap-0.5 px-3 py-2.5">
-                  <span className="truncate text-xs font-medium text-chrome-200 group-hover:text-chrome-100">
-                    {name}
-                  </span>
-                  <span className="truncate font-mono text-[10px] text-chrome-400 group-hover:text-chrome-300">
-                    {shortLocation(location) || " "}
+                {/* The model's coupling matrix beside its name: the structure
+                    is recognisable before the filename is read, and the same
+                    glyph names the model in the editor. */}
+                <span className="flex min-w-0 items-center gap-3 px-3.5 py-3">
+                  {matrix && <SpyGlyph matrix={matrix} size={30} />}
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="truncate text-sm font-semibold text-chrome-100">{name}</span>
+                    {matrix && (
+                      // Kept as a line even when empty, so every tile is the same height.
+                      <span className="truncate font-mono text-[11px] text-chrome-300" data-testid="recent-feedback">
+                        {feedback > 0 ? `${feedback} feedback ${feedback === 1 ? "coupling" : "couplings"}` : " "}
+                      </span>
+                    )}
+                    <span className="truncate font-mono text-[11px] text-chrome-400">
+                      {shortLocation(location) || " "}
+                    </span>
                   </span>
                 </span>
               </button>
+              {onDelete && (
+                // A sibling of the tile, not inside it: a button cannot hold
+                // another. Revealed by hovering the tile; a finger has no hover,
+                // so under one it stays in view.
+                <button
+                  onClick={() => onDelete(path)}
+                  title={deleteTitle ? deleteTitle(name) : `Delete “${name}”`}
+                  aria-label={`Delete ${name}`}
+                  className="touch-roomy absolute right-2 top-2 flex items-center justify-center rounded-md border border-chrome-700 bg-chrome-900 p-1.5 text-chrome-300 opacity-0 transition hover:border-error-500/60 hover:text-error-400 focus-visible:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:opacity-100"
+                  data-testid="recent-delete"
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.75}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    className="h-4 w-4"
+                  >
+                    <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" />
+                  </svg>
+                </button>
+              )}
             </li>
           );
         })}

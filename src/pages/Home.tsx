@@ -13,11 +13,18 @@ import {
   removeRecentFile,
   diagramFileLabel,
   applyExtraFields,
+  peekDiagramFile,
 } from "../utils/diagramFile";
-import { hasFileStorage } from "../utils/desktop";
+import { discardRecovery, listRecoveries, writeRecovery } from "../utils/recovery";
+import type { RecoveryEntry } from "../utils/recovery";
+import { droppedConnections } from "../utils/diagnostics";
+import { CloudError, cloudProviders, hasFileStorage } from "../utils/desktop";
 import { ariaKeyShortcut, formatActionShortcut, isActionChord } from "../utils/shortcuts";
 import ErrorDialog from "../components/ErrorDialog";
 import RecentFiles from "../components/RecentFiles";
+import RecoveredDiagrams, { recoveryName } from "../components/RecoveredDiagrams";
+import CloudShelf from "../components/CloudShelf";
+import { documentIdentity } from "../utils/cloudDocuments";
 
 const MAX_DIAGRAM_FILE_BYTES = 10 * 1024 * 1024;
 
@@ -36,7 +43,6 @@ interface RailActionProps {
   /** The one action the page is really offering; every other row stays quiet. */
   primary?: boolean;
   onClick: () => void;
-  delay: number;
   icon: React.ReactNode;
 }
 
@@ -50,32 +56,25 @@ interface RailActionProps {
  * has to be read every time the row is. `aria-keyshortcuts` keeps it reachable
  * where there is no pointer to hover with.
  */
-function RailAction({ label, hint, shortcutKey, primary, onClick, delay, icon }: RailActionProps) {
+function RailAction({ label, hint, shortcutKey, primary, onClick, icon }: RailActionProps) {
   return (
     <button
       onClick={onClick}
       aria-label={label}
       title={`${label} (${formatActionShortcut(shortcutKey)})`}
       aria-keyshortcuts={ariaKeyShortcut(shortcutKey)}
-      style={{ animationDelay: `${delay}ms` }}
-      className={`rise-in group flex items-center gap-3 rounded-lg border px-3 py-3 text-left transition ${
+      className={`rise-in group flex items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors ${
         primary
-          ? "border-accent-500/40 bg-accent-500/10 hover:border-accent-500/70 hover:bg-accent-500/20"
-          : "border-chrome-800 hover:border-chrome-600 hover:bg-chrome-800"
+          ? "bg-accent-solid text-accent-ink hover:bg-accent-solid-hover"
+          : "text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
       }`}
     >
-      <span
-        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition ${
-          primary
-            ? "bg-accent-500/25 text-accent-300 group-hover:bg-accent-500/35"
-            : "bg-chrome-800 text-chrome-300 group-hover:bg-chrome-700 group-hover:text-accent-400"
-        }`}
-      >
-        {icon}
-      </span>
+      {/* The icon sits on the row itself, on the same axis as Settings' gear
+          below; the one filled row is the page's primary action. */}
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center">{icon}</span>
       <span className="flex min-w-0 flex-col">
-        <span className="text-sm font-semibold text-chrome-100">{label}</span>
-        <span className="text-xs leading-snug text-chrome-400">{hint}</span>
+        <span className={`text-sm font-semibold ${primary ? "text-accent-ink" : "text-chrome-100"}`}>{label}</span>
+        <span className={`text-xs leading-snug ${primary ? "text-accent-ink/75" : "text-chrome-400"}`}>{hint}</span>
       </span>
     </button>
   );
@@ -83,16 +82,64 @@ function RailAction({ label, hint, shortcutKey, primary, onClick, delay, icon }:
 
 export default function Home() {
   const navigate = useNavigate();
-  const { setN2Data, setFilePath } = useDiagram();
+  const { filePath, setN2Data, setFilePath, markUnsaved } = useDiagram();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [recentFiles, setRecentFiles] = useState<string[]>([]);
+  const [recoveries, setRecoveries] = useState<RecoveryEntry[]>([]);
   const [fileError, setFileError] = useState<FileError | null>(null);
   const fileErrorRef = useRef(fileError);
   fileErrorRef.current = fileError;
 
   useEffect(() => {
     loadRecentFiles().then(setRecentFiles).catch(() => {});
+    listRecoveries().then(setRecoveries).catch(() => {});
   }, []);
+
+  /**
+   * Opens a recovery snapshot as an unsaved diagram. It is reattached to the
+   * file it came from when that file is still there, so Save writes the
+   * changes back where they belong; reading it again is what regains access
+   * after a relaunch. A file that has gone leaves the diagram untitled.
+   */
+  const handleRestore = async (entry: RecoveryEntry) => {
+    let path: string | null = null;
+    if (entry.filePath) {
+      try {
+        path = (await peekDiagramFile(entry.filePath))?.path ?? null;
+      } catch {
+        path = null;
+      }
+    }
+    try {
+      const { data, warnings } = convert(entry.diagram as N2Input);
+      applyExtraFields(data, entry.diagram);
+      setN2Data(data, warnings, droppedConnections(entry.diagram as N2Input, data));
+      markUnsaved();
+      setFilePath(path);
+    } catch (err) {
+      setFileError({
+        title: "Could not restore",
+        message: `The unsaved changes to “${recoveryName(entry)}” could not be read.`,
+        detail: (err as Error).message,
+      });
+      return;
+    }
+    // Carried over to this session's own snapshot before the old one goes, so
+    // there is no moment at which neither exists.
+    try {
+      await writeRecovery(entry.diagram, path);
+      await discardRecovery(entry.id);
+    } catch {
+      // The old snapshot stays and is offered again; better twice than never.
+    }
+    navigate("/diagram");
+  };
+
+  const handleDiscardRecovery = (entry: RecoveryEntry) => {
+    if (!window.confirm(`Discard the unsaved changes to “${recoveryName(entry)}”? This can’t be undone.`)) return;
+    setRecoveries((current) => current.filter((e) => e.id !== entry.id));
+    void discardRecovery(entry.id);
+  };
 
   const handleNew = () => {
     setN2Data(new N2Data());
@@ -115,13 +162,11 @@ export default function Home() {
         return;
       }
 
+      // What mdo-n2 repaired or dropped on the way in goes to the editor's
+      // Problems panel, under When opened.
       const { data, warnings } = convert(json as N2Input);
       applyExtraFields(data, json);
-      if (warnings.length > 0) {
-        console.warn("Conversion warnings:", warnings);
-      }
-
-      setN2Data(data);
+      setN2Data(data, warnings, droppedConnections(json as N2Input, data));
       setFilePath(path);
       navigate("/diagram");
     } catch (err) {
@@ -160,6 +205,18 @@ export default function Home() {
     removeRecentFile(path).catch(() => {});
   };
 
+  /**
+   * A cloud diagram deleted from its shelf leaves every list, under whatever
+   * name each one holds it by. If it is the diagram still held in the editor,
+   * that copy is kept but no longer points at it, so the next save asks where
+   * to go instead of failing against a document that is gone.
+   */
+  const handleCloudDeleted = (path: string) => {
+    const identity = documentIdentity(path);
+    for (const entry of recentFiles) if (documentIdentity(entry) === identity) forgetRecent(entry);
+    if (filePath && documentIdentity(filePath) === identity) setFilePath(null);
+  };
+
   const handleOpenRecent = async (path: string) => {
     const { name } = diagramFileLabel(path);
     try {
@@ -173,7 +230,9 @@ export default function Home() {
       }
       loadContent(result.content, result.path, name);
     } catch (err) {
-      forgetRecent(path);
+      // A cloud that could not be reached says nothing about whether the
+      // diagram is still there, so its entry stays for next time.
+      if (!(err instanceof CloudError)) forgetRecent(path);
       setFileError({
         title: "Could not open file",
         message: `“${name}” could not be opened.`,
@@ -257,21 +316,28 @@ export default function Home() {
         />
       )}
 
-      <aside className="safe-pt safe-pb safe-pl shrink-0 overflow-y-auto border-b border-chrome-800 bg-chrome-900 md:w-72 md:border-b-0 md:border-r">
+      {/* Tips open beside the column: below a row they cover the next row's
+          name, which keyboard focus walks straight into. */}
+      <aside data-tooltip-side="right" className="ink safe-pt safe-pl shrink-0 overflow-y-auto border-chrome-700 bg-chrome-900 md:w-64 md:border-r">
         {/* No wordmark at the head of the rail: the window title bar already
             carries the app's name, and repeating it here would spend the top of
             the screen saying what the screen is rather than what it offers. The
             padding matches the shelf's, so the first action lines up with the
             heading beside it. */}
-        <div className="flex h-full flex-col px-5 py-7 md:py-8">
-          <nav className="grid grid-cols-1 gap-2 sm:grid-cols-3 md:grid-cols-1">
+        {/* The bottom padding takes the home-indicator inset as part of the
+            gap under Settings rather than on top of it. Added to it, the inset
+            and the column's own padding stacked up and Settings floated a good
+            36pt off the bottom of an iPad, with nothing in between: the
+            indicator is centered, nowhere near this column. The inset still
+            wins where it is the larger of the two. */}
+        <div className="touch-roomy flex h-full flex-col px-4 pb-[max(calc(var(--safe-bottom)+1rem),1.75rem)] pt-7 md:pb-[max(calc(var(--safe-bottom)+1rem),2rem)] md:pt-8">
+          <nav className="grid grid-cols-1 gap-1 sm:grid-cols-3 md:grid-cols-1">
             <RailAction
               label="New"
               hint="Start a blank diagram"
               shortcutKey="n"
               primary
               onClick={handleNew}
-              delay={0}
               icon={
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" className="h-4.5 w-4.5">
                   <line x1="12" y1="5" x2="12" y2="19" />
@@ -284,7 +350,6 @@ export default function Home() {
               hint="Open a saved diagram"
               shortcutKey="o"
               onClick={handleOpen}
-              delay={50}
               icon={
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
                   <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
@@ -293,10 +358,9 @@ export default function Home() {
             />
             <RailAction
               label="Library"
-              hint="Edit element types"
+              hint="Element types and saved groups"
               shortcutKey="l"
               onClick={() => navigate("/library")}
-              delay={100}
               icon={
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
                   <rect x="3" y="3" width="7" height="7" />
@@ -322,13 +386,12 @@ export default function Home() {
             aria-label="Settings"
             title={`Settings (${formatActionShortcut(",")})`}
             aria-keyshortcuts={ariaKeyShortcut(",")}
-            className="rise-in -mb-4 mt-8 flex w-full items-center gap-3 rounded-lg border border-transparent px-3 py-1.5 text-left text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100 md:mt-auto"
-            style={{ animationDelay: "150ms" }}
+            className="rise-in -mb-4 mt-8 flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-chrome-400 transition-colors hover:bg-chrome-800 hover:text-chrome-100 md:mt-auto"
           >
             {/* Only as tall as the gear, but the full 32px wide the action rows
                 give their icon plates, which is what holds the column's icon
                 axis while keeping this row shorter than they are. */}
-            <span className="flex h-5 w-8 shrink-0 items-center justify-center">
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
                 <circle cx="12" cy="12" r="3" />
                 <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
@@ -342,12 +405,8 @@ export default function Home() {
       <main className="min-h-0 flex-1">
         <div className="safe-pt safe-pb safe-pr h-full overflow-y-auto">
           <div className="px-6 py-7 md:px-8 md:py-8">
-            <p
-              className="rise-in mb-4 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400"
-              style={{ animationDelay: "120ms" }}
-            >
-              Recent
-            </p>
+            <RecoveredDiagrams entries={recoveries} onRestore={handleRestore} onDiscard={handleDiscardRecovery} />
+            <h2 className="rise-in mb-4 title-display text-xl text-chrome-100">Recent</h2>
 
             {recentFiles.length > 0 ? (
               <RecentFiles paths={recentFiles} onOpen={handleOpenRecent} />
@@ -358,7 +417,6 @@ export default function Home() {
               // waiting rather than as broken.
               <div
                 className="rise-in flex max-w-lg items-center gap-6 rounded-xl border border-dashed border-chrome-700 px-6 py-8"
-                style={{ animationDelay: "180ms" }}
                 data-testid="recent-empty"
               >
                 <svg viewBox="0 0 96 96" aria-hidden="true" className="h-24 w-24 shrink-0">
@@ -388,6 +446,10 @@ export default function Home() {
                 </div>
               </div>
             )}
+
+            {cloudProviders().map((provider) => (
+              <CloudShelf key={provider} provider={provider} onOpen={handleOpenRecent} onDeleted={handleCloudDeleted} />
+            ))}
           </div>
         </div>
       </main>

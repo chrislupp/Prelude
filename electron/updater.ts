@@ -11,7 +11,7 @@ import type { UpdateSettings, UpdateState, UpdateTrigger } from "./updateTypes";
 import { setCheckForUpdatesEnabled } from "./menu";
 
 /** The renderer never supplies a URL; it can only ask to open this one. */
-const releasesBaseUrl = "https://github.com/chrislupp/Catinaccio/releases";
+const releasesBaseUrl = "https://github.com/chrislupp/Prelude/releases";
 
 const startupCheckDelayMs = 5000;
 
@@ -48,7 +48,7 @@ export function getReleasesUrl(): string {
 
 export async function openReleasesPage(): Promise<void> {
   const url = new URL(getReleasesUrl());
-  if (url.protocol !== "https:" || url.host !== "github.com" || !url.pathname.startsWith("/chrislupp/Catinaccio/releases")) {
+  if (url.protocol !== "https:" || url.host !== "github.com" || !url.pathname.startsWith("/chrislupp/Prelude/releases")) {
     return;
   }
   await shell.openExternal(url.toString());
@@ -193,7 +193,12 @@ function cancelStartupCheck(): void {
   startupTimer = null;
 }
 
-export function registerUpdateIpc(): void {
+/**
+ * `beforeInstall` runs just before the app quits to install. The renderer has
+ * already asked about unsaved changes by then, and quitAndInstall closes the
+ * windows itself, so their unsaved-changes guard must stand aside.
+ */
+export function registerUpdateIpc(beforeInstall: () => void = () => {}): void {
   ipcMain.handle("app:getVersion", (event) => {
     assertTrustedSender(event);
     return app.getVersion();
@@ -216,6 +221,7 @@ export function registerUpdateIpc(): void {
 
   ipcMain.handle("updates:install", (event) => {
     assertTrustedSender(event);
+    beforeInstall();
     installUpdate();
   });
 

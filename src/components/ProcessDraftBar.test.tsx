@@ -27,10 +27,10 @@ const twoSteps = [
 ];
 
 describe("ProcessDraftBar", () => {
-  it("shows a hint when no steps are drafted", () => {
+  // A bar with nothing to act on would only explain the mode.
+  it("stays away until the first step is drafted", () => {
     renderBar();
-    expect(screen.getByTestId("process-draft-bar")).toHaveTextContent("Click elements in order");
-    expect(screen.queryByTestId("draft-commit-btn")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("process-draft-bar")).not.toBeInTheDocument();
   });
 
   it("lists drafted steps in order with their numbers", () => {

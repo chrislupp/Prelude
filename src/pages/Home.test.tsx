@@ -15,6 +15,19 @@ const recent = vi.hoisted(() => ({
   list: [] as string[],
   read: vi.fn(),
   remove: vi.fn(),
+  peek: vi.fn(),
+}));
+
+const recovery = vi.hoisted(() => ({
+  list: [] as unknown[],
+  write: vi.fn(async () => {}),
+  discard: vi.fn(async () => {}),
+}));
+
+vi.mock("../utils/recovery", () => ({
+  listRecoveries: () => Promise.resolve(recovery.list),
+  writeRecovery: recovery.write,
+  discardRecovery: recovery.discard,
 }));
 
 vi.mock("../utils/diagramFile", async (importOriginal) => {
@@ -24,14 +37,35 @@ vi.mock("../utils/diagramFile", async (importOriginal) => {
     loadRecentFiles: () => Promise.resolve(recent.list),
     readDiagramFile: (path: string) => recent.read(path),
     removeRecentFile: (path: string) => recent.remove(path),
+    peekDiagramFile: (path: string) => recent.peek(path),
   };
 });
+
+// No host here reaches a cloud, so a test that needs a shelf names one, and the
+// shelf itself is stood in for by a button that reports a deletion.
+const cloud = vi.hoisted(() => ({ providers: [] as string[], deleted: "" }));
+
+vi.mock("../utils/desktop", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../utils/desktop")>();
+  return { ...actual, cloudProviders: () => cloud.providers };
+});
+
+vi.mock("../components/CloudShelf", () => ({
+  default: ({ onDeleted }: { onDeleted?: (path: string) => void }) => (
+    <button title="Delete from the cloud" onClick={() => onDeleted?.(cloud.deleted)} data-testid="cloud-shelf-stub">
+      delete
+    </button>
+  ),
+}));
 
 import Home from "./Home";
 
 // Helper to capture the context value on the diagram page
+let pageDiagram: ReturnType<typeof useDiagram> | null = null;
 function DiagramPageSpy({ onData }: { onData: (data: unknown) => void }) {
-  const { n2Data } = useDiagram();
+  const diagram = useDiagram();
+  pageDiagram = diagram;
+  const { n2Data } = diagram;
   onData(n2Data);
   return <div data-testid="diagram-page" />;
 }
@@ -59,6 +93,71 @@ function renderHome(onData?: (data: unknown) => void) {
 
 beforeEach(() => {
   recent.list = [];
+  recovery.list = [];
+  recovery.write.mockClear();
+  recovery.discard.mockClear();
+  recent.peek.mockReset();
+  pageDiagram = null;
+});
+
+describe("Home recovery", () => {
+  const snapshot = (filePath: string | null) => ({
+    id: "old-session",
+    version: 1,
+    savedAt: "2026-10-01T12:00:00.000Z",
+    filePath,
+    diagram: { disciplines: [{ id: "aero", name: "Aero", type: "explicit" as const }] },
+  });
+
+  it("shows nothing when no earlier session left changes", async () => {
+    renderHome();
+    await screen.findByTestId("recent-empty");
+    expect(screen.queryByTestId("recovered-diagrams")).toBeNull();
+  });
+
+  it("offers changes an earlier session left unsaved, by file name", async () => {
+    recovery.list = [snapshot("/d/wing.json")];
+    renderHome();
+    expect(await screen.findByTestId("recovered-diagram")).toHaveTextContent("wing.json");
+  });
+
+  it("restores into the file it came from, with the changes still unsaved", async () => {
+    recovery.list = [snapshot("/d/wing.json")];
+    recent.peek.mockResolvedValue({ path: "/d/wing.json", content: "{}" });
+    renderHome(() => {});
+    await userEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    await screen.findByTestId("diagram-page");
+    expect(pageDiagram!.filePath).toBe("/d/wing.json");
+    expect(pageDiagram!.dirty).toBe(true);
+    expect(pageDiagram!.n2Data!.disciplines.map((d) => d.id)).toEqual(["aero"]);
+    // Carried into this session's snapshot before the old one goes.
+    expect(recovery.write).toHaveBeenCalledWith(snapshot("/d/wing.json").diagram, "/d/wing.json");
+    expect(recovery.discard).toHaveBeenCalledWith("old-session");
+    expect(recovery.write.mock.invocationCallOrder[0]).toBeLessThan(recovery.discard.mock.invocationCallOrder[0]);
+  });
+
+  it("restores as untitled when the original file is gone", async () => {
+    recovery.list = [snapshot("/d/wing.json")];
+    recent.peek.mockResolvedValue(null);
+    renderHome(() => {});
+    await userEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    await screen.findByTestId("diagram-page");
+    expect(pageDiagram!.filePath).toBeNull();
+    expect(pageDiagram!.dirty).toBe(true);
+  });
+
+  it("discards only after confirming", async () => {
+    recovery.list = [snapshot(null)];
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    renderHome();
+    const discard = await screen.findByRole("button", { name: "Discard" });
+    await userEvent.click(discard);
+    expect(recovery.discard).not.toHaveBeenCalled();
+    await userEvent.click(discard);
+    expect(recovery.discard).toHaveBeenCalledWith("old-session");
+    expect(screen.queryByTestId("recovered-diagrams")).toBeNull();
+    confirm.mockRestore();
+  });
 });
 
 describe("Home", () => {
@@ -138,6 +237,33 @@ describe("Home", () => {
     await waitFor(() => {
       expect(screen.getByTestId("diagram-page")).toBeInTheDocument();
     });
+  });
+
+  it("hands what mdo-n2 repaired on the way in to the editor", async () => {
+    function WarningsSpy() {
+      const { openWarnings } = useDiagram();
+      return <output data-testid="open-warnings">{JSON.stringify(openWarnings)}</output>;
+    }
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <ThemeProvider>
+          <DiagramStyleProvider>
+            <DiagramProvider>
+              <Routes>
+                <Route path="/" element={<Home />} />
+                <Route path="/diagram" element={<WarningsSpy />} />
+              </Routes>
+            </DiagramProvider>
+          </DiagramStyleProvider>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+    const json = JSON.stringify({
+      disciplines: [{ id: "a", name: "A", type: "explicit", outputs: ["y"] }],
+      connections: [{ source: "a.y", sink: "gone.y" }],
+    });
+    await userEvent.upload(screen.getByTestId("file-input"), new File([json], "broken.json", { type: "application/json" }));
+    await waitFor(() => expect(screen.getByTestId("open-warnings")).toHaveTextContent("Target element 'gone' not found"));
   });
 
   it("explains an invalid diagram in a dialog rather than an alert", async () => {
@@ -277,7 +403,7 @@ describe("Home library entry point", () => {
   it("offers a Library action alongside New and Open", () => {
     renderHome();
     expect(screen.getByRole("button", { name: "Library" })).toBeInTheDocument();
-    expect(screen.getByText("Edit element types")).toBeInTheDocument();
+    expect(screen.getByText("Element types and saved groups")).toBeInTheDocument();
   });
 
   it("opens the element library when clicked", async () => {
@@ -368,5 +494,38 @@ describe("Home shortcuts", () => {
     expect(screen.getByRole("button", { name: "Open" })).toHaveAttribute("title", "Open (Ctrl+O)");
     expect(screen.getByRole("button", { name: "Library" })).toHaveAttribute("title", "Library (Ctrl+L)");
     setPlatform("");
+  });
+});
+
+describe("Home cloud shelf", () => {
+  beforeEach(() => {
+    cloud.providers = ["icloud"];
+    recent.remove.mockClear();
+  });
+
+  it("drops a deleted cloud diagram from Recent, under whatever name Recent knew it by", async () => {
+    const stale = "cloud:icloud:Old%20Wing:rec-1";
+    recent.list = [stale, "/Users/ada/tail.json"];
+    recent.peek.mockResolvedValue(null);
+    cloud.deleted = "cloud:icloud:Wing:rec-1";
+    renderHome();
+
+    expect(await screen.findByRole("button", { name: /Old Wing/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("cloud-shelf-stub"));
+
+    expect(recent.remove).toHaveBeenCalledWith(stale);
+    expect(screen.queryByRole("button", { name: /Old Wing/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /tail\.json/ })).toBeInTheDocument();
+  });
+
+  it("leaves Recent alone when the deleted diagram is not on it", async () => {
+    recent.list = ["/Users/ada/tail.json"];
+    recent.peek.mockResolvedValue(null);
+    cloud.deleted = "cloud:icloud:Wing:rec-9";
+    renderHome();
+
+    await userEvent.click(await screen.findByTestId("cloud-shelf-stub"));
+    expect(recent.remove).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /tail\.json/ })).toBeInTheDocument();
   });
 });

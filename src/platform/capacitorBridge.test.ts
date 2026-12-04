@@ -21,9 +21,21 @@ const native = vi.hoisted(() => ({
   saveDocument: vi.fn(),
   readBookmark: vi.fn(),
   writeBookmark: vi.fn(),
+  getAppIcon: vi.fn(),
+  setAppIcon: vi.fn(),
+  account: vi.fn(),
+  list: vi.fn(),
+  read: vi.fn(),
+  write: vi.fn(),
+  remove: vi.fn(),
+  selectionChanged: vi.fn(),
 }));
 
 vi.mock("@capacitor/core", () => ({ registerPlugin: () => native }));
+
+// Named on its own: a package under node_modules is loaded as it stands, and
+// does not see the mock of the core it registers itself with.
+vi.mock("@capacitor/haptics", () => ({ Haptics: native }));
 
 vi.mock("@capacitor/filesystem", () => ({
   Filesystem: fs,
@@ -55,11 +67,80 @@ describe("normalizePath", () => {
 });
 
 describe("capacitor bridge", () => {
-  it("has storage and a document picker, but no updates", () => {
+  it("has storage, a document picker, and an installed app icon, but no updates", () => {
     expect(createCapacitorBridge().capabilities).toEqual({
       fileStorage: true,
       nativeFileDialogs: true,
       autoUpdate: false,
+      appIcon: "installed",
+      cloud: ["icloud"],
+      cloudUnconfigured: [],
+      // The menu bar is drawn from the renderer's description, and WebKit
+      // here keeps Tab for text fields.
+      rendererMenu: true,
+      tabSkipsButtons: true,
+    });
+  });
+
+  describe("iCloud", () => {
+    const store = () => createCapacitorBridge().cloudStores.icloud!;
+
+    it("uses the device's account, so signing in only reports it", async () => {
+      native.account.mockResolvedValue({ status: "signedOut" });
+      expect(store().accountManagement).toBe("system");
+      await expect(store().signIn()).resolves.toEqual({ status: "signedOut" });
+      await expect(store().signOut()).rejects.toMatchObject({ name: "CloudError" });
+    });
+
+    it("unwraps the list and a missing document", async () => {
+      const info = { id: "a", name: "Wing", modified: 2, changeTag: "t" };
+      native.list.mockResolvedValue({ documents: [info] });
+      native.read.mockResolvedValue({});
+      await expect(store().list()).resolves.toEqual([info]);
+      await expect(store().read("a")).resolves.toBeNull();
+      expect(native.read).toHaveBeenCalledWith({ id: "a" });
+    });
+
+    it("keeps the code a rejected call carries, and falls back to failed", async () => {
+      native.write.mockRejectedValueOnce(Object.assign(new Error("Changed elsewhere"), { code: "conflict" }));
+      await expect(store().write({ name: "Wing", content: "{}" })).rejects.toMatchObject({ code: "conflict" });
+      native.write.mockRejectedValueOnce(Object.assign(new Error("Odd"), { code: "UNIMPLEMENTED" }));
+      await expect(store().write({ name: "Wing", content: "{}" })).rejects.toMatchObject({ code: "failed" });
+    });
+
+    it("deletes with the version it was shown, or without one", async () => {
+      native.remove.mockResolvedValue(undefined);
+      await store().remove("a", "t");
+      expect(native.remove).toHaveBeenLastCalledWith({ id: "a", changeTag: "t" });
+      await store().remove("a");
+      expect(native.remove).toHaveBeenLastCalledWith({ id: "a" });
+      native.remove.mockRejectedValueOnce(Object.assign(new Error("Changed elsewhere"), { code: "conflict" }));
+      await expect(store().remove("a", "t")).rejects.toMatchObject({ code: "conflict" });
+    });
+  });
+
+  describe("app icon", () => {
+    it("reads the icon the system has applied", async () => {
+      native.getAppIcon.mockResolvedValue({ icon: "dark" });
+      await expect(createCapacitorBridge().getAppIcon()).resolves.toBe("dark");
+    });
+
+    it("hands the choice to the system and reports what it applied", async () => {
+      native.setAppIcon.mockResolvedValue({ icon: "dark" });
+      await expect(createCapacitorBridge().setAppIcon("dark")).resolves.toBe("dark");
+      expect(native.setAppIcon).toHaveBeenCalledWith({ icon: "dark" });
+    });
+
+    // Native answers are untyped strings; an unexpected one means the primary
+    // set, which is the light icon.
+    it("reads an unrecognised answer as the light icon", async () => {
+      native.getAppIcon.mockResolvedValue({ icon: "AppIcon-Blue" });
+      await expect(createCapacitorBridge().getAppIcon()).resolves.toBe("light");
+    });
+
+    it("passes a refusal through, so the picker can put its selection back", async () => {
+      native.setAppIcon.mockRejectedValue(new Error("This device cannot change the app icon"));
+      await expect(createCapacitorBridge().setAppIcon("dark")).rejects.toThrow("cannot change");
     });
   });
 
@@ -233,5 +314,23 @@ describe("capacitor bridge", () => {
     const bridge = createCapacitorBridge();
     await expect(bridge.getUpdateState()).resolves.toMatchObject({ status: "unsupported" });
     await expect(bridge.checkForUpdates()).resolves.toBeUndefined();
+  });
+});
+
+describe("selection feedback", () => {
+  it("ticks through the haptics plugin", () => {
+    native.selectionChanged.mockResolvedValue(undefined);
+    createCapacitorBridge().selectionFeedback();
+    expect(native.selectionChanged).toHaveBeenCalledTimes(1);
+  });
+
+  // It is feedback; nothing waits on it and nothing may break on it.
+  it("never throws, whether the plugin rejects or is not there at all", () => {
+    native.selectionChanged.mockRejectedValue(new Error("no Taptic Engine"));
+    expect(() => createCapacitorBridge().selectionFeedback()).not.toThrow();
+    native.selectionChanged.mockImplementation(() => {
+      throw new TypeError("not implemented");
+    });
+    expect(() => createCapacitorBridge().selectionFeedback()).not.toThrow();
   });
 });

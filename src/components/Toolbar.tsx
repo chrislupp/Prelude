@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ReactNode, Ref } from "react";
 import { useNavigate } from "react-router";
-import { formatActionShortcut } from "../utils/shortcuts";
+import { ariaKeyShortcut, formatActionShortcut } from "../utils/shortcuts";
 
 export type ToolMode = "pan" | "select" | "connections" | "processes" | "export";
 
@@ -17,153 +19,410 @@ interface ToolbarProps {
   canUndo?: boolean;
   canRedo?: boolean;
   onSettings?: () => void;
+  /** Toggles the Problems panel; the button is only drawn when this is given. */
+  onProblems?: () => void;
+  problemsOpen?: boolean;
+  /** Errors and warnings only — notes never light the badge. */
+  problemCounts?: { error: number; warning: number };
+  /** The toolbar column itself, for chrome that lines up with it. */
+  rootRef?: Ref<HTMLDivElement>;
 }
 
-const btn = "rounded-lg p-2 text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100";
-const btnActive = "rounded-lg p-2 bg-accent-500/20 text-accent-400 transition-colors";
+const btn = "rounded-md p-2 text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100 active:bg-chrome-700";
+// The current tool is a solid key on the ink plate, not a tint: it has to be
+// findable from across a room on a projector.
+const btnActive = "rounded-md p-2 bg-accent-solid text-accent-ink transition-colors";
+// An open panel's toggle is tinted, not solid: the solid key means one thing,
+// the current tool, and two of them would say there are two.
+const btnOpen = "rounded-md p-2 bg-accent-500/15 text-accent-400 transition-colors";
+const menuRow = "flex w-full items-center gap-2.5 rounded-none px-3 py-2 text-left text-sm text-chrome-200 hover:bg-chrome-800 hover:text-chrome-100";
 
-export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirty = false, onHome, onUndo, onRedo, canUndo = false, canRedo = false, onSettings }: ToolbarProps) {
+type ItemId = "home" | "types" | "pan" | "select" | "connections" | "processes" | "undo" | "redo" | "save" | "export" | "problems" | "settings";
+
+/** The strip's groups, top to bottom; a hairline separates one from the next. */
+const GROUPS: ItemId[][] = [
+  ["home", "types"],
+  ["pan", "select", "connections", "processes"],
+  ["undo", "redo", "save", "export"],
+  ["problems", "settings"],
+];
+
+/**
+ * What leaves the strip for the More menu when the window is too short to
+ * hold it all, first to go first. Each has a shortcut and is used once in a
+ * while; the tools are never moved, because the solid key that says which one
+ * is current has to stay where it can be seen.
+ */
+const OVERFLOW_ORDER: ItemId[] = ["settings", "types", "home", "save", "redo", "undo"];
+
+interface Item {
+  id: ItemId;
+  /** The accessible name, and the row's label in the More menu. */
+  label: string;
+  title: string;
+  icon: ReactNode;
+  onClick?: () => void;
+  className: string;
+  disabled?: boolean;
+  /** A dot or a count drawn on the button's corner. */
+  mark?: ReactNode;
+  pressed?: boolean;
+  keyshortcuts?: string;
+}
+
+export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirty = false, onHome, onUndo, onRedo, canUndo = false, canRedo = false, onSettings, onProblems, problemsOpen = false, problemCounts, rootRef }: ToolbarProps) {
+  const errorCount = problemCounts?.error ?? 0;
+  const badgeCount = errorCount + (problemCounts?.warning ?? 0);
   const navigate = useNavigate();
-  return (
-    <div className="touch-roomy safe-l absolute left-4 top-1/2 flex -translate-y-1/2 flex-col gap-1 rounded-2xl border border-chrome-700 bg-chrome-900/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur">
-      <button
-        onClick={() => (onHome ? onHome() : navigate("/"))}
-        aria-label="Home"
-        title={`Home (${formatActionShortcut("h", { shift: true })})`}
-        className={btn}
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+  const disabledBtn = `${btn} disabled:pointer-events-none disabled:opacity-30`;
+
+  const items: Record<ItemId, Item | null> = {
+    home: {
+      id: "home",
+      label: "Home",
+      title: `Home (${formatActionShortcut("h", { shift: true })})`,
+      onClick: () => (onHome ? onHome() : navigate("/")),
+      className: btn,
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <path d="M3 12L12 3l9 9" />
           <path d="M9 21V12h6v9" />
         </svg>
-      </button>
-      <hr className="mx-2 border-chrome-700" />
-      <button
-        onClick={() => navigate("/types")}
-        aria-label="Types"
-        title="Element Types (T)"
-        className={btn}
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+      ),
+    },
+    types: {
+      id: "types",
+      label: "Types",
+      title: "Element types in the Library (T)",
+      onClick: () => navigate("/library", { state: { from: "/diagram" } }),
+      className: btn,
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <rect x="3" y="3" width="7" height="7" />
           <rect x="14" y="3" width="7" height="7" />
           <rect x="3" y="14" width="7" height="7" />
           <rect x="14" y="14" width="7" height="7" />
         </svg>
-      </button>
-      <button
-        aria-label="Pan"
-        title="Pan (V)"
-        onClick={() => onModeChange?.("pan")}
-        className={activeMode === "pan" ? btnActive : btn}
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+      ),
+    },
+    pan: {
+      id: "pan",
+      label: "Pan",
+      title: "Pan (V)",
+      onClick: () => onModeChange?.("pan"),
+      className: activeMode === "pan" ? btnActive : btn,
+      // Filled, beside Edit's outline: the pair reads like Adobe's two
+      // selection tools — this one inspects and moves the view, the outline
+      // one edits. The fill is the difference, on purpose.
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z" />
           <path d="M13 13l6 6" fill="none" />
         </svg>
-      </button>
-      <button
-        aria-label="Select"
-        title="Edit Mode (A)"
-        onClick={() => onModeChange?.("select")}
-        className={activeMode === "select" ? btnActive : btn}
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+      ),
+    },
+    select: {
+      id: "select",
+      label: "Edit",
+      title: "Edit (A)",
+      onClick: () => onModeChange?.("select"),
+      className: activeMode === "select" ? btnActive : btn,
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z" />
           <path d="M13 13l6 6" />
         </svg>
-      </button>
-      <button
-        aria-label="Edit connections"
-        title="Edit connections (C)"
-        onClick={() => onModeChange?.("connections")}
-        className={activeMode === "connections" ? btnActive : btn}
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-          <line x1="4" y1="8" x2="14" y2="8" />
-          <line x1="14" y1="8" x2="14" y2="20" />
-          <circle cx="14" cy="8" r="2.5" fill="currentColor" />
+      ),
+    },
+    connections: {
+      id: "connections",
+      label: "Edit connections",
+      title: "Edit connections (C)",
+      onClick: () => onModeChange?.("connections"),
+      className: activeMode === "connections" ? btnActive : btn,
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+          {/* A data band turning down through a coupling point, drawn as the
+              ring the diagram draws */}
+          <path d="M3 8h8" />
+          <path d="M14 11v9" />
+          <circle cx="14" cy="8" r="3" />
         </svg>
-      </button>
-      <button
-        aria-label="Edit processes"
-        title="Edit processes (X)"
-        onClick={() => onModeChange?.("processes")}
-        className={activeMode === "processes" ? btnActive : btn}
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-          <line x1="4" y1="8" x2="14" y2="8" />
-          <line x1="14" y1="8" x2="14" y2="20" />
-          <polyline points="11,17 14,20 17,17" />
+      ),
+    },
+    processes: {
+      id: "processes",
+      label: "Edit processes",
+      title: "Edit processes (X)",
+      onClick: () => onModeChange?.("processes"),
+      className: activeMode === "processes" ? btnActive : btn,
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+          {/* A process line: steps along, down, and along again to an arrow */}
+          <path d="M3 6h7v12h9" />
+          <path d="M16 15l3 3-3 3" />
         </svg>
-      </button>
-      <hr className="mx-2 border-chrome-700" />
-      <button
-        aria-label="Undo"
-        title={`Undo (${formatActionShortcut("z")})`}
-        onClick={onUndo}
-        disabled={!canUndo}
-        className={`${btn} disabled:pointer-events-none disabled:opacity-30`}
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+      ),
+    },
+    undo: {
+      id: "undo",
+      label: "Undo",
+      title: `Undo (${formatActionShortcut("z")})`,
+      onClick: onUndo,
+      disabled: !canUndo,
+      className: disabledBtn,
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <path d="M9 14L4 9l5-5" />
           <path d="M4 9h10a6 6 0 0 1 6 6v1" />
         </svg>
-      </button>
-      <button
-        aria-label="Redo"
-        title={`Redo (${formatActionShortcut("z", { shift: true })})`}
-        onClick={onRedo}
-        disabled={!canRedo}
-        className={`${btn} disabled:pointer-events-none disabled:opacity-30`}
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+      ),
+    },
+    redo: {
+      id: "redo",
+      label: "Redo",
+      title: `Redo (${formatActionShortcut("z", { shift: true })})`,
+      onClick: onRedo,
+      disabled: !canRedo,
+      className: disabledBtn,
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <path d="M15 14l5-5-5-5" />
           <path d="M20 9H10a6 6 0 0 0-6 6v1" />
         </svg>
-      </button>
-      <button
-        aria-label="Save"
-        title={`Save (${formatActionShortcut("s")})`}
-        onClick={onSave}
-        className={`relative ${btn}`}
-      >
-        {dirty && (
-          <span
-            className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent-400"
-            data-testid="dirty-indicator"
-          />
-        )}
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+      ),
+    },
+    save: {
+      id: "save",
+      label: "Save",
+      title: `Save (${formatActionShortcut("s")})`,
+      onClick: onSave,
+      className: `relative ${btn}`,
+      mark: dirty ? <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent-400" data-testid="dirty-indicator" /> : null,
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
           <polyline points="17 21 17 13 7 13 7 21" />
           <polyline points="7 3 7 8 15 8" />
         </svg>
-      </button>
-      <button
-        onClick={() => onModeChange?.("export")}
-        aria-label="Export"
-        title="Export (E)"
-        className={activeMode === "export" ? btnActive : btn}
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+      ),
+    },
+    export: {
+      id: "export",
+      label: "Export",
+      title: "Export (E)",
+      onClick: () => onModeChange?.("export"),
+      className: activeMode === "export" ? btnActive : btn,
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
           <polyline points="7 10 12 15 17 10" />
           <line x1="12" y1="15" x2="12" y2="3" />
         </svg>
-      </button>
-      <hr className="mx-2 border-chrome-700" />
-      <button
-        aria-label="Settings"
-        title="Settings"
-        onClick={onSettings}
-        className={btn}
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+      ),
+    },
+    problems: onProblems
+      ? {
+          id: "problems",
+          label: "Problems",
+          title: `Problems (${formatActionShortcut("m", { shift: true })})`,
+          onClick: onProblems,
+          className: `relative ${problemsOpen ? btnOpen : btn}`,
+          pressed: problemsOpen,
+          keyshortcuts: ariaKeyShortcut("m", { shift: true }),
+          mark:
+            badgeCount > 0 ? (
+              // Colored by the worst thing counted, like the dirty dot on Save
+              <span
+                className={`absolute -right-1 -top-1 h-4 min-w-4 rounded-full px-1 text-center text-[10px] font-semibold leading-4 tabular-nums ring-2 ring-chrome-900 ${
+                  errorCount > 0 ? "bg-error-solid text-white" : "bg-warning-500 text-black"
+                }`}
+                data-testid="problems-badge"
+              >
+                {badgeCount > 99 ? "99+" : badgeCount}
+              </span>
+            ) : null,
+          icon: (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+          <line x1="12" y1="9" x2="12" y2="13" />
+          <line x1="12" y1="17" x2="12.01" y2="17" />
+        </svg>
+          ),
+        }
+      : null,
+    settings: {
+      id: "settings",
+      label: "Settings",
+      title: `Settings (${formatActionShortcut(",")})`,
+      onClick: onSettings,
+      className: btn,
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <circle cx="12" cy="12" r="3" />
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
         </svg>
-      </button>
+      ),
+    },
+  };
+
+  // How many of OVERFLOW_ORDER the window is too short to show. The strip is
+  // centered in a band that stops short of the document chip above it and the
+  // view pill below; when the whole strip does not fit that band, the last few
+  // buttons move into a More menu. They are never wrapped into a second
+  // column, and the strip never runs under the pill.
+  const bandRef = useRef<HTMLDivElement>(null);
+  const plateRef = useRef<HTMLDivElement | null>(null);
+  const [overflowCount, setOverflowCount] = useState(0);
+  const hasProblems = items.problems !== null;
+  useLayoutEffect(() => {
+    const band = bandRef.current;
+    const plate = plateRef.current;
+    if (!band || !plate) return;
+    const measure = () => {
+      const available = band.clientHeight;
+      const button = plate.querySelector<HTMLElement>(":scope > button");
+      const size = button?.offsetHeight ?? 0;
+      // jsdom lays nothing out: show everything.
+      if (available === 0 || size === 0) {
+        setOverflowCount(0);
+        return;
+      }
+      const style = getComputedStyle(plate);
+      const gap = parseFloat(style.rowGap) || 0;
+      const padding = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+      const rule = plate.querySelector<HTMLElement>(":scope > hr");
+      const ruleStyle = rule ? getComputedStyle(rule) : null;
+      const ruleSize = rule && ruleStyle ? rule.offsetHeight + (parseFloat(ruleStyle.marginTop) || 0) + (parseFloat(ruleStyle.marginBottom) || 0) : 0;
+      const heightWith = (count: number) => {
+        const gone = new Set(OVERFLOW_ORDER.slice(0, count));
+        const groups = GROUPS.map((g) => g.filter((id) => !gone.has(id) && (id !== "problems" || hasProblems))).filter((g) => g.length > 0);
+        const buttons = groups.reduce((n, g) => n + g.length, 0) + (count > 0 ? 1 : 0);
+        const rules = Math.max(0, groups.length - 1);
+        return padding + buttons * size + rules * ruleSize + Math.max(0, buttons + rules - 1) * gap;
+      };
+      let count = 0;
+      while (count < OVERFLOW_ORDER.length && heightWith(count) > available) count++;
+      setOverflowCount(count);
+    };
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(band);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [hasProblems]);
+
+  const overflowed = new Set(OVERFLOW_ORDER.slice(0, overflowCount));
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (overflowCount === 0) setMoreOpen(false);
+  }, [overflowCount]);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMoreOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [moreOpen]);
+
+  const shown = GROUPS.map((group) => group.map((id) => items[id]).filter((item): item is Item => item !== null && !overflowed.has(item.id))).filter((g) => g.length > 0);
+  // In the menu the order is the strip's, top to bottom, not the order they left in.
+  const inMenu = GROUPS.flat()
+    .filter((id) => overflowed.has(id))
+    .map((id) => items[id])
+    .filter((item): item is Item => item !== null);
+
+  return (
+    <div ref={bandRef} className="safe-t safe-b safe-l pointer-events-none absolute bottom-[5.75rem] left-4 top-[5.75rem] flex flex-col justify-center">
+      <div
+        ref={(node) => {
+          plateRef.current = node;
+          if (typeof rootRef === "function") rootRef(node);
+          else if (rootRef) rootRef.current = node;
+        }}
+        data-tooltip-side="right"
+        className="touch-roomy pointer-events-auto flex flex-col gap-0.5 rounded-xl bg-chrome-900 p-1 shadow-float"
+      >
+        {shown.flatMap((group, g) => [
+          ...(g > 0 ? [<hr key={`rule-${group[0].id}`} className="mx-1.5 my-1 border-chrome-700" />] : []),
+          ...group.map((item) => (
+            <button
+              key={item.id}
+              onClick={item.onClick}
+              aria-label={item.label}
+              aria-pressed={item.pressed}
+              aria-keyshortcuts={item.keyshortcuts}
+              title={item.title}
+              disabled={item.disabled}
+              className={item.className}
+            >
+              {item.mark}
+              {item.icon}
+            </button>
+          )),
+        ])}
+        {inMenu.length > 0 && (
+          <div ref={moreRef} className="relative flex flex-col">
+            <button
+              onClick={() => setMoreOpen((open) => !open)}
+              aria-label="More"
+              aria-expanded={moreOpen}
+              aria-haspopup="menu"
+              title="More"
+              className={moreOpen ? btnOpen : btn}
+              data-testid="toolbar-more"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none" className="h-5 w-5">
+                <circle cx="5" cy="12" r="1.75" />
+                <circle cx="12" cy="12" r="1.75" />
+                <circle cx="19" cy="12" r="1.75" />
+              </svg>
+            </button>
+            {moreOpen && (
+              <div
+                role="menu"
+                aria-label="More"
+                data-tooltip-side="below"
+                className="flyout-in absolute bottom-0 left-full ml-3 w-52 origin-bottom-left overflow-hidden rounded-xl bg-chrome-900 py-1 shadow-float"
+                data-testid="toolbar-more-menu"
+              >
+                {inMenu.map((item) => (
+                  <button
+                    key={item.id}
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      item.onClick?.();
+                    }}
+                    aria-label={item.label}
+                    title={item.title}
+                    disabled={item.disabled}
+                    className={`${menuRow} disabled:pointer-events-none disabled:opacity-30`}
+                  >
+                    <span className="relative flex shrink-0">
+                      {item.mark}
+                      {item.icon}
+                    </span>
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

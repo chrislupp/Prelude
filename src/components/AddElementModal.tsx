@@ -3,6 +3,12 @@
 
 import { useState, useEffect, useRef } from "react";
 import type { N2Template } from "mdo-n2";
+import { slugify } from "../utils/elementNaming";
+import { formatKey } from "../utils/shortcuts";
+import TemplateMetadataView from "./TemplateMetadataView";
+import { defaultVersionOf, templateMetadata } from "../utils/templateMetadata";
+import SelectField from "./SelectField";
+import { lastPointerIsTouch } from "../utils/inputKind";
 
 const ELEMENT_TYPES: { value: string; label: string }[] = [
   { value: "explicit", label: "Explicit Discipline" },
@@ -16,31 +22,13 @@ const ELEMENT_TYPES: { value: string; label: string }[] = [
 
 const IO_SUPPORTED_TYPES = new Set(["explicit", "implicit", "solver", "driver", "datablock"]);
 
-function slugify(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_|_$/g, "");
+function snapshotOf(v: { name: string; id: string; type: string; inputs: string[]; outputs: string[]; parentId: string; version: string }): string {
+  return JSON.stringify([v.name, v.id, v.type, v.inputs, v.outputs, v.parentId, v.version]);
 }
 
 function uniqueId(base: string, existing: string[]): string {
   if (!existing.includes(base)) return base;
   let n = 2;
-  while (existing.includes(`${base}_${n}`)) n++;
-  return `${base}_${n}`;
-}
-
-/**
- * A numbered id for `name`: `doe_1`, `doe_2`, … Used where an element is placed
- * from a type and the modal never opens to have the id reviewed. Every element
- * of a type shares that type's name, so the id is what tells them apart — and a
- * bare `doe` sitting next to `doe_2` would read as if the first were special.
- * The base falls back, because a skipped modal cannot report an empty id.
- */
-export function numberedElementId(name: string, existing: string[]): string {
-  const base = slugify(name) || "element";
-  let n = 1;
   while (existing.includes(`${base}_${n}`)) n++;
   return `${base}_${n}`;
 }
@@ -53,12 +41,15 @@ export interface ElementValues {
   outputs?: string[];
   templateId?: string;
   parentId?: string | null;
+  /** The version of its type the element chose; "" or absent follows the type's default. */
+  version?: string;
 }
 
 interface AddElementModalProps {
   open: boolean;
   onClose: () => void;
-  onSubmit: (name: string, id: string, type: string, inputs: string[], outputs: string[], templateId?: string, parentId?: string | null) => void;
+  /** In edit mode `version` follows, "" meaning the type's default. */
+  onSubmit: (name: string, id: string, type: string, inputs: string[], outputs: string[], templateId?: string, parentId?: string | null, version?: string) => void;
   mode?: "add" | "edit";
   initialValues?: ElementValues;
   existingIds?: string[];
@@ -76,9 +67,22 @@ interface AddElementModalProps {
     onAdd: (elementId: string) => void;
     onRemove: (elementId: string) => void;
   };
+  /**
+   * Told whether the fields differ from what the panel opened with, so the
+   * editor can ask before another element's click replaces unsaved edits.
+   */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
-export default function AddElementModal({ open, onClose, onSubmit, mode = "add", initialValues, existingIds = [], templates = [], onUnlink, containers = [], defaultParentId, memberEditing }: AddElementModalProps) {
+/**
+ * The element inspector: adds an element, or edits the one clicked on the
+ * canvas. It is docked to the right edge rather than centered over the
+ * diagram, because the element being edited — its row, its column, its
+ * couplings — is the thing worth looking at while editing it, and a centered
+ * dialog covered it. Nothing behind it is blocked: clicking another element
+ * moves the inspector to it.
+ */
+export default function AddElementModal({ open, onClose, onSubmit, mode = "add", initialValues, existingIds = [], templates = [], onUnlink, containers = [], defaultParentId, memberEditing, onDirtyChange }: AddElementModalProps) {
   const [name, setName] = useState("");
   const [id, setId] = useState("");
   const [type, setType] = useState<string>("explicit");
@@ -89,8 +93,13 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
   const [outputText, setOutputText] = useState("");
   const [isLinked, setIsLinked] = useState(false);
   const [parentId, setParentId] = useState<string>("");
+  const [version, setVersion] = useState("");
   const [memberToAdd, setMemberToAdd] = useState("");
   const nameInputRef = useRef<HTMLInputElement>(null);
+  // What the fields held when the panel opened, for the dirty check. Set by
+  // the reset below from the same values it writes, so it can never capture
+  // the previous element's fields mid-switch.
+  const baseline = useRef("");
 
   const supportsIO = IO_SUPPORTED_TYPES.has(type);
 
@@ -103,14 +112,25 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
   useEffect(() => {
     if (open) {
       if (mode === "edit" && initialValues) {
-        setName(initialValues.name);
-        setId(initialValues.id);
-        setType(initialValues.type);
+        const start = {
+          name: initialValues.name,
+          id: initialValues.id,
+          type: initialValues.type,
+          inputs: initialValues.inputs ? [...initialValues.inputs] : [],
+          outputs: initialValues.outputs ? [...initialValues.outputs] : [],
+          parentId: initialValues.parentId ?? "",
+          version: initialValues.version ?? "",
+        };
+        setName(start.name);
+        setId(start.id);
+        setType(start.type);
         setIdManuallyEdited(true);
-        setInputs(initialValues.inputs ? [...initialValues.inputs] : []);
-        setOutputs(initialValues.outputs ? [...initialValues.outputs] : []);
+        setInputs(start.inputs);
+        setOutputs(start.outputs);
         setIsLinked(!!initialValues.templateId);
-        setParentId(initialValues.parentId ?? "");
+        setParentId(start.parentId);
+        setVersion(start.version);
+        baseline.current = snapshotOf(start);
       } else {
         setName("");
         setId("");
@@ -120,13 +140,38 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         setOutputs([]);
         setIsLinked(false);
         setParentId(defaultParentId ?? "");
+        setVersion("");
+        baseline.current = snapshotOf({ name: "", id: "", type: "explicit", inputs: [], outputs: [], parentId: defaultParentId ?? "", version: "" });
       }
       setInputText("");
       setOutputText("");
       setMemberToAdd("");
-      requestAnimationFrame(() => nameInputRef.current?.focus());
+      // An element opened by a tap is as likely being looked at as renamed,
+      // and focusing its name raises the on-screen keyboard over the diagram.
+      // A new element has to be named, and a keyboard or mouse wants the
+      // caret ready either way.
+      if (mode !== "edit" || !lastPointerIsTouch()) requestAnimationFrame(() => nameInputRef.current?.focus());
     }
   }, [open, mode, initialValues, defaultParentId]);
+
+  const snapshot = snapshotOf({ name, id, type, inputs, outputs, parentId, version });
+  const dirty = open && baseline.current !== "" && snapshot !== baseline.current;
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  // Escape closes the panel wherever focus is — it no longer traps focus, so
+  // a key pressed on the canvas has to reach it too. Inside a field the
+  // panel's own handler gets it first.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
 
   const handleTypeChange = (newType: string) => {
     setType(newType);
@@ -179,47 +224,69 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
 
   const handleSubmit = () => {
     if (canSubmit) {
-      onSubmit(name.trim(), id.trim(), type, supportsIO ? inputs : [], supportsIO ? outputs : [], submitTemplateId, parentId || null);
+      const args = [name.trim(), id.trim(), type, supportsIO ? inputs : [], supportsIO ? outputs : [], submitTemplateId, parentId || null] as const;
+      // An unlinked element has no type, so no version of one.
+      if (isEdit) onSubmit(...args, isLinked ? version : "");
+      else onSubmit(...args);
     }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
+      // Handled here; the document listener sees it as already handled.
+      e.preventDefault();
       onClose();
     } else if (e.key === "Enter" && canSubmit) {
       handleSubmit();
     }
   };
 
-  // Find the linked template name for display
-  const linkedTemplateName = isLinked && initialValues?.templateId
-    ? templates.find((t) => t.id === initialValues.templateId)?.name
-    : null;
+  // Find the linked template for display
+  const linkedTemplate = isLinked && initialValues?.templateId
+    ? templates.find((t) => t.id === initialValues.templateId)
+    : undefined;
+  const linkedTemplateName = linkedTemplate?.name ?? null;
+  const linkedVersions = linkedTemplate ? templateMetadata(linkedTemplate).versions : [];
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
-      onClick={onClose}
+    <aside
+      role="dialog"
+      aria-modal="false"
+      aria-label={isEdit ? "Edit element" : "Add element"}
       onKeyDown={handleKeyDown}
-      data-testid="add-element-backdrop"
+      data-testid="element-inspector"
+      className="safe-t safe-b safe-r fixed right-0 top-0 z-40 flex"
+      // Stands on the on-screen keyboard rather than under it, so the footer's
+      // Save is still there while a field is being typed in.
+      style={{ bottom: "var(--keyboard-inset, 0px)" }}
     >
-      <div
-        className="w-96 rounded-xl border border-chrome-700 bg-chrome-900 p-6 shadow-2xl shadow-black/50"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 className="mb-4 text-lg font-semibold text-chrome-100">
-          {isEdit ? "Edit Element" : "Add Element"}
-        </h2>
+      <div className="m-4 flex w-80 flex-col overflow-hidden rounded-xl bg-chrome-900 shadow-float">
+        <div className="flex shrink-0 items-center justify-between border-b border-chrome-700 px-5 py-3">
+          <h2 className="title-display text-sm text-chrome-100">{isEdit ? "Edit Element" : "Add Element"}</h2>
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            title={`${isEdit ? "Close without saving" : "Close without adding"} (${formatKey("escape")})`}
+            className="rounded-md p-1 text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
 
         {/* Linked template banner (edit mode) */}
         {isEdit && isLinked && linkedTemplateName && (
-          <div className="mb-3 flex items-center justify-between rounded-md bg-purple-500/15 px-3 py-2" data-testid="linked-template-banner">
-            <span className="text-sm text-purple-300">
+          <div className="mb-3 flex items-center justify-between rounded-md bg-accent-500/15 px-3 py-2" data-testid="linked-template-banner">
+            <span className="text-sm text-accent-300">
               Linked to <strong>{linkedTemplateName}</strong>
             </span>
             <button
               onClick={handleUnlink}
-              className="rounded px-2 py-1 text-xs text-purple-300 hover:bg-purple-500/20"
+              title={`Detach from ${linkedTemplateName} to edit its variables`}
+              className="rounded px-2 py-1 text-xs text-accent-300 hover:bg-accent-500/20"
               data-testid="unlink-btn"
             >
               Unlink
@@ -228,12 +295,13 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         )}
 
         {/* A linked element takes its type from the type it points at. */}
-        <label className="mb-1 block text-sm font-medium text-chrome-300">Type</label>
-        <select
+        <label className="mb-1.5 block label-section text-chrome-400">Type</label>
+        <SelectField
+          wrapperClassName="mb-3"
           value={type}
           onChange={(e) => handleTypeChange(e.target.value)}
           disabled={isLinked}
-          className={`mb-3 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 ${isLinked ? "opacity-60" : ""}`}
+          className={`rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 ${isLinked ? "opacity-60" : ""}`}
           data-testid="element-type-select"
         >
           {(memberEditing && memberEditing.members.length > 0
@@ -244,9 +312,9 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
               {t.label}
             </option>
           ))}
-        </select>
+        </SelectField>
 
-        <label className="mb-1 block text-sm font-medium text-chrome-300">Name</label>
+        <label className="mb-1.5 block label-section text-chrome-400">Name</label>
         <input
           ref={nameInputRef}
           type="text"
@@ -259,11 +327,11 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
             }
           }}
           placeholder="e.g. Aerodynamics"
-          className="mb-3 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+          className="mb-3 w-full rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
           data-testid="element-name-input"
         />
 
-        <label className="mb-1 block text-sm font-medium text-chrome-300">ID</label>
+        <label className="mb-1.5 block label-section text-chrome-400">ID</label>
         <input
           type="text"
           value={id}
@@ -272,22 +340,55 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
             setIdManuallyEdited(true);
           }}
           placeholder="e.g. aero"
-          className={`w-full rounded-md border bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${isDuplicateId ? "border-red-500/70 focus:border-red-500 focus:ring-red-500" : "border-chrome-700 focus:border-accent-500 focus:ring-accent-500"} ${isDuplicateId ? "mb-1" : "mb-4"}`}
+          className={`w-full rounded-md border bg-chrome-950 px-3 py-2 font-mono text-sm text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${isDuplicateId ? "border-error-500/70 focus:border-error-500 focus:ring-error-500" : "border-chrome-500 focus:border-accent-500 focus:ring-accent-500"} ${isDuplicateId ? "mb-1" : "mb-4"}`}
           data-testid="element-id-input"
         />
         {isDuplicateId && (
-          <p className="mb-3 text-xs text-red-400" data-testid="duplicate-id-error">
+          <p className="mb-3 text-xs text-error-400" data-testid="duplicate-id-error">
             An element with ID "{trimmedId}" already exists
           </p>
         )}
 
+        {linkedTemplate && (
+          <>
+            <label htmlFor="element-version" className="mb-1.5 block label-section text-chrome-400">Version</label>
+            {linkedVersions.length > 0 ? (
+              <SelectField
+                id="element-version"
+                wrapperClassName="mb-4"
+                value={linkedVersions.includes(version) ? version : ""}
+                onChange={(e) => setVersion(e.target.value)}
+                className="rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 font-mono text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+                data-testid="element-version-select"
+              >
+                <option value="">Type default ({defaultVersionOf(linkedTemplate)})</option>
+                {linkedVersions.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </SelectField>
+            ) : (
+              // The type lists no versions, so there is nothing to choose.
+              <p className="mb-4 text-sm text-chrome-400" data-testid="element-version-unspecified">
+                Unspecified
+              </p>
+            )}
+          </>
+        )}
+
+        {/* Where the element comes from is a fact about its type, so it is
+            shown here but edited only with the type, in the Library. */}
+        {linkedTemplate && <TemplateMetadataView template={linkedTemplate} testIdPrefix="element" />}
+
         {containers.length > 0 && (
           <>
-            <label className="mb-1 block text-sm font-medium text-chrome-300">Place inside</label>
-            <select
+            <label className="mb-1.5 block label-section text-chrome-400">Place inside</label>
+            <SelectField
+              wrapperClassName="mb-3"
               value={parentId}
               onChange={(e) => setParentId(e.target.value)}
-              className="mb-3 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+              className="rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
               data-testid="element-parent-select"
             >
               <option value="">Top level</option>
@@ -296,30 +397,31 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                   {c.name}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </>
         )}
 
         {memberEditing && (
           <>
-            <label className="mb-1 block text-sm font-medium text-chrome-300">Members</label>
+            <label className="mb-1.5 block label-section text-chrome-400">Members</label>
             <div className="mb-3" data-testid="members-section">
               {memberEditing.members.length > 0 ? (
                 <div className="mb-1 flex flex-wrap gap-1">
                   {memberEditing.members.map((m) => (
                     <span
                       key={m.id}
-                      className="inline-flex items-center gap-1 rounded-full bg-purple-500/15 px-2 py-0.5 text-xs text-purple-300"
+                      className="inline-flex items-center gap-1 rounded-full bg-chrome-800 px-2 py-0.5 text-xs text-chrome-200"
                       data-testid="member-chip"
                     >
                       {m.name}
                       <button
                         type="button"
                         onClick={() => memberEditing.onRemove(m.id)}
-                        className="text-purple-400 hover:text-purple-200"
+                        className="text-chrome-300 hover:text-chrome-100"
                         aria-label={`Remove member ${m.name}`}
+                        title={`Remove ${m.name} from this ${type}`}
                       >
-                        ×
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-3 w-3"><path d="M18 6L6 18M6 6l12 12" /></svg>
                       </button>
                     </span>
                   ))}
@@ -329,10 +431,12 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
               )}
               {memberEditing.addable.length > 0 && (
                 <div className="flex gap-1">
-                  <select
+                  <SelectField
+                    compact
+                    wrapperClassName="flex-1"
                     value={memberToAdd}
                     onChange={(e) => setMemberToAdd(e.target.value)}
-                    className="flex-1 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 focus:border-purple-500 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                    className="rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
                     data-testid="member-add-select"
                   >
                     <option value="">Add element…</option>
@@ -341,7 +445,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                         {a.name}
                       </option>
                     ))}
-                  </select>
+                  </SelectField>
                   <button
                     type="button"
                     onClick={() => {
@@ -351,10 +455,11 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                       }
                     }}
                     disabled={!memberToAdd}
-                    className="rounded-md bg-purple-500/15 px-2 py-1 text-sm text-purple-300 hover:bg-purple-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+                    title={memberToAdd ? `Add the chosen element to this ${type}` : "Choose an element to add first"}
+                    className="flex w-9 shrink-0 items-center justify-center rounded-md bg-chrome-800 text-chrome-200 hover:bg-chrome-700 disabled:cursor-not-allowed disabled:opacity-40"
                     data-testid="member-add-btn"
                   >
-                    +
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-4 w-4"><path d="M12 5v14M5 12h14" /></svg>
                   </button>
                 </div>
               )}
@@ -365,7 +470,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
 
         {supportsIO && (
           <>
-            <label className="mb-1 block text-sm font-medium text-chrome-300">Inputs</label>
+            <label className="mb-1.5 block label-section text-chrome-400">Inputs</label>
             {isTemplateActive ? (
               <div className="mb-3" data-testid="inputs-section">
                 {inputs.length > 0 ? (
@@ -373,7 +478,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                     {inputs.map((val) => (
                       <span
                         key={val}
-                        className="rounded-full bg-sky-500/15 px-2 py-0.5 font-mono text-xs text-sky-300"
+                        className="rounded-full bg-chrome-800 px-2 py-0.5 font-mono text-xs text-chrome-200"
                         data-testid="input-chip"
                       >
                         {val}
@@ -391,17 +496,18 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                     {inputs.map((val) => (
                       <span
                         key={val}
-                        className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 font-mono text-xs text-sky-300"
+                        className="inline-flex items-center gap-1 rounded-full bg-chrome-800 px-2 py-0.5 font-mono text-xs text-chrome-200"
                         data-testid="input-chip"
                       >
                         {val}
                         <button
                           type="button"
                           onClick={() => handleRemoveInput(val)}
-                          className="text-sky-400 hover:text-sky-200"
+                          className="text-chrome-300 hover:text-chrome-100"
                           aria-label={`Remove input ${val}`}
+                          title={`Remove input ${val}`}
                         >
-                          ×
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-3 w-3"><path d="M18 6L6 18M6 6l12 12" /></svg>
                         </button>
                       </span>
                     ))}
@@ -420,22 +526,23 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                       }
                     }}
                     placeholder="Add input..."
-                    className="flex-1 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                    className="flex-1 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
                     data-testid="input-text"
                   />
                   <button
                     type="button"
                     onClick={handleAddInput}
-                    className="rounded-md bg-sky-500/15 px-2 py-1 text-sm text-sky-300 hover:bg-sky-500/25"
+                    title={`Add the typed input (${formatKey("enter")})`}
+                    className="flex w-9 shrink-0 items-center justify-center rounded-md bg-chrome-800 text-chrome-200 hover:bg-chrome-700"
                     data-testid="add-input-btn"
                   >
-                    +
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-4 w-4"><path d="M12 5v14M5 12h14" /></svg>
                   </button>
                 </div>
               </div>
             )}
 
-            <label className="mb-1 block text-sm font-medium text-chrome-300">Outputs</label>
+            <label className="mb-1.5 block label-section text-chrome-400">Outputs</label>
             {isTemplateActive ? (
               <div className="mb-4" data-testid="outputs-section">
                 {outputs.length > 0 ? (
@@ -470,8 +577,9 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                           onClick={() => handleRemoveOutput(val)}
                           className="text-accent-400 hover:text-accent-300"
                           aria-label={`Remove output ${val}`}
+                          title={`Remove output ${val}`}
                         >
-                          ×
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-3 w-3"><path d="M18 6L6 18M6 6l12 12" /></svg>
                         </button>
                       </span>
                     ))}
@@ -490,16 +598,17 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                       }
                     }}
                     placeholder="Add output..."
-                    className="flex-1 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+                    className="flex-1 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
                     data-testid="output-text"
                   />
                   <button
                     type="button"
                     onClick={handleAddOutput}
-                    className="rounded-md bg-accent-500/15 px-2 py-1 text-sm text-accent-300 hover:bg-accent-500/25"
+                    title={`Add the typed output (${formatKey("enter")})`}
+                    className="flex w-9 shrink-0 items-center justify-center rounded-md bg-accent-500/15 text-accent-300 hover:bg-accent-500/25"
                     data-testid="add-output-btn"
                   >
-                    +
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-4 w-4"><path d="M12 5v14M5 12h14" /></svg>
                   </button>
                 </div>
               </div>
@@ -507,9 +616,11 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           </>
         )}
 
-        <div className="flex justify-end gap-2">
+        </div>
+        <div className="touch-roomy flex shrink-0 justify-end gap-2 border-t border-chrome-700 px-5 py-3">
           <button
             onClick={onClose}
+            title={`${isEdit ? "Close without saving" : "Close without adding"} (${formatKey("escape")})`}
             className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
           >
             Cancel
@@ -517,12 +628,19 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           <button
             onClick={handleSubmit}
             disabled={!canSubmit}
-            className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
+            title={
+              canSubmit
+                ? `${isEdit ? "Save the changes to this element" : "Add this element to the diagram"} (${formatKey("enter")})`
+                : isDuplicateId
+                  ? "Choose an ID no other element uses"
+                  : "Enter a name and an ID first"
+            }
+            className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isEdit ? "Save" : "Add"}
           </button>
         </div>
       </div>
-    </div>
+    </aside>
   );
 }

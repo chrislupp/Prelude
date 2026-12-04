@@ -4,8 +4,12 @@
 import { describe, it, expect } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { N2Data, N2Template } from "mdo-n2";
+import { N2Data, N2Element, N2Template } from "mdo-n2";
 import { DiagramProvider, useDiagram } from "./DiagramContext";
+import type { GroupFileJSON } from "../utils/groupSnapshot";
+import { setTemplateMetadata, templateMetadata } from "../utils/templateMetadata";
+import { elementVersion, resolveElementVersion } from "../utils/elementVersion";
+import { serializeN2Data } from "../utils/diagramFile";
 
 const wrapper = ({ children }: { children: ReactNode }) => <DiagramProvider>{children}</DiagramProvider>;
 
@@ -343,6 +347,19 @@ describe("saved views", () => {
     expect(result.current.views.map((v) => v.name)).toEqual(["Overview"]);
   });
 
+  it("follows a container whose id is renamed, so the view still collapses it", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("Group", "grp", "group"));
+    act(() => result.current.addElement("Other", "other", "group"));
+    act(() => result.current.addView("Detail", t, ["grp", "other"]));
+
+    act(() => result.current.updateElementById("grp", "Group", "wing", "group"));
+    expect(result.current.views[0].collapsedIds).toEqual(["wing", "other"]);
+
+    act(() => result.current.undo());
+    expect(result.current.views[0].collapsedIds).toEqual(["grp", "other"]);
+  });
+
   it("applyViewCollapse sets the exact collapse state and reports changes", () => {
     const { result } = setup();
     act(() => result.current.addElement("G1", "g1", "group"));
@@ -379,6 +396,79 @@ describe("element types", () => {
 
   const addFrom = (result: { current: ReturnType<typeof useDiagram> }, tmpl: N2Template, id = "opt") =>
     act(() => result.current.addElement(id, id, tmpl.type, undefined, [...tmpl.inputs], [...tmpl.outputs], tmpl));
+
+  it("brings a library type's origin, authors, license, and versions into the diagram, and into its saved file", () => {
+    const { result } = setup();
+    const tmpl = libraryType();
+    const meta = { origin: "github.com/org/snopt", authors: ["Philip Gill", "Walter Murray"], license: "Proprietary", versions: ["7.6", "7.7"], defaultVersion: "7.6" };
+    setTemplateMetadata(tmpl, meta);
+
+    addFrom(result, tmpl);
+
+    const copy = result.current.n2Data!.templates[0]!;
+    expect(templateMetadata(copy)).toEqual(meta);
+    expect(serializeN2Data(result.current.n2Data!).templates![0]).toMatchObject(meta);
+  });
+
+  describe("versions", () => {
+    const versionedType = () => {
+      const tmpl = libraryType();
+      setTemplateMetadata(tmpl, { versions: ["7.6", "7.7"] });
+      return tmpl;
+    };
+    const el = (result: { current: ReturnType<typeof useDiagram> }, i = 0) => result.current.n2Data!.disciplines[i]!;
+    const typeOf = (result: { current: ReturnType<typeof useDiagram> }) => result.current.n2Data!.templates[0]!;
+
+    it("records the version chosen when the element is placed", () => {
+      const { result } = setup();
+      const tmpl = versionedType();
+      act(() => result.current.addElement("opt", "opt", tmpl.type, undefined, [], [], tmpl, undefined, "7.6"));
+      expect(elementVersion(el(result))).toBe("7.6");
+    });
+
+    it("leaves an element placed without a choice on the type's default, wherever that moves", () => {
+      const { result } = setup();
+      addFrom(result, versionedType());
+      expect(elementVersion(el(result))).toBe("");
+      expect(resolveElementVersion(el(result), typeOf(result)).version).toBe("7.7");
+
+      act(() => result.current.updateTemplate(typeOf(result).id, "SNOPT", "driver", ["obj"], ["x"], { defaultVersion: "7.6" }));
+      expect(resolveElementVersion(el(result), typeOf(result))).toEqual({ version: "7.6", source: "default" });
+    });
+
+    it("ignores a version the type does not list", () => {
+      const { result } = setup();
+      const tmpl = versionedType();
+      act(() => result.current.addElement("opt", "opt", tmpl.type, undefined, [], [], tmpl, undefined, "9.9"));
+      expect(elementVersion(el(result))).toBe("");
+    });
+
+    it("changes the chosen version from the inspector, and undoes it", () => {
+      const { result } = setup();
+      addFrom(result, versionedType());
+      act(() => result.current.updateElementById("opt", "opt", "opt", "driver", undefined, undefined, undefined, "7.6"));
+      expect(elementVersion(el(result))).toBe("7.6");
+      act(() => result.current.undo());
+      expect(elementVersion(el(result))).toBe("");
+    });
+
+    it("falls back to the default when the type drops the chosen version", () => {
+      const { result } = setup();
+      const tmpl = versionedType();
+      act(() => result.current.addElement("opt", "opt", tmpl.type, undefined, [], [], tmpl, undefined, "7.6"));
+      act(() => result.current.updateTemplate(typeOf(result).id, "SNOPT", "driver", ["obj"], ["x"], { versions: ["7.7", "8.0"] }));
+      expect(elementVersion(el(result))).toBe("");
+      expect(resolveElementVersion(el(result), typeOf(result)).version).toBe("8.0");
+    });
+
+    it("forgets the version when the element is unlinked from its type", () => {
+      const { result } = setup();
+      const tmpl = versionedType();
+      act(() => result.current.addElement("opt", "opt", tmpl.type, undefined, [], [], tmpl, undefined, "7.6"));
+      act(() => result.current.unlinkElement("opt"));
+      expect(elementVersion(el(result))).toBe("");
+    });
+  });
 
   it("copies a library type into the diagram when an element uses it", () => {
     const { result } = setup();
@@ -478,6 +568,25 @@ describe("element types", () => {
     }
   });
 
+  it("records where a type comes from, keeps it across edits that leave it out, and undoes a change to it", () => {
+    const { result } = setup();
+    let id = "";
+    act(() => {
+      id = result.current.addTemplate("Aero", "explicit", [], [], { origin: " github.com/org/aero ", authors: ["Ada Lovelace"], license: "MIT" });
+    });
+    const meta = () => templateMetadata(result.current.n2Data!.templates[0]!);
+    const recorded = { origin: "github.com/org/aero", authors: ["Ada Lovelace"], license: "MIT", versions: [], defaultVersion: "" };
+    expect(meta()).toEqual(recorded);
+
+    act(() => result.current.updateTemplate(id, "Aero 2", "explicit", [], []));
+    expect(meta()).toEqual(recorded);
+
+    act(() => result.current.updateTemplate(id, "Aero 2", "explicit", [], [], { origin: "", authors: ["Alan Turing"] }));
+    expect(meta()).toEqual({ origin: "", authors: ["Alan Turing"], license: "MIT", versions: [], defaultVersion: "" });
+    act(() => result.current.undo());
+    expect(meta()).toEqual(recorded);
+  });
+
   it("unlinks rather than deletes the elements when a type is removed", () => {
     const { result } = setup();
     addFrom(result, libraryType());
@@ -487,5 +596,466 @@ describe("element types", () => {
     expect(result.current.n2Data!.templates).toEqual([]);
     expect(result.current.n2Data!.disciplines).toHaveLength(1);
     expect(result.current.n2Data!.disciplines[0]!.templateId).toBeUndefined();
+  });
+});
+
+describe("insertGroup", () => {
+  /** What the library hands back: a group of two coupled disciplines. */
+  const groupFile = (): GroupFileJSON => ({
+    prelude: { kind: "group", version: 1 },
+    templates: [{ id: "aero_t", name: "Aero", type: "explicit", inputs: ["disp"], outputs: ["loads"] }],
+    disciplines: [
+      {
+        id: "loop",
+        name: "Loop",
+        type: "group",
+        disciplines: [
+          { id: "aero", name: "Aero", type: "explicit", templateId: "aero_t", inputs: ["disp"], outputs: ["loads"] },
+          { id: "struct", name: "Struct", type: "explicit", inputs: ["loads"], outputs: ["disp"] },
+        ],
+      },
+    ],
+    connections: [
+      { source: "aero.loads", sink: "struct.loads" },
+      { source: "struct.disp", sink: "aero.disp" },
+    ],
+  });
+
+  it("places the whole subtree and reports where it landed", () => {
+    const { result } = setup();
+    let placed: string | null = null;
+
+    act(() => {
+      placed = result.current.insertGroup(groupFile());
+    });
+
+    expect(placed).toBe("loop");
+    const root = result.current.n2Data!.disciplines[0];
+    expect(root.type).toBe("group");
+    expect(root.children.map((c) => c.id)).toEqual(["aero", "struct"]);
+    expect(root.children[0].conn).toHaveLength(1);
+  });
+
+  it("places it at the clicked gap", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("A", "a", "explicit"));
+    act(() => result.current.addElement("B", "b", "explicit"));
+
+    act(() => {
+      result.current.insertGroup(groupFile(), 1);
+    });
+
+    expect(result.current.n2Data?.disciplines.map((d) => d.id)).toEqual(["a", "loop", "b"]);
+  });
+
+  it("places it inside a container when the gap was inside one", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("Outer", "outer", "group"));
+
+    act(() => {
+      result.current.insertGroup(groupFile(), 0, "outer");
+    });
+
+    const outer = result.current.n2Data!.disciplines[0];
+    expect(outer.children.map((c) => c.id)).toEqual(["loop"]);
+  });
+
+  it("renumbers around ids the diagram already uses, connections included", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("Aero", "aero", "explicit"));
+    act(() => {
+      result.current.insertGroup(groupFile());
+    });
+
+    const root = result.current.n2Data!.disciplines[1];
+    expect(root.children.map((c) => c.id)).toEqual(["aero_1", "struct"]);
+    // The rebuilt coupling points at the group's own member, not the diagram's
+    // existing element of the same name.
+    expect(root.children[0].conn[0].targetElementId).toBe("struct");
+    expect(root.children[1].conn[0].targetElementId).toBe("aero_1");
+  });
+
+  it("brings in the types its members use, without duplicating one the diagram has", () => {
+    const { result } = setup();
+    act(() => {
+      result.current.insertGroup(groupFile());
+    });
+    expect(result.current.n2Data?.templates.map((t) => t.name)).toEqual(["Aero"]);
+
+    act(() => {
+      result.current.insertGroup(groupFile());
+    });
+
+    expect(result.current.n2Data?.templates.map((t) => t.name)).toEqual(["Aero"]);
+    const [first, second] = result.current.n2Data!.disciplines;
+    expect(second.children[0].templateId).toBe(first.children[0].templateId);
+  });
+
+  it("comes back out in one undo", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("A", "a", "explicit"));
+    act(() => {
+      result.current.insertGroup(groupFile());
+    });
+
+    act(() => result.current.undo());
+
+    expect(result.current.n2Data?.disciplines.map((d) => d.id)).toEqual(["a"]);
+    expect(result.current.n2Data?.templates).toEqual([]);
+  });
+
+  it("marks the diagram dirty", () => {
+    const { result } = setup();
+    expect(result.current.dirty).toBe(false);
+
+    act(() => {
+      result.current.insertGroup(groupFile());
+    });
+
+    expect(result.current.dirty).toBe(true);
+  });
+
+  it("refuses a file that is not a group, changing nothing", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("A", "a", "explicit"));
+    let placed: string | null = "unset";
+
+    act(() => {
+      placed = result.current.insertGroup({
+        prelude: { kind: "group", version: 1 },
+        disciplines: [{ id: "x", name: "X", type: "explicit" }],
+      } as GroupFileJSON);
+    });
+
+    expect(placed).toBeNull();
+    expect(result.current.n2Data?.disciplines.map((d) => d.id)).toEqual(["a"]);
+    // Nothing was committed, so the one undo available is still the element's.
+    act(() => result.current.undo());
+    expect(result.current.n2Data?.disciplines).toEqual([]);
+    expect(result.current.canUndo).toBe(false);
+  });
+});
+
+describe("open warnings", () => {
+  it("keeps what mdo-n2 reported on opening through edits and undo", () => {
+    const { result } = renderHook(() => useDiagram(), { wrapper });
+    act(() => result.current.setN2Data(new N2Data(), ["Target element 'wing' not found (from 'wing.x')"]));
+    expect(result.current.openWarnings).toHaveLength(1);
+    act(() => result.current.addElement("A", "a", "explicit"));
+    act(() => result.current.undo());
+    expect(result.current.openWarnings).toHaveLength(1);
+  });
+
+  it("dismisses them one at a time, and forgets that on the next open", () => {
+    const { result } = renderHook(() => useDiagram(), { wrapper });
+    act(() => result.current.setN2Data(new N2Data(), ["one", "two"]));
+    act(() => result.current.dismissOpenWarning(1));
+    act(() => result.current.dismissOpenWarning(1));
+    expect(result.current.dismissedOpenWarnings).toEqual([1]);
+    expect(result.current.openWarnings).toEqual(["one", "two"]);
+    act(() => result.current.setN2Data(new N2Data(), ["three"]));
+    expect(result.current.dismissedOpenWarnings).toEqual([]);
+  });
+
+  it("clears them when another diagram is opened, or when dismissed", () => {
+    const { result } = renderHook(() => useDiagram(), { wrapper });
+    act(() => result.current.setN2Data(new N2Data(), ["one"]));
+    act(() => result.current.setN2Data(new N2Data()));
+    expect(result.current.openWarnings).toEqual([]);
+    act(() => result.current.setN2Data(new N2Data(), ["two"]));
+    act(() => result.current.dismissOpenWarnings());
+    expect(result.current.openWarnings).toEqual([]);
+  });
+});
+
+describe("problem quick fixes", () => {
+  function coupled() {
+    const hook = setup();
+    act(() => hook.result.current.addElement("A", "a", "explicit", undefined, [], ["x", "y"]));
+    act(() => hook.result.current.addElement("B", "b", "explicit", undefined, ["x", "y"], []));
+    act(() => hook.result.current.addConnection("a", "b", "x", "x"));
+    act(() => hook.result.current.addConnection("a", "b", "y", "y"));
+    return hook;
+  }
+
+  it("removes several connections as one undo step", () => {
+    const { result } = coupled();
+    act(() =>
+      result.current.removeConnections("a", [
+        { targetId: "b", outputName: "x", inputName: "x" },
+        { targetId: "b", outputName: "y", inputName: "y" },
+      ]),
+    );
+    expect(result.current.n2Data?.findElement("a")?.conn).toEqual([]);
+    act(() => result.current.undo());
+    expect(result.current.n2Data?.findElement("a")?.conn).toHaveLength(2);
+  });
+
+  it("points a renamed element's connections back at it, so they survive a round trip", () => {
+    const { result } = coupled();
+    const a = result.current.n2Data!.findElement("a")!;
+    a.id = "alpha"; // what a rename in the element editor leaves behind (issue #35)
+    act(() => result.current.repairConnectionSources("alpha"));
+    expect(result.current.n2Data?.findElement("alpha")?.conn.map((c) => c.sourceElementId)).toEqual(["alpha", "alpha"]);
+    // Undo and redo go through the file format; the repaired record survives it
+    act(() => result.current.undo());
+    act(() => result.current.redo());
+    expect(result.current.n2Data?.findElement("alpha")?.conn).toHaveLength(2);
+  });
+
+  it("removes a process step, merging the neighbours it brings together", () => {
+    const { result } = coupled();
+    act(() => result.current.addProcess(["a", "gone", "a", "b"], true));
+    act(() => result.current.removeProcessStep(0, 1));
+    expect(result.current.n2Data?.processes[0].steps).toEqual(["a", "b"]);
+  });
+
+  it("removes a process left with fewer than two steps", () => {
+    const { result } = coupled();
+    act(() => result.current.addProcess(["a", "gone"], true));
+    act(() => result.current.removeProcessStep(0, 1));
+    expect(result.current.n2Data?.processes).toEqual([]);
+  });
+});
+
+describe("expandProcessStep", () => {
+  function withGroup() {
+    const hook = setup();
+    act(() => hook.result.current.addElement("Opt", "opt", "driver"));
+    act(() => hook.result.current.addElement("MDA", "mda", "group"));
+    act(() => hook.result.current.addElement("Aero", "aero", "explicit", undefined, undefined, undefined, undefined, "mda"));
+    act(() => hook.result.current.addElement("Struct", "struct", "explicit", undefined, undefined, undefined, undefined, "mda"));
+    return hook;
+  }
+
+  it("replaces a group step with the elements inside it, in order", () => {
+    const { result } = withGroup();
+    act(() => result.current.addProcess(["opt", "mda", "opt"], true));
+    act(() => result.current.expandProcessStep(0, 1));
+    expect(result.current.n2Data?.processes[0].steps).toEqual(["opt", "aero", "struct", "opt"]);
+    expect(result.current.n2Data?.processes[0].arrow).toBe(true);
+  });
+
+  it("merges a neighbour the expansion repeats", () => {
+    const { result } = withGroup();
+    act(() => result.current.addProcess(["aero", "mda"], true));
+    act(() => result.current.expandProcessStep(0, 1));
+    expect(result.current.n2Data?.processes[0].steps).toEqual(["aero", "struct"]);
+  });
+
+  it("leaves a step that is already an element alone", () => {
+    const { result } = withGroup();
+    act(() => result.current.addProcess(["opt", "aero"], true));
+    const before = result.current.n2Data;
+    act(() => result.current.expandProcessStep(0, 1));
+    expect(result.current.n2Data).toBe(before);
+  });
+});
+
+describe("editing an element keeps its connections (#34)", () => {
+  function wired() {
+    const hook = setup();
+    act(() => hook.result.current.addElement("A", "a", "explicit", undefined, ["in"], ["x", "y"]));
+    act(() => hook.result.current.addElement("B", "b", "explicit", undefined, ["x", "y"], ["back"]));
+    act(() => hook.result.current.addConnection("a", "b", "x", "x"));
+    act(() => hook.result.current.addConnection("a", "b", "y", "y"));
+    act(() => hook.result.current.addConnection("b", "a", "back", "in"));
+    return hook;
+  }
+  const conns = (result: ReturnType<typeof wired>["result"], id: string) =>
+    result.current.n2Data?.findElement(id)?.conn.map((c) => `${c.outputName}→${c.targetElementId}.${c.inputName}`);
+
+  it("keeps every connection when the editor is saved unchanged", () => {
+    const { result } = wired();
+    act(() => result.current.updateElementById("a", "A", "a", "explicit", ["in"], ["x", "y"]));
+    expect(conns(result, "a")).toEqual(["x→b.x", "y→b.y"]);
+    expect(conns(result, "b")).toEqual(["back→a.in"]);
+  });
+
+  it("drops only the connections of a removed output", () => {
+    const { result } = wired();
+    act(() => result.current.updateElementById("a", "A", "a", "explicit", ["in"], ["x"]));
+    expect(conns(result, "a")).toEqual(["x→b.x"]);
+  });
+
+  it("drops the connections into a removed input, which live on the other element", () => {
+    const { result } = wired();
+    act(() => result.current.updateElementById("a", "A", "a", "explicit", [], ["x", "y"]));
+    expect(conns(result, "b")).toEqual([]);
+    expect(conns(result, "a")).toEqual(["x→b.x", "y→b.y"]);
+  });
+
+  it("leaves a group's variables alone, since the editor shows none for it", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("G", "g", "group", undefined, [], ["x"]));
+    act(() => result.current.updateElementById("g", "Renamed", "g", "group", [], []));
+    expect(result.current.n2Data?.findElement("g")?.outputs).toEqual(["x"]);
+  });
+
+  it("keeps linked elements' connections when their type changes", () => {
+    const { result } = wired();
+    let typeId = "";
+    act(() => {
+      typeId = result.current.addTemplate("Aero", "explicit", ["in"], ["x", "y"]);
+    });
+    const a = result.current.n2Data!.findElement("a")!;
+    a.templateId = typeId;
+    act(() => result.current.updateTemplate(typeId, "Aero", "explicit", ["in"], ["x", "y", "z"]));
+    expect(conns(result, "a")).toEqual(["x→b.x", "y→b.y"]);
+    expect(result.current.n2Data?.findElement("a")?.outputs).toEqual(["x", "y", "z"]);
+  });
+});
+
+describe("renaming and deleting keep references whole (#35)", () => {
+  function chain() {
+    const hook = setup();
+    act(() => hook.result.current.addElement("A", "a", "explicit", undefined, [], ["x"]));
+    act(() => hook.result.current.addElement("B", "b", "explicit", undefined, ["x"], ["y"]));
+    act(() => hook.result.current.addElement("C", "c", "explicit", undefined, ["y"], []));
+    act(() => hook.result.current.addConnection("a", "b", "x", "x"));
+    act(() => hook.result.current.addConnection("b", "c", "y", "y"));
+    act(() => hook.result.current.addProcess(["a", "b", "c"], true));
+    return hook;
+  }
+
+  it("carries a new id to the element's connections, connections into it, and process steps", () => {
+    const { result } = chain();
+    act(() => result.current.updateElementById("b", "B", "beta", "explicit", ["x"], ["y"]));
+    const data = result.current.n2Data!;
+    expect(data.findElement("a")!.conn.map((c) => c.targetElementId)).toEqual(["beta"]);
+    expect(data.findElement("beta")!.conn.map((c) => c.sourceElementId)).toEqual(["beta"]);
+    expect(data.processes[0].steps).toEqual(["a", "beta", "c"]);
+  });
+
+  it("survives a round trip through the file form after a rename", () => {
+    const { result } = chain();
+    act(() => result.current.updateElementById("b", "B", "beta", "explicit", ["x"], ["y"]));
+    // Undo and redo rebuild the diagram from its serialized form
+    act(() => result.current.undo());
+    act(() => result.current.redo());
+    const data = result.current.n2Data!;
+    expect(data.findElement("beta")!.conn.map((c) => c.targetElementId)).toEqual(["c"]);
+    expect(data.findElement("a")!.conn.map((c) => c.targetElementId)).toEqual(["beta"]);
+  });
+
+  it("drops connections into a deleted element and the process steps through it", () => {
+    const { result } = chain();
+    act(() => result.current.addProcess(["a", "c"], false));
+    act(() => result.current.removeElementById("b"));
+    const data = result.current.n2Data!;
+    expect(data.findElement("a")!.conn).toEqual([]);
+    // a → b → c loses b and still runs a → c; the second process is untouched
+    expect(data.processes.map((p) => p.steps)).toEqual([["a", "c"], ["a", "c"]]);
+  });
+
+  it("drops references into everything inside a deleted group", () => {
+    const hook = setup();
+    const { result } = hook;
+    act(() => result.current.addElement("A", "a", "explicit", undefined, [], ["x"]));
+    act(() => result.current.addElement("G", "g", "group"));
+    act(() => result.current.addElement("B", "b", "explicit", undefined, ["x"], [], undefined, "g"));
+    act(() => result.current.addConnection("a", "b", "x", "x"));
+    act(() => result.current.addProcess(["a", "b"], true));
+    act(() => result.current.removeElementById("g"));
+    expect(result.current.n2Data!.findElement("a")!.conn).toEqual([]);
+    expect(result.current.n2Data!.processes).toEqual([]);
+  });
+
+  it("turns a step through an ungrouped container into steps through its members", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("Opt", "opt", "driver"));
+    act(() => result.current.addElement("G", "g", "group"));
+    act(() => result.current.addElement("A", "a", "explicit", undefined, undefined, undefined, undefined, "g"));
+    act(() => result.current.addElement("B", "b", "explicit", undefined, undefined, undefined, undefined, "g"));
+    act(() => result.current.addProcess(["opt", "g", "opt"], true));
+    act(() => result.current.unwrapContainer("g"));
+    expect(result.current.n2Data!.processes[0].steps).toEqual(["opt", "a", "b", "opt"]);
+  });
+});
+
+describe("renumberDuplicates", () => {
+  it("gives every later holder of an id one of its own, with its own connections", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("A", "a", "explicit", undefined, [], ["x"]));
+    act(() => result.current.addElement("B", "b", "explicit", undefined, ["x"], []));
+    const copy = new N2Element("A copy", "a", "explicit");
+    copy.addOutput("x");
+    copy.addConnection("b", "x", "x");
+    act(() => {
+      result.current.n2Data!.disciplines.push(copy);
+      result.current.addConnection("a", "b", "x", "x");
+    });
+    act(() => result.current.renumberDuplicates("a"));
+    const ids = result.current.n2Data!.disciplines.map((d) => d.id);
+    expect(ids).toEqual(["a", "b", "a_1"]);
+    const renumbered = result.current.n2Data!.disciplines[2];
+    expect(renumbered.conn.map((c) => c.sourceElementId)).toEqual(["a_1"]);
+    // The first keeps the id and its own wire
+    expect(result.current.n2Data!.disciplines[0].conn.map((c) => c.sourceElementId)).toEqual(["a"]);
+  });
+});
+
+describe("solver fixes", () => {
+  function processThroughGroup() {
+    const hook = setup();
+    act(() => hook.result.current.addElement("Opt", "opt", "driver"));
+    act(() => hook.result.current.addElement("MDA", "mda", "group"));
+    act(() => hook.result.current.addElement("Aero", "aero", "explicit", undefined, undefined, undefined, undefined, "mda"));
+    act(() => hook.result.current.addElement("Struct", "struct", "explicit", undefined, undefined, undefined, undefined, "mda"));
+    // The process was fixed first: the group step expanded into its elements
+    act(() => hook.result.current.addProcess(["opt", "aero", "struct", "opt"], true));
+    return hook;
+  }
+
+  it("puts a solver added to a group into the processes that run the group, as one undo step", () => {
+    const { result } = processThroughGroup();
+    let id: string | null = null;
+    act(() => {
+      id = result.current.addSolver("mda");
+    });
+    expect(id).toBe("solver_1");
+    expect(result.current.n2Data!.findElement("mda")!.children.map((c) => c.id)).toEqual(["solver_1", "aero", "struct"]);
+    // A cycle: the solver, what it converges, then back to the solver
+    expect(result.current.n2Data!.processes[0].steps).toEqual(["opt", "solver_1", "aero", "struct", "solver_1", "opt"]);
+    act(() => result.current.undo());
+    expect(result.current.n2Data!.findElement("solver_1")).toBeNull();
+    expect(result.current.n2Data!.processes[0].steps).toEqual(["opt", "aero", "struct", "opt"]);
+  });
+
+  it("wires a solver it adds to the loop, routing the feedback through it", () => {
+    const { result } = processThroughGroup();
+    act(() => result.current.addConnectionAutoVars("aero", "struct", "loads", "loads"));
+    act(() => result.current.addConnectionAutoVars("struct", "aero", "disp", "disp"));
+    act(() => result.current.addSolver("mda"));
+    const data = result.current.n2Data!;
+    const conns = (id: string) => data.findElement(id)!.conn.map((c) => `${c.outputName}→${c.targetElementId}.${c.inputName}`);
+    // Feed-forward stays; the feedback now goes through the solver
+    expect(conns("aero")).toEqual(["loads→struct.loads"]);
+    expect(conns("struct")).toEqual(["disp→solver_1.disp"]);
+    expect(conns("solver_1")).toEqual(["disp→aero.disp"]);
+  });
+
+  it("routes an existing solver's loop through it on request", () => {
+    const { result } = processThroughGroup();
+    act(() => result.current.addConnectionAutoVars("aero", "struct", "loads", "loads"));
+    act(() => result.current.addConnectionAutoVars("struct", "aero", "disp", "disp"));
+    act(() => result.current.addElement("Newton", "newton", "solver", 0, undefined, undefined, undefined, "mda"));
+    act(() => result.current.routeThroughSolver("newton", "mda"));
+    expect(result.current.n2Data!.findElement("newton")!.conn.map((c) => c.targetElementId)).toEqual(["aero"]);
+    expect(result.current.n2Data!.findElement("struct")!.conn.map((c) => c.targetElementId)).toEqual(["newton"]);
+  });
+
+  it("loops a process through an existing solver it skips", () => {
+    const { result } = processThroughGroup();
+    act(() => result.current.addElement("Newton", "newton", "solver", 0, undefined, undefined, undefined, "mda"));
+    act(() => result.current.loopThroughSolver(0, "newton", "mda"));
+    expect(result.current.n2Data!.processes[0].steps).toEqual(["opt", "newton", "aero", "struct", "newton", "opt"]);
+  });
+
+  it("declares variables a connection uses on the element", () => {
+    const { result } = setup();
+    act(() => result.current.addElement("A", "a", "explicit", undefined, [], ["x"]));
+    act(() => result.current.declareVariables("a", "output", ["drag", "lift"]));
+    expect(result.current.n2Data!.findElement("a")!.outputs).toEqual(["x", "drag", "lift"]);
   });
 });

@@ -12,7 +12,7 @@ export default defineConfig({
     environment: "jsdom",
     // Main-process tests live beside the code they cover. They mock every
     // Electron API they touch, so the jsdom environment is incidental to them.
-    include: ["src/**/*.test.{ts,tsx}", "electron/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}", "electron/**/*.test.ts", "scripts/**/*.test.mjs"],
     setupFiles: ["src/setup-tests.ts"],
     // The first test in a file that renders a diagram containing an element
     // pays a one-time cost the others never see: mdo-n2 measures label widths
@@ -26,12 +26,12 @@ export default defineConfig({
     // trade away the real text measurement these tests render with.
     testTimeout: 30000,
     hookTimeout: 30000,
-    poolOptions: {
-      forks: {
-        // Node 25+ defines a process-wide localStorage that collides with the
-        // isolated implementation Vitest copies from jsdom into each worker.
-        execArgv: nodeMajor >= 25 ? ["--no-experimental-webstorage"] : [],
-      },
-    },
+    // Node 25+ defines a process-wide localStorage that collides with the
+    // isolated implementation Vitest copies from jsdom into each worker: the
+    // global is already there, so the copy is skipped and every read of it
+    // answers undefined. Vitest 4 moved the pool options to the top level, and
+    // a stale `poolOptions.forks.execArgv` is accepted and ignored rather than
+    // rejected — which is exactly how this flag would go missing unnoticed.
+    execArgv: nodeMajor >= 25 ? ["--no-experimental-webstorage"] : [],
   },
 });

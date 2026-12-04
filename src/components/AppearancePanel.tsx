@@ -1,15 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { useEffect, useState } from "react";
+import darkAppIcon from "../assets/app-icon-dark.svg";
+import lightAppIcon from "../assets/app-icon-light.svg";
 import { useTheme } from "../context/ThemeContext";
 import type { AppearanceMode } from "../context/ThemeContext";
 import type { Palette, PaletteTokens } from "../theme/palette";
+import { appIconScope, getAppIcon, setAppIcon } from "../utils/desktop";
+import type { AppIcon } from "../utils/desktop";
 
 const MODES: { value: AppearanceMode; label: string }[] = [
   { value: "system", label: "System" },
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
 ];
+
+const APP_ICONS: { value: AppIcon; label: string; src: string }[] = [
+  { value: "light", label: "Light", src: lightAppIcon },
+  { value: "dark", label: "Dark", src: darkAppIcon },
+];
+
+/** What the choice reaches, which depends on how far the host lets it go. */
+const APP_ICON_NOTES = {
+  running: "Shown in the Dock or taskbar while Prelude is open. Once it quits, the installed light icon returns.",
+  installed: "Used wherever the system shows Prelude's icon, and kept after it quits.",
+} as const;
 
 /**
  * A palette's own colors, laid out the way the app lays them out: page,
@@ -50,7 +66,7 @@ function ModePreview({ palette, mode }: { palette: Palette; mode: AppearanceMode
 
 function SectionLabel({ children }: { children: string }) {
   return (
-    <p className="mb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">{children}</p>
+    <p className="mb-3 label-section text-chrome-400">{children}</p>
   );
 }
 
@@ -61,6 +77,69 @@ function choiceClasses(selected: boolean): string {
       ? "border-accent-500 bg-accent-500/10"
       : "border-chrome-700 hover:border-chrome-600 hover:bg-chrome-800"
   }`;
+}
+
+/**
+ * The light or dark tile. The host keeps the choice rather than localStorage,
+ * because it needs it before any renderer exists — to draw the first window's
+ * icon, or because the system itself applies it.
+ */
+function AppIconSection() {
+  const scope = appIconScope();
+  const [icon, setIcon] = useState<AppIcon | null>(null);
+
+  useEffect(() => {
+    if (scope === "none") return;
+    let current = true;
+    getAppIcon().then(
+      (stored) => {
+        if (current) setIcon(stored);
+      },
+      // Nothing is marked selected, which is better than claiming the wrong one.
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [scope]);
+
+  if (scope === "none") return null;
+
+  const choose = async (next: AppIcon) => {
+    if (next === icon) return;
+    const previous = icon;
+    setIcon(next);
+    try {
+      setIcon(await setAppIcon(next));
+    } catch {
+      // Nothing changed, so show the icon that is still in place.
+      setIcon(previous);
+    }
+  };
+
+  return (
+    <div>
+      <SectionLabel>App Icon</SectionLabel>
+      <div className="grid grid-cols-3 gap-5">
+        {APP_ICONS.map((option) => (
+          <button
+            key={option.value}
+            onClick={() => void choose(option.value)}
+            data-testid={`app-icon-${option.value}-btn`}
+            aria-pressed={icon === option.value}
+            title={`Use the ${option.label.toLowerCase()} app icon`}
+            className={choiceClasses(icon === option.value)}
+          >
+            <img src={option.src} alt="" draggable={false} className="h-16 w-16" />
+            <span className="text-sm font-medium text-chrome-100">{option.label}</span>
+          </button>
+        ))}
+      </div>
+      <p className="mt-3 max-w-2xl text-xs text-chrome-400" data-testid="app-icon-note">
+        {APP_ICON_NOTES[scope]}
+      </p>
+    </div>
+  );
 }
 
 export default function AppearancePanel() {
@@ -77,6 +156,11 @@ export default function AppearancePanel() {
               onClick={() => setAppearanceMode(mode.value)}
               data-testid={`theme-${mode.value}-btn`}
               aria-pressed={appearanceMode === mode.value}
+              title={
+                mode.value === "system"
+                  ? "Follow the system's light or dark setting"
+                  : `Use the ${mode.label.toLowerCase()} appearance`
+              }
               className={choiceClasses(appearanceMode === mode.value)}
             >
               <ModePreview palette={palette} mode={mode.value} />
@@ -95,15 +179,18 @@ export default function AppearancePanel() {
               onClick={() => setPaletteId(option.id)}
               data-testid={`palette-${option.id}-btn`}
               aria-pressed={palette.id === option.id}
+              title={`Use the ${option.label} theme`}
               className={choiceClasses(palette.id === option.id)}
             >
               <PalettePreview tokens={option.modes[theme]} />
               <span className="text-sm font-medium text-chrome-100">{option.label}</span>
-              <span className="text-xs text-chrome-400">{option.description}</span>
+              <span className={`text-xs ${palette.id === option.id ? "text-chrome-300" : "text-chrome-400"}`}>{option.description}</span>
             </button>
           ))}
         </div>
       </div>
+
+      <AppIconSection />
 
       <p className="max-w-2xl text-xs text-chrome-400">
         Your choice is saved as the default for future launches. Themes cover the app and the

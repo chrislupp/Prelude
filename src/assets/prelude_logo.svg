@@ -1,26 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 120">
-  <defs>
-    <linearGradient id="plg-a" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#2dd4cf"/>
-      <stop offset="0.5" stop-color="#4f46c8"/>
-      <stop offset="1" stop-color="#a06ee8"/>
-    </linearGradient>
-    <linearGradient id="plg-b" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#9d6bf0"/>
-      <stop offset="0.5" stop-color="#4338b8"/>
-      <stop offset="1" stop-color="#36d6cd"/>
-    </linearGradient>
-  </defs>
-  <g fill="none" stroke-width="10" stroke-linecap="round">
-    <path stroke="url(#plg-a)" d="M 30 38
-      C 55 22, 80 38, 105 60
-      C 130 82, 155 98, 180 98
-      S 230 82, 255 60
-      C 280 38, 305 22, 330 38"/>
-    <path stroke="url(#plg-b)" d="M 30 82
-      C 55 98, 80 82, 105 60
-      C 130 38, 155 22, 180 22
-      S 230 38, 255 60
-      C 280 82, 305 98, 330 82"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="28 31 244 244" role="img" aria-label="Prelude" color="#70b9ee">
+  <!-- A half note, stem down: the p of prelude. Its open head recalls the
+       ring of the notation's coupling point. One flat colour, taken from `color` so the
+       brand script can set it per ground; #70b9ee is the ink-ground blue.
+       The head is an 84 by 60 ellipse turned 20 degrees with a steeper one cut
+       out of it, so its stroke swells and thins like a drawn note. The stem
+       leaves the head where the head's left edge is vertical, so the outline
+       runs from one into the other without a corner. This is the icon cut:
+       heavier than the note in type.svg, to hold at 16 px. -->
+  <path fill="currentColor" d="M68.44 109.62h30V274h-30Z"/>
+  <path fill="currentColor" fill-rule="evenodd" d="M71.07 124.73 A84 60 -20 1 0 228.93 67.27 A84 60 -20 1 0 71.07 124.73ZM105.23 126.2 A54 25 -34 1 0 194.77 65.8 A54 25 -34 1 0 105.23 126.2Z"/>
 </svg>

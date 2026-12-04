@@ -5,10 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import type { ReactElement } from "react";
 import AppearancePanel from "../components/AppearancePanel";
+import CloudPanel from "../components/CloudPanel";
 import DiagramStylePanel from "../components/DiagramStylePanel";
 import UpdatesPanel from "../components/UpdatesPanel";
+import { cloudProviders, unconfiguredCloudProviders } from "../utils/desktop";
+import { formatKey } from "../utils/shortcuts";
 
-type SettingsSection = "appearance" | "diagram-style" | "updates";
+type SettingsSection = "appearance" | "diagram-style" | "cloud" | "updates";
 
 /**
  * Appearance leads because it is the coarser choice and the one that moves
@@ -16,15 +19,21 @@ type SettingsSection = "appearance" | "diagram-style" | "updates";
  * housekeeping. Picking a diagram style against the wrong app theme means
  * picking it twice.
  */
-const SECTIONS: { id: SettingsSection; label: string }[] = [
+const ALL_SECTIONS: { id: SettingsSection; label: string }[] = [
   { id: "appearance", label: "Appearance" },
   { id: "diagram-style", label: "Diagram Style" },
+  { id: "cloud", label: "Cloud" },
   { id: "updates", label: "Updates" },
 ];
+
+/** Cloud is listed wherever there is a cloud to manage, or one to explain the absence of. */
+const visibleSections = () =>
+  ALL_SECTIONS.filter((s) => s.id !== "cloud" || cloudProviders().length + unconfiguredCloudProviders().length > 0);
 
 const PANELS: Record<SettingsSection, ReactElement> = {
   appearance: <AppearancePanel />,
   "diagram-style": <DiagramStylePanel />,
+  cloud: <CloudPanel />,
   updates: <UpdatesPanel />,
 };
 
@@ -81,13 +90,13 @@ export default function Settings() {
   }, []);
 
   return (
-    <div className="flex h-full w-full bg-chrome-900">
+    <div className="flex h-full w-full bg-chrome-950">
       {/* The safe-area helpers set the padding of the edge they name, so they
           have to be the only padding on it — a `px`/`py` beside them is
           silently dropped. The rail's own padding goes on the wrapper inside. */}
       <nav
         aria-label="Settings sections"
-        className="safe-pt safe-pb safe-pl w-64 shrink-0 overflow-y-auto border-r border-chrome-700"
+        className="ink safe-pt safe-pb safe-pl w-64 shrink-0 overflow-y-auto border-r border-chrome-700 bg-chrome-900"
       >
         <div className="flex flex-col px-4 py-5">
           {/* The way out sits above the page's own name, the way a back control
@@ -97,6 +106,7 @@ export default function Settings() {
               arrow, the label, and each row's text. */}
           <button
             onClick={leave}
+            title={`Leave settings for the ${cameFromDiagram ? "diagram" : "home screen"} (${formatKey("escape")})`}
             data-testid="settings-back-btn"
             className="flex items-center gap-2.5 rounded-md px-3 py-2.5 text-sm text-chrome-400 transition hover:bg-chrome-800 hover:text-chrome-100"
           >
@@ -117,17 +127,18 @@ export default function Settings() {
             <span className="truncate">{back.label}</span>
           </button>
 
-          <h1 className="mb-2.5 mt-8 px-3 font-mono text-[10px] uppercase tracking-[0.2em] text-chrome-400">
+          <h1 className="mb-3 mt-6 px-3 title-display text-xl text-chrome-100">
             Settings
           </h1>
 
           <div className="flex flex-col gap-1">
-            {SECTIONS.map((s) => (
+            {visibleSections().map((s) => (
               <button
                 key={s.id}
                 onClick={() => setSection(s.id)}
                 data-testid={`settings-section-${s.id}`}
                 aria-pressed={section === s.id}
+                title={`Show the ${s.label.toLowerCase()} settings`}
                 className={`rounded-md px-3 py-2.5 text-left text-sm transition ${
                   section === s.id
                     ? "bg-accent-500/10 font-medium text-accent-300"
@@ -146,7 +157,7 @@ export default function Settings() {
           the room rather than banking it against the rail with the rest of the
           screen left empty. */}
       <div className="safe-pt safe-pb safe-pr min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-6xl px-10 py-10">{PANELS[section]}</div>
+        <div className="max-w-6xl px-10 py-10">{PANELS[section]}</div>
       </div>
     </div>
   );

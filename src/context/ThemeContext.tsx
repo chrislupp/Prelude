@@ -7,9 +7,11 @@ import {
   BUILT_IN_PALETTES,
   DEFAULT_PALETTE_ID,
   findPalette,
+  inkCssVariables,
   paletteCssVariables,
 } from "../theme/palette";
 import type { Appearance, Palette, PaletteTokens } from "../theme/palette";
+import { setDarkCanvasChrome } from "../utils/diagramStyle";
 
 /**
  * The resolved appearance. It stays a binary even though the user can now ask
@@ -108,6 +110,19 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const theme = resolveAppearance(appearanceMode, systemPrefersDark);
   const palette = useMemo(() => findPalette(paletteId), [paletteId]);
 
+  // Set during render, like the diagram style, so the module holds the ramp
+  // before any child effect draws a diagram with it.
+  useMemo(() => {
+    const { chrome } = palette.modes.dark;
+    setDarkCanvasChrome({
+      plate: chrome[700],
+      band: chrome[600],
+      couplingFill: chrome[900],
+      couplingStroke: chrome[200],
+      process: chrome[100],
+    });
+  }, [palette]);
+
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle("light", theme === "light");
@@ -115,6 +130,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     // Inline properties outrank the `@theme` and `html.light` blocks in
     // index.css, which stay as the pre-hydration default.
     for (const [name, value] of Object.entries(paletteCssVariables(palette.modes[theme]))) {
+      root.style.setProperty(name, value);
+    }
+    for (const [name, value] of Object.entries(inkCssVariables(palette))) {
       root.style.setProperty(name, value);
     }
   }, [palette, theme]);
@@ -149,6 +167,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
+/** The theme in force, or null outside a provider — for leaf components that only read the appearance. */
+export function useOptionalTheme(): ThemeContextValue | null {
+  return useContext(ThemeContext) ?? null;
 }
 
 export function useTheme(): ThemeContextValue {

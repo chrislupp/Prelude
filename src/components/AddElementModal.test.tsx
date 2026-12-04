@@ -4,7 +4,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import AddElementModal, { numberedElementId } from "./AddElementModal";
+import { N2Template } from "mdo-n2";
+import AddElementModal from "./AddElementModal";
+import { setTemplateMetadata } from "../utils/templateMetadata";
+import { resetInputKind } from "../utils/inputKind";
 
 const noop = () => {};
 
@@ -96,12 +99,122 @@ describe("AddElementModal", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("calls onClose on backdrop click", async () => {
+  // Docked beside the canvas rather than over it: nothing behind it is
+  // blocked, and a click elsewhere does not throw the edits away.
+  it("is a docked panel that a click outside leaves open", async () => {
     const onClose = vi.fn();
     renderModal({ onClose });
+    const panel = screen.getByTestId("element-inspector");
+    expect(panel).toHaveAttribute("aria-modal", "false");
+    await userEvent.click(document.body);
+    expect(onClose).not.toHaveBeenCalled();
+  });
 
-    await userEvent.click(screen.getByTestId("add-element-backdrop"));
+  it("closes from its header's Close button", async () => {
+    const onClose = vi.fn();
+    renderModal({ onClose });
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("reports unsaved edits, and only once something changed", async () => {
+    const onDirtyChange = vi.fn();
+    renderModal({ mode: "edit", initialValues: { name: "Aero", id: "aero", type: "explicit" }, onDirtyChange });
+    expect(onDirtyChange).not.toHaveBeenLastCalledWith(true);
+    await userEvent.type(screen.getByDisplayValue("Aero"), "x");
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+  });
+
+  describe("where the type comes from", () => {
+    const aero = new N2Template("t1", "Aero", "explicit");
+    setTemplateMetadata(aero, { origin: "github.com/org/aero", authors: ["Ada Lovelace", "Alan Turing"], license: "Apache-2.0" });
+
+    it("shows a linked element's authors and license from its type, read-only", () => {
+      renderModal({ mode: "edit", initialValues: { name: "Wing", id: "wing", type: "explicit", templateId: "t1" }, templates: [aero] });
+      expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Ada Lovelace", "Alan Turing"]);
+      expect(screen.getByText("Authors")).toBeInTheDocument();
+      expect(screen.getByTestId("element-license")).toHaveTextContent("Apache-2.0");
+      expect(screen.queryByRole("textbox", { name: /author|license/i })).toBeNull();
+    });
+
+    it("shows only what the type records", () => {
+      const bare = new N2Template("t2", "Bare", "explicit");
+      setTemplateMetadata(bare, { authors: ["Ada Lovelace"] });
+      renderModal({ mode: "edit", initialValues: { name: "Wing", id: "wing", type: "explicit", templateId: "t2" }, templates: [bare] });
+      expect(screen.getByText("Author")).toBeInTheDocument();
+      expect(screen.queryByTestId("element-origin")).toBeNull();
+      expect(screen.queryByTestId("element-license")).toBeNull();
+    });
+
+    it("shows a linked element's origin from its type, read-only", () => {
+      renderModal({ mode: "edit", initialValues: { name: "Wing", id: "wing", type: "explicit", templateId: "t1" }, templates: [aero] });
+      expect(screen.getByTestId("element-origin")).toHaveTextContent("github.com/org/aero");
+      expect(screen.queryByRole("textbox", { name: /origin/i })).toBeNull();
+    });
+
+    it("shows none for an element that follows no type", () => {
+      renderModal({ mode: "edit", initialValues: { name: "Wing", id: "wing", type: "explicit" }, templates: [aero] });
+      expect(screen.queryByTestId("element-origin")).toBeNull();
+    });
+
+    it("drops it once the element is unlinked from its type", async () => {
+      renderModal({
+        mode: "edit",
+        initialValues: { name: "Wing", id: "wing", type: "explicit", templateId: "t1" },
+        templates: [aero],
+        onUnlink: noop,
+      });
+      await userEvent.click(screen.getByTestId("unlink-btn"));
+      expect(screen.queryByTestId("element-origin")).toBeNull();
+    });
+  });
+
+  describe("version", () => {
+    const linked = (versions: string[], defaultVersion = "") => {
+      const t = new N2Template("t1", "SNOPT", "driver");
+      setTemplateMetadata(t, { versions, defaultVersion });
+      return t;
+    };
+    const editLinked = (template: N2Template, props: Partial<React.ComponentProps<typeof AddElementModal>> = {}, version?: string) =>
+      renderModal({
+        mode: "edit",
+        initialValues: { name: "Opt", id: "opt", type: "driver", templateId: "t1", version },
+        templates: [template],
+        ...props,
+      });
+
+    it("offers the type's versions, led by its default", () => {
+      editLinked(linked(["7.6", "7.7"], "7.6"));
+      const select = screen.getByLabelText("Version");
+      expect(select).toHaveValue("");
+      expect([...select.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["Type default (7.6)", "7.6", "7.7"]);
+    });
+
+    it("names the latest as the default when the type sets none", () => {
+      editLinked(linked(["7.6", "7.7"]));
+      expect(screen.getByRole("option", { name: "Type default (7.7)" })).toBeInTheDocument();
+    });
+
+    it("shows the version the element chose, and submits a new choice", async () => {
+      const onSubmit = vi.fn();
+      editLinked(linked(["7.6", "7.7"]), { onSubmit }, "7.6");
+      expect(screen.getByLabelText("Version")).toHaveValue("7.6");
+
+      await userEvent.selectOptions(screen.getByLabelText("Version"), "7.7");
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(onSubmit).toHaveBeenCalledWith("Opt", "opt", "driver", [], [], "t1", null, "7.7");
+    });
+
+    it("says the version is unspecified when the type lists none", () => {
+      editLinked(linked([]));
+      expect(screen.getByTestId("element-version-unspecified")).toHaveTextContent("Unspecified");
+      expect(screen.queryByTestId("element-version-select")).toBeNull();
+    });
+
+    it("has no version for an element that follows no type", () => {
+      renderModal({ mode: "edit", initialValues: { name: "Opt", id: "opt", type: "driver" } });
+      expect(screen.queryByText("Version")).toBeNull();
+    });
   });
 
   it("calls onClose on Escape key", async () => {
@@ -431,7 +544,7 @@ describe("AddElementModal", () => {
       await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
       expect(onSubmit).toHaveBeenCalledWith(
-        "Renamed", "inst", "solver", ["velocity"], ["drag"], "t1", null,
+        "Renamed", "inst", "solver", ["velocity"], ["drag"], "t1", null, "",
       );
     });
 
@@ -510,7 +623,7 @@ describe("AddElementModal", () => {
     it("shows member chips for the container's children", () => {
       renderModal({ mode: "edit", initialValues: groupValues, memberEditing });
       const chips = screen.getAllByTestId("member-chip");
-      expect(chips.map((c) => c.textContent)).toEqual(["Aerodynamics×", "Structures×"]);
+      expect(chips.map((c) => c.textContent)).toEqual(["Aerodynamics", "Structures"]);
     });
 
     it("removing a member calls onRemove with its id", async () => {
@@ -560,30 +673,26 @@ describe("AddElementModal", () => {
   });
 });
 
-describe("numberedElementId", () => {
-  it("starts at 1 even when nothing is taken", () => {
-    expect(numberedElementId("DOE", [])).toBe("doe_1");
+// Focusing a field raises the on-screen keyboard, which covers the diagram
+// the element was just picked from.
+describe("AddElementModal focus under a finger", () => {
+  const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+
+  it("does not put the caret in the name when an element is opened by a tap", async () => {
+    resetInputKind("touch");
+    renderModal({ mode: "edit", initialValues: { name: "Aero", id: "aero", type: "explicit" } });
+    await frame();
+    expect(screen.getByTestId("element-name-input")).not.toHaveFocus();
   });
 
-  it("takes the lowest free number", () => {
-    expect(numberedElementId("DOE", ["doe_1"])).toBe("doe_2");
-    expect(numberedElementId("DOE", ["doe_1", "doe_2"])).toBe("doe_3");
-    // A gap is reused rather than skipped past.
-    expect(numberedElementId("DOE", ["doe_2"])).toBe("doe_1");
+  it("still does for a new element, which has to be named", async () => {
+    resetInputKind("touch");
+    renderModal();
+    await waitFor(() => expect(screen.getByTestId("element-name-input")).toHaveFocus());
   });
 
-  it("ignores ids that only share the base", () => {
-    expect(numberedElementId("DOE", ["doe", "doe_x", "doerly_1"])).toBe("doe_1");
-  });
-
-  it("slugs the name the way the modal does", () => {
-    expect(numberedElementId("Aero Solver!", [])).toBe("aero_solver_1");
-    expect(numberedElementId("  Genetic Algorithm  ", [])).toBe("genetic_algorithm_1");
-  });
-
-  it("falls back to a usable base when the name slugs to nothing", () => {
-    // No modal opens on this path, so an empty id could not be reported.
-    expect(numberedElementId("!!!", [])).toBe("element_1");
-    expect(numberedElementId("", ["element_1"])).toBe("element_2");
+  it("still does for a pointer or a keyboard", async () => {
+    renderModal({ mode: "edit", initialValues: { name: "Aero", id: "aero", type: "explicit" } });
+    await waitFor(() => expect(screen.getByTestId("element-name-input")).toHaveFocus());
   });
 });

@@ -6,6 +6,11 @@
 
 import { getPlatform } from "../platform";
 import type {
+  AppIcon,
+  CloudProviderId,
+  CloudStore,
+  MenuState,
+  NativeMenuGroup,
   DirEntry,
   OpenDialogOptions,
   PlatformCapabilities,
@@ -15,7 +20,19 @@ import type {
 } from "../platform";
 
 export type {
+  AppIcon,
+  CloudAccount,
+  CloudDocument,
+  CloudDocumentInfo,
+  CloudErrorCode,
+  CloudProviderId,
+  CloudStore,
+  CloudWriteRequest,
   DirEntry,
+  MenuPlacement,
+  MenuState,
+  NativeMenuEntry,
+  NativeMenuGroup,
   FileFilter,
   OpenDialogOptions,
   PlatformCapabilities,
@@ -25,7 +42,7 @@ export type {
   UpdateStatus,
   UpdateTrigger,
 } from "../platform";
-export { PlatformUnsupportedError } from "../platform";
+export { CloudError, PlatformUnsupportedError } from "../platform";
 import { PlatformUnsupportedError } from "../platform";
 
 /** Everything this host can do. Prefer the named predicates below. */
@@ -43,6 +60,25 @@ export const canAutoUpdate = (): boolean => capabilities().autoUpdate;
  * `saveDialog` and `openDialog` reject.
  */
 export const hasNativeFileDialogs = (): boolean => capabilities().nativeFileDialogs;
+
+/**
+ * How far a change of app icon reaches here: the running app's Dock or taskbar
+ * icon, the installed icon, or — for "none" — nowhere, so offer no choice.
+ */
+export const appIconScope = (): PlatformCapabilities["appIcon"] => capabilities().appIcon;
+
+/** The clouds diagrams can be saved to here, in the order to offer them. */
+export const cloudProviders = (): readonly CloudProviderId[] => capabilities().cloud;
+
+/** Clouds this build lacks credentials for. Settings explains them; nothing else offers them. */
+export const unconfiguredCloudProviders = (): readonly CloudProviderId[] => capabilities().cloudUnconfigured;
+
+/** The store for one of `cloudProviders()`. Throws for any other. */
+export const cloudStore = (provider: CloudProviderId): CloudStore => {
+  const store = getPlatform().cloudStores[provider];
+  if (!store) throw new PlatformUnsupportedError(`cloud storage (${provider})`);
+  return store;
+};
 
 /** Which host this is. For diagnostics — never branch behavior on it. */
 export const platformName = (): string => getPlatform().name;
@@ -77,6 +113,10 @@ export const join = (...parts: string[]): Promise<string> => getPlatform().join(
 /** Where app data lives on this host. Prefer `appDataPath()` in `appData.ts`. */
 export const appDataDir = (): Promise<string> => getPlatform().appDataDir();
 
+// App icon operations reject where appIconScope() is "none". Guard before calling.
+export const getAppIcon = (): Promise<AppIcon> => getPlatform().getAppIcon();
+export const setAppIcon = (icon: AppIcon): Promise<AppIcon> => getPlatform().setAppIcon(icon);
+
 /** Empty string where the host cannot report one. */
 export const getAppVersion = (): Promise<string> => getPlatform().getAppVersion();
 
@@ -91,3 +131,24 @@ export const setUpdateSettings = (patch: Partial<UpdateSettings>): Promise<Updat
 export const openReleasePage = (): Promise<void> => getPlatform().openReleasePage();
 export const onUpdateState = (listener: (state: UpdateState) => void): (() => void) =>
   getPlatform().onUpdateState(listener);
+
+/** Tells the host whether to hold a close or quit for unsaved changes. */
+export const setDocumentState = (edited: boolean, name: string): void => getPlatform().setDocumentState(edited, name);
+/** See `PlatformBridge.onCloseRequested`. */
+export const onCloseRequested = (handler: (choice: "save" | "discard") => Promise<boolean>): (() => void) =>
+  getPlatform().onCloseRequested(handler);
+
+// The native menu bar, where the host draws one; inert elsewhere.
+export const setAppMenu = (menu: NativeMenuGroup[]): void => getPlatform().setAppMenu(menu);
+export const setAppMenuState = (state: MenuState): void => getPlatform().setAppMenuState(state);
+export const onAppMenuCommand = (listener: (id: string) => void): (() => void) =>
+  getPlatform().onAppMenuCommand(listener);
+
+/** Whether the menu bar's chords are the renderer's own (see `rendererMenu`). */
+export const hasRendererMenu = (): boolean => capabilities().rendererMenu;
+
+/** Whether Tab passes over buttons here, so the renderer has to move focus itself. */
+export const tabSkipsButtons = (): boolean => capabilities().tabSkipsButtons;
+
+/** A tick under the finger for a touch that changed the selection; inert without haptics. */
+export const selectionFeedback = (): void => getPlatform().selectionFeedback();

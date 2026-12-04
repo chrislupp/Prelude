@@ -3,9 +3,22 @@
 
 import { contextBridge, ipcRenderer } from "electron";
 import type { IpcRendererEvent } from "electron";
+import { parseAppIconReach } from "./appIcon";
+import type { AppIcon } from "./appIcon";
 import type { UpdateSettings, UpdateState, UpdateStatus } from "./updateTypes";
+import { CLOUD_UNCONFIGURED_ARG, parseCloudProviders } from "./cloudTypes";
+import type {
+  CloudAccount,
+  CloudDocument,
+  CloudDocumentInfo,
+  CloudProviderId,
+  CloudResult,
+  CloudWriteRequest,
+} from "./cloudTypes";
 
+export type { AppIcon, AppIconReach } from "./appIcon";
 export type { UpdateSettings, UpdateState, UpdateStatus, UpdateTrigger } from "./updateTypes";
+export type { CloudAccount, CloudDocument, CloudDocumentInfo, CloudProviderId, CloudResult, CloudWriteRequest } from "./cloudTypes";
 
 const UPDATE_STATUSES: UpdateStatus[] = [
   "idle",
@@ -76,6 +89,27 @@ const electronAPI = {
   join: (...parts: string[]): Promise<string> => ipcRenderer.invoke("path:join", ...parts),
 
   getAppVersion: (): Promise<string> => ipcRenderer.invoke("app:getVersion"),
+  /** Set by the main process at window creation; see APP_ICON_REACH_ARG. */
+  appIconReach: parseAppIconReach(process.argv),
+  getAppIcon: (): Promise<AppIcon> => ipcRenderer.invoke("appIcon:get"),
+  setAppIcon: (icon: AppIcon): Promise<AppIcon> => ipcRenderer.invoke("appIcon:set", icon),
+  /** Set by the main process at window creation; see CLOUD_PROVIDERS_ARG. */
+  cloudProviders: parseCloudProviders(process.argv),
+  cloudUnconfigured: parseCloudProviders(process.argv, CLOUD_UNCONFIGURED_ARG),
+  cloudAccount: (provider: CloudProviderId): Promise<CloudResult<CloudAccount>> =>
+    ipcRenderer.invoke("cloud:account", provider),
+  cloudSignIn: (provider: CloudProviderId): Promise<CloudResult<CloudAccount>> =>
+    ipcRenderer.invoke("cloud:signIn", provider),
+  cloudSignOut: (provider: CloudProviderId): Promise<CloudResult<void>> => ipcRenderer.invoke("cloud:signOut", provider),
+  cloudList: (provider: CloudProviderId): Promise<CloudResult<CloudDocumentInfo[]>> =>
+    ipcRenderer.invoke("cloud:list", provider),
+  cloudRead: (provider: CloudProviderId, id: string): Promise<CloudResult<CloudDocument | null>> =>
+    ipcRenderer.invoke("cloud:read", provider, id),
+  cloudWrite: (provider: CloudProviderId, request: CloudWriteRequest): Promise<CloudResult<CloudDocumentInfo>> =>
+    ipcRenderer.invoke("cloud:write", provider, request),
+  cloudRemove: (provider: CloudProviderId, id: string, changeTag?: string): Promise<CloudResult<void>> =>
+    ipcRenderer.invoke("cloud:remove", provider, id, changeTag),
+
   getUpdateState: (): Promise<UpdateState> => ipcRenderer.invoke("updates:getState"),
   checkForUpdates: (): Promise<void> => ipcRenderer.invoke("updates:check"),
   downloadUpdate: (): Promise<void> => ipcRenderer.invoke("updates:download"),
@@ -84,6 +118,17 @@ const electronAPI = {
   setUpdateSettings: (patch: Partial<UpdateSettings>): Promise<UpdateSettings> =>
     ipcRenderer.invoke("updates:setSettings", patch),
   openReleasePage: (): Promise<void> => ipcRenderer.invoke("updates:openReleasePage"),
+
+  setDocumentState: (edited: boolean, name: string): Promise<void> =>
+    ipcRenderer.invoke("document:setState", edited, name),
+  resolveClose: (proceed: boolean): Promise<void> => ipcRenderer.invoke("document:resolveClose", proceed),
+  onCloseRequested: (listener: (choice: "save" | "discard") => void): (() => void) => {
+    const handler = (_event: IpcRendererEvent, choice: unknown) => {
+      if (choice === "save" || choice === "discard") listener(choice);
+    };
+    ipcRenderer.on("document:closeRequested", handler);
+    return () => ipcRenderer.removeListener("document:closeRequested", handler);
+  },
 
   onUpdateState: (listener: (state: UpdateState) => void): (() => void) => {
     // The IpcRendererEvent carries `sender` and `ports`; forwarding it would leak

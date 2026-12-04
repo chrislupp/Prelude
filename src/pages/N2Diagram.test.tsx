@@ -3,7 +3,7 @@
 
 import { describe, it, expect, vi } from "vitest";
 import { useLayoutEffect } from "react";
-import { render, screen, act, fireEvent, within } from "@testing-library/react";
+import { render, screen, act, fireEvent, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router";
 import { N2Data, N2Element } from "mdo-n2";
@@ -12,6 +12,8 @@ import { DiagramStyleProvider } from "../context/DiagramStyleContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import { findPalette } from "../theme/palette";
 import N2Diagram from "./N2Diagram";
+import { runMenuCommand } from "../utils/appMenu";
+import { resetInputKind } from "../utils/inputKind";
 import { BUILTIN_ELEMENT_TEMPLATES } from "../utils/builtinTemplates";
 
 function renderDiagram() {
@@ -90,6 +92,58 @@ describe("N2Diagram", () => {
     expect(svg.__zoom.k).toBeGreaterThan(initialScale);
   });
 
+  // The iPadOS menu bar replays each command as its key press, so a command
+  // working here is the page's own handler working.
+  it("runs menu commands through its keyboard handling", async () => {
+    const { container } = renderDiagram();
+    const svg = container.querySelector("svg") as SVGSVGElement & {
+      __zoom: { k: number; x: number; y: number };
+    };
+    const initialScale = svg.__zoom.k;
+    act(() => {
+      runMenuCommand("zoom-in");
+    });
+    expect(svg.__zoom.k).toBeCloseTo(initialScale * 1.2);
+    act(() => {
+      runMenuCommand("mode-select");
+    });
+    // Edit mode draws the snapping "+"; nothing else marks it on the canvas.
+    expect(container.querySelector(".add-element-btn")).toBeInTheDocument();
+    act(() => {
+      runMenuCommand("problems");
+    });
+    expect(await screen.findByTestId("problems-panel")).toBeInTheDocument();
+  });
+
+  // #39: these chords were dropped by the guard that keeps ⌘C and the like
+  // from triggering single-key tool shortcuts.
+  it.each(["ctrlKey", "metaKey"] as const)("zooms in, out, and back to 100%% with %s and +, −, 0", async (modifier) => {
+    const { container } = renderDiagram();
+    const svg = container.querySelector("svg") as SVGSVGElement & {
+      __zoom: { k: number; x: number; y: number };
+    };
+    const initialScale = svg.__zoom.k;
+
+    fireEvent.keyDown(document, { key: "=", [modifier]: true });
+    expect(svg.__zoom.k).toBeCloseTo(initialScale * 1.2);
+    fireEvent.keyDown(document, { key: "-", [modifier]: true });
+    fireEvent.keyDown(document, { key: "-", [modifier]: true });
+    expect(svg.__zoom.k).toBeCloseTo(initialScale / 1.2);
+    // The same reset as the pill's 1:1: it glides there rather than jumping.
+    fireEvent.keyDown(document, { key: "0", [modifier]: true });
+    await waitFor(() => expect(svg.__zoom.k).toBeCloseTo(1), { timeout: 2000 });
+  });
+
+  it("still zooms with Shift and +", () => {
+    const { container } = renderDiagram();
+    const svg = container.querySelector("svg") as SVGSVGElement & {
+      __zoom: { k: number; x: number; y: number };
+    };
+    const initialScale = svg.__zoom.k;
+    fireEvent.keyDown(document, { key: "+", shiftKey: true });
+    expect(svg.__zoom.k).toBeCloseTo(initialScale * 1.2);
+  });
+
   it.each(["ctrlKey", "metaKey"] as const)(
     "keeps pinch-style zoom active for wheel input with %s",
     (modifier) => {
@@ -120,6 +174,51 @@ describe("N2Diagram", () => {
     expect(svg.__zoom.k).toBe(initialTransform.k);
     expect(svg.__zoom.x).toBe(initialTransform.x - deltaX);
     expect(svg.__zoom.y).toBe(initialTransform.y - deltaY);
+  });
+
+  // Deferring the write to requestAnimationFrame measured about one frame of
+  // extra lag in Electron, and the browser already paints once per frame.
+  it.each([
+    { kind: "pan", init: { deltaX: 3, deltaY: 2 } },
+    { kind: "zoom", init: { ctrlKey: true, deltaY: -40 } },
+  ])("draws the $kind from a wheel event before the event returns", ({ init }) => {
+    const { container } = renderDiagram();
+    const svg = container.querySelector("svg") as SVGSVGElement & {
+      __zoom: { toString(): string };
+    };
+    const before = svg.__zoom.toString();
+
+    fireEvent.wheel(svg, init);
+
+    expect(svg.__zoom.toString()).not.toBe(before);
+    expect(svg.querySelector("#n2")).toHaveAttribute("transform", svg.__zoom.toString());
+  });
+
+  it("updates the zoom readout once per frame, after the diagram has moved", () => {
+    const { container, unmount } = renderDiagram();
+    const svg = container.querySelector("svg") as SVGSVGElement & {
+      __zoom: { k: number; toString(): string };
+    };
+    const readout = screen.getByLabelText("Zoom percentage");
+    const before = (readout as HTMLInputElement).value;
+    let frame: FrameRequestCallback | undefined;
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frame = callback;
+      return 1;
+    });
+    try {
+      for (let i = 0; i < 5; i++) fireEvent.wheel(svg, { ctrlKey: true, deltaY: -10 });
+
+      expect(svg.querySelector("#n2")).toHaveAttribute("transform", svg.__zoom.toString());
+      expect(raf).toHaveBeenCalledTimes(1);
+      expect(readout).toHaveValue(before);
+
+      act(() => frame!(0));
+      expect(readout).toHaveValue(String(Math.round(svg.__zoom.k * 100)));
+    } finally {
+      unmount();
+      raf.mockRestore();
+    }
   });
 
   it("Cmd+, goes to the settings page, saying to come back here", () => {
@@ -187,7 +286,7 @@ describe("N2Diagram", () => {
   // The on-canvas controls are drawn in D3, out of reach of a utility class,
   // so they read the palette directly. A control left on a literal would keep
   // Prelude's teal on every theme.
-  it("draws the '+' button in the active theme's accent", async () => {
+  it("draws the '+' button in the active theme's filled accent", async () => {
     localStorage.setItem("prelude-palette", "ember");
     const { container } = renderDiagram();
     await act(async () => {
@@ -195,9 +294,24 @@ describe("N2Diagram", () => {
     });
     const ember = findPalette("ember").modes.dark;
     const circle = container.querySelector(".add-element-btn circle") as SVGCircleElement;
-    expect(circle).toHaveAttribute("fill", ember.accent[500]);
-    expect(circle).toHaveAttribute("stroke", ember.accentForeground);
+    expect(circle).toHaveAttribute("fill", ember.solid.fill);
+    expect(circle).toHaveAttribute("stroke", ember.solid.ink);
     expect(container.querySelector(".add-target-outline")).toHaveAttribute("stroke", ember.accent[500]);
+  });
+
+  // Sized in diagram units the controls shrank with the camera — about 7px at
+  // 48%, exactly when a zoomed-out diagram needs them most.
+  it("holds the on-canvas controls at their screen size as the camera zooms", async () => {
+    const { container } = renderDiagram();
+    await act(async () => {
+      await userEvent.keyboard("a");
+    });
+    const svg = container.querySelector("svg") as SVGSVGElement & { __zoom: { k: number } };
+    fireEvent.keyDown(document, { key: "-", code: "Minus", shiftKey: true });
+    const k = svg.__zoom.k;
+    expect(k).toBeLessThan(1);
+    const fixed = container.querySelector(".add-element-btn .zoom-fixed");
+    expect(fixed?.getAttribute("transform")).toBe(`scale(${1 / k})`);
   });
 
   it("'+' button does not appear in pan mode", () => {
@@ -299,7 +413,7 @@ describe("N2Diagram", () => {
       });
 
       // No modal: the type already answered everything the form would ask.
-      expect(screen.queryByTestId("add-element-backdrop")).toBeNull();
+      expect(screen.queryByTestId("element-inspector")).toBeNull();
       expect(screen.queryByTestId("add-element-menu")).toBeNull();
 
       const slug = slugOf(builtin.name);
@@ -362,7 +476,7 @@ describe("N2Diagram", () => {
         await userEvent.click(screen.getByTestId("add-custom-element"));
       });
 
-      expect(screen.getByTestId("add-element-backdrop")).toBeInTheDocument();
+      expect(screen.getByTestId("element-inspector")).toBeInTheDocument();
       expect(probe()).toBe("|");
     });
   });
@@ -560,15 +674,79 @@ describe("N2Diagram", () => {
       expect(selected(container)).toBe(1);
     });
 
-    it("a brief tap still opens the editor", async () => {
-      const container = await renderTwoElements();
-      const handle = firstHandle(container);
+    // A finger has no hover to say which element it is about to act on, so
+    // its first tap only says which; the selection bar carries the actions.
+    async function tap(handle: Element, pointerType = "touch") {
       await act(async () => {
-        handle.dispatchEvent(pointer("pointerdown", "touch"));
-        handle.dispatchEvent(pointer("pointerup", "touch"));
+        handle.dispatchEvent(pointer("pointerdown", pointerType));
+        handle.dispatchEvent(pointer("pointerup", pointerType));
         handle.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
+    }
+    const handles = (container: HTMLElement) => Array.from(container.querySelectorAll(".edit-click-handle"));
+
+    it("a brief tap selects, and puts the actions on the selection bar", async () => {
+      const container = await renderTwoElements();
+      await tap(firstHandle(container));
+      expect(selected(container)).toBe(1);
+      expect(screen.queryByTestId("element-name-input")).not.toBeInTheDocument();
+      expect(screen.getByTestId("selection-edit-btn")).toBeInTheDocument();
+      expect(screen.getByTestId("selection-delete-btn")).toBeInTheDocument();
+    });
+
+    it("a tap on the selected element opens it", async () => {
+      const container = await renderTwoElements();
+      await tap(firstHandle(container));
+      await tap(firstHandle(container));
+      expect(screen.getByTestId("element-name-input")).toHaveValue("A");
+    });
+
+    it("a tap on another element moves the selection to it", async () => {
+      const container = await renderTwoElements();
+      await tap(handles(container)[0]);
+      await tap(handles(container)[1]);
+      expect(selected(container)).toBe(1);
+      expect(screen.getByTestId("selection-chip-b")).toBeInTheDocument();
+      expect(screen.queryByTestId("selection-chip-a")).not.toBeInTheDocument();
+    });
+
+    it("once several are selected, a tap adds or removes one", async () => {
+      const container = await renderTwoElements();
+      await tap(handles(container)[1]);
+      await longPress(container);
+      expect(selected(container)).toBe(2);
+      await tap(handles(container)[1]);
+      expect(selected(container)).toBe(1);
+      expect(screen.getByTestId("selection-chip-a")).toBeInTheDocument();
+    });
+
+    it("a tap on bare canvas lets the selection go", async () => {
+      const container = await renderTwoElements();
+      await tap(firstHandle(container));
+      const svg = container.querySelector("svg") as SVGSVGElement;
+      await act(async () => {
+        svg.dispatchEvent(pointer("pointerdown", "touch"));
+        svg.dispatchEvent(pointer("pointerup", "touch"));
+      });
       expect(selected(container)).toBe(0);
+    });
+
+    it("a mouse click still opens the editor at once", async () => {
+      const container = await renderTwoElements();
+      await tap(firstHandle(container), "mouse");
+      expect(selected(container)).toBe(0);
+      expect(screen.getByTestId("element-name-input")).toHaveValue("A");
+    });
+
+    it("the bar's Edit opens the selected element, and Delete removes it", async () => {
+      const container = await renderTwoElements();
+      await tap(firstHandle(container));
+      await userEvent.click(screen.getByTestId("selection-edit-btn"));
+      expect(screen.getByTestId("element-name-input")).toHaveValue("A");
+      await userEvent.keyboard("{Escape}");
+      await userEvent.click(screen.getByTestId("selection-delete-btn"));
+      expect(handles(container)).toHaveLength(1);
+      expect(screen.queryByTestId("selection-bar")).not.toBeInTheDocument();
     });
 
     // A slow mouse click must still edit; the trackpad already has Cmd+click,
@@ -660,6 +838,147 @@ describe("N2Diagram", () => {
       });
       expect(addBtn.style.display).not.toBe("none");
     });
+
+    // After a tap WebKit sends a mousemove of its own. Revealing a button
+    // from it makes the engine call the tap a hover and withhold the click,
+    // which is how the first tap on anything used to do nothing.
+    it("does not reveal anything from the mousemove a tap leaves behind", async () => {
+      const { svg, addBtn } = await renderTwoElementDiagram();
+      resetInputKind("touch");
+      await act(async () => {
+        svg.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 50, clientY: 50 }));
+      });
+      expect(addBtn.style.display).toBe("none");
+    });
+
+    it("never arms a corner button under a finger", async () => {
+      const { svg } = await renderTwoElementDiagram();
+      const del = svg.querySelector(".delete-element-btn") as SVGGElement;
+      await act(async () => {
+        svg.dispatchEvent(pointerEvent("pointerdown", 50, 50, "touch"));
+        svg.dispatchEvent(pointerEvent("pointerup", 50, 50, "touch"));
+      });
+      expect(del.style.pointerEvents).toBe("none");
+      expect(del.style.opacity).toBe("0");
+    });
+
+    it("gives the revealed button a finger-sized target, and a pointer only the disc", async () => {
+      const { svg, addBtn } = await renderTwoElementDiagram();
+      const hit = addBtn.querySelector(".add-element-hit") as SVGCircleElement;
+      expect(hit.getAttribute("r")).toBe("22");
+      await act(async () => {
+        svg.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 50, clientY: 50 }));
+      });
+      expect(hit.getAttribute("pointer-events")).toBe("none");
+      await act(async () => {
+        svg.dispatchEvent(pointerEvent("pointerdown", 50, 50, "touch"));
+        svg.dispatchEvent(pointerEvent("pointerup", 50, 50, "touch"));
+      });
+      expect(hit.getAttribute("pointer-events")).toBe("all");
+    });
+
+    // The tap that places the "+" also lets go of the selection, which
+    // redraws the controls; the button has to survive its own tap.
+    it("keeps the button where a tap put it when that tap also cleared a selection", async () => {
+      const { svg } = await renderTwoElementDiagram();
+      const handle = svg.querySelector(".edit-click-handle") as SVGRectElement;
+      await act(async () => {
+        handle.dispatchEvent(pointerEvent("pointerdown", 50, 50, "touch"));
+        handle.dispatchEvent(pointerEvent("pointerup", 50, 50, "touch"));
+        handle.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      expect(svg.querySelectorAll(".select-highlight")).toHaveLength(1);
+      await act(async () => {
+        svg.dispatchEvent(pointerEvent("pointerdown", 50, 50, "touch"));
+        svg.dispatchEvent(pointerEvent("pointerup", 50, 50, "touch"));
+      });
+      expect(svg.querySelectorAll(".select-highlight")).toHaveLength(0);
+      expect((svg.querySelector(".add-element-btn") as SVGGElement).style.display).not.toBe("none");
+    });
+  });
+
+  // What the selection bar offers, for the hands that are on a keyboard and a
+  // trackpad: a secondary click, Enter, and the delete key.
+  describe("selection from a keyboard and a secondary click", () => {
+    async function renderTwoElements() {
+      const data = new N2Data();
+      data.disciplines.push(new N2Element("A", "a", "explicit"), new N2Element("B", "b", "explicit"));
+      const { container } = renderDiagramWithData(data);
+      await act(async () => {
+        await userEvent.keyboard("a");
+      });
+      return container;
+    }
+    const handles = (container: HTMLElement) => Array.from(container.querySelectorAll(".edit-click-handle"));
+    const cmdClick = (handle: Element) =>
+      act(async () => {
+        handle.dispatchEvent(new MouseEvent("click", { bubbles: true, metaKey: true }));
+      });
+
+    it("a secondary click selects the element and opens its menu", async () => {
+      const container = await renderTwoElements();
+      await act(async () => {
+        handles(container)[1].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 80, clientY: 80 }));
+      });
+      expect(screen.getByTestId("selection-chip-b")).toBeInTheDocument();
+      const menu = screen.getByTestId("element-context-menu");
+      expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+        expect.stringContaining("Edit"),
+        expect.stringContaining("Group"),
+        expect.stringContaining("Partition"),
+        expect.stringContaining("Delete"),
+      ]);
+      await userEvent.click(screen.getByTestId("element-menu-edit"));
+      expect(screen.queryByTestId("element-context-menu")).not.toBeInTheDocument();
+      expect(screen.getByTestId("element-name-input")).toHaveValue("B");
+    });
+
+    it("a finger's long press is not also a secondary click", async () => {
+      const container = await renderTwoElements();
+      resetInputKind("touch");
+      await act(async () => {
+        handles(container)[1].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      });
+      expect(screen.queryByTestId("element-context-menu")).not.toBeInTheDocument();
+    });
+
+    it("Enter opens the one selected element", async () => {
+      const container = await renderTwoElements();
+      await cmdClick(handles(container)[0]);
+      await act(async () => {
+        fireEvent.keyDown(document.body, { key: "Enter" });
+      });
+      expect(screen.getByTestId("element-name-input")).toHaveValue("A");
+    });
+
+    it("the delete key removes everything selected as one undo step", async () => {
+      const container = await renderTwoElements();
+      await cmdClick(handles(container)[0]);
+      await cmdClick(handles(container)[1]);
+      await act(async () => {
+        fireEvent.keyDown(document.body, { key: "Backspace" });
+      });
+      expect(handles(container)).toHaveLength(0);
+      await act(async () => {
+        fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+      });
+      expect(handles(container)).toHaveLength(2);
+    });
+
+    it("asks what to do with a group's contents before deleting it", async () => {
+      const data = new N2Data();
+      const group = new N2Element("MDA", "mda", "group");
+      group.children.push(new N2Element("Aero", "aero", "explicit"));
+      data.disciplines.push(group);
+      const { container } = renderDiagramWithData(data);
+      await act(async () => {
+        await userEvent.keyboard("a");
+      });
+      await cmdClick(handles(container)[0]);
+      await userEvent.click(screen.getByTestId("selection-delete-btn"));
+      expect(screen.getByTestId("delete-choice-popover")).toBeInTheDocument();
+      expect(handles(container)).toHaveLength(2);
+    });
   });
 
   it("keeps nodes above existing process paths so they can start another process", async () => {
@@ -688,6 +1007,33 @@ describe("N2Diagram", () => {
     });
     expect(screen.getByTestId("draft-step-0")).toHaveTextContent("A");
     expect(screen.queryByTestId("process-modal-backdrop")).not.toBeInTheDocument();
+  });
+
+  it("adds every element in a group when the group itself is clicked, never the group", async () => {
+    const data = new N2Data();
+    const opt = new N2Element("Opt", "opt", "driver");
+    const group = new N2Element("MDA", "mda", "group");
+    group.children.push(new N2Element("Aero", "aero", "explicit"), new N2Element("Struct", "struct", "explicit"));
+    data.disciplines.push(opt, group);
+
+    const { container } = renderDiagramWithData(data);
+    await act(async () => {
+      await userEvent.keyboard("x");
+    });
+    const target = (id: string) => container.querySelector(`.process-step-target[data-element-id="${id}"]`)!;
+    expect(target("mda").querySelector("title")).toHaveTextContent("Adds every element in MDA, in order");
+
+    await act(async () => {
+      target("opt").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      target("mda").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(screen.getAllByTestId(/^draft-step-\d+$/).map((s) => s.textContent)).toEqual([
+      expect.stringContaining("Opt"),
+      expect.stringContaining("Aero"),
+      expect.stringContaining("Struct"),
+    ]);
   });
 });
 
@@ -1011,6 +1357,27 @@ describe("group name tabs", () => {
     expect(container.querySelector('.group-name-tab[data-group-id="grp"]')).toHaveAttribute("data-anchor", "top-left");
   });
 
+  // The export preview shows the sheet: under a dark theme it must not show
+  // dark plates and lifted tints the exported file will never contain.
+  it("previews an export in the sheet's colors under the dark theme, and restores them after", async () => {
+    const { container } = renderDiagramWithData(makeGrouped());
+    const tab = () => container.querySelector('.group-name-tab[data-group-id="grp"] text') as SVGTextElement;
+    const darkLabel = tab().style.fill;
+    await act(async () => {
+      await userEvent.keyboard("e");
+    });
+    // On the sheet the pale boundary's label is deepened to read on white.
+    expect(tab().style.fill).not.toBe(darkLabel);
+    const overlay = container.querySelector(".export-overlay");
+    expect(overlay).toBeInTheDocument();
+    // The veil sits over the diagram so out-of-frame content is dimmed too.
+    expect(overlay?.nextElementSibling === null || overlay?.nextElementSibling?.classList.contains("export-frame")).toBe(true);
+    await act(async () => {
+      await userEvent.keyboard("{Escape}");
+    });
+    expect(tab().style.fill).toBe(darkLabel);
+  });
+
   it("keeps the dashed group styling and tab after an export round-trip", async () => {
     const { container } = renderDiagramWithData(makeGrouped());
     // Enter export mode (redraws internally) then leave it
@@ -1100,6 +1467,39 @@ describe("views panel", () => {
     expect(screen.getByTestId("views-item-1")).toHaveAttribute("aria-current");
   });
 
+  it("a view captures the collapse state it was saved in, expanded or collapsed", async () => {
+    const data = makeViewData();
+    (data as N2Data & { views?: unknown }).views = [];
+    const { container } = renderDiagramWithData(data);
+    const toggle = async () => {
+      await act(async () => {
+        container.querySelector(".collapse-toggle-btn")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+    };
+    await act(async () => {
+      await userEvent.click(screen.getByTestId("views-pill"));
+    });
+
+    // View 1 expanded, View 2 with the group collapsed
+    await act(async () => {
+      await userEvent.click(screen.getByTestId("views-add-btn"));
+    });
+    await toggle();
+    await act(async () => {
+      await userEvent.click(screen.getByTestId("views-add-btn"));
+    });
+
+    await act(async () => {
+      await userEvent.click(screen.getByTestId("views-item-0"));
+    });
+    expect(container.querySelector("rect#a")).toBeInTheDocument();
+
+    await act(async () => {
+      await userEvent.click(screen.getByTestId("views-item-1"));
+    });
+    expect(container.querySelector("rect#a")).not.toBeInTheDocument();
+  });
+
   it("pressing a digit applies the saved view's collapse state", async () => {
     const { container } = renderDiagramWithData(makeViewData());
     expect(container.querySelector("rect#a")).toBeInTheDocument();
@@ -1110,6 +1510,126 @@ describe("views panel", () => {
 
     expect(container.querySelector("rect#a")).not.toBeInTheDocument();
     expect(container.querySelector("rect#grp")).toBeInTheDocument();
+  });
+});
+
+describe("home view", () => {
+  type ZoomedSvg = SVGSVGElement & { __zoom: { k: number; x: number; y: number } };
+
+  function makeGrouped() {
+    const data = new N2Data();
+    const grp = new N2Element("Group", "grp", "group");
+    grp.children.push(new N2Element("A", "a", "explicit"), new N2Element("B", "b", "explicit"));
+    data.disciplines.push(grp, new N2Element("C", "c", "explicit"));
+    return data;
+  }
+
+  // The app loads a diagram before opening the page, so the first render
+  // centers on it; renderDiagramWithData would center on an empty canvas.
+  function OnceLoaded() {
+    const { n2Data } = useDiagram();
+    return n2Data ? <N2Diagram /> : null;
+  }
+
+  function renderOpened(data: N2Data) {
+    return render(
+      <MemoryRouter>
+        <ThemeProvider>
+          <DiagramStyleProvider>
+            <DiagramProvider>
+              <LoadDiagram data={data} />
+              <OnceLoaded />
+            </DiagramProvider>
+          </DiagramStyleProvider>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+  }
+
+  // jsdom lays nothing out, so the canvas is given a size to center within
+  function withCanvasSize() {
+    const width = vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+    const height = vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+    return () => {
+      width.mockRestore();
+      height.mockRestore();
+    };
+  }
+
+  it("expands collapsed containers and returns to the camera the diagram opened with", async () => {
+    const restore = withCanvasSize();
+    try {
+      const { container } = renderOpened(makeGrouped());
+      const svg = container.querySelector("svg") as ZoomedSvg;
+      const opened = { ...svg.__zoom };
+      expect(opened.k).toBe(1);
+      expect(opened.x).not.toBe(0);
+
+      await act(async () => {
+        container.querySelector(".collapse-toggle-btn")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      fireEvent.wheel(svg, { deltaY: -100, clientX: 200, clientY: 150 });
+      expect(container.querySelector("rect#a")).not.toBeInTheDocument();
+      expect(svg.__zoom.k).not.toBe(1);
+
+      await act(async () => {
+        await userEvent.click(screen.getByRole("button", { name: "Actual size" }));
+      });
+      expect(container.querySelector("rect#a")).toBeInTheDocument();
+
+      // The glide waits out the expansion, then runs its 700ms
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 1500));
+      });
+      expect(svg.__zoom.k).toBeCloseTo(opened.k);
+      expect(svg.__zoom.x).toBeCloseTo(opened.x);
+      expect(svg.__zoom.y).toBeCloseTo(opened.y);
+    } finally {
+      restore();
+    }
+  });
+
+  it("returns to 100% with Shift+0, as the Actual Size button does", async () => {
+    const restore = withCanvasSize();
+    try {
+      const { container } = renderOpened(makeGrouped());
+      const svg = container.querySelector("svg") as ZoomedSvg;
+      const opened = { ...svg.__zoom };
+      fireEvent.wheel(svg, { deltaY: -100, clientX: 200, clientY: 150 });
+      expect(svg.__zoom.k).not.toBe(1);
+      fireEvent.keyDown(document, { key: ")", code: "Digit0", shiftKey: true });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 1200));
+      });
+      expect(svg.__zoom.k).toBeCloseTo(opened.k);
+    } finally {
+      restore();
+    }
+  });
+
+  it("recenters at 100% when nothing is collapsed", async () => {
+    const restore = withCanvasSize();
+    try {
+      const { container } = renderOpened(makeGrouped());
+      const svg = container.querySelector("svg") as ZoomedSvg;
+      const opened = { ...svg.__zoom };
+
+      fireEvent.wheel(svg, { deltaX: 40, deltaY: 30 });
+      fireEvent.wheel(svg, { deltaY: -100, clientX: 200, clientY: 150 });
+
+      await act(async () => {
+        await userEvent.click(screen.getByRole("button", { name: "Actual size" }));
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 1200));
+      });
+      expect(svg.__zoom.k).toBeCloseTo(opened.k);
+      expect(svg.__zoom.x).toBeCloseTo(opened.x);
+      expect(svg.__zoom.y).toBeCloseTo(opened.y);
+      expect(container.querySelector("rect#a")).toBeInTheDocument();
+    } finally {
+      restore();
+    }
   });
 });
 
@@ -1259,6 +1779,33 @@ describe("modifier click as multi-select", () => {
 
   const selected = (container: HTMLElement) => container.querySelectorAll(".select-highlight").length;
 
+  // The inspector is docked beside the canvas and blocks nothing, so another
+  // element can be clicked mid-edit. It moves there freely when nothing is
+  // unsaved, and asks first when something is.
+  it("moves the inspector to another element, asking first when there are unsaved edits", async () => {
+    const container = await renderTwoElements();
+    const handles = () => container.querySelectorAll<SVGRectElement>(".edit-click-handle");
+    const click = async (i: number) => {
+      await act(async () => {
+        handles()[i].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+    };
+    const inspector = () => screen.getByTestId("element-inspector");
+
+    await click(0);
+    expect(within(inspector()).getByDisplayValue("A")).toBeInTheDocument();
+    await click(1);
+    expect(within(inspector()).getByDisplayValue("B")).toBeInTheDocument();
+    expect(screen.queryByTestId("discard-element-edits-backdrop")).toBeNull();
+
+    await userEvent.type(within(inspector()).getByDisplayValue("B"), "2");
+    await click(0);
+    expect(screen.getByTestId("discard-element-edits-backdrop")).toBeInTheDocument();
+    expect(within(inspector()).getByDisplayValue("B2")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("confirm-discard-element-edits-btn"));
+    expect(within(inspector()).getByDisplayValue("A")).toBeInTheDocument();
+  });
+
   it("selects on Cmd+click", async () => {
     const container = await renderTwoElements();
     await clickHandle(container, { metaKey: true });
@@ -1275,6 +1822,51 @@ describe("modifier click as multi-select", () => {
     const container = await renderTwoElements();
     await clickHandle(container, {});
     expect(selected(container)).toBe(0);
-    expect(screen.getByTestId("add-element-backdrop")).toBeInTheDocument();
+    expect(screen.getByTestId("element-inspector")).toBeInTheDocument();
+    // The dialog dims the canvas rather than hiding it, and the element it is
+    // editing keeps a ring so it can be found under it.
+    expect(container.querySelectorAll(".edit-highlight")).toHaveLength(1);
+  });
+});
+
+describe("the element editor", () => {
+  it("keeps the element's connections when it is saved from the canvas (#34)", async () => {
+    const data = new N2Data();
+    const a = new N2Element("A", "a", "explicit");
+    a.addOutput("x");
+    const b = new N2Element("B", "b", "explicit");
+    b.addInput("x");
+    a.addConnection("b", "x", "x");
+    data.disciplines.push(a, b);
+    function Probe() {
+      const { n2Data } = useDiagram();
+      return <output data-testid="conns">{n2Data?.findElement("a")?.conn.length ?? -1}</output>;
+    }
+    const { container } = render(
+      <MemoryRouter>
+        <ThemeProvider>
+          <DiagramStyleProvider>
+            <DiagramProvider>
+              <LoadDiagram data={data} />
+              <Probe />
+              <N2Diagram />
+            </DiagramProvider>
+          </DiagramStyleProvider>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await userEvent.keyboard("a");
+    });
+    // Handles are drawn in diagonal order, so the first is A's
+    const handle = container.querySelector(".edit-click-handle")!;
+    await act(async () => {
+      handle.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(screen.getByText("Edit Element")).toBeInTheDocument();
+    // The editor's Save, not the toolbar's
+    await userEvent.click(within(screen.getByTestId("element-inspector")).getByRole("button", { name: "Save" }));
+    expect(screen.queryByText("Edit Element")).toBeNull();
+    expect(screen.getByTestId("conns")).toHaveTextContent("1");
   });
 });

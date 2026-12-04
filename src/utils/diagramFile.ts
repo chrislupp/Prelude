@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { N2Data, N2Element } from "mdo-n2";
-import type { N2Input, N2DisciplineInput, N2ConnectionInput } from "mdo-n2";
+import type { N2Input, N2DisciplineInput, N2ConnectionInput, N2Template } from "mdo-n2";
 import {
   canExportDocuments,
   exportDocument,
@@ -17,7 +17,19 @@ import {
   openRecent,
 } from "./desktop";
 import { appDataPath } from "./appData";
+import { applyTemplateMetadata, serializeTemplate } from "./templateMetadata";
+import { UNSPECIFIED_VERSION, resolveElementVersion, setElementVersion } from "./elementVersion";
 import { decodeBookmark, isBookmark } from "../platform/preludeFiles";
+import { CLOUD_PROVIDER_LABELS } from "../../electron/cloudTypes";
+import type { CloudProviderId } from "./desktop";
+import {
+  createCloudDiagram,
+  decodeCloudPath,
+  documentIdentity,
+  isCloudPath,
+  readCloudDiagram,
+  saveCloudDiagram,
+} from "./cloudDocuments";
 
 /** A saved way of looking at the diagram: camera transform + collapse state. */
 export interface SavedView {
@@ -50,7 +62,18 @@ export interface DiagramJSON extends N2Input {
   views?: SavedView[];
 }
 
-function serializeElement(el: N2Element, connections: N2ConnectionInput[]): N2DisciplineInput {
+/**
+ * Serializes one element and its subtree, appending every connection it sources
+ * to `connections`. Exported for the group library, which saves a subtree as a
+ * diagram file of its own rather than growing a second serializer.
+ *
+ * `templates` are the types the elements link to. Every linked element writes
+ * the version it uses — its own choice, or what its type's default makes it —
+ * so a reader of the file needs none of the rules that pick it, and
+ * `versionSource` says which it is, so the editor can tell a choice from a
+ * default when the file is opened again.
+ */
+export function serializeElement(el: N2Element, connections: N2ConnectionInput[], templates: readonly N2Template[] = []): N2DisciplineInput {
   const disc: N2DisciplineInput = {
     id: el.id,
     name: el.name,
@@ -60,10 +83,16 @@ function serializeElement(el: N2Element, connections: N2ConnectionInput[]): N2Di
   if (el.collapsed) disc.collapsed = true;
   const anchor = (el as N2ElementWithTab).tabAnchor;
   if (anchor && anchor !== "top-left") (disc as unknown as Record<string, unknown>).tabAnchor = anchor;
+  if (el.templateId) {
+    const { version, source } = resolveElementVersion(el, templates.find((t) => t.id === el.templateId));
+    const extra = disc as unknown as Record<string, unknown>;
+    extra.version = version || UNSPECIFIED_VERSION;
+    extra.versionSource = source;
+  }
   if (el.inputs.length > 0) disc.inputs = [...el.inputs];
   if (el.outputs.length > 0) disc.outputs = [...el.outputs];
   if (el.children.length > 0) {
-    disc.disciplines = el.children.map((c) => serializeElement(c, connections));
+    disc.disciplines = el.children.map((c) => serializeElement(c, connections, templates));
   }
   for (const c of el.conn) {
     connections.push({
@@ -77,17 +106,11 @@ function serializeElement(el: N2Element, connections: N2ConnectionInput[]): N2Di
 export function serializeN2Data(data: N2Data): DiagramJSON {
   const connections: N2ConnectionInput[] = [];
   const json: DiagramJSON = {
-    disciplines: data.disciplines.map((el) => serializeElement(el, connections)),
+    disciplines: data.disciplines.map((el) => serializeElement(el, connections, data.templates)),
   };
   if (connections.length > 0) json.connections = connections;
   if (data.templates.length > 0) {
-    json.templates = data.templates.map((t) => ({
-      id: t.id,
-      name: t.name,
-      type: t.type,
-      ...(t.inputs.length > 0 ? { inputs: [...t.inputs] } : {}),
-      ...(t.outputs.length > 0 ? { outputs: [...t.outputs] } : {}),
-    }));
+    json.templates = data.templates.map(serializeTemplate);
   }
   if (data.processes.length > 0) {
     json.processes = data.processes.map((p) => ({ steps: [...p.steps], arrow: p.arrow }));
@@ -118,8 +141,12 @@ function isValidView(v: unknown): v is SavedView {
   );
 }
 
-/** Copies valid tabAnchor fields from input disciplines onto the converted elements. */
-function applyTabAnchors(elements: N2Element[], discs: unknown[]): void {
+/**
+ * Copies the app-level element fields from input disciplines onto the converted
+ * elements: valid tab anchors, and versions the element's type lists.
+ */
+function applyElementFields(elements: N2Element[], discs: unknown[], templates: readonly N2Template[]): void {
+  const templateById = new Map(templates.map((t) => [t.id, t]));
   const byId = new Map<string, N2Element>();
   const index = (els: N2Element[]) => {
     for (const el of els) {
@@ -131,10 +158,18 @@ function applyTabAnchors(elements: N2Element[], discs: unknown[]): void {
 
   const walk = (list: unknown[]) => {
     for (const d of list) {
-      const disc = d as { id?: unknown; tabAnchor?: unknown; disciplines?: unknown };
-      if (typeof disc?.id === "string" && GROUP_TAB_ANCHORS.includes(disc.tabAnchor as GroupTabAnchor)) {
-        const el = byId.get(disc.id);
-        if (el && (el.type === "group" || el.type === "partition")) (el as N2ElementWithTab).tabAnchor = disc.tabAnchor as GroupTabAnchor;
+      const disc = d as { id?: unknown; tabAnchor?: unknown; version?: unknown; versionSource?: unknown; disciplines?: unknown };
+      const el = typeof disc?.id === "string" ? byId.get(disc.id) : undefined;
+      if (el && GROUP_TAB_ANCHORS.includes(disc.tabAnchor as GroupTabAnchor)) {
+        if (el.type === "group" || el.type === "partition") (el as N2ElementWithTab).tabAnchor = disc.tabAnchor as GroupTabAnchor;
+      }
+      // Only a version somebody chose is restored as a choice; one the file
+      // records as the default or latest is recomputed from the type, so the
+      // element keeps following it. A hand-written version with no source is
+      // taken as a choice, which is what writing one down by hand means.
+      const chosen = disc?.versionSource === undefined || disc.versionSource === "chosen";
+      if (el && chosen && typeof disc.version === "string") {
+        setElementVersion(el, disc.version, el.templateId ? templateById.get(el.templateId) : undefined);
       }
       if (Array.isArray(disc?.disciplines)) walk(disc.disciplines);
     }
@@ -142,10 +177,12 @@ function applyTabAnchors(elements: N2Element[], discs: unknown[]): void {
   walk(discs);
 }
 
-/** Restores fields that mdo-n2's convert() doesn't handle (processes, views, tab anchors). */
+/** Restores fields that mdo-n2's convert() doesn't handle (processes, views, tab anchors, type metadata, versions). */
 export function applyExtraFields(data: N2Data, json: unknown): void {
   const obj = json as DiagramJSON;
-  if (Array.isArray(obj.disciplines)) applyTabAnchors(data.disciplines, obj.disciplines);
+  // Types first: an element's version is kept only if its type lists it.
+  applyTemplateMetadata(data.templates, obj.templates);
+  if (Array.isArray(obj.disciplines)) applyElementFields(data.disciplines, obj.disciplines, data.templates);
   if (Array.isArray(obj.processes)) {
     for (const p of obj.processes) {
       if (Array.isArray(p?.steps) && p.steps.every((s) => typeof s === "string")) {
@@ -166,38 +203,66 @@ export function applyExtraFields(data: N2Data, json: unknown): void {
 
 const JSON_FILTER = [{ name: "N2 Diagram", extensions: ["json"] }];
 
-/** Opens a save dialog (unless a path is given) and writes the diagram. Returns the saved path, or null if cancelled. */
-export async function saveDiagramFile(data: N2Data, path?: string | null): Promise<string | null> {
-  const content = JSON.stringify(serializeN2Data(data), null, 2);
+function diagramContent(data: N2Data): string {
+  return JSON.stringify(serializeN2Data(data), null, 2);
+}
+
+/** A file name for `name`, which may already end in .json. */
+function jsonFileName(name: string | undefined): string {
+  const base = name?.trim() || "diagram";
+  return base.toLowerCase().endsWith(".json") ? base : `${base}.json`;
+}
+
+/**
+ * Writes the diagram to `path`, or — without one — asks where and writes it
+ * there. `name` suggests the file name to ask with. Returns the saved path, or
+ * null if cancelled.
+ */
+export async function saveDiagramFile(data: N2Data, path?: string | null, name?: string): Promise<string | null> {
+  const content = diagramContent(data);
+
+  if (path && isCloudPath(path)) {
+    const saved = await saveCloudDiagram(path, content);
+    await addRecentFile(saved);
+    return saved;
+  }
 
   if (!hasFileStorage()) {
     const blob = new Blob([content], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = path?.split("/").pop() ?? "diagram.json";
+    a.download = path?.split("/").pop() ?? jsonFileName(name);
     a.click();
     URL.revokeObjectURL(url);
-    return path ?? "diagram.json";
+    return path ?? a.download;
   }
 
   let target = path ?? null;
   if (!target) {
+    const fileName = jsonFileName(name);
     // Hosts that export cannot be asked for a location before the file exists,
     // so they take the contents and hand back where it landed.
     if (canExportDocuments()) {
-      const exported = await exportDocument("diagram.json", content);
+      const exported = await exportDocument(fileName, content);
       if (!exported) return null;
       await addRecentFile(exported);
       return exported;
     }
-    target = await saveDialog({ filters: JSON_FILTER, defaultPath: "diagram.json" });
+    target = await saveDialog({ filters: JSON_FILTER, defaultPath: fileName });
     if (!target) return null;
     if (!target.endsWith(".json")) target += ".json";
   }
   await writeTextFile(target, content);
   await addRecentFile(target);
   return target;
+}
+
+/** Saves the diagram as a new document in a cloud. Returns its path. */
+export async function saveDiagramToCloud(data: N2Data, provider: CloudProviderId, name: string): Promise<string> {
+  const saved = await createCloudDiagram(provider, name, diagramContent(data));
+  await addRecentFile(saved);
+  return saved;
 }
 
 /** Opens a file dialog and reads the chosen diagram. Returns null if cancelled. */
@@ -215,7 +280,7 @@ export async function openDiagramDialog(): Promise<{ path: string; content: stri
  * it (see `removeRecentFile`).
  */
 export async function readDiagramFile(path: string): Promise<{ path: string; content: string } | null> {
-  const result = await openRecent(path);
+  const result = await peekDiagramFile(path);
   if (!result) return null;
   await addRecentFile(result.path);
   return result;
@@ -228,11 +293,13 @@ export async function readDiagramFile(path: string): Promise<{ path: string; con
  * its own reverse every time the home screen appeared.
  */
 export async function peekDiagramFile(path: string): Promise<{ path: string; content: string } | null> {
-  return openRecent(path);
+  return isCloudPath(path) ? readCloudDiagram(path) : openRecent(path);
 }
 
 /** What to show for a stored identifier: bookmarks carry their own name. */
 export function diagramFileLabel(path: string): { name: string; location: string } {
+  const cloud = decodeCloudPath(path);
+  if (cloud) return { name: cloud.name, location: CLOUD_PROVIDER_LABELS[cloud.provider] };
   if (isBookmark(path)) return { name: decodeBookmark(path).name, location: "" };
   const name = path.split("/").pop() ?? path;
   return { name, location: path.slice(0, Math.max(0, path.length - name.length - 1)) };
@@ -262,7 +329,10 @@ export async function addRecentFile(path: string): Promise<void> {
     const dir = await appDataPath();
     if (!(await exists(dir))) await mkdir(dir, true);
     const current = await loadRecentFiles();
-    const updated = [path, ...current.filter((p) => p !== path)].slice(0, MAX_RECENT);
+    // By identity: a cloud document renamed elsewhere comes back under a new
+    // path, and should replace its old entry rather than sit beside it.
+    const identity = documentIdentity(path);
+    const updated = [path, ...current.filter((p) => documentIdentity(p) !== identity)].slice(0, MAX_RECENT);
     await writeTextFile(await join(dir, "recent.json"), JSON.stringify(updated, null, 2));
   } catch (e) {
     console.warn("Failed to update recent files:", e);

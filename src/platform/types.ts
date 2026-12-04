@@ -1,9 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import type { AppIcon } from "../../electron/appIcon";
 import type { UpdateSettings, UpdateState } from "../../electron/updateTypes";
+import type {
+  CloudAccount,
+  CloudDocument,
+  CloudDocumentInfo,
+  CloudErrorCode,
+  CloudProviderId,
+  CloudWriteRequest,
+} from "../../electron/cloudTypes";
 
+export type { AppIcon } from "../../electron/appIcon";
 export type { UpdateSettings, UpdateState, UpdateStatus, UpdateTrigger } from "../../electron/updateTypes";
+export type {
+  CloudAccount,
+  CloudDocument,
+  CloudDocumentInfo,
+  CloudErrorCode,
+  CloudProviderId,
+  CloudWriteRequest,
+} from "../../electron/cloudTypes";
 
 export interface FileFilter {
   name: string;
@@ -42,6 +60,76 @@ export interface PlatformCapabilities {
   nativeFileDialogs: boolean;
   /** In-app update checking, download, and install. */
   autoUpdate: boolean;
+  /**
+   * How far switching between the light and dark app icon reaches.
+   *
+   * - `"installed"` — the icon the system shows everywhere, kept after the app
+   *   quits: an alternate icon on iPadOS, and on macOS a custom icon on the
+   *   installed bundle, set beside its signed contents the way Finder's Get
+   *   Info sets one.
+   * - `"running"` — only the Dock or taskbar icon while the app is open:
+   *   Windows, Linux, dev, and a macOS bundle this user can't write to.
+   * - `"none"` — there is no choice to offer.
+   */
+  appIcon: "none" | "running" | "installed";
+  /**
+   * The clouds diagrams can be saved to and opened from here. Each has a
+   * matching entry in `PlatformBridge.cloudStores`.
+   */
+  cloud: readonly CloudProviderId[];
+  /**
+   * Clouds this host could reach, but this build was made without the
+   * credentials for. Never offered for saving; listed in Settings so their
+   * absence is explained rather than silent.
+   */
+  cloudUnconfigured: readonly CloudProviderId[];
+  /**
+   * The host draws its menu bar from the renderer's description
+   * (`src/utils/appMenu.ts`), so the chords in that menu are the ones that
+   * work and the ones a tooltip should name. False where the host has a menu
+   * of its own with chords of its own — Electron's View menu zooms the whole
+   * window on ⌘+ and ⌘−, so the canvas there is zoomed with Shift instead.
+   */
+  rendererMenu: boolean;
+  /**
+   * The Tab key stops only at text fields, passing over buttons and links.
+   * True on iPadOS, where WebKit keeps that for ⌥Tab and offers no setting to
+   * change it; the renderer then moves focus itself
+   * (`src/utils/tabFocus.ts`).
+   */
+  tabSkipsButtons: boolean;
+}
+
+/** Where in a native menu bar a group of commands goes. */
+export type MenuPlacement = "app" | "file" | "view" | "help" | "mode" | "arrange";
+
+/** One entry of a native menu, as the renderer describes it; see `src/utils/appMenu.ts`. */
+export interface NativeMenuEntry {
+  id: string;
+  title: string;
+  /** The key equivalent, if any. */
+  input?: string;
+  modifiers?: ("command" | "shift" | "alternate")[];
+  /** Opened by the host itself rather than sent back as a command. */
+  url?: string;
+}
+
+export interface NativeMenuGroup {
+  placement: MenuPlacement;
+  /** The title of a menu this adds to the bar; ignored for the system's own menus. */
+  title?: string;
+  /** Each section is drawn between separators. */
+  sections: NativeMenuEntry[][];
+}
+
+export interface MenuState {
+  enabled: string[];
+  checked: string[];
+  /**
+   * A text field has focus. Single-key commands stand aside then, so the key
+   * types into the field rather than running a command.
+   */
+  editingText: boolean;
 }
 
 /**
@@ -53,6 +141,48 @@ export class PlatformUnsupportedError extends Error {
     super(`${operation} is unavailable on this platform`);
     this.name = "PlatformUnsupportedError";
   }
+}
+
+/**
+ * A cloud operation that failed, with a code the UI can act on — offering
+ * sign-in for `signedOut`, for instance, rather than only showing the message.
+ */
+export class CloudError extends Error {
+  constructor(
+    readonly code: CloudErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "CloudError";
+  }
+}
+
+/**
+ * Diagrams kept in one cloud provider. Every operation rejects with a
+ * `CloudError`.
+ */
+export interface CloudStore {
+  /** What to call it in the UI. */
+  readonly label: string;
+  /**
+   * Who owns the account. `"app"` — Prelude signs in itself, and `signIn`
+   * asks the user. `"system"` — the device's own account is used, so
+   * `signIn` can only report it and signing out happens in Settings.
+   */
+  readonly accountManagement: "app" | "system";
+  account(): Promise<CloudAccount>;
+  signIn(): Promise<CloudAccount>;
+  signOut(): Promise<void>;
+  /** Newest first. */
+  list(): Promise<CloudDocumentInfo[]>;
+  /** Null when the document no longer exists. */
+  read(id: string): Promise<CloudDocument | null>;
+  write(request: CloudWriteRequest): Promise<CloudDocumentInfo>;
+  /**
+   * Deletes a document. With `changeTag`, one changed elsewhere since that
+   * version is refused with `conflict`. One already gone counts as deleted.
+   */
+  remove(id: string, changeTag?: string): Promise<void>;
 }
 
 export interface PlatformBridge {
@@ -93,6 +223,14 @@ export interface PlatformBridge {
    */
   appDataDir(): Promise<string>;
 
+  /** One entry per provider in `capabilities.cloud`. */
+  readonly cloudStores: Partial<Record<CloudProviderId, CloudStore>>;
+
+  // App icon — rejects where capabilities.appIcon is "none". The host keeps
+  // the choice, since it may need it before any renderer exists.
+  getAppIcon(): Promise<AppIcon>;
+  setAppIcon(icon: AppIcon): Promise<AppIcon>;
+
   // Updates — inert rather than throwing when capabilities.autoUpdate is false,
   // so the UI can render a real state without special-casing the call.
   getUpdateState(): Promise<UpdateState>;
@@ -103,4 +241,29 @@ export interface PlatformBridge {
   setUpdateSettings(patch: Partial<UpdateSettings>): Promise<UpdateSettings>;
   openReleasePage(): Promise<void>;
   onUpdateState(listener: (state: UpdateState) => void): () => void;
+
+  // Unsaved changes. Where the host can close the app — a window's close
+  // button, quitting, a browser tab — it holds the close while `edited` is
+  // true; a host that is only ever suspended ignores both.
+  setDocumentState(edited: boolean, name: string): void;
+  /**
+   * The user chose Save or Don't Save at the host's own prompt. The handler
+   * resolves true once the window may close: saved, or discarded. False keeps
+   * it open — a save that was cancelled or failed. Returns an unsubscribe.
+   */
+  onCloseRequested(handler: (choice: "save" | "discard") => Promise<boolean>): () => void;
+
+  // Native menu bar, on a host that draws one from the renderer's description.
+  // Elsewhere these do nothing: Electron's menu is built in the main process.
+  setAppMenu(menu: NativeMenuGroup[]): void;
+  setAppMenuState(state: MenuState): void;
+  /** A command chosen from the menu or by its key equivalent. Returns an unsubscribe. */
+  onAppMenuCommand(listener: (id: string) => void): () => void;
+
+  /**
+   * A short tick under the finger when a touch changes what is selected. Does
+   * nothing on a host with no haptics, and never throws: it is feedback, and
+   * nothing waits on it.
+   */
+  selectionFeedback(): void;
 }

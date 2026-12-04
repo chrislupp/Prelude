@@ -150,6 +150,11 @@ export function DiagramStyleProvider({ children }: { children: ReactNode }) {
   return <DiagramStyleContext.Provider value={value}>{children}</DiagramStyleContext.Provider>;
 }
 
+/** The style in force, or null outside a provider — for leaf components that only read a color. */
+export function useOptionalDiagramStyle(): DiagramStyleContextValue | null {
+  return useContext(DiagramStyleContext);
+}
+
 export function useDiagramStyle(): DiagramStyleContextValue {
   const ctx = useContext(DiagramStyleContext);
   if (!ctx) throw new Error("useDiagramStyle must be used within a DiagramStyleProvider");

@@ -1,0 +1,1195 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T02:59:31.945Z",
+  "title": "Design System: Prelude",
+  "extensions": {
+    "colorMeta": {
+      "chrome-950": {
+        "role": "neutral",
+        "displayName": "Ink Page",
+        "canonical": "#09111c",
+        "tonalRamp": [
+          "#09111c",
+          "#0e1826",
+          "#152234",
+          "#1e2e45",
+          "#2b3e59",
+          "#5d7090",
+          "#96a5ba",
+          "#e9eef5"
+        ]
+      },
+      "chrome-900": {
+        "role": "neutral",
+        "displayName": "Ink Plate",
+        "canonical": "#0e1826",
+        "tonalRamp": [
+          "#09111c",
+          "#0e1826",
+          "#152234",
+          "#1e2e45",
+          "#2b3e59",
+          "#5d7090",
+          "#96a5ba",
+          "#e9eef5"
+        ]
+      },
+      "chrome-800": {
+        "role": "neutral",
+        "displayName": "Ink Raised",
+        "canonical": "#152234",
+        "tonalRamp": [
+          "#09111c",
+          "#0e1826",
+          "#152234",
+          "#1e2e45",
+          "#2b3e59",
+          "#5d7090",
+          "#96a5ba",
+          "#e9eef5"
+        ]
+      },
+      "chrome-700": {
+        "role": "neutral",
+        "displayName": "Ink Hairline",
+        "canonical": "#1e2e45",
+        "tonalRamp": [
+          "#09111c",
+          "#0e1826",
+          "#152234",
+          "#1e2e45",
+          "#2b3e59",
+          "#5d7090",
+          "#96a5ba",
+          "#e9eef5"
+        ]
+      },
+      "chrome-600": {
+        "role": "neutral",
+        "displayName": "Ink Quiet Mark",
+        "canonical": "#2b3e59",
+        "tonalRamp": [
+          "#09111c",
+          "#0e1826",
+          "#152234",
+          "#1e2e45",
+          "#2b3e59",
+          "#5d7090",
+          "#96a5ba",
+          "#e9eef5"
+        ]
+      },
+      "chrome-500": {
+        "role": "neutral",
+        "displayName": "Ink Field Border",
+        "canonical": "#5d7090",
+        "tonalRamp": [
+          "#09111c",
+          "#0e1826",
+          "#152234",
+          "#1e2e45",
+          "#2b3e59",
+          "#5d7090",
+          "#96a5ba",
+          "#e9eef5"
+        ]
+      },
+      "chrome-400": {
+        "role": "neutral",
+        "displayName": "Ink Muted Text",
+        "canonical": "#7c8da6",
+        "tonalRamp": [
+          "#09111c",
+          "#0e1826",
+          "#152234",
+          "#1e2e45",
+          "#2b3e59",
+          "#5d7090",
+          "#96a5ba",
+          "#e9eef5"
+        ]
+      },
+      "chrome-300": {
+        "role": "neutral",
+        "displayName": "Ink Secondary Text",
+        "canonical": "#96a5ba",
+        "tonalRamp": [
+          "#09111c",
+          "#0e1826",
+          "#152234",
+          "#1e2e45",
+          "#2b3e59",
+          "#5d7090",
+          "#96a5ba",
+          "#e9eef5"
+        ]
+      },
+      "chrome-200": {
+        "role": "neutral",
+        "displayName": "Ink Strong Text",
+        "canonical": "#c5cfdc",
+        "tonalRamp": [
+          "#09111c",
+          "#0e1826",
+          "#152234",
+          "#1e2e45",
+          "#2b3e59",
+          "#5d7090",
+          "#96a5ba",
+          "#e9eef5"
+        ]
+      },
+      "chrome-100": {
+        "role": "neutral",
+        "displayName": "Ink Primary Text",
+        "canonical": "#e9eef5",
+        "tonalRamp": [
+          "#09111c",
+          "#0e1826",
+          "#152234",
+          "#1e2e45",
+          "#2b3e59",
+          "#5d7090",
+          "#96a5ba",
+          "#e9eef5"
+        ]
+      },
+      "light-chrome-950": {
+        "role": "neutral",
+        "displayName": "Paper Page",
+        "canonical": "#f2f4f8",
+        "tonalRamp": [
+          "#0b1626",
+          "#253349",
+          "#42506a",
+          "#586780",
+          "#74839a",
+          "#b4bfce",
+          "#d5dbe5",
+          "#f2f4f8"
+        ]
+      },
+      "light-chrome-900": {
+        "role": "neutral",
+        "displayName": "Paper Plate",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b1626",
+          "#253349",
+          "#42506a",
+          "#586780",
+          "#74839a",
+          "#b4bfce",
+          "#d5dbe5",
+          "#f2f4f8"
+        ]
+      },
+      "light-chrome-800": {
+        "role": "neutral",
+        "displayName": "Paper Raised",
+        "canonical": "#e8ecf2",
+        "tonalRamp": [
+          "#0b1626",
+          "#253349",
+          "#42506a",
+          "#586780",
+          "#74839a",
+          "#b4bfce",
+          "#d5dbe5",
+          "#f2f4f8"
+        ]
+      },
+      "light-chrome-700": {
+        "role": "neutral",
+        "displayName": "Paper Hairline",
+        "canonical": "#d5dbe5",
+        "tonalRamp": [
+          "#0b1626",
+          "#253349",
+          "#42506a",
+          "#586780",
+          "#74839a",
+          "#b4bfce",
+          "#d5dbe5",
+          "#f2f4f8"
+        ]
+      },
+      "light-chrome-600": {
+        "role": "neutral",
+        "displayName": "Paper Quiet Mark",
+        "canonical": "#b4bfce",
+        "tonalRamp": [
+          "#0b1626",
+          "#253349",
+          "#42506a",
+          "#586780",
+          "#74839a",
+          "#b4bfce",
+          "#d5dbe5",
+          "#f2f4f8"
+        ]
+      },
+      "light-chrome-500": {
+        "role": "neutral",
+        "displayName": "Paper Field Border",
+        "canonical": "#74839a",
+        "tonalRamp": [
+          "#0b1626",
+          "#253349",
+          "#42506a",
+          "#586780",
+          "#74839a",
+          "#b4bfce",
+          "#d5dbe5",
+          "#f2f4f8"
+        ]
+      },
+      "light-chrome-400": {
+        "role": "neutral",
+        "displayName": "Paper Muted Text",
+        "canonical": "#586780",
+        "tonalRamp": [
+          "#0b1626",
+          "#253349",
+          "#42506a",
+          "#586780",
+          "#74839a",
+          "#b4bfce",
+          "#d5dbe5",
+          "#f2f4f8"
+        ]
+      },
+      "light-chrome-300": {
+        "role": "neutral",
+        "displayName": "Paper Secondary Text",
+        "canonical": "#42506a",
+        "tonalRamp": [
+          "#0b1626",
+          "#253349",
+          "#42506a",
+          "#586780",
+          "#74839a",
+          "#b4bfce",
+          "#d5dbe5",
+          "#f2f4f8"
+        ]
+      },
+      "light-chrome-200": {
+        "role": "neutral",
+        "displayName": "Paper Strong Text",
+        "canonical": "#253349",
+        "tonalRamp": [
+          "#0b1626",
+          "#253349",
+          "#42506a",
+          "#586780",
+          "#74839a",
+          "#b4bfce",
+          "#d5dbe5",
+          "#f2f4f8"
+        ]
+      },
+      "light-chrome-100": {
+        "role": "neutral",
+        "displayName": "Paper Primary Text",
+        "canonical": "#0b1626",
+        "tonalRamp": [
+          "#0b1626",
+          "#253349",
+          "#42506a",
+          "#586780",
+          "#74839a",
+          "#b4bfce",
+          "#d5dbe5",
+          "#f2f4f8"
+        ]
+      },
+      "accent-600": {
+        "role": "primary",
+        "displayName": "Ocean Blue, Deep",
+        "canonical": "#5d99c4",
+        "tonalRamp": [
+          "#000d1b",
+          "#002942",
+          "#004a71",
+          "#1f6c9d",
+          "#4791c3",
+          "#6db6eb",
+          "#a5d8ff",
+          "#e1f1fe"
+        ]
+      },
+      "accent-500": {
+        "role": "primary",
+        "displayName": "Ocean Blue",
+        "canonical": "#70b9ee",
+        "tonalRamp": [
+          "#000d1b",
+          "#002942",
+          "#004a71",
+          "#1f6c9d",
+          "#4791c3",
+          "#6db6eb",
+          "#a5d8ff",
+          "#e1f1fe"
+        ]
+      },
+      "accent-400": {
+        "role": "primary",
+        "displayName": "Ocean Blue, Text",
+        "canonical": "#81c9fd",
+        "tonalRamp": [
+          "#000d1b",
+          "#002942",
+          "#004a71",
+          "#1f6c9d",
+          "#4791c3",
+          "#6db6eb",
+          "#a5d8ff",
+          "#e1f1fe"
+        ]
+      },
+      "accent-300": {
+        "role": "primary",
+        "displayName": "Ocean Blue, Text on Tint",
+        "canonical": "#a5dbff",
+        "tonalRamp": [
+          "#000d1b",
+          "#002942",
+          "#004a71",
+          "#1f6c9d",
+          "#4791c3",
+          "#6db6eb",
+          "#a5d8ff",
+          "#e1f1fe"
+        ]
+      },
+      "accent-solid": {
+        "role": "primary",
+        "displayName": "Solid Key",
+        "canonical": "#70b9ee",
+        "tonalRamp": [
+          "#000d1b",
+          "#002942",
+          "#004a71",
+          "#1f6c9d",
+          "#4791c3",
+          "#6db6eb",
+          "#a5d8ff",
+          "#e1f1fe"
+        ]
+      },
+      "accent-solid-hover": {
+        "role": "primary",
+        "displayName": "Solid Key, Hover",
+        "canonical": "#83ccff",
+        "tonalRamp": [
+          "#000d1b",
+          "#002942",
+          "#004a71",
+          "#1f6c9d",
+          "#4791c3",
+          "#6db6eb",
+          "#a5d8ff",
+          "#e1f1fe"
+        ]
+      },
+      "accent-ink": {
+        "role": "primary",
+        "displayName": "Key Ink",
+        "canonical": "#09111c",
+        "tonalRamp": [
+          "#000d1b",
+          "#002942",
+          "#004a71",
+          "#1f6c9d",
+          "#4791c3",
+          "#6db6eb",
+          "#a5d8ff",
+          "#e1f1fe"
+        ]
+      },
+      "light-accent-600": {
+        "role": "primary",
+        "displayName": "Ocean Blue, Deep (light)",
+        "canonical": "#155586",
+        "tonalRamp": [
+          "#000c1d",
+          "#002847",
+          "#094875",
+          "#1c6aa7",
+          "#458fce",
+          "#6bb4f6",
+          "#add6fd",
+          "#e2f1ff"
+        ]
+      },
+      "light-accent-500": {
+        "role": "primary",
+        "displayName": "Ocean Blue (light)",
+        "canonical": "#2672af",
+        "tonalRamp": [
+          "#000c1d",
+          "#002847",
+          "#094875",
+          "#1c6aa7",
+          "#458fce",
+          "#6bb4f6",
+          "#add6fd",
+          "#e2f1ff"
+        ]
+      },
+      "light-accent-400": {
+        "role": "primary",
+        "displayName": "Ocean Blue, Text (light)",
+        "canonical": "#17649f",
+        "tonalRamp": [
+          "#000c1d",
+          "#002847",
+          "#094875",
+          "#1c6aa7",
+          "#458fce",
+          "#6bb4f6",
+          "#add6fd",
+          "#e2f1ff"
+        ]
+      },
+      "light-accent-300": {
+        "role": "primary",
+        "displayName": "Ocean Blue, Text on Tint (light)",
+        "canonical": "#1e537f",
+        "tonalRamp": [
+          "#000c1d",
+          "#002847",
+          "#094875",
+          "#1c6aa7",
+          "#458fce",
+          "#6bb4f6",
+          "#add6fd",
+          "#e2f1ff"
+        ]
+      },
+      "light-accent-solid": {
+        "role": "primary",
+        "displayName": "Solid Key (light)",
+        "canonical": "#2672af",
+        "tonalRamp": [
+          "#000c1d",
+          "#002847",
+          "#094875",
+          "#1c6aa7",
+          "#458fce",
+          "#6bb4f6",
+          "#add6fd",
+          "#e2f1ff"
+        ]
+      },
+      "light-accent-solid-hover": {
+        "role": "primary",
+        "displayName": "Solid Key, Hover (light)",
+        "canonical": "#0c609c",
+        "tonalRamp": [
+          "#000c1d",
+          "#002847",
+          "#094875",
+          "#1c6aa7",
+          "#458fce",
+          "#6bb4f6",
+          "#add6fd",
+          "#e2f1ff"
+        ]
+      },
+      "light-accent-ink": {
+        "role": "primary",
+        "displayName": "Key Ink (light)",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#000c1d",
+          "#002847",
+          "#094875",
+          "#1c6aa7",
+          "#458fce",
+          "#6bb4f6",
+          "#add6fd",
+          "#e2f1ff"
+        ]
+      },
+      "error-500": {
+        "role": "tertiary",
+        "displayName": "Error Red 500",
+        "canonical": "#ef4444",
+        "tonalRamp": [
+          "#200000",
+          "#500002",
+          "#830d0f",
+          "#be1218",
+          "#ef3d38",
+          "#ff8579",
+          "#ffbfb6",
+          "#ffe9e6"
+        ]
+      },
+      "error-400": {
+        "role": "tertiary",
+        "displayName": "Error Red 400",
+        "canonical": "#f87171",
+        "tonalRamp": [
+          "#200000",
+          "#500002",
+          "#830d0f",
+          "#be1218",
+          "#ef3d38",
+          "#ff8579",
+          "#ffbfb6",
+          "#ffe9e6"
+        ]
+      },
+      "error-300": {
+        "role": "tertiary",
+        "displayName": "Error Red 300",
+        "canonical": "#fca5a5",
+        "tonalRamp": [
+          "#200000",
+          "#500002",
+          "#830d0f",
+          "#be1218",
+          "#ef3d38",
+          "#ff8579",
+          "#ffbfb6",
+          "#ffe9e6"
+        ]
+      },
+      "warning-500": {
+        "role": "tertiary",
+        "displayName": "Warning Amber 500",
+        "canonical": "#f59e0b",
+        "tonalRamp": [
+          "#150800",
+          "#382000",
+          "#603c08",
+          "#8c590b",
+          "#bb7910",
+          "#ea9a23",
+          "#fcc586",
+          "#ffebd5"
+        ]
+      },
+      "warning-400": {
+        "role": "tertiary",
+        "displayName": "Warning Amber 400",
+        "canonical": "#fbbf24",
+        "tonalRamp": [
+          "#150800",
+          "#382000",
+          "#603c08",
+          "#8c590b",
+          "#bb7910",
+          "#ea9a23",
+          "#fcc586",
+          "#ffebd5"
+        ]
+      },
+      "warning-300": {
+        "role": "tertiary",
+        "displayName": "Warning Amber 300",
+        "canonical": "#fcd34d",
+        "tonalRamp": [
+          "#150800",
+          "#382000",
+          "#603c08",
+          "#8c590b",
+          "#bb7910",
+          "#ea9a23",
+          "#fcc586",
+          "#ffebd5"
+        ]
+      },
+      "light-error-500": {
+        "role": "tertiary",
+        "displayName": "Error Red 500 (light)",
+        "canonical": "#dc2626",
+        "tonalRamp": [
+          "#200000",
+          "#500002",
+          "#830d0f",
+          "#be1218",
+          "#ef3d38",
+          "#ff8579",
+          "#ffbfb6",
+          "#ffe9e6"
+        ]
+      },
+      "light-error-400": {
+        "role": "tertiary",
+        "displayName": "Error Red 400 (light)",
+        "canonical": "#dc2626",
+        "tonalRamp": [
+          "#200000",
+          "#500002",
+          "#830d0f",
+          "#be1218",
+          "#ef3d38",
+          "#ff8579",
+          "#ffbfb6",
+          "#ffe9e6"
+        ]
+      },
+      "light-error-300": {
+        "role": "tertiary",
+        "displayName": "Error Red 300 (light)",
+        "canonical": "#b91c1c",
+        "tonalRamp": [
+          "#200000",
+          "#500002",
+          "#830d0f",
+          "#be1218",
+          "#ef3d38",
+          "#ff8579",
+          "#ffbfb6",
+          "#ffe9e6"
+        ]
+      },
+      "light-warning-500": {
+        "role": "tertiary",
+        "displayName": "Warning Amber 500 (light)",
+        "canonical": "#d97706",
+        "tonalRamp": [
+          "#150800",
+          "#382000",
+          "#603c08",
+          "#8c590b",
+          "#bb7910",
+          "#ea9a23",
+          "#fcc586",
+          "#ffebd5"
+        ]
+      },
+      "light-warning-400": {
+        "role": "tertiary",
+        "displayName": "Warning Amber 400 (light)",
+        "canonical": "#b45309",
+        "tonalRamp": [
+          "#150800",
+          "#382000",
+          "#603c08",
+          "#8c590b",
+          "#bb7910",
+          "#ea9a23",
+          "#fcc586",
+          "#ffebd5"
+        ]
+      },
+      "light-warning-300": {
+        "role": "tertiary",
+        "displayName": "Warning Amber 300 (light)",
+        "canonical": "#92400e",
+        "tonalRamp": [
+          "#150800",
+          "#382000",
+          "#603c08",
+          "#8c590b",
+          "#bb7910",
+          "#ea9a23",
+          "#fcc586",
+          "#ffebd5"
+        ]
+      },
+      "error-solid": {
+        "role": "tertiary",
+        "displayName": "Error Red solid",
+        "canonical": "#dc2626",
+        "tonalRamp": [
+          "#200000",
+          "#500002",
+          "#830d0f",
+          "#be1218",
+          "#ef3d38",
+          "#ff8579",
+          "#ffbfb6",
+          "#ffe9e6"
+        ]
+      },
+      "error-solid-hover": {
+        "role": "tertiary",
+        "displayName": "Error Red solid-hover",
+        "canonical": "#b91c1c",
+        "tonalRamp": [
+          "#200000",
+          "#500002",
+          "#830d0f",
+          "#be1218",
+          "#ef3d38",
+          "#ff8579",
+          "#ffbfb6",
+          "#ffe9e6"
+        ]
+      },
+      "notation-explicit": {
+        "role": "secondary",
+        "displayName": "Notation: Explicit Navy",
+        "canonical": "#00274c",
+        "tonalRamp": [
+          "#020c1a",
+          "#102840",
+          "#24476c",
+          "#426993",
+          "#658cb9",
+          "#89b2e0",
+          "#b2d5fc",
+          "#e3f0fe"
+        ]
+      },
+      "notation-implicit": {
+        "role": "secondary",
+        "displayName": "Notation: Implicit Blue",
+        "canonical": "#2f65a7",
+        "tonalRamp": [
+          "#000a21",
+          "#03264d",
+          "#12457f",
+          "#3167a9",
+          "#548bd0",
+          "#78b1f9",
+          "#b3d4ff",
+          "#e5f0fe"
+        ]
+      },
+      "notation-driver": {
+        "role": "secondary",
+        "displayName": "Notation: Driver Purple",
+        "canonical": "#702082",
+        "tonalRamp": [
+          "#17001e",
+          "#3d0948",
+          "#661d77",
+          "#8d3fa0",
+          "#b363c7",
+          "#db89ef",
+          "#f1baff",
+          "#fae7fe"
+        ]
+      },
+      "notation-solver": {
+        "role": "secondary",
+        "displayName": "Notation: Solver Periwinkle",
+        "canonical": "#575294",
+        "tonalRamp": [
+          "#0a071e",
+          "#242048",
+          "#413b76",
+          "#615c9f",
+          "#8380c6",
+          "#a7a5ee",
+          "#cccbfe",
+          "#ecedff"
+        ]
+      },
+      "notation-datablock": {
+        "role": "secondary",
+        "displayName": "Notation: Data Block Rust",
+        "canonical": "#9a3324",
+        "tonalRamp": [
+          "#1f0000",
+          "#4b0a03",
+          "#7c1e11",
+          "#a73f30",
+          "#d06452",
+          "#fa8a76",
+          "#ffbfb3",
+          "#ffe9e5"
+        ]
+      },
+      "notation-partition": {
+        "role": "secondary",
+        "displayName": "Notation: Partition Teal",
+        "canonical": "#00b2a9",
+        "tonalRamp": [
+          "#000f0e",
+          "#012d2b",
+          "#02504c",
+          "#15756f",
+          "#1e9d95",
+          "#33c6bc",
+          "#7de6dd",
+          "#b6fff8"
+        ]
+      },
+      "notation-group-boundary": {
+        "role": "secondary",
+        "displayName": "Notation: Group Boundary Blue",
+        "canonical": "#a9c7e8",
+        "tonalRamp": [
+          "#040c16",
+          "#172839",
+          "#2f4761",
+          "#4e6986",
+          "#708cab",
+          "#94b1d1",
+          "#bbd4f0",
+          "#e3f0ff"
+        ]
+      },
+      "notation-data-band": {
+        "role": "secondary",
+        "displayName": "Notation: Data Band Gray",
+        "canonical": "#d1d3d4",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#262727",
+          "#444546",
+          "#656667",
+          "#88898a",
+          "#acaeaf",
+          "#cfd1d2",
+          "#edefef"
+        ]
+      },
+      "notation-process-line": {
+        "role": "secondary",
+        "displayName": "Notation: Process Line Ink",
+        "canonical": "#131516",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#252727",
+          "#434546",
+          "#646668",
+          "#878a8b",
+          "#acaeb0",
+          "#cfd1d2",
+          "#edeff0"
+        ]
+      },
+      "notation-coupling-ring": {
+        "role": "secondary",
+        "displayName": "Notation: Coupling Ring",
+        "canonical": "#655a52",
+        "tonalRamp": [
+          "#0e0a08",
+          "#2c2520",
+          "#4d433c",
+          "#6f645b",
+          "#92877e",
+          "#b8aba2",
+          "#d9cfc7",
+          "#f5ede6"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "title": {
+        "displayName": "Title",
+        "purpose": "The name of a screen or a shelf, in the expanded cut (font-stretch 112%)."
+      },
+      "title-panel": {
+        "displayName": "Panel Title",
+        "purpose": "The name of a dialog or of the thing open in a pane."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Rows, fields, ghost buttons, descriptions."
+      },
+      "name": {
+        "displayName": "Name",
+        "purpose": "A diagram's or an action's name in a tile or a navigation row."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Filled and tinted button labels; a selected navigation row."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Hints, tooltips, inline errors."
+      },
+      "label-section": {
+        "displayName": "Section Label",
+        "purpose": "Names a field or a group of controls: condensed (font-stretch 88%), tracked, uppercase."
+      },
+      "label-badge": {
+        "displayName": "Badge Label",
+        "purpose": "Tags a single thing."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Variables, ids, paths, and counts only."
+      },
+      "mono-meta": {
+        "displayName": "Mono, Metadata",
+        "purpose": "A model's size and a file's location, at 11px."
+      }
+    },
+    "shadows": [
+      {
+        "name": "float",
+        "value": "0 0 0 1px var(--color-chrome-700), 0 6px 18px rgb(0 0 0 / 0.45)",
+        "purpose": "Dark appearance. The one elevation for everything that floats over the canvas; the ring is the plate's hairline."
+      },
+      {
+        "name": "float-light",
+        "value": "0 0 0 1px rgb(9 17 28 / 0.12), 0 4px 14px rgb(9 17 28 / 0.1)",
+        "purpose": "Light appearance. The same plates; ring and shadow tinted with the ink."
+      }
+    ],
+    "motion": [
+      {
+        "name": "rise-in",
+        "value": "opacity 0 to 1, 150ms ease-out",
+        "purpose": "Home appearing, all at once. The only screen entrance."
+      },
+      {
+        "name": "flyout-in",
+        "value": "opacity 0 to 1 and scale 0.95 to 1, 200ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "A flyout growing from the plate it belongs to."
+      },
+      {
+        "name": "tooltip-in",
+        "value": "opacity 0 to 1, 120ms ease-out",
+        "purpose": "A tooltip arriving without drawing the eye."
+      },
+      {
+        "name": "tooltip-delay",
+        "value": "350ms",
+        "purpose": "How long a pointer rests before a tooltip shows; keyboard focus shows it at once."
+      },
+      {
+        "name": "canvas-control-in",
+        "value": "scale 0.3 to 1 and opacity 0.4 to 1, 140ms cubic ease-out",
+        "purpose": "An on-canvas control appearing beside what the pointer is near."
+      },
+      {
+        "name": "canvas-control-out",
+        "value": "opacity to 0, 120ms",
+        "purpose": "An on-canvas control leaving."
+      },
+      {
+        "name": "camera-glide",
+        "value": "700ms cubic-bezier(0.32, 0.72, 0, 1)",
+        "purpose": "The canvas camera moving to a view, a fit, or actual size."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animation: none",
+        "purpose": "rise-in, flyout-in, and tooltip-in are removed under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      },
+      {
+        "name": "hover",
+        "value": "(hover: hover)"
+      },
+      {
+        "name": "coarse",
+        "value": "(pointer: coarse)"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The solid key: the one primary action of a bar, dialog, or pane footer.",
+      "html": "<button class=\"ds-btn-primary\">Save</button>",
+      "css": ".ds-btn-primary { font-family: var(--font-sans, \"Mona Sans Variable\", ui-sans-serif, system-ui, sans-serif); font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; padding: 8px 16px; border: none; border-radius: 6px; background: var(--color-accent-solid, #70b9ee); color: var(--color-accent-ink, #09111c); cursor: pointer; } .ds-btn-primary:hover { background: var(--color-accent-solid-hover, #83ccff); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-accent-500, #70b9ee); outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }"
+    },
+    {
+      "name": "Secondary and Ghost Buttons",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "A tinted key for the second action beside a primary; a ghost for Cancel, Clear, and Back.",
+      "html": "<div class=\"ds-btn-row\"><button class=\"ds-btn-tint\">Partition</button><button class=\"ds-btn-ghost\">Cancel</button></div>",
+      "css": ".ds-btn-row { display: flex; gap: 8px; align-items: center; } .ds-btn-tint, .ds-btn-ghost { font-family: var(--font-sans, \"Mona Sans Variable\", ui-sans-serif, system-ui, sans-serif); font-size: 0.875rem; line-height: 1.25rem; border: none; border-radius: 6px; cursor: pointer; transition: background-color 0.15s, color 0.15s; } .ds-btn-tint { font-weight: 500; padding: 6px 12px; background: color-mix(in oklab, var(--color-accent-500, #70b9ee) 20%, transparent); color: var(--color-accent-300, #a5dbff); } .ds-btn-tint:hover { background: color-mix(in oklab, var(--color-accent-500, #70b9ee) 30%, transparent); } .ds-btn-ghost { padding: 8px 16px; background: transparent; color: var(--color-chrome-300, #96a5ba); } .ds-btn-ghost:hover { background: var(--color-chrome-800, #152234); color: var(--color-chrome-100, #e9eef5); } .ds-btn-tint:focus-visible, .ds-btn-ghost:focus-visible { outline: 2px solid var(--color-accent-500, #70b9ee); outline-offset: 2px; }"
+    },
+    {
+      "name": "Toolbar",
+      "kind": "nav",
+      "refersTo": "tool-button",
+      "description": "The editor's tool strip: a plate of icon buttons. Pan (filled arrow) is the current tool and is the solid key; Edit is the same arrow in outline; Problems is open and is tinted.",
+      "html": "<div class=\"ds-toolbar\"><button class=\"ds-tool ds-tool-current\" aria-label=\"Pan\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"currentColor\"><path d=\"M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z\"/><path d=\"M13 13l6 6\" fill=\"none\"/></svg></button><button class=\"ds-tool\" aria-label=\"Edit\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" ><path d=\"M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z\"/><path d=\"M13 13l6 6\" fill=\"none\"/></svg></button><button class=\"ds-tool\" aria-label=\"Edit connections\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" ><path d=\"M3 8h8\"/><path d=\"M14 11v9\"/><circle cx=\"14\" cy=\"8\" r=\"3\"/></svg></button><button class=\"ds-tool\" aria-label=\"Edit processes\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" ><path d=\"M3 6h7v12h9\"/><path d=\"M16 15l3 3-3 3\"/></svg></button><hr class=\"ds-tool-rule\"/><button class=\"ds-tool ds-tool-open\" aria-label=\"Problems\" aria-pressed=\"true\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" ><path d=\"M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z\"/><line x1=\"12\" y1=\"9\" x2=\"12\" y2=\"13\"/><line x1=\"12\" y1=\"17\" x2=\"12.01\" y2=\"17\"/></svg></button></div>",
+      "css": ".ds-toolbar { display: inline-flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 10px; background: var(--color-chrome-900, #0e1826); box-shadow: var(--float-shadow, 0 0 0 1px #1e2e45, 0 6px 18px rgb(0 0 0 / 0.45)); } .ds-tool { display: block; padding: 8px; border: none; border-radius: 6px; background: transparent; color: var(--color-chrome-300, #96a5ba); cursor: pointer; transition: background-color 0.15s, color 0.15s; } .ds-tool svg { display: block; width: 20px; height: 20px; } .ds-tool:hover { background: var(--color-chrome-800, #152234); color: var(--color-chrome-100, #e9eef5); } .ds-tool:active { background: var(--color-chrome-700, #1e2e45); } .ds-tool:focus-visible { outline: 2px solid var(--color-accent-500, #70b9ee); outline-offset: 2px; } .ds-tool-current, .ds-tool-current:hover, .ds-tool-current:active { background: var(--color-accent-solid, #70b9ee); color: var(--color-accent-ink, #09111c); } .ds-tool-open, .ds-tool-open:hover { background: color-mix(in oklab, var(--color-accent-500, #70b9ee) 15%, transparent); color: var(--color-accent-400, #81c9fd); } .ds-tool-rule { margin: 4px 6px; border: none; border-top: 1px solid var(--color-chrome-700, #1e2e45); }"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "A labelled field: a section label above a well in the page color.",
+      "html": "<div class=\"ds-field\"><label class=\"ds-field-label\" for=\"ds-field-name\">Name</label><input id=\"ds-field-name\" class=\"ds-field-input\" type=\"text\" placeholder=\"e.g. Aerodynamics\"/><label class=\"ds-field-label\" for=\"ds-field-id\">ID</label><input id=\"ds-field-id\" class=\"ds-field-input ds-field-code\" type=\"text\" value=\"aero\"/></div>",
+      "css": ".ds-field { width: 280px; padding: 16px 20px; border-radius: 10px; background: var(--color-chrome-900, #0e1826); } .ds-field-label { display: block; margin-bottom: 6px; font-family: var(--font-sans, \"Mona Sans Variable\", ui-sans-serif, system-ui, sans-serif); font-size: 11px; font-weight: 650; font-stretch: 88%; line-height: 1rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--color-chrome-400, #7c8da6); } .ds-field-input { display: block; width: 100%; box-sizing: border-box; margin-bottom: 12px; padding: 8px 12px; border: 1px solid var(--color-chrome-500, #5d7090); border-radius: 6px; background: var(--color-chrome-950, #09111c); color: var(--color-chrome-100, #e9eef5); font-family: var(--font-sans, \"Mona Sans Variable\", ui-sans-serif, system-ui, sans-serif); font-size: 0.875rem; line-height: 1.25rem; caret-color: var(--color-accent-500, #70b9ee); } .ds-field-input::placeholder { color: var(--color-chrome-400, #7c8da6); } .ds-field-input:focus { outline: none; border-color: var(--color-accent-500, #70b9ee); box-shadow: 0 0 0 1px var(--color-accent-500, #70b9ee); } .ds-field-code { font-family: var(--font-mono, \"Geist Mono Variable\", ui-monospace, monospace); font-variant-numeric: tabular-nums; margin-bottom: 0; }"
+    },
+    {
+      "name": "Variable Chips",
+      "kind": "chip",
+      "refersTo": "chip-variable",
+      "description": "A variable's name in mono: inputs neutral, outputs tinted with the accent.",
+      "html": "<div class=\"ds-chips\"><span class=\"ds-chip\">alpha</span><span class=\"ds-chip\">mach</span><span class=\"ds-chip ds-chip-out\">lift</span><span class=\"ds-chip ds-chip-out\">drag</span></div>",
+      "css": ".ds-chips { display: flex; flex-wrap: wrap; gap: 4px; } .ds-chip { padding: 2px 8px; border-radius: 9999px; background: var(--color-chrome-800, #152234); color: var(--color-chrome-200, #c5cfdc); font-family: var(--font-mono, \"Geist Mono Variable\", ui-monospace, monospace); font-size: 0.75rem; line-height: 1rem; font-variant-numeric: tabular-nums; } .ds-chip-out { background: color-mix(in oklab, var(--color-accent-500, #70b9ee) 15%, transparent); color: var(--color-accent-300, #a5dbff); }"
+    },
+    {
+      "name": "Ink Column",
+      "kind": "nav",
+      "refersTo": "nav-row",
+      "description": "The navigation column of Home and Settings: ink in both appearances. New is the page's primary action; a selected section is tinted.",
+      "html": "<nav class=\"ds-ink\"><button class=\"ds-ink-row ds-ink-primary\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><line x1=\"12\" y1=\"5\" x2=\"12\" y2=\"19\"/><line x1=\"5\" y1=\"12\" x2=\"19\" y2=\"12\"/></svg><span><span class=\"ds-ink-name\">New</span><span class=\"ds-ink-hint\">Start a blank diagram</span></span></button><button class=\"ds-ink-row\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z\"/></svg><span><span class=\"ds-ink-name\">Open</span><span class=\"ds-ink-hint\">Open a saved diagram</span></span></button><button class=\"ds-ink-row ds-ink-selected\">Appearance</button><button class=\"ds-ink-row\">Diagram Style</button></nav>",
+      "css": ".ds-ink { --color-chrome-900: var(--ink-chrome-900, #0e1826); --color-chrome-800: var(--ink-chrome-800, #152234); --color-chrome-700: var(--ink-chrome-700, #1e2e45); --color-chrome-400: var(--ink-chrome-400, #7c8da6); --color-chrome-300: var(--ink-chrome-300, #96a5ba); --color-chrome-100: var(--ink-chrome-100, #e9eef5); --color-accent-500: var(--ink-accent-500, #70b9ee); --color-accent-300: var(--ink-accent-300, #a5dbff); --color-accent-solid: var(--ink-accent-solid, #70b9ee); --color-accent-solid-hover: var(--ink-accent-solid-hover, #83ccff); --color-accent-ink: var(--ink-accent-ink, #09111c); display: flex; flex-direction: column; gap: 4px; width: 256px; box-sizing: border-box; padding: 28px 16px; background: var(--color-chrome-900); border-right: 1px solid var(--color-chrome-700); color-scheme: dark; } .ds-ink-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: none; border-radius: 6px; background: transparent; color: var(--color-chrome-300); font-family: var(--font-sans, \"Mona Sans Variable\", ui-sans-serif, system-ui, sans-serif); font-size: 0.875rem; line-height: 1.25rem; text-align: left; cursor: pointer; transition: background-color 0.15s, color 0.15s; } .ds-ink-row svg { width: 18px; height: 18px; flex: none; } .ds-ink-row:hover { background: var(--color-chrome-800); color: var(--color-chrome-100); } .ds-ink-row:focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 2px; } .ds-ink-name { display: block; font-weight: 600; color: var(--color-chrome-100); } .ds-ink-hint { display: block; font-size: 0.75rem; line-height: 1.375; color: var(--color-chrome-400); } .ds-ink-primary, .ds-ink-primary:hover { background: var(--color-accent-solid); color: var(--color-accent-ink); } .ds-ink-primary:hover { background: var(--color-accent-solid-hover); } .ds-ink-primary .ds-ink-name { color: var(--color-accent-ink); } .ds-ink-primary .ds-ink-hint { color: color-mix(in oklab, var(--color-accent-ink) 75%, transparent); } .ds-ink-selected, .ds-ink-selected:hover { background: color-mix(in oklab, var(--color-accent-500) 10%, transparent); color: var(--color-accent-300); font-weight: 500; }"
+    },
+    {
+      "name": "Diagram Tile",
+      "kind": "card",
+      "refersTo": "tile",
+      "description": "A diagram on Home or a cloud shelf: a preview well, then the spy glyph, name, size with feedback count, and location.",
+      "html": "<button class=\"ds-tile\"><span class=\"ds-tile-preview\"></span><span class=\"ds-tile-foot\"><svg viewBox=\"0 0 6 6\" width=\"30\" height=\"30\" aria-hidden=\"true\" class=\"ds-tile-spy\"><rect x=\"0.09\" y=\"0.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-diag\"/><rect x=\"1.09\" y=\"1.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-diag\"/><rect x=\"2.09\" y=\"2.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-diag\"/><rect x=\"3.09\" y=\"3.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-diag\"/><rect x=\"4.09\" y=\"4.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-diag\"/><rect x=\"5.09\" y=\"5.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-diag\"/><rect x=\"1.09\" y=\"0.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-fwd\"/><rect x=\"3.09\" y=\"0.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-fwd\"/><rect x=\"2.09\" y=\"1.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-fwd\"/><rect x=\"3.09\" y=\"2.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-fwd\"/><rect x=\"4.09\" y=\"2.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-fwd\"/><rect x=\"5.09\" y=\"3.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-fwd\"/><rect x=\"5.09\" y=\"4.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-fwd\"/><rect x=\"1.09\" y=\"3.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-back\"/><rect x=\"2.09\" y=\"5.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-back\"/></svg><span class=\"ds-tile-text\"><span class=\"ds-tile-name\">Wing Sizing</span><span class=\"ds-tile-size\">6 × 6 · 2 feedback</span><span class=\"ds-tile-loc\">…/models/aero</span></span></span></button>",
+      "css": ".ds-tile { display: flex; flex-direction: column; width: 280px; padding: 0; overflow: hidden; border: 1px solid var(--color-chrome-700, #1e2e45); border-radius: 10px; background: var(--color-chrome-900, #0e1826); text-align: left; cursor: pointer; transition: border-color 0.15s; } .ds-tile:hover, .ds-tile:active { border-color: var(--color-accent-500, #70b9ee); } .ds-tile:focus-visible { outline: 2px solid var(--color-accent-500, #70b9ee); outline-offset: 2px; } .ds-tile-preview { display: block; width: 100%; aspect-ratio: 4 / 3; background: var(--color-chrome-950, #09111c); border-bottom: 1px solid var(--color-chrome-800, #152234); } .ds-tile-foot { display: flex; align-items: center; gap: 12px; padding: 12px 14px; min-width: 0; } .ds-tile-spy { flex: none; } .ds-tile-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .ds-tile-name { font-family: var(--font-sans, \"Mona Sans Variable\", ui-sans-serif, system-ui, sans-serif); font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; color: var(--color-chrome-100, #e9eef5); } .ds-tile-size, .ds-tile-loc { font-family: var(--font-mono, \"Geist Mono Variable\", ui-monospace, monospace); font-size: 11px; font-variant-numeric: tabular-nums; } .ds-tile-size { color: var(--color-chrome-300, #96a5ba); } .ds-tile-loc { color: var(--color-chrome-400, #7c8da6); } .ds-spy-diag { fill: var(--color-chrome-500, #5d7090); } .ds-spy-fwd { fill: var(--color-chrome-100, #e9eef5); } .ds-spy-back { fill: var(--color-accent-500, #70b9ee); }"
+    },
+    {
+      "name": "Document Chip",
+      "kind": "custom",
+      "refersTo": "document-chip",
+      "description": "Says which model is open, at the top left of the canvas: spy glyph, name, unsaved dot, size. Not a control.",
+      "html": "<div class=\"ds-doc\"><svg viewBox=\"0 0 6 6\" width=\"22\" height=\"22\" aria-hidden=\"true\" class=\"ds-doc-spy\"><rect x=\"0.09\" y=\"0.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-diag\"/><rect x=\"1.09\" y=\"1.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-diag\"/><rect x=\"2.09\" y=\"2.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-diag\"/><rect x=\"3.09\" y=\"3.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-diag\"/><rect x=\"4.09\" y=\"4.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-diag\"/><rect x=\"5.09\" y=\"5.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-diag\"/><rect x=\"1.09\" y=\"0.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-fwd\"/><rect x=\"3.09\" y=\"0.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-fwd\"/><rect x=\"2.09\" y=\"1.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-fwd\"/><rect x=\"3.09\" y=\"2.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-fwd\"/><rect x=\"4.09\" y=\"2.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-fwd\"/><rect x=\"5.09\" y=\"3.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-fwd\"/><rect x=\"5.09\" y=\"4.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-fwd\"/><rect x=\"1.09\" y=\"3.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-back\"/><rect x=\"2.09\" y=\"5.09\" width=\"0.82\" height=\"0.82\" rx=\"0.14\" class=\"ds-spy-back\"/></svg><span class=\"ds-doc-name\">Wing Sizing</span><span class=\"ds-doc-dot\" role=\"img\" aria-label=\"Unsaved changes\"></span><span class=\"ds-doc-size\">6 × 6</span></div>",
+      "css": ".ds-doc { display: inline-flex; align-items: center; gap: 10px; padding: 6px 12px 6px 8px; border-radius: 10px; background: var(--color-chrome-900, #0e1826); box-shadow: var(--float-shadow, 0 0 0 1px #1e2e45, 0 6px 18px rgb(0 0 0 / 0.45)); pointer-events: none; } .ds-doc-spy { flex: none; } .ds-doc-name { font-family: var(--font-sans, \"Mona Sans Variable\", ui-sans-serif, system-ui, sans-serif); font-size: 13px; font-weight: 600; color: var(--color-chrome-100, #e9eef5); } .ds-doc-dot { width: 6px; height: 6px; border-radius: 9999px; background: var(--color-accent-500, #70b9ee); } .ds-doc-size { font-family: var(--font-mono, \"Geist Mono Variable\", ui-monospace, monospace); font-size: 11px; font-variant-numeric: tabular-nums; color: var(--color-chrome-400, #7c8da6); } .ds-spy-diag { fill: var(--color-chrome-500, #5d7090); } .ds-spy-fwd { fill: var(--color-chrome-100, #e9eef5); } .ds-spy-back { fill: var(--color-accent-500, #70b9ee); }"
+    },
+    {
+      "name": "Tooltip",
+      "kind": "custom",
+      "refersTo": "tooltip",
+      "description": "The app's own tooltip, drawn from a control's title: a small plate under the float shadow.",
+      "html": "<div class=\"ds-tooltip\" role=\"tooltip\">Edit connections (C)</div>",
+      "css": ".ds-tooltip { display: inline-block; max-width: 20rem; padding: 4px 8px; border-radius: 6px; background: var(--color-chrome-900, #0e1826); color: var(--color-chrome-100, #e9eef5); font-family: var(--font-sans, \"Mona Sans Variable\", ui-sans-serif, system-ui, sans-serif); font-size: 0.75rem; line-height: 1rem; font-weight: 500; box-shadow: var(--float-shadow, 0 0 0 1px #1e2e45, 0 6px 18px rgb(0 0 0 / 0.45)); }"
+    },
+    {
+      "name": "Section Label and Badge",
+      "kind": "custom",
+      "refersTo": "badge",
+      "description": "The two kinds of small caps: a section label names a group of controls, a badge tags one thing.",
+      "html": "<div class=\"ds-labels\"><span class=\"ds-label-section\">Inputs</span><span class=\"ds-badge\">Driver</span></div>",
+      "css": ".ds-labels { display: flex; align-items: center; gap: 12px; } .ds-label-section { font-family: var(--font-sans, \"Mona Sans Variable\", ui-sans-serif, system-ui, sans-serif); font-size: 11px; font-weight: 650; font-stretch: 88%; line-height: 1rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--color-chrome-400, #7c8da6); } .ds-badge { padding: 2px 6px; border-radius: 4px; background: var(--color-chrome-800, #152234); color: var(--color-chrome-300, #96a5ba); font-family: var(--font-sans, \"Mona Sans Variable\", ui-sans-serif, system-ui, sans-serif); font-size: 10px; font-weight: 650; font-stretch: 88%; letter-spacing: 0.07em; text-transform: uppercase; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Ink & Paper",
+    "overview": "Prelude is the editor for one notation, and its chrome is drawn in that notation's ink. The neutral ramp is not a gray: it is tinted with the navy the paper uses for an explicit element, so a toolbar or a column reads as the same material as the marks on the canvas. The diagram is always the most important thing on screen. Everything else is a small number of opaque plates that sit at the edges of the canvas, and two ink columns that carry navigation on the screens that have no canvas.\n\nThe system has two materials and one rule for where each goes. The navigation columns of Home and Settings are ink navy in both appearances. Every plate on or beside the canvas (the toolbar, the view pill, the action bars, tooltips, panels, the inspector, the document chip) follows the theme: white with a hairline in the light appearance, ink in the dark one. In light mode the canvas is the white sheet an export is printed on, so the tools on it are white too and are held apart from the paper by a hairline alone.\n\nDensity is that of a working tool: 14px body text, 36px tool buttons, 6px corners on controls and 10px on plates. Motion marks a change of state and nothing else. There are no page entrances beyond a 150ms fade when Home appears. The user's stated rejections are neon or glowing dark styling, glassy gradient SaaS, playful or toy-like styling, and austere enterprise or terminal grayness.\n\nSix palettes ship (Prelude, Mauve, Grove, Ocean, Ember, Iris). A palette supplies values behind the same token names and never adds a token, so everything below holds for all six. The values in this file are the default Prelude palette.",
+    "keyCharacteristics": [
+      "A navy-tinted ramp in place of neutral gray; the chrome is the notation's ink.",
+      "Ink navigation columns in both appearances; theme-following plates on the canvas.",
+      "One accent, ocean blue. Its solid fill has exactly one meaning inside the editor: the current tool.",
+      "One family in three widths: Mona Sans expanded for titles, normal for text, condensed for small caps labels. Geist Mono only for what is literally code.",
+      "One floating elevation: a hairline ring and a short, tight shadow under an opaque plate.",
+      "A model is recognized by its coupling matrix (the spy glyph) before its name is read.",
+      "The diagram's own marks and colors are the paper's, and the chrome never changes or borrows them."
+    ],
+    "rules": [
+      {
+        "name": "The Paper-Faithful Rule",
+        "body": "The diagram's marks and default colors follow the paper. A redesign changes the app around the diagram (chrome, controls, panels, screens) and never the notation. The canvas and the export agree.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink Column Rule",
+        "body": "The navigation columns of Home and Settings, and the Library's header bar, are ink in both appearances. Every plate on or beside the canvas follows the theme: white in light, ink in dark. A column is made by one class (`.ink`), which swaps the palette's dark ramp in under the ordinary token names, so nothing inside a column needs classes of its own. Do not apply it to a plate on the canvas.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Key Rule",
+        "body": "Inside the editor a solid ocean-blue key means the current tool, and only that. A toggle whose panel is open (Problems, Views) is tinted, not solid: `accent-500` at 15% under `accent-400`. Two solid keys on the toolbar would say there are two current tools.",
+        "section": "colors"
+      },
+      {
+        "name": "The Type Color Names The Type Rule",
+        "body": "No chrome state (selected, current, insert here) ever takes a notation color. A notation color appears off the canvas in exactly one job: naming an element type. A small square swatch of the type's own color stands beside its label, as plain text (`TypeName`) in the Library's tables, kind tabs, group headings, and inspectors, and on a small plate (`TypeBadge`) in the add menu. The label always carries the meaning; the swatch is never the only cue.",
+        "section": "colors"
+      },
+      {
+        "name": "The Code Is Mono Rule",
+        "body": "Monospace is only for variables, ids, paths, and counts: the things that are literally code or data. Never set a label, a button, a heading, or a sentence in it. The reverse does not hold: a numeral in running interface text stays in the sans, with tabular figures where it changes in place (the Problems badge).",
+        "section": "typography"
+      },
+      {
+        "name": "The Label Is Not A Heading Rule",
+        "body": "A section label names a field or a group of controls. A screen, a shelf, or a panel is headed by a title in the expanded cut. A small caps label is never the heading of a region and never sits above a title.",
+        "section": "typography"
+      },
+      {
+        "name": "The Keycap Rule",
+        "body": "Every shortcut shown to the user is spelled by `src/utils/shortcuts.ts` (`formatActionShortcut`, `formatShiftKey`, `formatKey`), which prints ⇧⌘Z on an Apple keyboard and Ctrl+Shift+Z elsewhere. Never write a modifier or a named key into a label by hand; the same build ships to both keyboards. A bare letter key is written as its capital, which is what the formatter would print.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Float Rule",
+        "body": "Everything that floats over the canvas takes the single `shadow-float` elevation. The hairline around a plate is part of that shadow; the plate needs no border of its own.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Opaque Plate Rule",
+        "body": "A plate is the solid panel color. No translucency, no backdrop blur, no gradient fill.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Flat Shelf Rule",
+        "body": "Tiles, columns, panes, and fields have no shadow. A tile answers a pointer by changing its border to the accent, not by lifting or scaling.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Arrow Pair Rule",
+        "body": "Pan is a filled arrow and Edit is the same arrow in outline, as in Adobe's two selection tools. The fill is the difference, on purpose. Do not replace Pan with a hand or give Edit a different glyph.",
+        "section": "components"
+      },
+      {
+        "name": "The No Standing Instruction Rule",
+        "body": "An editor bar appears only when it has something to act on, and carries actions, never a sentence telling the user what to tap. A bar with nothing to act on is not drawn.",
+        "section": "components"
+      },
+      {
+        "name": "The Matrix Is The Mark Rule",
+        "body": "Wherever the app names a model, the spy glyph goes beside the name, with the same three roles: diagonal muted, feed-forward in ink, feedback in the accent. Do not recolor it, and do not use it as ornament where no model is being named.",
+        "section": "components"
+      },
+      {
+        "name": "The Rows Not Cards Rule",
+        "body": "A list of like things is a table: one line each between hairlines, columns that can be read across and compared. Nothing in a list gets a border, a radius, or a shadow of its own, and a value is not put in a pill to make it look like data. Corners belong to controls and to plates that float. A tile is kept for the one place a picture is the content, a diagram on Home.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do keep the diagram paper-faithful. Restyle the app around it; leave the notation's marks and default colors to `mdo-n2` and `src/utils/diagramStyle.ts`.",
+      "Do make the navigation columns of Home and Settings ink in both appearances with `.ink`, and let every plate on or beside the canvas follow the theme.",
+      "Do build floating surfaces as opaque plates: the panel color, a 10px radius, and `shadow-float`, whose ring is the hairline.",
+      "Do use the solid key for the current tool and for one primary action per bar, dialog, or pane; tint an open panel's toggle at 15%.",
+      "Do style from the `chrome-*` and `accent-*` roles so that one set of classes serves both appearances and all six palettes.",
+      "Do head a screen, shelf, or panel with a title in the expanded cut, and label fields and control groups with the condensed section label.",
+      "Do set variables, ids, paths, and counts in Geist Mono, and everything else in Mona Sans.",
+      "Do format every shortcut with `src/utils/shortcuts.ts`, and give every button a `title` that names what it does and its shortcut.",
+      "Do put the spy glyph beside a model's name wherever a model is named.",
+      "Do keep text and controls at WCAG AA in both appearances and every palette, and keep the keyboard focus ring visible.",
+      "Do gate hover styling on a device that can hover, and grow free-standing controls to 44px under a coarse pointer."
+    ],
+    "donts": [
+      "Don't use neon or glowing dark styling, glassy gradient SaaS styling, playful or toy-like styling, or austere enterprise and terminal grayness. These are the user's own rejections.",
+      "Don't change the notation's colors or marks, and don't give a chrome element a notation color. The accent is ocean blue, not the partition teal.",
+      "Don't put a second solid key on the toolbar, or make an open-panel toggle solid.",
+      "Don't apply `.ink` to a plate on the canvas, and don't make a navigation column follow the theme.",
+      "Don't blur, tint, or make translucent a surface that floats over the canvas, and don't add a second shadow for it.",
+      "Don't set labels, buttons, headings, or sentences in monospace.",
+      "Don't write ⌘, Ctrl, or a named key into a label by hand.",
+      "Don't swap Pan's filled arrow for a hand.",
+      "Don't put instructional hint text in an editor bar, or draw a bar that has nothing to act on.",
+      "Don't use a small caps label as the heading of a screen or region, or place one above a title.",
+      "Don't add per-appearance variants or new color tokens for one component; a palette supplies values, never tokens.",
+      "Don't add page entrances or decorative motion; motion marks a change of state."
+    ]
+  }
+}

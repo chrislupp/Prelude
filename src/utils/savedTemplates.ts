@@ -6,6 +6,8 @@ import { N2Template } from "mdo-n2";
 import { appDataPath } from "./appData";
 import { assertSafeFileId } from "./safeFileId";
 import { slugTemplateId, uniqueTemplateName } from "./templateNaming";
+import { copyTemplate, metadataFields, pickMetadata, setTemplateMetadata } from "./templateMetadata";
+import type { TemplateMetadata, TemplateMetadataFields } from "./templateMetadata";
 
 const TEMPLATES_DIR = "templates";
 
@@ -38,20 +40,27 @@ export async function loadSavedTemplates(): Promise<N2Template[]> {
     const tmpl = new N2Template(id, json.name, json.type);
     tmpl.inputs = json.inputs ?? [];
     tmpl.outputs = json.outputs ?? [];
+    setTemplateMetadata(tmpl, pickMetadata(json));
     templates.push(tmpl);
   }
 
   return templates.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export async function saveTemplate(template: N2Template): Promise<void> {
-  const dir = await ensureTemplatesDir();
-  const data = {
+/** A library entry's file contents; the id is its filename, not a field. */
+function entryData(template: N2Template): { name: string; type: string; inputs: string[]; outputs: string[] } & TemplateMetadataFields {
+  return {
     name: template.name,
     type: template.type,
     inputs: template.inputs,
     outputs: template.outputs,
+    ...metadataFields(template),
   };
+}
+
+export async function saveTemplate(template: N2Template): Promise<void> {
+  const dir = await ensureTemplatesDir();
+  const data = entryData(template);
 
   // Find a unique filename — avoid overwriting a saved template with a different name
   let filename = assertSafeFileId(template.id);
@@ -69,16 +78,7 @@ export async function saveTemplate(template: N2Template): Promise<void> {
 }
 
 function serialize(template: N2Template): string {
-  return JSON.stringify(
-    {
-      name: template.name,
-      type: template.type,
-      inputs: template.inputs,
-      outputs: template.outputs,
-    },
-    null,
-    2,
-  );
+  return JSON.stringify(entryData(template), null, 2);
 }
 
 /**
@@ -103,7 +103,7 @@ export async function updateSavedTemplate(template: N2Template): Promise<void> {
  * to be unique so one entry cannot overwrite another.
  */
 export async function createSavedTemplate(
-  values: { name: string; type: string; inputs: string[]; outputs: string[] },
+  values: { name: string; type: string; inputs: string[]; outputs: string[] } & Partial<TemplateMetadata>,
   existing: readonly N2Template[],
 ): Promise<N2Template> {
   const template = new N2Template(
@@ -113,6 +113,7 @@ export async function createSavedTemplate(
   );
   template.inputs = [...values.inputs];
   template.outputs = [...values.outputs];
+  setTemplateMetadata(template, pickMetadata(values));
   await updateSavedTemplate(template);
   return template;
 }
@@ -141,10 +142,7 @@ export async function duplicateTemplateToLibrary(
     existing.map((t) => t.id),
   );
 
-  const copy = new N2Template(id, name, source.type);
-  copy.inputs = [...source.inputs];
-  copy.outputs = [...source.outputs];
-
+  const copy = copyTemplate(source, id, name);
   await saveTemplate(copy);
   return copy;
 }

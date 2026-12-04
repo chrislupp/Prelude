@@ -1,15 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, session } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } from "electron";
 import type { IpcMainInvokeEvent, OpenDialogOptions, SaveDialogOptions } from "electron";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { basename, dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { promises as fs } from "node:fs";
 import { appDataDirectory, assertConfigPath, isPathInside, normalizePath } from "./appData";
+import { CloseGuard } from "./closeGuard";
+import type { CloseChoice } from "./closeGuard";
+import {
+  APP_ICON_REACH_ARG,
+  DEFAULT_APP_ICON,
+  appIconFile,
+  installedIconFile,
+  isAppIcon,
+  restoreInstalledIconAtLaunch,
+} from "./appIcon";
+import type { AppIcon } from "./appIcon";
+import { readAppIcon, writeAppIcon } from "./appSettings";
+import { hasCustomIcon, setBundleIcon, writableAppBundle } from "./installedIcon";
 import { appHost, appScheme, assertTrustedSender, isTrustedRendererUrl } from "./ipcSecurity";
 import { buildAppMenu } from "./menu";
+import { availableCloudProviders, registerCloudIpc, unconfiguredCloudProviders } from "./cloud";
+import { CLOUD_PROVIDERS_ARG, CLOUD_UNCONFIGURED_ARG } from "./cloudTypes";
 import { checkForUpdates, initUpdater, openReleasesPage, registerUpdateIpc, scheduleStartupCheck } from "./updater";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -17,6 +32,12 @@ const rendererDirectory = join(__dirname, "../renderer");
 const maxTextFileBytes = 10 * 1024 * 1024;
 const maxWriteBytes = 50 * 1024 * 1024;
 const grantedFilePaths = new Map<number, Set<string>>();
+/** One per window, keyed by its webContents id; see CloseGuard. */
+const closeGuards = new Map<number, CloseGuard>();
+const closeChoices: CloseChoice[] = ["save", "discard", "cancel"];
+const maxDocumentNameLength = 256;
+/** A fixed page of the project's documentation, opened from the Help menu. */
+const KEYBOARD_SHORTCUTS_URL = "https://chrislupp.github.io/Prelude/docs/keyboard-shortcuts";
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -30,11 +51,38 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-// Runtime app icon. In dev it lives in the repo's build/ dir; when packaged
-// it's copied into the app's resources (see electron-builder extraResources).
-const iconPath = app.isPackaged
-  ? join(process.resourcesPath, "icon.png")
-  : join(__dirname, "../../build/icon.png");
+// Runtime app icons. In dev they live in the repo's build/app-icons; when
+// packaged they're copied into the app's resources (see electron-builder
+// extraResources).
+const appIconDirectory = app.isPackaged
+  ? join(process.resourcesPath, "app-icons")
+  : join(__dirname, "../../build/app-icons");
+const appIconPath = (icon: AppIcon): string => join(appIconDirectory, appIconFile(icon, process.platform));
+
+/** The icon chosen in Settings. */
+let appIcon: AppIcon = DEFAULT_APP_ICON;
+
+/**
+ * The installed .app whose custom icon follows the choice, so Finder and the
+ * Dock keep showing it after Prelude quits. Null where the choice reaches only
+ * the running app: Windows, Linux, dev, and a bundle this user can't write.
+ */
+let installedBundle: string | null = null;
+
+function showAppIcon(icon: AppIcon): void {
+  appIcon = icon;
+  // macOS ignores the window icon and draws the Dock's instead.
+  if (process.platform === "darwin") app.dock?.setIcon(appIconPath(icon));
+  else for (const win of BrowserWindow.getAllWindows()) win.setIcon(appIconPath(icon));
+}
+
+// A failure leaves the bundle as it was, and the running icon has changed
+// regardless. A dark choice that didn't stick is tried again at next launch.
+async function applyInstalledIcon(icon: AppIcon): Promise<void> {
+  if (!installedBundle) return;
+  const file = installedIconFile(icon);
+  await setBundleIcon(installedBundle, file && join(appIconDirectory, file));
+}
 
 async function assertReadableOrWritablePath(event: IpcMainInvokeEvent, path: unknown): Promise<string> {
   const normalized = normalizePath(path);
@@ -117,20 +165,88 @@ function configureSessionSecurity(): void {
   session.defaultSession.setPermissionCheckHandler(() => false);
 }
 
+/**
+ * Asks what to do with unsaved changes, as a sheet on the window. Save and
+ * Don't Save go to the renderer, which owns the diagram and its recovery
+ * snapshot, and which answers through `document:resolveClose`.
+ */
+async function promptUnsavedChanges(win: BrowserWindow, guard: CloseGuard): Promise<void> {
+  const { response } = await dialog.showMessageBox(win, {
+    type: "warning",
+    message: `Do you want to save the changes you made to “${guard.documentName}”?`,
+    detail: "Your changes will be lost if you don’t save them.",
+    buttons: ["Save", "Don’t Save", "Cancel"],
+    defaultId: 0,
+    cancelId: 2,
+    noLink: true,
+  });
+  const choice = closeChoices[response] ?? "cancel";
+  if (guard.answer(choice) || win.isDestroyed()) return;
+  win.webContents.send("document:closeRequested", choice);
+}
+
+/**
+ * A crashed renderer takes its unsaved changes with it, apart from the
+ * recovery snapshot it last wrote, which the next renderer offers back.
+ */
+async function reportRendererGone(win: BrowserWindow): Promise<void> {
+  if (win.isDestroyed()) return;
+  const { response } = await dialog.showMessageBox(win, {
+    type: "error",
+    message: "Prelude’s window stopped unexpectedly.",
+    detail: "Unsaved changes from up to a few seconds before are kept, and offered when the window reopens.",
+    buttons: ["Reopen", "Close Window"],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+  });
+  if (win.isDestroyed()) return;
+  if (response === 0) win.webContents.reload();
+  else win.close();
+}
+
 function createWindow(): void {
   const win = new BrowserWindow({
     title: "Prelude",
     width: 1280,
     height: 860,
     show: false,
-    icon: iconPath,
+    icon: appIconPath(appIcon),
     webPreferences: {
       preload: join(__dirname, "../preload/preload.js"),
+      additionalArguments: [
+        `${APP_ICON_REACH_ARG}${installedBundle ? "installed" : "running"}`,
+        `${CLOUD_PROVIDERS_ARG}${availableCloudProviders().join(",")}`,
+        `${CLOUD_UNCONFIGURED_ARG}${unconfiguredCloudProviders().join(",")}`,
+      ],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
       webviewTag: false,
     },
+  });
+
+  const webContentsId = win.webContents.id;
+  const guard = new CloseGuard();
+  closeGuards.set(webContentsId, guard);
+  win.on("closed", () => closeGuards.delete(webContentsId));
+  win.on("close", (event) => {
+    const decision = guard.close();
+    if (decision === "allow") return;
+    event.preventDefault();
+    if (decision === "prompt") void promptUnsavedChanges(win, guard);
+  });
+  // A reload replaces the renderer, and with it whatever it reported. Not
+  // did-start-loading: that also fires for the renderer's own in-page route
+  // changes, and would forget the report the moment the editor opened.
+  win.webContents.on("did-navigate", () => {
+    guard.reset();
+    if (process.platform === "darwin") win.setDocumentEdited(false);
+  });
+  win.webContents.on("render-process-gone", (_event, details) => {
+    if (details.reason === "clean-exit") return;
+    guard.reset();
+    void reportRendererGone(win);
   });
 
   win.on("ready-to-show", () => {
@@ -242,6 +358,39 @@ function registerIpc(): void {
     if (!parts.every((part) => typeof part === "string")) throw new Error("Invalid path parts");
     return join(...parts);
   });
+
+  ipcMain.handle("document:setState", (event, edited: unknown, name: unknown) => {
+    assertTrustedSender(event);
+    if (typeof edited !== "boolean" || typeof name !== "string") throw new Error("Invalid document state");
+    closeGuards.get(event.sender.id)?.setDocument(edited, name.slice(0, maxDocumentNameLength));
+    // The dot in the close button that marks unsaved changes on macOS.
+    if (process.platform === "darwin") BrowserWindow.fromWebContents(event.sender)?.setDocumentEdited(edited);
+  });
+
+  ipcMain.handle("document:resolveClose", (event, proceed: unknown) => {
+    assertTrustedSender(event);
+    const guard = closeGuards.get(event.sender.id);
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!guard || !win) return;
+    const outcome = guard.resolve(proceed === true);
+    if (outcome === "quit") app.quit();
+    else if (outcome === "close") win.close();
+  });
+
+  ipcMain.handle("appIcon:get", (event) => {
+    assertTrustedSender(event);
+    return appIcon;
+  });
+
+  // The value names a file under the app's own resources, so anything but one
+  // of the two icons is refused rather than joined into a path.
+  ipcMain.handle("appIcon:set", async (event, icon: unknown) => {
+    assertTrustedSender(event);
+    if (!isAppIcon(icon)) throw new Error("Invalid app icon");
+    showAppIcon(icon);
+    await applyInstalledIcon(icon);
+    return writeAppIcon(icon);
+  });
 }
 
 // A second instance would fight the first over an in-place update install.
@@ -255,11 +404,18 @@ if (!app.requestSingleInstanceLock()) {
     existing.focus();
   });
 
-  app.whenReady().then(() => {
-    // macOS ignores the BrowserWindow icon and uses the dock icon instead.
-    // The packaged .app already carries icon.icns, so this only matters in dev.
-    if (process.platform === "darwin" && !app.isPackaged) {
-      app.dock?.setIcon(iconPath);
+  app.whenReady().then(async () => {
+    // Read before the first window, which takes its icon from this. The
+    // packaged .app already carries the light icon in icon.icns, and setting
+    // the Dock icon anyway would replace the one macOS draws from it — so on
+    // macOS this only runs in dev or for the dark icon.
+    appIcon = await readAppIcon();
+    if (process.platform === "darwin" && (!app.isPackaged || appIcon !== DEFAULT_APP_ICON)) {
+      showAppIcon(appIcon);
+    }
+    installedBundle = await writableAppBundle();
+    if (installedBundle && restoreInstalledIconAtLaunch(appIcon, await hasCustomIcon(installedBundle))) {
+      void applyInstalledIcon(appIcon);
     }
     // Gives the NSIS updater a stable relaunch identity on Windows.
     if (process.platform === "win32") app.setAppUserModelId("com.clupp.prelude");
@@ -267,17 +423,25 @@ if (!app.requestSingleInstanceLock()) {
     registerAppProtocol();
     configureSessionSecurity();
     registerIpc();
+    registerCloudIpc();
     buildAppMenu({
       onCheckForUpdates: () => void checkForUpdates("manual"),
       onOpenReleasePage: () => void openReleasesPage(),
+      onOpenShortcuts: () => void shell.openExternal(KEYBOARD_SHORTCUTS_URL),
     });
     initUpdater();
-    registerUpdateIpc();
+    registerUpdateIpc(() => {
+      for (const guard of closeGuards.values()) guard.approve();
+    });
     createWindow();
 
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
+  });
+
+  app.on("before-quit", () => {
+    for (const guard of closeGuards.values()) guard.beginQuit();
   });
 
   app.on("window-all-closed", () => {

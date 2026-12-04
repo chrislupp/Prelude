@@ -4,6 +4,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
+import { resetInputKind } from "./utils/inputKind";
 
 // jsdom doesn't implement SVGGraphicsElement.transform, which d3-interpolate's
 // parseSvg reads (`node.transform.baseVal.consolidate()`) when transitioning a
@@ -57,4 +58,6 @@ if (!("elementFromPoint" in Document.prototype)) {
 
 afterEach(() => {
   cleanup();
+  // A test that taps with a finger must not leave the next one on a touch host.
+  resetInputKind();
 });

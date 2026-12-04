@@ -2,7 +2,31 @@
 // Copyright 2026 Christopher Lupp
 
 import type { ElectronAPI } from "../../electron/preload";
-import type { PlatformBridge } from "./types";
+import { CLOUD_PROVIDER_LABELS } from "../../electron/cloudTypes";
+import type { CloudProviderId, CloudResult } from "../../electron/cloudTypes";
+import { CloudError } from "./types";
+import type { CloudStore, PlatformBridge } from "./types";
+
+/** Turns a failure that crossed IPC as a value back into the error it stood for. */
+async function unwrap<T>(result: Promise<CloudResult<T>>): Promise<T> {
+  const settled = await result;
+  if (settled.ok) return settled.value;
+  throw new CloudError(settled.code, settled.message);
+}
+
+function electronCloudStore(api: ElectronAPI, provider: CloudProviderId): CloudStore {
+  return {
+    label: CLOUD_PROVIDER_LABELS[provider],
+    accountManagement: "app",
+    account: () => unwrap(api.cloudAccount(provider)),
+    signIn: () => unwrap(api.cloudSignIn(provider)),
+    signOut: () => unwrap(api.cloudSignOut(provider)),
+    list: () => unwrap(api.cloudList(provider)),
+    read: (id) => unwrap(api.cloudRead(provider, id)),
+    write: (request) => unwrap(api.cloudWrite(provider, request)),
+    remove: (id, changeTag) => unwrap(api.cloudRemove(provider, id, changeTag)),
+  };
+}
 
 /**
  * Passthrough to the preload contextBridge. Every method here is a one-liner by
@@ -11,7 +35,17 @@ import type { PlatformBridge } from "./types";
 export function createElectronBridge(api: ElectronAPI): PlatformBridge {
   return {
     name: "electron",
-    capabilities: { fileStorage: true, nativeFileDialogs: true, autoUpdate: true },
+    capabilities: {
+      fileStorage: true,
+      nativeFileDialogs: true,
+      autoUpdate: true,
+      appIcon: api.appIconReach,
+      cloud: api.cloudProviders,
+      cloudUnconfigured: api.cloudUnconfigured,
+      rendererMenu: false,
+      tabSkipsButtons: false,
+    },
+    cloudStores: Object.fromEntries(api.cloudProviders.map((provider) => [provider, electronCloudStore(api, provider)])),
 
     getAppVersion: () => api.getAppVersion(),
 
@@ -31,6 +65,9 @@ export function createElectronBridge(api: ElectronAPI): PlatformBridge {
     // process independently pins config access to this same path.
     appDataDir: async () => api.join(await api.homeDir(), ".prelude"),
 
+    getAppIcon: () => api.getAppIcon(),
+    setAppIcon: (icon) => api.setAppIcon(icon),
+
     getUpdateState: () => api.getUpdateState(),
     checkForUpdates: () => api.checkForUpdates(),
     downloadUpdate: () => api.downloadUpdate(),
@@ -39,5 +76,22 @@ export function createElectronBridge(api: ElectronAPI): PlatformBridge {
     setUpdateSettings: (patch) => api.setUpdateSettings(patch),
     openReleasePage: () => api.openReleasePage(),
     onUpdateState: (listener) => api.onUpdateState(listener),
+
+    setDocumentState: (edited, name) => void api.setDocumentState(edited, name).catch(() => {}),
+    // Always answers, even when the handler throws: the main process holds the
+    // window until it hears back.
+    onCloseRequested: (handler) =>
+      api.onCloseRequested((choice) => {
+        void handler(choice)
+          .catch(() => false)
+          .then((proceed) => api.resolveClose(proceed));
+      }),
+
+    // The main process builds Electron's menu from roles; see electron/menu.ts.
+    setAppMenu: () => {},
+    setAppMenuState: () => {},
+    onAppMenuCommand: () => () => {},
+
+    selectionFeedback: () => {},
   };
 }

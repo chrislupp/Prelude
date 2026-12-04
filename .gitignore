@@ -6,6 +6,9 @@ dist
 out
 release
 
+# Papercut source-code review PDF
+/pa_output/
+
 # Local update feed used with PRELUDE_UPDATER_DEV=1 (unpackaged builds only)
 dev-app-update.yml
 
@@ -14,6 +17,10 @@ dev-app-update.yml
 
 # Vite
 *.local
+
+# Docusaurus site
+website/build
+website/.docusaurus
 
 # OS files
 .DS_Store
@@ -28,3 +35,7 @@ Thumbs.db
 
 # Claude Code
 plan.md
+
+# Local build secrets, e.g. MAIN_VITE_CLOUDKIT_API_TOKEN
+.env.local
+.env.*.local
