@@ -91,6 +91,15 @@ focus tooltip covering the next row on Home), and F28 (the Groups empty state
 says "choose Save Group", which under a finger is now a labelled button on
 the selection bar rather than an unlabelled disc).
 
+Fixed afterwards (2026-12-04), from the user's own report on the Library's bar:
+New Type was 44px tall beside 28px fields under a finger, and the filter sat
+over the inspector column rather than the table it filters. The table and the
+inspector now each head their own bar — the filter and grouping over the
+table, New Type over the inspector — with one control height per bar (28px,
+or 40px under a finger). That also closed F15 (the kind tabs give way to a
+picker instead of wrapping) and the Library's part of F32 (the filter's text
+is 16px under a finger).
+
 ### Open
 
 | ID | P | What |
@@ -100,7 +109,6 @@ the selection bar rather than an unlabelled disc).
 | F11 | P2 | Connection popover rows are 24pt; a tap on a wire deletes the connection at once; "Click its wire". |
 | F12 | P2 | The inspector's chip crosses are 12px and its "+" buttons 35×30pt. |
 | F14 | P2 | On an 11-inch iPad the diagram opens at 100% with its first element under the toolbar. |
-| F15 | P2 | The Library's tab bar wraps to two rows at 834pt. |
 | F17 | P2 | Settings › Updates shows the desktop updater on iPadOS. |
 | F18 | P2 | Leaving with unsaved changes uses `window.confirm`. |
 | F19 | P2 | The recovery snapshot survives "Leave anyway". |
@@ -110,7 +118,7 @@ the selection bar rather than an unlabelled disc).
 | F29 | P3 | A Recent tile cannot be removed or shared on iPadOS. |
 | F30 | P3 | The connection route preview is hover-only. |
 | F31 | P2 | In the Library's type tables only the name text is the row's button. |
-| F32 | P2 | Text inputs are 10–14px, which iOS zooms on focus unless `user-scalable=no` holds; the zoom field is 21×16. |
+| F32 | P2 | Text inputs are 10–14px, which iOS zooms on focus unless `user-scalable=no` holds; the zoom field is 21×16. *Partly:* the Library's filter is fixed. |
 | F33 | P2 | Settings, the Library, and the insides of modals and popovers do not grow under a coarse pointer. |
 | F34 | P2 | The Library's dimmed zero-count kind tabs measure 2.7:1. |
 | F35 | P3 | Settings › Diagram Style has 11px body copy on ~100-character lines. |

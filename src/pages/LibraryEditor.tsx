@@ -28,6 +28,7 @@ import {
   FieldLabel,
   LibraryBar,
   LibraryBarActions,
+  barControl,
   PortRows,
   TableMessage,
   dangerButton,
@@ -427,31 +428,21 @@ export default function LibraryEditor() {
       {tab === "groups" && <GroupLibraryPanel guard={guard} onDirtyChange={setGroupsDirty} />}
 
       {tab === "types" && (
-      <div className="flex min-h-0 flex-1 flex-col">
-        <LibraryBar testId="library-header">
-          <KindFilter counts={counts} typeTab={typeTab} onSelectTab={setTypeTab} controls="library-list" />
-          <LibraryBarActions>
-            <GroupByToggle grouped={grouped} onToggle={toggleGrouped} />
-            <FilterSearch value={search} onChange={setSearch} label="Filter types by name" testId="type-search" />
-            <button
-              onClick={startNew}
-              disabled={!editable}
-              title={editable ? "Define a new element type (N)" : "Available in the desktop app"}
-              className={`touch-roomy h-7 shrink-0 ${primaryButton}`}
-              data-testid="new-library-type-btn"
-            >
-              New Type
-            </button>
-          </LibraryBarActions>
-        </LibraryBar>
-
         <div className="flex min-h-0 flex-1">
+          <div className="flex min-w-0 flex-1 flex-col">
+          <LibraryBar testId="library-header">
+            <KindFilter counts={counts} typeTab={typeTab} onSelectTab={setTypeTab} controls="library-list" />
+            <LibraryBarActions>
+              <GroupByToggle grouped={grouped} onToggle={toggleGrouped} />
+              <FilterSearch value={search} onChange={setSearch} label="Filter types by name" testId="type-search" />
+            </LibraryBarActions>
+          </LibraryBar>
           <div
             id="library-list"
             role="tabpanel"
             aria-labelledby={`type-tab-${typeTab}`}
             data-testid="library-list"
-            className="min-w-0 flex-1 overflow-y-auto bg-chrome-900"
+            className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-chrome-900"
           >
             {visible.length === 0 ? (
               <TableMessage title="No types match this filter" testId="no-matches">
@@ -477,11 +468,26 @@ export default function LibraryEditor() {
             )}
           </div>
 
-          <Inspector label="Type editor" testId="editor-pane">
+          </div>
+
+          <Inspector
+            label="Type editor"
+            testId="editor-pane"
+            bar={
+              <button
+                onClick={startNew}
+                disabled={!editable}
+                title={editable ? "Define a new element type (N)" : "Available in the desktop app"}
+                className={`${barControl} shrink-0 ${primaryButton} pointer-coarse:px-4`}
+                data-testid="new-library-type-btn"
+              >
+                New Type
+              </button>
+            }
+          >
             {renderPane()}
           </Inspector>
         </div>
-      </div>
       )}
 
       {confirmDeleteId && (

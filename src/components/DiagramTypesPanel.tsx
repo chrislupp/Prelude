@@ -29,6 +29,7 @@ import {
   InspectorHeader,
   LibraryBar,
   LibraryBarActions,
+  barControl,
   TableMessage,
   dangerButton,
   ghostButton,
@@ -310,24 +311,15 @@ export default function DiagramTypesPanel({
 
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col">
-        <LibraryBar testId="diagram-header">
-          <KindFilter counts={counts} typeTab={typeTab} onSelectTab={setTypeTab} controls="diagram-list" />
-          <LibraryBarActions>
-            <GroupByToggle grouped={grouped} onToggle={onToggleGrouped} />
-            <FilterSearch value={search} onChange={setSearch} label="Filter types by name" testId="type-search" />
-            <button
-              onClick={startNew}
-              title="Define a new element type in this diagram (N)"
-              className={`touch-roomy h-7 shrink-0 ${primaryButton}`}
-              data-testid="add-type-btn"
-            >
-              New Type
-            </button>
-          </LibraryBarActions>
-        </LibraryBar>
-
-        <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <LibraryBar testId="diagram-header">
+            <KindFilter counts={counts} typeTab={typeTab} onSelectTab={setTypeTab} controls="diagram-list" />
+            <LibraryBarActions>
+              <GroupByToggle grouped={grouped} onToggle={onToggleGrouped} />
+              <FilterSearch value={search} onChange={setSearch} label="Filter types by name" testId="type-search" />
+            </LibraryBarActions>
+          </LibraryBar>
           {/* The types this diagram defines. Placing an element from the library
               lands a copy here on its own, so nothing has to be added up front. */}
           <div
@@ -336,7 +328,7 @@ export default function DiagramTypesPanel({
             aria-labelledby={`type-tab-${typeTab}`}
             ref={listRef}
             data-testid="diagram-list"
-            className="min-w-0 flex-1 overflow-y-auto bg-chrome-900"
+            className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-chrome-900"
           >
             {templates.length === 0 ? (
               <TableMessage
@@ -370,10 +362,24 @@ export default function DiagramTypesPanel({
             )}
           </div>
 
-          <Inspector label="Type editor" testId="diagram-editor-pane">
-            {renderPane()}
-          </Inspector>
         </div>
+
+        <Inspector
+          label="Type editor"
+          testId="diagram-editor-pane"
+          bar={
+            <button
+              onClick={startNew}
+              title="Define a new element type in this diagram (N)"
+              className={`${barControl} shrink-0 ${primaryButton} pointer-coarse:px-4`}
+              data-testid="add-type-btn"
+            >
+              New Type
+            </button>
+          }
+        >
+          {renderPane()}
+        </Inspector>
       </div>
 
       {confirmDelete && (

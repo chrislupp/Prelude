@@ -14,6 +14,7 @@ import {
   InspectorHeader,
   LibraryBar,
   LibraryBarActions,
+  barRow,
   TableMessage,
   dangerButton,
   ghostButton,
@@ -268,20 +269,20 @@ export default function GroupLibraryPanel({ guard = (change) => change(), onDirt
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <LibraryBar testId="group-library-header">
-        <h2 className="flex h-[46px] items-center gap-1.5 text-[13px] font-[550] text-chrome-100">
-          Saved groups
-          <span className="font-mono text-[11px] font-medium tabular-nums text-chrome-400" data-testid="group-count">
-            {visible.length}
-          </span>
-        </h2>
-        <LibraryBarActions>
-          <FilterSearch value={search} onChange={setSearch} label="Filter groups by name" testId="group-search" />
-        </LibraryBarActions>
-      </LibraryBar>
-
       <div className="flex min-h-0 flex-1">
-        <div className="min-w-0 flex-1 overflow-y-auto bg-chrome-900" data-testid="group-library-list">
+        <div className="flex min-w-0 flex-1 flex-col">
+        <LibraryBar testId="group-library-header">
+          <h2 className={`flex ${barRow} shrink-0 items-center gap-1.5 text-[13px] font-[550] text-chrome-100`}>
+            Saved groups
+            <span className="font-mono text-[11px] font-medium tabular-nums text-chrome-400" data-testid="group-count">
+              {visible.length}
+            </span>
+          </h2>
+          <LibraryBarActions>
+            <FilterSearch value={search} onChange={setSearch} label="Filter groups by name" testId="group-search" />
+          </LibraryBarActions>
+        </LibraryBar>
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-chrome-900" data-testid="group-library-list">
           {visible.length === 0 ? (
             <TableMessage
               title={groups.length === 0 ? "Your group library is empty" : "No groups match this filter"}
@@ -350,6 +351,8 @@ export default function GroupLibraryPanel({ guard = (change) => change(), onDirt
               })}
             </div>
           )}
+        </div>
+
         </div>
 
         <Inspector label="Group details" testId="group-editor-pane">

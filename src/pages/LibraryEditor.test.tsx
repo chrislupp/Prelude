@@ -459,6 +459,28 @@ describe("LibraryEditor", () => {
     });
   });
 
+  // Each control stands over what it acts on: the filter and grouping over
+  // the table they narrow, New Type over the column its form opens in.
+  it("heads the table with its filter and the inspector with New Type", () => {
+    renderPage();
+    const tableBar = screen.getByTestId("library-header");
+    const inspectorBar = screen.getByTestId("editor-pane-bar");
+    expect(tableBar).toContainElement(screen.getByTestId("type-search"));
+    expect(tableBar).toContainElement(screen.getByTestId("group-by-kind-btn"));
+    expect(inspectorBar).toContainElement(screen.getByTestId("new-library-type-btn"));
+    expect(screen.getByTestId("editor-pane")).toContainElement(inspectorBar);
+  });
+
+  // One height for the bar's controls under either pointer, rather than New
+  // Type alone growing to a finger's size beside 28px fields.
+  it("gives every control in the bars one height", () => {
+    renderPage();
+    for (const id of ["type-search", "group-by-kind-btn", "new-library-type-btn"]) {
+      expect(screen.getByTestId(id)).toHaveClass("h-7", "pointer-coarse:h-10");
+      expect(screen.getByTestId(id)).not.toHaveClass("touch-roomy");
+    }
+  });
+
   describe("outside Electron", () => {
     beforeEach(() => {
       hasFileStorageValue = false;
