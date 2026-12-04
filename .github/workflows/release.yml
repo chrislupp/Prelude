@@ -158,7 +158,11 @@ jobs:
   build-macos:
     name: Build signed and notarized macOS DMG
     needs: prepare-release
-    runs-on: macos-14
+    # Not a pinned version: GitHub retires those (macos-14 was cancelled
+    # before its first step, after the 0.7.0 tag was pushed). Nothing in the
+    # app is compiled here — it is Electron's prebuilt binary plus JavaScript —
+    # so the oldest macOS it runs on is Electron's, whatever this image is.
+    runs-on: macos-latest
     steps:
       - name: Check out Prelude release
         uses: actions/checkout@v6
