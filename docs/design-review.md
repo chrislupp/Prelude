@@ -9,7 +9,7 @@ can be picked up again later.
 Work order agreed: **(a) color system → (b) diagram canvas & controls → (c)
 rest of the app.**
 
-Progress: **(a) landed** on `feature/design-review` — see the Status column.
+Progress: **(a) and (b) landed** on `feature/design-review` — see the Status column.
 
 Decisions (2026-12-03):
 - Dark mode keeps the paper's hierarchy (quiet bands, strong process lines).
@@ -105,26 +105,26 @@ belongs in the library rather than the app.
 
 | ID | P | Where | What is wrong | Fix | Status |
 |---|---|---|---|---|---|
-| F1 | P1 | `N2Diagram.tsx:1070, 1281, 1804` | Controls sized in diagram units inside the zoom group (+ 18, corner 14). At 48% zoom: ~9px and ~7px. | Counter-scale by 1/k: constant + 20px, corner 18px, 14px hit radius; keep 140ms grow-in from 0.3. | open |
-| F2 | P1 | `Toolbar.tsx:64-109` | Pan and Edit share one arrow (filled vs outline); Connections and Processes share one L. aria-label "Select" vs title "Edit Mode (A)". | Pan → hand. Edit → outline pointer. Connections → L ending in a hollow r=3 coupling dot. Processes → two-bend stepped arrow. aria-label "Edit". Stroke 1.75 at 20px. | open |
-| F3 | P1 | `SelectionBar.tsx:30-34`; `ProcessDraftBar.tsx:26-30`; `N2Diagram.tsx:2811, 2938`; `ConnectionPopover.tsx:369-377`; `ViewControls.tsx:113` | Idle instruction text breaks the no-hints rule ("⌘-click elements to select them…", "Click elements in order…", "Click a cell to connect row → column", "Click to pin", "press + to capture"); says "click" on iPad. | SelectionBar only with a selection; ProcessDraftBar only once a step exists; drop the connections pill and popover footer; mode shown by the active rail button + cursor. | open |
-| F4 | P2 | `N2Diagram.tsx:1366-1401` | Delete disc uses fixed #fecaca/#f87171/#dc2626: 1.28:1 on light canvas, loud pink on dark; built unlike the teal controls. | Rest: chrome-800 disc, chrome-300 ×, 1.5px chrome-950 ring. Hover: error-500 fill, white ×. Reds from `SEVERITY_COLORS`. | open |
-| F5 | P2 | `N2Diagram.tsx:1407` | Save-group and delete are 14px discs 18px apart (4px gap). | Centers 24px apart at 18px, or Save at the boundary's top-left after the name tab. | open |
-| F6 | P3 | `N2Diagram.tsx:1430-1438` | Bookmark glyph 5.2×7px in a 14px disc. | 8×10px, 1.5 stroke, in an 18px disc. | open |
-| F7 | P2 | `N2Diagram.tsx:1173-1182` | "+" sits on the group corner over "Coupled MDA"; insertion outline is teal dashed — identical to a partition. | Solid 1.5px accent @ 60%, 6% fill, outset 4px. Name-tab inset 12 → 24 when the + takes the top-left. | open |
-| F8 | P2 | mdo-n2 layout | Group rectangle lies on its edge children; dashes print over Newton Solver and Displacement Transfer. | Outset container 6px, or `containerPadding` in `N2DimensionStyles`. | open |
-| F9 | P2 | `N2Diagram.tsx ~1131-1143` | Selection stroke paints over the 2px type border; 8% fill invisible on #2d3748. | Outset ring: x−3, y−3, w+6, h+6, radius +3, 2px accent, no fill. | open |
-| F10 | P2 | `N2Diagram.tsx:2076-2099` | Step badges at (x+11, y+11) cover each label's first letter. | Corner badge: cx = x + k·20, cy = y, r = 8, 10px/600. | open |
-| F11 | P3 | `N2Diagram.tsx:2064-2071` | Draft path (1.5px, 5/4 dash, 0.7) lost in 10px bands. | 2.5px, 6/4 dash, opacity 1, above the bands. | open |
-| F12 | P2 | `ProcessDraftBar.tsx:33` | Step chips clip mid-word ("3 Structu"). | Fold middle steps into "+n" or fade the right 24px. | open |
-| F13 | P2 | `ConnectionPopover` | Popover covers the elements it edits. | Place in the empty lower triangle, clear of source row and target column, 12px offset, opaque. | open |
-| F14 | P2 | `ViewControls.tsx:256-267`; `Toolbar.tsx:39-49` | Two house icons: rail = Home screen, pill = reset camera. aria-label "Reset zoom" vs title "Home view". | Pill button → "1:1" text, `Actual size (⌘0)` via the formatter. | open |
-| F15 | P2 | `ViewControls.tsx:219, 247`; `ProcessDraftBar.tsx:29`; `N2Diagram.tsx:741-755` | Hard-coded "Shift+Minus"/"Shift+Plus"/"Esc to leave" bypass the formatter; ⌘+/⌘−/⌘0 unshown; Fit and Views have no key. | `formatActionShortcut`/`formatKey`; add a Fit chord after checking `electron/menu.ts` and macOS shortcuts. | open |
-| F16 | P3 | `Toolbar.tsx:30, 38`; `ViewControls.tsx:32-33, 216` | Rail rounded-2xl vs pill rounded-xl; icons 20 vs 16; buttons 36 vs 28; shadow-2xl vs shadow-lg; stroke 2 everywhere. | Surfaces 12px radius, buttons 8px. Pill buttons 32px / 18px icons. Stroke 1.75 @20, 1.5 @16-18. One elevation token `0 8px 24px rgb(0 0 0/.35)`. | open |
-| F17 | P3 | `Toolbar.tsx:51-63` | Types (navigation) sits in the mode group. | Group Home \| Types; modes become a clean four. | open |
-| F18 | P2 | `Toolbar.tsx:178` | Problems badge 9px mono, white on #ef4444 = 3.76:1 dark (detector 3.8:1). | 10px sans 600 on #dc2626 both themes (4.83:1), 2px chrome-900 ring. | partly done — badge on error-solid (4.83:1); size/type in (b) |
-| F19 | P3 | rail, pill, popovers, hover card (`bg-chrome-900/95 backdrop-blur`) | Diagram lines show through text surfaces. | Opaque chrome-900; drop the blur. | open |
-| F20 | P2 | `ProblemsPanel.tsx:433` | Panel (320px, 80px from left) covers Optimizer and Geometry; camera doesn't react. | On open, pan right by the overlap + 24px (700ms `appleEase`); pan back on close. | open |
+| F1 | P1 | `N2Diagram.tsx:1070, 1281, 1804` | Controls sized in diagram units inside the zoom group (+ 18, corner 14). At 48% zoom: ~9px and ~7px. | Counter-scale by 1/k: constant + 20px, corner 18px, 14px hit radius; keep 140ms grow-in from 0.3. | done |
+| F2 | P1 | `Toolbar.tsx:64-109` | Pan and Edit share one arrow (filled vs outline); Connections and Processes share one L. aria-label "Select" vs title "Edit Mode (A)". | Pan → hand. Edit → outline pointer. Connections → L ending in a hollow r=3 coupling dot. Processes → two-bend stepped arrow. aria-label "Edit". Stroke 1.75 at 20px. | done |
+| F3 | P1 | `SelectionBar.tsx:30-34`; `ProcessDraftBar.tsx:26-30`; `N2Diagram.tsx:2811, 2938`; `ConnectionPopover.tsx:369-377`; `ViewControls.tsx:113` | Idle instruction text breaks the no-hints rule ("⌘-click elements to select them…", "Click elements in order…", "Click a cell to connect row → column", "Click to pin", "press + to capture"); says "click" on iPad. | SelectionBar only with a selection; ProcessDraftBar only once a step exists; drop the connections pill and popover footer; mode shown by the active rail button + cursor. | done |
+| F4 | P2 | `N2Diagram.tsx:1366-1401` | Delete disc uses fixed #fecaca/#f87171/#dc2626: 1.28:1 on light canvas, loud pink on dark; built unlike the teal controls. | Rest: chrome-800 disc, chrome-300 ×, 1.5px chrome-950 ring. Hover: error-500 fill, white ×. Reds from `SEVERITY_COLORS`. | done |
+| F5 | P2 | `N2Diagram.tsx:1407` | Save-group and delete are 14px discs 18px apart (4px gap). | Centers 24px apart at 18px, or Save at the boundary's top-left after the name tab. | done — 26px apart |
+| F6 | P3 | `N2Diagram.tsx:1430-1438` | Bookmark glyph 5.2×7px in a 14px disc. | 8×10px, 1.5 stroke, in an 18px disc. | done |
+| F7 | P2 | `N2Diagram.tsx:1173-1182` | "+" sits on the group corner over "Coupled MDA"; insertion outline is teal dashed — identical to a partition. | Solid 1.5px accent @ 60%, 6% fill, outset 4px. Name-tab inset 12 → 24 when the + takes the top-left. | done — solid outline; label inset 24 |
+| F8 | P2 | mdo-n2 layout | Group rectangle lies on its edge children; dashes print over Newton Solver and Displacement Transfer. | Outset container 6px, or `containerPadding` in `N2DimensionStyles`. | deferred — mdo-n2 |
+| F9 | P2 | `N2Diagram.tsx ~1131-1143` | Selection stroke paints over the 2px type border; 8% fill invisible on #2d3748. | Outset ring: x−3, y−3, w+6, h+6, radius +3, 2px accent, no fill. | done |
+| F10 | P2 | `N2Diagram.tsx:2076-2099` | Step badges at (x+11, y+11) cover each label's first letter. | Corner badge: cx = x + k·20, cy = y, r = 8, 10px/600. | done |
+| F11 | P3 | `N2Diagram.tsx:2064-2071` | Draft path (1.5px, 5/4 dash, 0.7) lost in 10px bands. | 2.5px, 6/4 dash, opacity 1, above the bands. | done — also drawn beneath elements |
+| F12 | P2 | `ProcessDraftBar.tsx:33` | Step chips clip mid-word ("3 Structu"). | Fold middle steps into "+n" or fade the right 24px. | done — scrolls to newest, fades the clipped edge |
+| F13 | P2 | `ConnectionPopover` | Popover covers the elements it edits. | Place in the empty lower triangle, clear of source row and target column, 12px offset, opaque. | done — opens away from the pair |
+| F14 | P2 | `ViewControls.tsx:256-267`; `Toolbar.tsx:39-49` | Two house icons: rail = Home screen, pill = reset camera. aria-label "Reset zoom" vs title "Home view". | Pill button → "1:1" text, `Actual size (⌘0)` via the formatter. | done — "1:1", ⇧0 |
+| F15 | P2 | `ViewControls.tsx:219, 247`; `ProcessDraftBar.tsx:29`; `N2Diagram.tsx:741-755` | Hard-coded "Shift+Minus"/"Shift+Plus"/"Esc to leave" bypass the formatter; ⌘+/⌘−/⌘0 unshown; Fit and Views have no key. | `formatActionShortcut`/`formatKey`; add a Fit chord after checking `electron/menu.ts` and macOS shortcuts. | done — ⌘± stay with the View menu, which zooms the window; canvas uses ⇧−/⇧+, ⇧0, ⇧1 |
+| F16 | P3 | `Toolbar.tsx:30, 38`; `ViewControls.tsx:32-33, 216` | Rail rounded-2xl vs pill rounded-xl; icons 20 vs 16; buttons 36 vs 28; shadow-2xl vs shadow-lg; stroke 2 everywhere. | Surfaces 12px radius, buttons 8px. Pill buttons 32px / 18px icons. Stroke 1.75 @20, 1.5 @16-18. One elevation token `0 8px 24px rgb(0 0 0/.35)`. | done |
+| F17 | P3 | `Toolbar.tsx:51-63` | Types (navigation) sits in the mode group. | Group Home \| Types; modes become a clean four. | done |
+| F18 | P2 | `Toolbar.tsx:178` | Problems badge 9px mono, white on #ef4444 = 3.76:1 dark (detector 3.8:1). | 10px sans 600 on #dc2626 both themes (4.83:1), 2px chrome-900 ring. | done |
+| F19 | P3 | rail, pill, popovers, hover card (`bg-chrome-900/95 backdrop-blur`) | Diagram lines show through text surfaces. | Opaque chrome-900; drop the blur. | done |
+| F20 | P2 | `ProblemsPanel.tsx:433` | Panel (320px, 80px from left) covers Optimizer and Geometry; camera doesn't react. | On open, pan right by the overlap + 24px (700ms `appleEase`); pan back on close. | done |
 
 ### (c) Rest of the app
 

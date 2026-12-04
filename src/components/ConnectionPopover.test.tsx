@@ -250,3 +250,29 @@ describe("ConnectionPopover and undeclared variables", () => {
     expect(screen.queryByTestId("undeclared-note")).toBeNull();
   });
 });
+
+// A cell's two elements sit on the diagonal: left of and below a cell above
+// it, right of and above a cell below it. The popover opens the other way so
+// both stay in view while their wiring is edited.
+describe("ConnectionPopover placement", () => {
+  it("opens up and to the right of a cell above the diagonal", () => {
+    renderPopover({ placement: "above-right" });
+    const popover = screen.getByTestId("connection-popover");
+    expect(popover.style.left).toBe("112px");
+    expect(popover.style.top).toBe("88px");
+  });
+
+  it("opens down and to the left of a cell below the diagonal", () => {
+    renderPopover({ placement: "below-left" });
+    const popover = screen.getByTestId("connection-popover");
+    expect(popover.style.left).toBe("88px");
+    expect(popover.style.top).toBe("112px");
+  });
+
+  it("opens from the anchor itself by default", () => {
+    renderPopover();
+    const popover = screen.getByTestId("connection-popover");
+    expect(popover.style.left).toBe("100px");
+    expect(popover.style.top).toBe("100px");
+  });
+});

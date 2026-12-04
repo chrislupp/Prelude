@@ -130,7 +130,7 @@ export default function TooltipLayer() {
     <div
       ref={tipRef}
       role="tooltip"
-      className="tooltip-in pointer-events-none fixed z-[60] max-w-xs rounded-md border border-chrome-700 bg-chrome-900/95 px-2 py-1 text-xs text-chrome-100 shadow-lg shadow-black/40 backdrop-blur"
+      className="tooltip-in pointer-events-none fixed z-[60] max-w-xs rounded-md border border-chrome-700 bg-chrome-900 px-2 py-1 text-xs text-chrome-100 shadow-float "
       // Measured before it is placed, so it never shows in the wrong spot
       style={position ? { left: position.left, top: position.top } : { left: 0, top: 0, visibility: "hidden" }}
       data-testid="tooltip"

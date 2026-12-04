@@ -15,6 +15,7 @@ import type { ElementValues } from "../components/AddElementModal";
 import AddElementMenu from "../components/AddElementMenu";
 import type { N2Template } from "mdo-n2";
 import ConnectionPopover, { isDriverLike } from "../components/ConnectionPopover";
+import type { PopoverPlacement } from "../components/ConnectionPopover";
 import ProcessModal from "../components/ProcessModal";
 import type { ProcessValues } from "../components/ProcessModal";
 import ProcessDraftBar from "../components/ProcessDraftBar";
@@ -70,17 +71,41 @@ type CursorStyle = "default" | "grabbing" | "zoom-in" | "zoom-out";
 
 
 /**
+ * Screen sizes of the on-canvas controls, in CSS pixels. They are held at every
+ * zoom: the controls live in the diagram's coordinates so they ride the camera,
+ * but a zoomed-out diagram is exactly when a 7px button is hardest to hit.
+ */
+const CONTROL_PX = {
+  /** The "+" that snaps between elements. */
+  add: 20,
+  /** Delete, save-to-library, and collapse discs on a corner. */
+  corner: 18,
+  /** Pointer radius that counts as "on" a corner disc. */
+  hit: 14,
+  /** Center-to-center spacing when two discs share a corner. */
+  spacing: 26,
+} as const;
+
+/**
+ * A group that cancels the camera's zoom, so what is drawn in it keeps its
+ * screen size. The zoom handler rescales every one of them on each camera move.
+ */
+function appendZoomFixed(parent: d3.Selection<SVGGElement, unknown, null, undefined>, k: number) {
+  return parent.append("g").attr("class", "zoom-fixed").attr("transform", `scale(${1 / k})`);
+}
+
+/**
  * Hover-reveal behavior for on-canvas corner buttons: grow-in on a fresh
- * appearance, fade-out on leave. `inner` must be the centered child group.
+ * appearance, fade-out on leave. `inner` is drawn around its own origin;
+ * `base` is any offset it carries before the grow-in scale.
  */
 function makeHoverReveal(
   group: d3.Selection<SVGGElement, unknown, null, undefined>,
   inner: d3.Selection<SVGGElement, unknown, null, undefined>,
-  size: number,
+  base = "",
 ) {
   let visible = false;
   let hiding = false;
-  const base = `translate(${size / 2}, ${size / 2})`;
   const show = () => {
     hiding = false;
     group.interrupt().style("opacity", 1).style("pointer-events", "all");
@@ -231,7 +256,7 @@ export default function N2Diagram() {
   const [saveTargetError, setSaveTargetError] = useState<string | null>(null);
   const selectedIdsRef = useRef(selectedIds);
   selectedIdsRef.current = selectedIds;
-  const [connCell, setConnCell] = useState<{ sourceId: string; targetId: string; x: number; y: number } | null>(null);
+  const [connCell, setConnCell] = useState<{ sourceId: string; targetId: string; x: number; y: number; placement?: PopoverPlacement } | null>(null);
   const [hoverConn, setHoverConn] = useState<{ x: number; y: number; sourceId: string; targetId: string; conns: { outputName: string; inputName: string }[] } | null>(null);
   const [pinnedConns, setPinnedConns] = useState<{ sourceId: string; targetId: string; dx?: number; dy?: number }[]>([]);
   const [editingProcess, setEditingProcess] = useState<ProcessValues | null>(null);
@@ -441,6 +466,9 @@ export default function N2Diagram() {
   };
   const applySavedViewRef = useRef(applySavedView);
   applySavedViewRef.current = applySavedView;
+  // The camera's two resets, for the keyboard handler; filled in once the
+  // handlers below are defined.
+  const cameraResetRef = useRef({ actualSize: () => {}, fit: () => {} });
   const viewsRef = useRef(views);
   viewsRef.current = views;
 
@@ -502,6 +530,35 @@ export default function N2Diagram() {
   };
   const toggleProblemsRef = useRef(toggleProblems);
   toggleProblemsRef.current = toggleProblems;
+
+  // Opening the panel over the diagram slides the camera right just far
+  // enough to clear it, so the list never hides the elements its rows name.
+  // Closing slides it back — unless the camera has moved since, in which case
+  // the user has put the diagram where they want it.
+  const panelShiftRef = useRef<{ dx: number; after: d3.ZoomTransform } | null>(null);
+  useEffect(() => {
+    const svg = svgRef.current;
+    const zb = zoomBehaviorRef.current;
+    if (!svg || !zb) return;
+    if (!problemsOpen) {
+      const shift = panelShiftRef.current;
+      panelShiftRef.current = null;
+      const now = d3.zoomTransform(svg);
+      if (shift && now.x === shift.after.x && now.y === shift.after.y && now.k === shift.after.k) {
+        d3.select(svg).transition().duration(700).ease(appleEase).call(zb.translateBy, -shift.dx / now.k, 0);
+      }
+      return;
+    }
+    const panelRight = problemsPanelRef.current?.getBoundingClientRect().right ?? 0;
+    const content = svg.querySelector<SVGGElement>("g#n2")?.getBoundingClientRect();
+    if (!panelRight || !content || content.width === 0) return;
+    const overlap = panelRight + 24 - content.left;
+    if (overlap <= 0) return;
+    const before = d3.zoomTransform(svg);
+    const after = before.translate(overlap / before.k, 0);
+    panelShiftRef.current = { dx: overlap, after };
+    d3.select(svg).transition().duration(700).ease(appleEase).call(zb.transform, after);
+  }, [problemsOpen]);
 
   /** Left edge of the canvas area the panel leaves uncovered, in svg pixels. */
   const panelInset = (): number => {
@@ -776,6 +833,14 @@ export default function N2Diagram() {
           return;
         }
       }
+      // ⇧0 and ⇧1 are the camera's two resets, as in most canvas apps. Matched
+      // on the physical key, since Shift turns "1" into "!" on most layouts.
+      if (e.shiftKey && (e.code === "Digit0" || e.code === "Digit1")) {
+        e.preventDefault();
+        if (e.code === "Digit0") cameraResetRef.current.actualSize();
+        else cameraResetRef.current.fit();
+        return;
+      }
       if (e.key === "a") setToolMode("select");
       if (e.key === "v") setToolMode("pan");
       if (e.key === "c") setToolMode("connections");
@@ -882,6 +947,7 @@ export default function N2Diagram() {
       })
       .on("zoom", (event: d3.D3ZoomEvent<SVGSVGElement, unknown>) => {
         n2.attr("transform", event.transform.toString());
+        n2.selectAll<SVGGElement, unknown>(".zoom-fixed").attr("transform", `scale(${1 / event.transform.k})`);
         showZoomLevel(event.transform.k);
 
         if (event.sourceEvent) {
@@ -1070,7 +1136,8 @@ export default function N2Diagram() {
 
     const data = dataRef.current;
     const elems = data.disciplines;
-    const btnSize = 18;
+    const k0 = svgRef.current ? d3.zoomTransform(svgRef.current).k : 1;
+    const btnSize = CONTROL_PX.add;
 
     // Click-to-edit handles go in first so add/delete buttons stay clickable on
     // top of them; containers before their children so children stay clickable too
@@ -1130,18 +1197,20 @@ export default function N2Diagram() {
         });
     }
 
-    // Selection highlights sit above the handles but don't intercept clicks
+    // Selection highlights sit above the handles but don't intercept clicks.
+    // A ring stood off the box rather than a stroke on it: painted over the
+    // border it hid the type color, the one thing that says what is selected.
+    const ringGap = 3;
     for (const { el: elem } of allElems) {
       if (!selectedIds.includes(elem.id)) continue;
       n2.append("rect")
         .attr("class", "select-highlight")
-        .attr("x", elem.x)
-        .attr("y", elem.y)
-        .attr("width", elem.width)
-        .attr("height", elem.height)
-        .attr("rx", elem.radius)
-        .attr("fill", tokens.accent[500])
-        .attr("fill-opacity", 0.08)
+        .attr("x", elem.x - ringGap)
+        .attr("y", elem.y - ringGap)
+        .attr("width", elem.width + ringGap * 2)
+        .attr("height", elem.height + ringGap * 2)
+        .attr("rx", elem.radius + ringGap)
+        .attr("fill", "none")
         .attr("stroke", tokens.accent[500])
         .attr("stroke-width", 2)
         .attr("pointer-events", "none");
@@ -1177,13 +1246,17 @@ export default function N2Diagram() {
 
     // A single "+" affordance snaps to the nearest insertion point as the
     // cursor moves, instead of cluttering the diagonal with one button per gap
+    // Solid, never dashed: a dashed outline is how a group boundary is drawn,
+    // and this one marks a destination, not a container.
+    const outlineGap = 4;
     const targetOutline = n2
       .append("rect")
       .attr("class", "add-target-outline")
-      .attr("fill", "none")
+      .attr("fill", tokens.accent[500])
+      .attr("fill-opacity", 0.06)
       .attr("stroke", tokens.accent[500])
+      .attr("stroke-opacity", 0.6)
       .attr("stroke-width", 1.5)
-      .attr("stroke-dasharray", "4 3")
       .attr("pointer-events", "none")
       .style("display", "none");
 
@@ -1194,8 +1267,9 @@ export default function N2Diagram() {
       .style("display", "none");
 
     // Inner group carries the grow-in animation so the outer group's
-    // translate (repositioning while visible) stays instant
-    const addBtnInner = addBtn.append("g");
+    // translate (repositioning while visible) stays instant; the group between
+    // them holds the button's screen size against the camera's zoom.
+    const addBtnInner = appendZoomFixed(addBtn, k0).append("g");
 
     addBtnInner
       .append("circle")
@@ -1211,7 +1285,7 @@ export default function N2Diagram() {
       .attr("x2", 0)
       .attr("y2", btnSize * 0.25)
       .attr("stroke", tokens.solid.ink)
-      .attr("stroke-width", 1.5)
+      .attr("stroke-width", 1.75)
       .attr("stroke-linecap", "round");
 
     addBtnInner
@@ -1221,7 +1295,7 @@ export default function N2Diagram() {
       .attr("x2", btnSize * 0.25)
       .attr("y2", 0)
       .attr("stroke", tokens.solid.ink)
-      .attr("stroke-width", 1.5)
+      .attr("stroke-width", 1.75)
       .attr("stroke-linecap", "round");
 
     addBtn
@@ -1256,11 +1330,11 @@ export default function N2Diagram() {
       const target = gap.parentId ? allElems.find(({ el }) => el.id === gap.parentId) : undefined;
       if (target) {
         targetOutline
-          .attr("x", target.el.x)
-          .attr("y", target.el.y)
-          .attr("width", target.el.width)
-          .attr("height", target.el.height)
-          .attr("rx", target.el.radius)
+          .attr("x", target.el.x - outlineGap)
+          .attr("y", target.el.y - outlineGap)
+          .attr("width", target.el.width + outlineGap * 2)
+          .attr("height", target.el.height + outlineGap * 2)
+          .attr("rx", target.el.radius + outlineGap)
           .style("display", null);
       } else {
         targetOutline.style("display", "none");
@@ -1278,8 +1352,8 @@ export default function N2Diagram() {
     // svg-level mousemove as the "+" (not per-rect mouseenter, which
     // overlapping SVG nodes can steal/delay). All buttons of the innermost
     // hovered element show together; each has its own off-corner hit circle.
-    const delSize = 14;
-    const delControls: { id: string; x: number; y: number; w: number; h: number; onButton: (px: number, py: number) => boolean; show: () => void; hide: () => void }[] = [];
+    const delSize = CONTROL_PX.corner;
+    const delControls: { id: string; x: number; y: number; w: number; h: number; onButton: (px: number, py: number, k: number) => boolean; show: () => void; hide: () => void }[] = [];
 
     if (elems.length === 0) {
       showAt(gaps[0]);
@@ -1295,7 +1369,7 @@ export default function N2Diagram() {
         let hoveredId: string | null = null;
         for (const c of delControls) {
           const onElement = px >= c.x && px <= c.x + c.w && py >= c.y && py <= c.y + c.h;
-          if (onElement || c.onButton(px, py)) hoveredId = c.id;
+          if (onElement || c.onButton(px, py, k)) hoveredId = c.id;
         }
         for (const c of delControls) {
           if (hoveredId !== null && c.id === hoveredId) c.show();
@@ -1353,76 +1427,80 @@ export default function N2Diagram() {
         });
     }
     // Delete buttons cover every element, nested ones included; they stay
-    // hidden until the element (or the button itself) is hovered
+    // hidden until the element (or the button itself) is hovered. A disc is
+    // anchored on its corner and sized in screen pixels, so its offset from a
+    // neighbour is in pixels too and is drawn inside the zoom-fixed group.
     for (const { el: elem } of allElems) {
       const delGroup = n2
         .append("g")
         .attr("class", "delete-element-btn")
-        .attr("transform", `translate(${elem.x + elem.width - delSize / 2}, ${elem.y - delSize / 2})`)
+        .attr("transform", `translate(${elem.x + elem.width}, ${elem.y})`)
         .style("cursor", "pointer")
         .style("opacity", 0)
         .style("pointer-events", "none");
 
-      // Inner group is drawn around the origin so the grow-in scales from the
-      // button's center; the outer group's translate puts it on the corner
-      const delInner = delGroup.append("g").attr("transform", `translate(${delSize / 2}, ${delSize / 2})`);
+      const delInner = appendZoomFixed(delGroup, k0).append("g");
 
+      // Quiet at rest — a neutral disc in the control-border ink — and red
+      // only under the pointer, so the destructive control never outshouts
+      // the element it sits on.
       delInner
         .append("circle")
         .attr("r", delSize / 2)
-        .attr("fill", "#fecaca")
-        .attr("stroke", "#f87171")
-        .attr("stroke-width", 1);
+        .attr("fill", tokens.chrome[900])
+        .attr("stroke", tokens.chrome[500])
+        .attr("stroke-width", 1.5);
 
-      // X mark
-      const arm = delSize / 2 - delSize * 0.3;
-      delInner
-        .append("line")
-        .attr("x1", -arm)
-        .attr("y1", -arm)
-        .attr("x2", arm)
-        .attr("y2", arm)
-        .attr("stroke", "#dc2626")
-        .attr("stroke-width", 1.5)
-        .attr("stroke-linecap", "round");
+      const arm = delSize * 0.17;
+      for (const [x1, y1, x2, y2] of [
+        [-arm, -arm, arm, arm],
+        [arm, -arm, -arm, arm],
+      ]) {
+        delInner
+          .append("line")
+          .attr("x1", x1)
+          .attr("y1", y1)
+          .attr("x2", x2)
+          .attr("y2", y2)
+          .attr("stroke", tokens.chrome[200])
+          .attr("stroke-width", 1.5)
+          .attr("stroke-linecap", "round");
+      }
 
-      delInner
-        .append("line")
-        .attr("x1", arm)
-        .attr("y1", -arm)
-        .attr("x2", -arm)
-        .attr("y2", arm)
-        .attr("stroke", "#dc2626")
-        .attr("stroke-width", 1.5)
-        .attr("stroke-linecap", "round");
-
+      const danger = SEVERITY_COLORS[theme].error[500];
       delGroup
         .on("mouseenter", function () {
-          d3.select(this).select("circle").attr("fill", "#fca5a5");
+          const g = d3.select(this);
+          g.select("circle").attr("fill", danger).attr("stroke", danger);
+          g.selectAll("line").attr("stroke", "#ffffff");
         })
         .on("mouseleave", function () {
-          d3.select(this).select("circle").attr("fill", "#fecaca");
+          const g = d3.select(this);
+          g.select("circle").attr("fill", tokens.chrome[900]).attr("stroke", tokens.chrome[500]);
+          g.selectAll("line").attr("stroke", tokens.chrome[200]);
         });
 
-      const delReveal = makeHoverReveal(delGroup, delInner, delSize);
+      const delReveal = makeHoverReveal(delGroup, delInner);
       const reveals = [delReveal];
       // The buttons of one element appear and leave together; each is its own
-      // affordance, but they share the element they belong to.
-      const hitCircles: { cx: number; cy: number }[] = [{ cx: elem.x + elem.width, cy: elem.y }];
+      // affordance, but they share the element they belong to. Offsets are in
+      // screen pixels, so the hit test converts them at the current zoom.
+      const hitCircles: { cx: number; cy: number; dxPx: number }[] = [{ cx: elem.x + elem.width, cy: elem.y, dxPx: 0 }];
 
       // A container is the only thing with a boundary to save, so only a
-      // container gets the button — one step left of its delete button.
+      // container gets the button — one step left of its delete button, far
+      // enough that a miss lands on neither.
       if (CONTAINER_TYPES.has(elem.type) && canUseGroupLibrary) {
-        const saveCx = elem.x + elem.width - (delSize + 4);
         const saveGroup = n2
           .append("g")
           .attr("class", "save-group-btn")
-          .attr("transform", `translate(${saveCx - delSize / 2}, ${elem.y - delSize / 2})`)
+          .attr("transform", `translate(${elem.x + elem.width}, ${elem.y})`)
           .style("cursor", "pointer")
           .style("opacity", 0)
           .style("pointer-events", "none");
 
-        const saveInner = saveGroup.append("g").attr("transform", `translate(${delSize / 2}, ${delSize / 2})`);
+        const saveBase = `translate(${-CONTROL_PX.spacing}, 0)`;
+        const saveInner = appendZoomFixed(saveGroup, k0).append("g").attr("transform", saveBase);
 
         saveInner
           .append("circle")
@@ -1435,10 +1513,10 @@ export default function N2Diagram() {
         // be found again, which is not what an arrow or a disk would say.
         saveInner
           .append("path")
-          .attr("d", "M -2.6 -3.4 L 2.6 -3.4 L 2.6 3.6 L 0 1.4 L -2.6 3.6 Z")
+          .attr("d", "M -3.5 -4.5 L 3.5 -4.5 L 3.5 4.5 L 0 2 L -3.5 4.5 Z")
           .attr("fill", "none")
           .attr("stroke", tokens.solid.ink)
-          .attr("stroke-width", 1.4)
+          .attr("stroke-width", 1.5)
           .attr("stroke-linejoin", "round");
 
         saveGroup.append("title").text(`Save "${elem.name}" to your library`);
@@ -1458,8 +1536,8 @@ export default function N2Diagram() {
           requestSaveGroupRef.current(elem.id);
         });
 
-        reveals.push(makeHoverReveal(saveGroup, saveInner, delSize));
-        hitCircles.push({ cx: saveCx, cy: elem.y });
+        reveals.push(makeHoverReveal(saveGroup, saveInner, saveBase));
+        hitCircles.push({ cx: elem.x + elem.width, cy: elem.y, dxPx: -CONTROL_PX.spacing });
       }
 
       delControls.push({
@@ -1468,7 +1546,8 @@ export default function N2Diagram() {
         y: elem.y,
         w: elem.width,
         h: elem.height,
-        onButton: (px, py) => hitCircles.some((c) => Math.hypot(px - c.cx, py - c.cy) <= delSize),
+        onButton: (px, py, k) =>
+          hitCircles.some((c) => Math.hypot(px - (c.cx + c.dxPx / k), py - c.cy) <= CONTROL_PX.hit / k),
         show: () => reveals.forEach((r) => r.show()),
         hide: () => reveals.forEach((r) => r.hide()),
       });
@@ -1483,7 +1562,7 @@ export default function N2Diagram() {
         removeElementById(elem.id);
       });
     }
-  }, [toolMode, n2Data, removeElementById, selectedIds, tokens, canUseGroupLibrary]);
+  }, [toolMode, n2Data, removeElementById, selectedIds, tokens, theme, canUseGroupLibrary]);
 
   // Connections mode: every off-diagonal cell is a click target. Clicking one
   // opens the popover on the cell to wire source (row) → target (column), even
@@ -1561,7 +1640,10 @@ export default function N2Diagram() {
           })
           .on("click", (event: MouseEvent) => {
             event.stopPropagation();
-            setConnCell({ sourceId: src.id, targetId: tgt.id, x: event.clientX, y: event.clientY });
+            // Above the diagonal the pair sits left and below; below it, right
+            // and above — open the popover the other way.
+            const placement: PopoverPlacement = tgt.x > src.x ? "above-right" : "below-left";
+            setConnCell({ sourceId: src.id, targetId: tgt.id, x: event.clientX, y: event.clientY, placement });
           });
       }
     }
@@ -1804,23 +1886,24 @@ export default function N2Diagram() {
     if (toolMode !== "pan") return;
 
     const data = dataRef.current;
-    const btnSize = 14;
+    const btnSize = CONTROL_PX.corner;
+    const k0 = svgRef.current ? d3.zoomTransform(svgRef.current).k : 1;
     const controls: { el: N2Element; show: () => void; hide: () => void }[] = [];
 
     for (const { el } of walkVisibleElements(data.disciplines)) {
       if (!CONTAINER_TYPES.has(el.type)) continue;
       const collapsed = isCollapsedContainer(el);
 
-      // Teal chevron button half outside the container's top-right corner
+      // Chevron disc centered on the container's top-right corner
       const tglGroup = n2
         .append("g")
         .attr("class", "collapse-toggle-btn")
-        .attr("transform", `translate(${el.x + el.width - btnSize / 2}, ${el.y - btnSize / 2})`)
+        .attr("transform", `translate(${el.x + el.width}, ${el.y})`)
         .style("cursor", "pointer")
         .style("opacity", 0)
         .style("pointer-events", "none");
 
-      const tglInner = tglGroup.append("g").attr("transform", `translate(${btnSize / 2}, ${btnSize / 2})`);
+      const tglInner = appendZoomFixed(tglGroup, k0).append("g");
 
       tglInner
         .append("circle")
@@ -1832,10 +1915,10 @@ export default function N2Diagram() {
       // Chevron points left when expanded (will fold in), right when collapsed
       tglInner
         .append("path")
-        .attr("d", collapsed ? "M -1.5 -3 L 1.5 0 L -1.5 3" : "M 1.5 -3 L -1.5 0 L 1.5 3")
+        .attr("d", collapsed ? "M -1.75 -3.5 L 1.75 0 L -1.75 3.5" : "M 1.75 -3.5 L -1.75 0 L 1.75 3.5")
         .attr("fill", "none")
         .attr("stroke", tokens.solid.ink)
-        .attr("stroke-width", 1.5)
+        .attr("stroke-width", 1.75)
         .attr("stroke-linecap", "round")
         .attr("stroke-linejoin", "round");
 
@@ -1847,7 +1930,7 @@ export default function N2Diagram() {
           d3.select(this).select("circle").attr("fill", tokens.solid.fill);
         });
 
-      const reveal = makeHoverReveal(tglGroup, tglInner, btnSize);
+      const reveal = makeHoverReveal(tglGroup, tglInner);
       controls.push({ el, show: reveal.show, hide: reveal.hide });
 
       // Keep a press on the button from starting a canvas pan
@@ -1864,13 +1947,14 @@ export default function N2Diagram() {
         const node = n2.node();
         if (!node) return;
         const [px, py] = d3.pointer(event, node);
+        const k = svgRef.current ? d3.zoomTransform(svgRef.current).k : 1;
 
         // Innermost hovered container wins (walk order: parents before children);
         // the button sits half outside the corner, so include its hit circle
         let hovered: (typeof controls)[number] | null = null;
         for (const c of controls) {
           const onElement = px >= c.el.x && px <= c.el.x + c.el.width && py >= c.el.y && py <= c.el.y + c.el.height;
-          const onButton = Math.hypot(px - (c.el.x + c.el.width), py - c.el.y) <= btnSize;
+          const onButton = Math.hypot(px - (c.el.x + c.el.width), py - c.el.y) <= CONTROL_PX.hit / k;
           if (onElement || onButton) hovered = c;
         }
         for (const c of controls) {
@@ -2049,6 +2133,12 @@ export default function N2Diagram() {
 
     if (draftSteps.length === 0) return;
 
+    // The path goes in just above the diagram's own process lines and so
+    // under the elements, as those lines do: drawn on top it struck through
+    // every label it passed. The numbered badges stay on top.
+    const processes = n2.select<SVGGElement>("#processes").node();
+    const paths = n2.append("g").attr("class", "process-draft").attr("pointer-events", "none");
+    if (processes?.parentNode) processes.parentNode.insertBefore(paths.node()!, processes.nextSibling);
     const overlay = n2.append("g").attr("class", "process-draft").attr("pointer-events", "none");
     // Steps are clicked on visible elements, but map through the visibility
     // map defensively in case a collapse happened mid-draft (e.g. via undo)
@@ -2065,28 +2155,30 @@ export default function N2Diagram() {
       const tgtCx = tgt.x + tgt.width / 2;
       const tgtCy = tgt.y + tgt.height / 2;
       const tgtEdgeY = tgtCy > srcCy ? tgt.y : tgt.y + tgt.height;
-      overlay
+      paths
         .append("path")
         .attr("d", `M ${srcCx},${srcCy} L ${tgtCx},${srcCy} L ${tgtCx},${tgtEdgeY}`)
         .attr("fill", "none")
         .attr("stroke", tokens.accent[500])
-        .attr("stroke-width", 1.5)
-        .attr("stroke-dasharray", "5 4")
-        .attr("opacity", 0.7);
+        .attr("stroke-width", 2.5)
+        .attr("stroke-dasharray", "6 4")
+        .attr("stroke-linecap", "round");
     }
 
-    // Numbered badges; repeat visits to an element shift right so they stack
+    // Numbered badges ride the element's top-left corner rather than sitting
+    // inside it over the first letters of its name; repeat visits shift right
+    // so they stack along the top edge.
     const visits = new Map<string, number>();
     stepElems.forEach((el, i) => {
       const k = visits.get(el.id) ?? 0;
       visits.set(el.id, k + 1);
-      const cx = el.x + 11 + k * 20;
-      const cy = el.y + 11;
+      const cx = el.x + 4 + k * 18;
+      const cy = el.y;
       overlay
         .append("circle")
         .attr("cx", cx)
         .attr("cy", cy)
-        .attr("r", 9)
+        .attr("r", 8)
         .attr("fill", tokens.solid.fill)
         .attr("stroke", tokens.solid.ink)
         .attr("stroke-width", 1.5);
@@ -2157,6 +2249,8 @@ export default function N2Diagram() {
     svgSelection.interrupt();
     svgSelection.transition().duration(700).ease(appleEase).call(zoomBehavior.transform, toZoomTransform(fit));
   };
+
+  cameraResetRef.current = { actualSize: handleResetView, fit: handleFitToScreen };
 
   // mdo-n2's data.redraw() re-renders with its stock styling: solid navy group
   // boundaries and no name tabs. Any internal redraw (export exit, font
@@ -2793,6 +2887,7 @@ export default function N2Diagram() {
         onRemove={(out, inp) => connCell && removeConnection(connCell.sourceId, connCell.targetId, out, inp)}
         anchorX={connCell?.x ?? 0}
         anchorY={connCell?.y ?? 0}
+        placement={connCell?.placement}
       />
       {toolMode === "pan" && hoverConn && n2Data && (() => {
         const src = n2Data.findElement(hoverConn.sourceId);
@@ -2803,7 +2898,7 @@ export default function N2Diagram() {
         const conns = hoverConn.conns;
         return (
           <div
-            className="pointer-events-none fixed z-50 rounded-lg border border-chrome-700 bg-chrome-900/95 px-3 py-2 shadow-xl shadow-black/40 backdrop-blur"
+            className="pointer-events-none fixed z-50 rounded-lg border border-chrome-700 bg-chrome-900 px-3 py-2 shadow-float "
             style={{ left: hoverConn.x + 14, top: hoverConn.y + 14 }}
             data-testid="connection-inspect-tooltip"
           >
@@ -2827,7 +2922,6 @@ export default function N2Diagram() {
                 </li>
               ))}
             </ul>
-            <p className="mt-1 text-[10px] text-chrome-400">Click to pin</p>
           </div>
         );
       })()}
@@ -2952,11 +3046,6 @@ export default function N2Diagram() {
           onExport={handleExport}
           onCancel={() => setToolMode("pan")}
         />
-      )}
-      {toolMode === "connections" && (
-        <div className="safe-b pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 rounded-full border border-chrome-700 bg-chrome-900/90 px-4 py-2 text-xs text-chrome-200 shadow-lg shadow-black/30 backdrop-blur">
-          Click a cell to connect <span className="font-semibold text-accent-400">row → column</span>
-        </div>
       )}
     </div>
   );

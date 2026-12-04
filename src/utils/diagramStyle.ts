@@ -68,7 +68,7 @@ export const DEFAULT_DIAGRAM_STYLE: DiagramStyle = {
   nameTab: {
     fontFamily: "Arial",
     fontSize: 12,
-    inset: 12,
+    inset: 24, // clears the boundary's rounded corner and the "+" that sits on it
     gap: 4,
     hitPad: 6,
   },

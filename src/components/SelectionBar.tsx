@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { actionKeyLabel, formatActionShortcut, formatKey } from "../utils/shortcuts";
+import { formatActionShortcut, formatKey } from "../utils/shortcuts";
 
 export interface SelectedElement {
   id: string;
@@ -21,19 +21,18 @@ interface SelectionBarProps {
   onSaveGroup?: () => void;
 }
 
+/**
+ * Appears only once something is selected: a bar with nothing to act on would
+ * be a standing instruction, and the editor keeps those out of its bars.
+ */
 export default function SelectionBar({ selected, onWrap, onRemoveSelection, onClear, onSaveGroup }: SelectionBarProps) {
+  if (selected.length === 0) return null;
   return (
     <div
-      className="touch-roomy safe-b fixed bottom-6 left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-xl border border-chrome-700 bg-chrome-900/95 px-4 py-2.5 shadow-2xl shadow-black/50 backdrop-blur"
+      className="touch-roomy safe-b fixed bottom-6 left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-xl border border-chrome-700 bg-chrome-900 px-4 py-2.5 shadow-float "
       data-testid="selection-bar"
     >
-      {selected.length === 0 ? (
-        <p className="text-sm text-chrome-300">
-          {actionKeyLabel()}-click elements to select them
-          <span className="ml-2 text-xs text-chrome-400">· wrap a selection in a group or partition</span>
-        </p>
-      ) : (
-        <>
+      <>
           <div className="touch-dense flex max-w-[45vw] items-center gap-1.5 overflow-x-auto" data-testid="selection-chips">
             {selected.map((el) => (
               <button
@@ -81,8 +80,7 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
           >
             Clear
           </button>
-        </>
-      )}
+      </>
     </div>
   );
 }

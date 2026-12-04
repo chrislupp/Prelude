@@ -67,7 +67,7 @@ describe("ViewControls zoom", () => {
 
   it("glides home via onResetView when the home-view button is clicked", async () => {
     const { handlers } = renderControls(twoViews, null, { zoomLevel: 2 });
-    await userEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
+    await userEvent.click(screen.getByRole("button", { name: "Actual size" }));
     expect(handlers.onResetView).toHaveBeenCalledOnce();
     expect(handlers.onZoomChange).not.toHaveBeenCalled();
   });
@@ -164,9 +164,10 @@ describe("ViewControls views", () => {
     expect(screen.getByTestId("views-item-1")).toHaveTextContent("2");
   });
 
-  it("shows an empty hint when there are no views", async () => {
+  it("offers only Add View when there are no views", async () => {
     renderControls([]);
     await openPanel();
-    expect(screen.getByText(/No views yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/No views yet/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("views-add-btn")).toBeInTheDocument();
   });
 });

@@ -430,7 +430,7 @@ export default function ProblemsPanel({ problems, activeKey, onActivate, onOpen,
       tabIndex={-1}
       onKeyDown={handleKeyDown}
       style={anchorStyle}
-      className={`flyout-in safe-l fixed left-20 z-40 flex w-80 flex-col rounded-xl border border-chrome-700 bg-chrome-900/95 shadow-2xl shadow-black/50 outline-none backdrop-blur ${
+      className={`flyout-in safe-l fixed left-20 z-40 flex w-80 flex-col rounded-xl border border-chrome-700 bg-chrome-900 shadow-float outline-none  ${
         anchorTop !== undefined ? "" : "top-1/2 max-h-[min(70vh,calc(100vh-9rem))] -translate-y-1/2"
       }`}
       role="region"

@@ -3,6 +3,7 @@
 
 import { useState, useEffect } from "react";
 import type { SavedView } from "../utils/diagramFile";
+import { formatShiftKey } from "../utils/shortcuts";
 
 interface ViewControlsProps {
   views: SavedView[];
@@ -30,7 +31,8 @@ interface ViewControlsProps {
 }
 
 const iconBtn = "rounded-md p-1 text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100";
-const pillBtn = "rounded-md p-1.5 text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100";
+// 32px targets around 18px icons, the rail's proportions at the pill's size
+const pillBtn = "rounded-lg p-[7px] text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100";
 
 /**
  * Freeform-style horizontal view-controls pill in the bottom-left corner,
@@ -96,7 +98,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
       {/* left-14 keeps the flyout clear of the vertical toolbar column */}
       {open && (
         <div
-          className="flyout-in absolute bottom-full left-14 mb-2 w-64 origin-bottom-left rounded-xl border border-chrome-700 bg-chrome-900/95 shadow-2xl shadow-black/50 backdrop-blur"
+          className="flyout-in absolute bottom-full left-14 mb-2 w-64 origin-bottom-left rounded-xl border border-chrome-700 bg-chrome-900 shadow-float "
           data-testid="views-panel"
         >
           <div className="flex items-center justify-between px-3 py-2.5">
@@ -109,9 +111,6 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
             </button>
           </div>
           <div className="max-h-80 overflow-y-auto px-2">
-            {views.length === 0 && (
-              <p className="px-2 pb-2 text-xs text-chrome-400">No views yet — press + to capture the current one.</p>
-            )}
             <ul>
               {views.map((view, i) => {
                 const active = view.id === activeViewId;
@@ -213,14 +212,14 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
           </div>
         </div>
       )}
-      <div className="touch-roomy flex items-center gap-0.5 rounded-xl border border-chrome-700 bg-chrome-900/95 p-1 shadow-lg shadow-black/40 backdrop-blur">
+      <div className="touch-roomy flex items-center gap-0.5 rounded-xl border border-chrome-700 bg-chrome-900 p-1 shadow-float ">
         <button
           aria-label="Zoom out"
-          title="Zoom out (Shift+Minus)"
+          title={`Zoom out (${formatShiftKey("minus")})`}
           onClick={() => onZoomChange?.(Math.max(0.3, zoomLevel / 1.2))}
           className={pillBtn}
         >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
             <line x1="5" y1="12" x2="19" y2="12" />
           </svg>
         </button>
@@ -244,34 +243,32 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
         </div>
         <button
           aria-label="Zoom in"
-          title="Zoom in (Shift+Plus)"
+          title={`Zoom in (${formatShiftKey("plus")})`}
           onClick={() => onZoomChange?.(Math.min(5, zoomLevel * 1.2))}
           className={pillBtn}
         >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
             <line x1="12" y1="5" x2="12" y2="19" />
             <line x1="5" y1="12" x2="19" y2="12" />
           </svg>
         </button>
+        {/* "1:1" rather than a house: the rail's house leaves the diagram, and
+            two houses meaning two things is one too many. */}
         <button
-          aria-label="Reset zoom"
-          title="Home view (100%)"
+          aria-label="Actual size"
+          title={`Actual size (${formatShiftKey("0")})`}
           onClick={onResetView}
-          className={pillBtn}
+          className={`${pillBtn} min-w-8 text-xs font-semibold tabular-nums`}
         >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
-            <path d="M4 11l8-7 8 7" />
-            <path d="M6 9.25V20h12V9.25" />
-            <path d="M10 20v-5h4v5" />
-          </svg>
+          1:1
         </button>
         <button
           aria-label="Fit to screen"
-          title="Fit to screen"
+          title={`Fit to screen (${formatShiftKey("1")})`}
           onClick={onFitToScreen}
           className={pillBtn}
         >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
             <path d="M8 3H5a2 2 0 0 0-2 2v3" />
             <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
             <path d="M3 16v3a2 2 0 0 0 2 2h3" />
@@ -283,10 +280,10 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
           onClick={() => setOpen((o) => !o)}
           aria-label="Views"
           title="Saved views"
-          className={open ? "rounded-md p-1.5 bg-accent-500/20 text-accent-400 transition-colors" : pillBtn}
+          className={open ? "rounded-lg p-[7px] bg-accent-500/20 text-accent-400 transition-colors" : pillBtn}
           data-testid="views-pill"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
             <rect x="3" y="7" width="14" height="12" rx="2" />
             <path d="M8 3h11a2 2 0 0 1 2 2v9" />
           </svg>

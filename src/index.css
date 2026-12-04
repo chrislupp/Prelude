@@ -96,6 +96,19 @@ html.light {
   --color-warning-300: #92400e;
 }
 
+/* One elevation for everything that floats over the canvas — the rail, the
+   view pill, bars, popovers, tooltips. Opaque surfaces under it: text panels
+   over a diagram read better solid than as frosted glass. */
+:root {
+  --float-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+html.light {
+  --float-shadow: 0 8px 24px rgb(15 23 42 / 0.12), 0 1px 3px rgb(15 23 42 / 0.1);
+}
+@utility shadow-float {
+  box-shadow: var(--float-shadow);
+}
+
 /* The inherited color matters as much as the background. Without it the
    document default is black, so any element that ends up with no text color of
    its own — a `text-*` utility naming a step the ramp doesn't define compiles

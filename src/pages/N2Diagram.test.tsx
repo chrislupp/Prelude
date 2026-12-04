@@ -106,7 +106,8 @@ describe("N2Diagram", () => {
     act(() => {
       runMenuCommand("mode-select");
     });
-    expect(screen.getByTestId("selection-bar")).toBeInTheDocument();
+    // Edit mode draws the snapping "+"; nothing else marks it on the canvas.
+    expect(container.querySelector(".add-element-btn")).toBeInTheDocument();
     act(() => {
       runMenuCommand("problems");
     });
@@ -294,6 +295,21 @@ describe("N2Diagram", () => {
     expect(circle).toHaveAttribute("fill", ember.solid.fill);
     expect(circle).toHaveAttribute("stroke", ember.solid.ink);
     expect(container.querySelector(".add-target-outline")).toHaveAttribute("stroke", ember.accent[500]);
+  });
+
+  // Sized in diagram units the controls shrank with the camera — about 7px at
+  // 48%, exactly when a zoomed-out diagram needs them most.
+  it("holds the on-canvas controls at their screen size as the camera zooms", async () => {
+    const { container } = renderDiagram();
+    await act(async () => {
+      await userEvent.keyboard("a");
+    });
+    const svg = container.querySelector("svg") as SVGSVGElement & { __zoom: { k: number } };
+    fireEvent.keyDown(document, { key: "-", code: "Minus", shiftKey: true });
+    const k = svg.__zoom.k;
+    expect(k).toBeLessThan(1);
+    const fixed = container.querySelector(".add-element-btn .zoom-fixed");
+    expect(fixed?.getAttribute("transform")).toBe(`scale(${1 / k})`);
   });
 
   it("'+' button does not appear in pan mode", () => {
@@ -1350,7 +1366,7 @@ describe("home view", () => {
       expect(svg.__zoom.k).not.toBe(1);
 
       await act(async () => {
-        await userEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
+        await userEvent.click(screen.getByRole("button", { name: "Actual size" }));
       });
       expect(container.querySelector("rect#a")).toBeInTheDocument();
 
@@ -1361,6 +1377,24 @@ describe("home view", () => {
       expect(svg.__zoom.k).toBeCloseTo(opened.k);
       expect(svg.__zoom.x).toBeCloseTo(opened.x);
       expect(svg.__zoom.y).toBeCloseTo(opened.y);
+    } finally {
+      restore();
+    }
+  });
+
+  it("returns to 100% with Shift+0, as the Actual Size button does", async () => {
+    const restore = withCanvasSize();
+    try {
+      const { container } = renderOpened(makeGrouped());
+      const svg = container.querySelector("svg") as ZoomedSvg;
+      const opened = { ...svg.__zoom };
+      fireEvent.wheel(svg, { deltaY: -100, clientX: 200, clientY: 150 });
+      expect(svg.__zoom.k).not.toBe(1);
+      fireEvent.keyDown(document, { key: ")", code: "Digit0", shiftKey: true });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 1200));
+      });
+      expect(svg.__zoom.k).toBeCloseTo(opened.k);
     } finally {
       restore();
     }
@@ -1377,7 +1411,7 @@ describe("home view", () => {
       fireEvent.wheel(svg, { deltaY: -100, clientX: 200, clientY: 150 });
 
       await act(async () => {
-        await userEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
+        await userEvent.click(screen.getByRole("button", { name: "Actual size" }));
       });
       await act(async () => {
         await new Promise((r) => setTimeout(r, 1200));
