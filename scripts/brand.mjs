@@ -2,9 +2,10 @@
 // Copyright 2026 Christopher Lupp
 
 // Regenerates every icon, favicon, launch image, and banner from the two
-// masters in assets/brand/: mark.svg (the nested corners) and type.svg (the
-// wordmark lettering, already converted to outlines so no font has to be
-// installed). Edit a master, then run `bun run brand`.
+// masters in assets/brand/: mark.svg (the half note) and type.svg (the
+// wordmark, whose p is that note; its lettering is already converted to
+// outlines, so no font has to be installed). Edit a master, then run
+// `bun run brand`.
 //
 // Needs rsvg-convert (`brew install librsvg`) and macOS's iconutil.
 
@@ -34,41 +35,71 @@ const [typeX, typeY, typeWidth, typeHeight] = viewBox(typeSource);
 // `ios.backgroundColor` in capacitor.config.ts.
 const INK = "#0b0e14";
 
-const gradient = (id, from, to) =>
-  `<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">` +
-  `<stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient>`;
-
-const MARK_SHADOW =
-  `<filter id="mark-shadow" x="-30%" y="-30%" width="160%" height="160%">` +
-  `<feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#0b1724" flood-opacity="0.2"/></filter>`;
-
-/** Places the mark's bounding box at (x, y) with the given edge length. */
-const placeMark = (x, y, size, attributes = "") => {
-  const scale = size / markSize;
-  return `<g transform="translate(${x - markX * scale} ${y - markY * scale}) scale(${scale})"${attributes}>${mark}</g>`;
+// The two grounds an icon sits on, and the blue the mark takes on each: the
+// interface's plate and accent, dark and light (DESIGN.md). Flat on purpose —
+// no gradient, no shadow under the mark.
+const GROUND = {
+  dark: { fill: "#0e1826", mark: "#70b9ee", hairline: ["#1e2e45", 1] },
+  light: { fill: "#ffffff", mark: "#2672af", hairline: ["#09111c", 0.12] },
 };
 
-// The app-icon tile on a 300-unit square, as in the "Primary" and "Dark"
-// variants. The mark is centred on its bounding box at 70% of the tile: the
-// artwork's own placement pushed it down and right to offset its heavy
-// top-left corner, and overshot, leaving it visibly low and crowding the edges.
-// Only the light tile lifts the mark with a shadow.
+/**
+ * Places the mark's bounding box at (x, y) with the given edge length. The
+ * mark is drawn in `currentColor`, so the group's `color` is what colours it.
+ */
+const placeMark = (x, y, size, colour) => {
+  const scale = size / markSize;
+  return `<g color="${colour}" transform="translate(${x - markX * scale} ${y - markY * scale}) scale(${scale})">${mark}</g>`;
+};
+
+// The stem's left edge in mark.svg, read from the master so the two cannot
+// drift apart. It is the one vertical in the mark, so it is what gets put on
+// a pixel boundary.
+const stemLeft = Number(markSource.match(/ d="M([\d.]+) /)?.[1]);
+if (!Number.isFinite(stemLeft)) throw new Error("mark.svg: the stem's path must come first and start at its left edge");
+
+// The app-icon tile on a 300-unit square, with the mark at two thirds of it.
+// The note's weight is in its head, up and to the left of its bounding box,
+// so a box-centred note hangs left and high: it is set right and down of
+// centre by TILE_SHIFT. The horizontal shift also lands the stem's left edge
+// on a whole pixel at 16 and 32 px, the sizes a favicon is drawn at.
+// A rounded tile is edged with a hairline, as a plate is in the app, so a
+// white tile holds on a white page and an ink one on a dark Dock. A
+// full-bleed tile has no edge of its own to draw.
 const TILE = 300;
-const TILE_MARK = 210;
-function tile({ dark = false, rounded = true } = {}) {
-  const bg = dark ? gradient("tile-bg", "#13263a", "#07111d") : gradient("tile-bg", "#ffffff", "#eef3f8");
+const TILE_MARK = 200;
+const TILE_SHIFT = [10.6, 6];
+
+/**
+ * `pixels` says where the tile lands on the output's pixel grid, as
+ * `{ origin, perUnit }`: the tile's left edge in pixels, and pixels per tile
+ * unit. Given it, the mark moves by under half a pixel so the stem's left edge
+ * is sharp at that size instead of being smeared across two columns.
+ */
+function tile({ dark = false, rounded = true, pixels } = {}) {
+  const ground = dark ? GROUND.dark : GROUND.light;
   const inset = (TILE - TILE_MARK) / 2;
+  const [stroke, opacity] = ground.hairline;
+  let x = inset + TILE_SHIFT[0];
+  if (pixels) {
+    const edge = pixels.origin + (x + (stemLeft - markX) * (TILE_MARK / markSize)) * pixels.perUnit;
+    x += (Math.round(edge) - edge) / pixels.perUnit;
+  }
   return [
-    `<defs>${bg}${dark ? "" : MARK_SHADOW}</defs>`,
-    `<rect width="${TILE}" height="${TILE}"${rounded ? ' rx="68"' : ""} fill="url(#tile-bg)"/>`,
-    placeMark(inset, inset, TILE_MARK, dark ? "" : ' filter="url(#mark-shadow)"'),
+    `<rect width="${TILE}" height="${TILE}"${rounded ? ' rx="68"' : ""} fill="${ground.fill}"/>`,
+    rounded
+      ? `<rect x="0.75" y="0.75" width="${TILE - 1.5}" height="${TILE - 1.5}" rx="67.25" fill="none" stroke="${stroke}" stroke-opacity="${opacity}" stroke-width="1.5"/>`
+      : "",
+    placeMark(x, inset + TILE_SHIFT[1], TILE_MARK, ground.mark),
   ].join("\n");
 }
 
 // Rounded tile: favicons, the Windows icon, the Settings previews, and the
-// canonical icon artwork.
-const iconSvg = svg(`0 0 ${TILE} ${TILE}`, tile());
-const iconDarkSvg = svg(`0 0 ${TILE} ${TILE}`, tile({ dark: true }));
+// canonical icon artwork. Given a size in pixels, it is drawn for that size.
+const icon = (options, size) =>
+  svg(`0 0 ${TILE} ${TILE}`, tile({ ...options, pixels: size && { origin: 0, perUnit: size / TILE } }));
+const iconSvg = icon();
+const iconDarkSvg = icon({ dark: true });
 
 // iOS masks the corners itself, so its icons are full-bleed squares.
 const iosSvg = svg(`0 0 ${TILE} ${TILE}`, tile({ rounded: false }));
@@ -76,15 +107,18 @@ const iosDarkSvg = svg(`0 0 ${TILE} ${TILE}`, tile({ dark: true, rounded: false 
 
 // macOS icons sit on a 1024 grid: an 824 body inset by 100, with its own
 // shadow. A full-bleed tile reads as oversized next to every other Dock icon.
-const macIcon = (options) =>
-  svg(
-    "0 0 1024 1024",
+const MAC_GRID = 1024;
+const MAC_INSET = 100;
+const MAC_BODY = MAC_GRID - 2 * MAC_INSET;
+const macIcon = (options, size) => {
+  const pixels = size && { origin: (MAC_INSET * size) / MAC_GRID, perUnit: ((MAC_BODY / TILE) * size) / MAC_GRID };
+  return svg(
+    `0 0 ${MAC_GRID} ${MAC_GRID}`,
     `<defs><filter id="body-shadow" x="-20%" y="-20%" width="140%" height="140%">` +
       `<feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.3"/></filter></defs>\n` +
-      `<g filter="url(#body-shadow)"><g transform="translate(100 100) scale(${824 / TILE})">\n${tile(options)}\n</g></g>`,
+      `<g filter="url(#body-shadow)"><g transform="translate(${MAC_INSET} ${MAC_INSET}) scale(${MAC_BODY / TILE})">\n${tile({ ...options, pixels })}\n</g></g>`,
   );
-const macSvg = macIcon();
-const macDarkSvg = macIcon({ dark: true });
+};
 
 // The launch screen fills the display (scaleAspectFill), so the mark is sized
 // against the 1366-point artboard and stays centred on every iPad.
@@ -93,22 +127,35 @@ const SPLASH_MARK = 400;
 const splashSvg = svg(
   `0 0 ${SPLASH} ${SPLASH}`,
   `<rect width="${SPLASH}" height="${SPLASH}" fill="${INK}"/>\n` +
-    placeMark((SPLASH - SPLASH_MARK) / 2, (SPLASH - SPLASH_MARK) / 2, SPLASH_MARK),
+    placeMark((SPLASH - SPLASH_MARK) / 2, (SPLASH - SPLASH_MARK) / 2, SPLASH_MARK, GROUND.dark.mark),
 );
 
-// README header and social card: mark and wordmark, centred as one lockup.
+// README header and social card: the wordmark alone, centred. There is no
+// mark beside it, because its p already is the mark, and no line under it:
+// the name is enough.
 const BANNER_W = 1760;
 const BANNER_H = 480;
-const BANNER_MARK = 196;
-const BANNER_GAP = 64;
-const lockupX = (BANNER_W - (BANNER_MARK + BANNER_GAP + typeWidth)) / 2;
-const typeLeft = lockupX + BANNER_MARK + BANNER_GAP;
+const BANNER_TYPE = 760;
+const typeScale = BANNER_TYPE / typeWidth;
+// The note's stem drops well below the baseline (y = 0 in type.svg), so the
+// box's middle is lower than the lettering's and a box-centred wordmark rides
+// high. Half the difference goes back, which is a quarter of the drop: the
+// lettering sits nearer the centre line and the stem keeps its clearance.
+const stemDrop = (typeY + typeHeight) / 4;
 const bannerSvg = svg(
   `0 0 ${BANNER_W} ${BANNER_H}`,
   `<rect width="${BANNER_W}" height="${BANNER_H}" fill="${INK}"/>\n` +
-    placeMark(lockupX, (BANNER_H - BANNER_MARK) / 2, BANNER_MARK) +
-    `\n<g transform="translate(${typeLeft - typeX} ${(BANNER_H - typeHeight) / 2 - typeY})">${type}</g>`,
+    `<g transform="translate(${(BANNER_W - BANNER_TYPE) / 2 - typeX * typeScale} ` +
+    `${(BANNER_H - typeHeight * typeScale) / 2 - typeY * typeScale + stemDrop * typeScale}) scale(${typeScale})">${type}</g>`,
 );
+
+// The wordmark for paper: the same outlines in the light appearance's ink and
+// accent. type.svg itself is drawn for an ink ground.
+const typeLightSvg = typeSource
+  .replaceAll(GROUND.dark.mark, GROUND.light.mark)
+  .replaceAll("#e9eef5", "#0b1626")
+  .replace("The wordmark for an ink ground.", "The wordmark for a light ground, generated from assets/brand/type.svg.");
+if (typeLightSvg === typeSource) throw new Error("type.svg: expected the ink-ground colours #70b9ee and #e9eef5");
 
 function png(source, size, { height = size, background } = {}) {
   const args = ["-w", String(size), "-h", String(height)];
@@ -120,7 +167,7 @@ function png(source, size, { height = size, background } = {}) {
 
 /** An ICO whose entries are PNG-compressed, as Windows has read since Vista. */
 function ico(sizes) {
-  const images = sizes.map((size) => png(iconSvg, size));
+  const images = sizes.map((size) => png(icon({}, size), size));
   const header = Buffer.alloc(6 + 16 * images.length);
   header.writeUInt16LE(1, 2);
   header.writeUInt16LE(images.length, 4);
@@ -139,15 +186,16 @@ function ico(sizes) {
   return Buffer.concat([header, ...images]);
 }
 
-function icns(source) {
+/** `options` are the tile's; every entry is drawn for its own pixel size. */
+function icns(options) {
   const dir = mkdtempSync(join(tmpdir(), "prelude-brand-"));
   const iconset = join(dir, "icon.iconset");
   const out = join(dir, "icon.icns");
   try {
     execFileSync("mkdir", [iconset]);
     for (const size of [16, 32, 128, 256, 512]) {
-      writeFileSync(join(iconset, `icon_${size}x${size}.png`), png(source, size));
-      writeFileSync(join(iconset, `icon_${size}x${size}@2x.png`), png(source, size * 2));
+      writeFileSync(join(iconset, `icon_${size}x${size}.png`), png(macIcon(options, size), size));
+      writeFileSync(join(iconset, `icon_${size}x${size}@2x.png`), png(macIcon(options, size * 2), size * 2));
     }
     execFileSync("iconutil", ["-c", "icns", iconset, "-o", out]);
     return readFileSync(out);
@@ -165,7 +213,11 @@ write("src/assets/prelude_logo.svg", markSource);
 write("src/assets/app-icon-light.svg", iconSvg);
 write("src/assets/app-icon-dark.svg", iconDarkSvg);
 write("website/static/img/favicon.svg", iconSvg);
-write("website/static/img/logo.svg", markSource);
+// The navbar shows the wordmark in place of a logo beside a typed name: the
+// note beside the word "prelude" would say p twice.
+write("website/static/img/logo.svg", typeSource);
+write("assets/prelude_wordmark.svg", typeSource);
+write("assets/prelude_wordmark_light.svg", typeLightSvg);
 
 const banner = png(bannerSvg, BANNER_W, { height: BANNER_H });
 write("assets/prelude_logo.png", banner);
@@ -175,20 +227,20 @@ write("website/static/img/social-card.png", banner);
 // swaps in when Settings asks for it: in the Dock or taskbar while it runs, and
 // on macOS as the bundle's custom icon, which Finder and the Dock keep showing
 // after it quits.
-write("build/icon.png", png(macSvg, 512));
-write("build/icon.icns", icns(macSvg));
+write("build/icon.png", png(macIcon({}, 512), 512));
+write("build/icon.icns", icns({}));
 write("build/icon.ico", ico([16, 24, 32, 48, 64, 128, 256]));
-write("build/app-icons/dock-light.png", png(macSvg, 512));
-write("build/app-icons/dock-dark.png", png(macDarkSvg, 512));
+write("build/app-icons/dock-light.png", png(macIcon({}, 512), 512));
+write("build/app-icons/dock-dark.png", png(macIcon({ dark: true }, 512), 512));
 write("build/app-icons/window-light.png", png(iconSvg, 256));
 write("build/app-icons/window-dark.png", png(iconDarkSvg, 256));
-write("build/app-icons/installed-dark.icns", icns(macDarkSvg));
+write("build/app-icons/installed-dark.icns", icns({ dark: true }));
 
 // The primary set, and the alternate one Settings can switch the Home Screen
 // to. Each is one appearance on purpose: a choice of dark should not come
 // back light on a light Home Screen.
 write(`${IOS_ASSETS}/AppIcon.appiconset/AppIcon-512@2x.png`, png(iosSvg, 1024, { background: "#ffffff" }));
-write(`${IOS_ASSETS}/AppIcon-Dark.appiconset/AppIcon-Dark-512@2x.png`, png(iosDarkSvg, 1024, { background: "#07111d" }));
+write(`${IOS_ASSETS}/AppIcon-Dark.appiconset/AppIcon-Dark-512@2x.png`, png(iosDarkSvg, 1024, { background: GROUND.dark.fill }));
 
 const splash = png(splashSvg, SPLASH, { background: INK });
 for (const name of ["splash-2732x2732.png", "splash-2732x2732-1.png", "splash-2732x2732-2.png"]) {
