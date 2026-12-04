@@ -17,6 +17,7 @@ import {
   paletteSwatches,
 } from "./palette";
 import type { Appearance, Palette } from "./palette";
+import { SEVERITY_COLORS } from "./severity";
 
 /** Perceptual lightness of a token, whichever notation the palette wrote it in. */
 function lightness(color: string): number {
@@ -99,6 +100,29 @@ describe("palette", () => {
         for (const step of [400, 300, 200, 100] as const) {
           const ratio = contrastRatio(parseColor(chrome[step]), panel);
           expect(ratio, `${palette.id}/${appearance}/chrome-${step} on panel`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
+  // Red and amber text is read on the page as often as on a panel: Delete at
+  // the foot of the Library's inspector, a caption under one of its fields.
+  // The light red was #dc2626 at both steps, which is 4.8:1 on white and 4.4:1
+  // on the page.
+  it("keeps severity text readable on the page and the panel, under every palette", () => {
+    for (const palette of BUILT_IN_PALETTES) {
+      for (const appearance of APPEARANCES) {
+        const { chrome } = palette.modes[appearance];
+        for (const ramp of ["error", "warning"] as const) {
+          for (const step of [400, 300] as const) {
+            for (const ground of [900, 950] as const) {
+              const ratio = contrastRatio(
+                parseColor(SEVERITY_COLORS[appearance][ramp][step]),
+                parseColor(chrome[ground]),
+              );
+              expect(ratio, `${palette.id}/${appearance}/${ramp}-${step} on chrome-${ground}`).toBeGreaterThanOrEqual(4.5);
+            }
+          }
         }
       }
     }

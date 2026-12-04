@@ -94,7 +94,9 @@ html.light {
 
   /* The same for severity: the dark steps are tints, on white they are text */
   --color-error-500: #dc2626;
-  --color-error-400: #dc2626;
+  /* A step darker than 500: red text is read on the gray page as well as on a
+     white panel, where #dc2626 falls to 4.4:1. */
+  --color-error-400: #c81e1e;
   --color-error-300: #b91c1c;
   --color-warning-500: #d97706;
   --color-warning-400: #b45309;

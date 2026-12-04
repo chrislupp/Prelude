@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Red text in the light theme — Delete and Remove in the Library, the caption under a field with a name already in use — is a step darker, so it stays legible on the gray page as well as on a white panel. It was 4.4:1 there, under the 4.5:1 the rest of the interface holds.
 - A dropdown's chevron is no longer pressed against the field's right edge. It is drawn by the app and inset from the edge as far as the text is from the left, in every dropdown: a type's kind in the Library, an element's type and container in the inspector, a process step, and the export unit. A dropdown's text also lines up with the text fields above and below it, where it used to start a few pixels further in.
 - A group's or partition's dashed boundary no longer lies on the borders of the elements at its corners, where it read as part of their outlines: it is drawn a few pixels outside its contents, from `mdo-n2` 0.2.0.
 - Prelude no longer asks for your keychain password on launch when you are not signed in to iCloud. It checked whether encryption was available before looking for a saved session, and on macOS that check alone reads the keychain, so every launch could raise the "wants to use your confidential information" dialog just to draw the home screen. The keychain is now reached only to read a saved session or store a new one.

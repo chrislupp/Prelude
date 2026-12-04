@@ -22,7 +22,7 @@ export const SEVERITY_COLORS: Record<Appearance, Record<SeverityRamp, Record<Sev
     warning: { 500: "#f59e0b", 400: "#fbbf24", 300: "#fcd34d" },
   },
   light: {
-    error: { 500: "#dc2626", 400: "#dc2626", 300: "#b91c1c" },
+    error: { 500: "#dc2626", 400: "#c81e1e", 300: "#b91c1c" },
     warning: { 500: "#d97706", 400: "#b45309", 300: "#92400e" },
   },
 };
