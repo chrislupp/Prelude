@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { N2Data, N2Element } from "mdo-n2";
-import type { N2Input, N2DisciplineInput, N2ConnectionInput } from "mdo-n2";
+import type { N2Input, N2DisciplineInput, N2ConnectionInput, N2Template } from "mdo-n2";
 import {
   canExportDocuments,
   exportDocument,
@@ -17,6 +17,8 @@ import {
   openRecent,
 } from "./desktop";
 import { appDataPath } from "./appData";
+import { applyTemplateMetadata, serializeTemplate } from "./templateMetadata";
+import { UNSPECIFIED_VERSION, resolveElementVersion, setElementVersion } from "./elementVersion";
 import { decodeBookmark, isBookmark } from "../platform/preludeFiles";
 import { CLOUD_PROVIDER_LABELS } from "../../electron/cloudTypes";
 import type { CloudProviderId } from "./desktop";
@@ -64,8 +66,14 @@ export interface DiagramJSON extends N2Input {
  * Serializes one element and its subtree, appending every connection it sources
  * to `connections`. Exported for the group library, which saves a subtree as a
  * diagram file of its own rather than growing a second serializer.
+ *
+ * `templates` are the types the elements link to. Every linked element writes
+ * the version it uses — its own choice, or what its type's default makes it —
+ * so a reader of the file needs none of the rules that pick it, and
+ * `versionSource` says which it is, so the editor can tell a choice from a
+ * default when the file is opened again.
  */
-export function serializeElement(el: N2Element, connections: N2ConnectionInput[]): N2DisciplineInput {
+export function serializeElement(el: N2Element, connections: N2ConnectionInput[], templates: readonly N2Template[] = []): N2DisciplineInput {
   const disc: N2DisciplineInput = {
     id: el.id,
     name: el.name,
@@ -75,10 +83,16 @@ export function serializeElement(el: N2Element, connections: N2ConnectionInput[]
   if (el.collapsed) disc.collapsed = true;
   const anchor = (el as N2ElementWithTab).tabAnchor;
   if (anchor && anchor !== "top-left") (disc as unknown as Record<string, unknown>).tabAnchor = anchor;
+  if (el.templateId) {
+    const { version, source } = resolveElementVersion(el, templates.find((t) => t.id === el.templateId));
+    const extra = disc as unknown as Record<string, unknown>;
+    extra.version = version || UNSPECIFIED_VERSION;
+    extra.versionSource = source;
+  }
   if (el.inputs.length > 0) disc.inputs = [...el.inputs];
   if (el.outputs.length > 0) disc.outputs = [...el.outputs];
   if (el.children.length > 0) {
-    disc.disciplines = el.children.map((c) => serializeElement(c, connections));
+    disc.disciplines = el.children.map((c) => serializeElement(c, connections, templates));
   }
   for (const c of el.conn) {
     connections.push({
@@ -92,17 +106,11 @@ export function serializeElement(el: N2Element, connections: N2ConnectionInput[]
 export function serializeN2Data(data: N2Data): DiagramJSON {
   const connections: N2ConnectionInput[] = [];
   const json: DiagramJSON = {
-    disciplines: data.disciplines.map((el) => serializeElement(el, connections)),
+    disciplines: data.disciplines.map((el) => serializeElement(el, connections, data.templates)),
   };
   if (connections.length > 0) json.connections = connections;
   if (data.templates.length > 0) {
-    json.templates = data.templates.map((t) => ({
-      id: t.id,
-      name: t.name,
-      type: t.type,
-      ...(t.inputs.length > 0 ? { inputs: [...t.inputs] } : {}),
-      ...(t.outputs.length > 0 ? { outputs: [...t.outputs] } : {}),
-    }));
+    json.templates = data.templates.map(serializeTemplate);
   }
   if (data.processes.length > 0) {
     json.processes = data.processes.map((p) => ({ steps: [...p.steps], arrow: p.arrow }));
@@ -133,8 +141,12 @@ function isValidView(v: unknown): v is SavedView {
   );
 }
 
-/** Copies valid tabAnchor fields from input disciplines onto the converted elements. */
-function applyTabAnchors(elements: N2Element[], discs: unknown[]): void {
+/**
+ * Copies the app-level element fields from input disciplines onto the converted
+ * elements: valid tab anchors, and versions the element's type lists.
+ */
+function applyElementFields(elements: N2Element[], discs: unknown[], templates: readonly N2Template[]): void {
+  const templateById = new Map(templates.map((t) => [t.id, t]));
   const byId = new Map<string, N2Element>();
   const index = (els: N2Element[]) => {
     for (const el of els) {
@@ -146,10 +158,18 @@ function applyTabAnchors(elements: N2Element[], discs: unknown[]): void {
 
   const walk = (list: unknown[]) => {
     for (const d of list) {
-      const disc = d as { id?: unknown; tabAnchor?: unknown; disciplines?: unknown };
-      if (typeof disc?.id === "string" && GROUP_TAB_ANCHORS.includes(disc.tabAnchor as GroupTabAnchor)) {
-        const el = byId.get(disc.id);
-        if (el && (el.type === "group" || el.type === "partition")) (el as N2ElementWithTab).tabAnchor = disc.tabAnchor as GroupTabAnchor;
+      const disc = d as { id?: unknown; tabAnchor?: unknown; version?: unknown; versionSource?: unknown; disciplines?: unknown };
+      const el = typeof disc?.id === "string" ? byId.get(disc.id) : undefined;
+      if (el && GROUP_TAB_ANCHORS.includes(disc.tabAnchor as GroupTabAnchor)) {
+        if (el.type === "group" || el.type === "partition") (el as N2ElementWithTab).tabAnchor = disc.tabAnchor as GroupTabAnchor;
+      }
+      // Only a version somebody chose is restored as a choice; one the file
+      // records as the default or latest is recomputed from the type, so the
+      // element keeps following it. A hand-written version with no source is
+      // taken as a choice, which is what writing one down by hand means.
+      const chosen = disc?.versionSource === undefined || disc.versionSource === "chosen";
+      if (el && chosen && typeof disc.version === "string") {
+        setElementVersion(el, disc.version, el.templateId ? templateById.get(el.templateId) : undefined);
       }
       if (Array.isArray(disc?.disciplines)) walk(disc.disciplines);
     }
@@ -157,10 +177,12 @@ function applyTabAnchors(elements: N2Element[], discs: unknown[]): void {
   walk(discs);
 }
 
-/** Restores fields that mdo-n2's convert() doesn't handle (processes, views, tab anchors). */
+/** Restores fields that mdo-n2's convert() doesn't handle (processes, views, tab anchors, type metadata, versions). */
 export function applyExtraFields(data: N2Data, json: unknown): void {
   const obj = json as DiagramJSON;
-  if (Array.isArray(obj.disciplines)) applyTabAnchors(data.disciplines, obj.disciplines);
+  // Types first: an element's version is kept only if its type lists it.
+  applyTemplateMetadata(data.templates, obj.templates);
+  if (Array.isArray(obj.disciplines)) applyElementFields(data.disciplines, obj.disciplines, data.templates);
   if (Array.isArray(obj.processes)) {
     for (const p of obj.processes) {
       if (Array.isArray(p?.steps) && p.steps.every((s) => typeof s === "string")) {

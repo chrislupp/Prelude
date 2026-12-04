@@ -20,6 +20,10 @@ first, between two, or after the last. Click it and choose what to add:
 - **Library** — anything in your [type library](./element-types.md). Choosing
   one copies the type into this diagram.
 
+A type that lists [versions](./element-types.md#versions) places at its default
+version. To place another, open its versions with the arrow beside it — or
+<kbd>→</kbd> from the keyboard — and choose one.
+
 Where you click decides where on the diagonal the element lands, and that is
 also its position in the execution order — the thing that determines which of
 its couplings are feed-forward and which are feedback.
@@ -43,7 +47,8 @@ boundary. [Diagram styles](./styling.md) control what each type looks like.
 
 Press <kbd>A</kbd> for **Edit mode** and click an element. The editor opens with
 its name, id, type, inputs, outputs, and — for a nested element — which
-container it sits inside.
+container it sits inside. An element that follows a type also shows the type's
+version it uses, which can be changed here, and where the type comes from.
 
 Renaming a variable here keeps the connections that use it. Removing one removes
 the connections that depended on it, because a coupling with no variable behind

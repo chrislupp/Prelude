@@ -202,9 +202,9 @@ export default function RecentFiles({ paths, onOpen, onDelete, deleteTitle, dele
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <span className="truncate text-sm font-semibold text-chrome-100">{name}</span>
                     {matrix && (
-                      <span className="truncate font-mono text-[11px] text-chrome-300" data-testid="recent-size">
-                        {matrix.n} × {matrix.n}
-                        {feedback > 0 ? ` · ${feedback} feedback` : ""}
+                      // Kept as a line even when empty, so every tile is the same height.
+                      <span className="truncate font-mono text-[11px] text-chrome-300" data-testid="recent-feedback">
+                        {feedback > 0 ? `${feedback} feedback ${feedback === 1 ? "coupling" : "couplings"}` : " "}
                       </span>
                     )}
                     <span className="truncate font-mono text-[11px] text-chrome-400">

@@ -3,6 +3,7 @@
 
 import { N2Template } from "mdo-n2";
 import { isSafeFileId } from "./safeFileId";
+import { isWellFormedMetadata, pickMetadata, setTemplateMetadata } from "./templateMetadata";
 
 /**
  * Element types that ship inside the app, one JSON file per type under
@@ -17,7 +18,9 @@ import { isSafeFileId } from "./safeFileId";
  *   must contain only letters, numbers, underscores, and hyphens. The filesystem
  *   is therefore the uniqueness authority and the files carry no `id` field.
  * - `name` is a non-empty string; `type` is one of `BUILTIN_ELEMENT_TYPES`;
- *   `inputs` and `outputs` are optional arrays of non-empty strings.
+ *   `inputs` and `outputs` are optional arrays of non-empty strings. `origin`,
+ *   `license`, and `defaultVersion` are optional strings and `authors` and
+ *   `versions` optional arrays of strings (see `templateMetadata.ts`).
  * - Unknown keys are ignored, so extra fields can be added later without
  *   breaking older builds.
  * - The payload shape matches what `saveTemplate` writes, so files move between
@@ -73,6 +76,8 @@ export function parseBuiltinTemplateFile(path: string, raw: unknown): N2Template
   const template = new N2Template(`${BUILTIN_TEMPLATE_ID_PREFIX}${basename}`, name, type);
   template.inputs = Object.freeze(inputs) as string[];
   template.outputs = Object.freeze(outputs) as string[];
+  if (!isWellFormedMetadata(entry)) return null;
+  setTemplateMetadata(template, pickMetadata(entry));
   return Object.freeze(template);
 }
 

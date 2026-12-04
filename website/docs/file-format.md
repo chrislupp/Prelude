@@ -87,6 +87,35 @@ This is the diagram the [quick start](./quick-start.md) builds:
 | `solvers` | object | `nonlinear` and `linear` solver names and options. |
 | `aliases` | array | `{ "from": …, "to": … }` renamings applied to variables crossing this element. |
 | `connections` | array | Connections declared on the element instead of at the top level. |
+| `version` | string | The version of its type this element uses, or `unspecified` when the template lists none. Written for every element with a `templateId`. |
+| `versionSource` | string | Why it is that version: `chosen` for one picked for this element, `default` or `latest` for one it takes from its template, or `unspecified`. |
+
+## Templates
+
+Each entry in `templates` is an element type, and an element follows one by
+naming its `id` in `templateId`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | string | Required. Unique among the file's templates. |
+| `name` | string | Required. The type's name. |
+| `type` | string | One of `explicit`, `implicit`, `solver`, `driver`, `datablock`. |
+| `inputs` | string[] | Variables every element of this type consumes. |
+| `outputs` | string[] | Variables every element of this type produces. |
+| `origin` | string | Where the type comes from — a repository, a package, a path. |
+| `authors` | string[] | Who wrote it, one name per entry. |
+| `license` | string | The terms it is under, such as `Apache-2.0`. |
+| `versions` | string[] | Its versions, oldest first, so the last is the latest. |
+| `defaultVersion` | string | One of `versions`: the one an element uses when it names none. Left out, the latest. |
+
+An element's `version` is resolved when the file is saved, so a program reading
+the file needs only that field. Prelude restores it as the element's own choice
+only when `versionSource` is `chosen` (or absent, as in a file written by hand);
+otherwise the element goes on following its template's default.
+
+All of these but `id`, `name`, and `type` are optional. `origin`, `authors`,
+and `license` are shown in the inspector of the type's elements, and an
+element's version is chosen there. None of them is drawn.
 
 ## Connections
 

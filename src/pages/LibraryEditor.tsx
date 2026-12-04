@@ -3,7 +3,15 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router";
-import TemplateFields, { isDuplicateTemplateName, templateTypeLabel } from "../components/TemplateFields";
+import TemplateFields, {
+  EMPTY_TEMPLATE_VALUES,
+  isDuplicateTemplateName,
+  sameTemplateValues,
+  templateTypeLabel,
+  templateValues,
+  templateValuesMetadata,
+  trimTemplateValues,
+} from "../components/TemplateFields";
 import type { TemplateValues } from "../components/TemplateFields";
 import ConfirmDialog from "../components/ConfirmDialog";
 import KindFilter, { countKinds } from "../components/KindFilter";
@@ -40,6 +48,8 @@ import {
 import { hasFileStorage } from "../utils/desktop";
 import { formatKey } from "../utils/shortcuts";
 import { N2Template } from "mdo-n2";
+import { setTemplateMetadata } from "../utils/templateMetadata";
+import TemplateMetadataView from "../components/TemplateMetadataView";
 import { TypeName } from "../components/TypeBadge";
 
 /** Which part of the library is open. */
@@ -63,25 +73,6 @@ type Selection =
   | { kind: "new" }
   | null;
 
-const EMPTY: TemplateValues = { name: "", type: "explicit", inputs: [], outputs: [] };
-
-const toValues = (t: N2Template): TemplateValues => ({
-  name: t.name,
-  type: t.type,
-  inputs: [...t.inputs],
-  outputs: [...t.outputs],
-});
-
-function sameValues(a: TemplateValues, b: TemplateValues): boolean {
-  return (
-    a.name === b.name &&
-    a.type === b.type &&
-    a.inputs.length === b.inputs.length &&
-    a.outputs.length === b.outputs.length &&
-    a.inputs.every((v, i) => v === b.inputs[i]) &&
-    a.outputs.every((v, i) => v === b.outputs[i])
-  );
-}
 
 /**
  * Everything about types and groups in one place: the element types the open
@@ -103,8 +94,8 @@ export default function LibraryEditor() {
   const [typeTab, setTypeTab] = useState<TypeTab>("all");
   const [search, setSearch] = useState("");
   const [selection, setSelection] = useState<Selection>(null);
-  const [draft, setDraft] = useState<TemplateValues>(EMPTY);
-  const [baseline, setBaseline] = useState<TemplateValues>(EMPTY);
+  const [draft, setDraft] = useState<TemplateValues>(EMPTY_TEMPLATE_VALUES);
+  const [baseline, setBaseline] = useState<TemplateValues>(EMPTY_TEMPLATE_VALUES);
   const [tab, setTab] = useState<LibraryTab>(cameFromDiagram ? "diagram" : "types");
   const [groupsDirty, setGroupsDirty] = useState(false);
   const [diagramDirty, setDiagramDirty] = useState(false);
@@ -141,7 +132,7 @@ export default function LibraryEditor() {
     if (selection && selection.kind !== "new" && !selected) setSelection(null);
   }, [selection, selected]);
 
-  const typesDirty = selection !== null && !sameValues(draft, baseline);
+  const typesDirty = selection !== null && !sameTemplateValues(draft, baseline);
   const dirty = tab === "types" ? typesDirty : tab === "groups" ? groupsDirty : diagramDirty;
 
   const otherNames = useMemo(
@@ -162,7 +153,7 @@ export default function LibraryEditor() {
 
   const openEntry = (entry: LibraryEntry) =>
     guard(() => {
-      const values = toValues(entry.template);
+      const values = templateValues(entry.template);
       setSelection({ kind: entry.source, id: entry.template.id });
       setDraft(values);
       setBaseline(values);
@@ -172,27 +163,28 @@ export default function LibraryEditor() {
   const startNew = () =>
     guard(() => {
       setSelection({ kind: "new" });
-      setDraft(EMPTY);
-      setBaseline(EMPTY);
+      setDraft(EMPTY_TEMPLATE_VALUES);
+      setBaseline(EMPTY_TEMPLATE_VALUES);
       setError(null);
     });
 
   const closePane = () =>
     guard(() => {
       setSelection(null);
-      setDraft(EMPTY);
-      setBaseline(EMPTY);
+      setDraft(EMPTY_TEMPLATE_VALUES);
+      setBaseline(EMPTY_TEMPLATE_VALUES);
       setError(null);
     });
 
   const handleSave = async () => {
     if (!canSave || !selection) return;
-    const values = { ...draft, name: draft.name.trim() };
+    const values = trimTemplateValues(draft);
     try {
       if (selection.kind === "saved") {
         const tmpl = new N2Template(selection.id, values.name, values.type);
         tmpl.inputs = [...values.inputs];
         tmpl.outputs = [...values.outputs];
+        setTemplateMetadata(tmpl, templateValuesMetadata(values));
         await updateSavedTemplate(tmpl);
         setDraft(values);
         setBaseline(values);
@@ -215,8 +207,8 @@ export default function LibraryEditor() {
     try {
       await deleteSavedTemplate(confirmDeleteId.id);
       setSelection(null);
-      setDraft(EMPTY);
-      setBaseline(EMPTY);
+      setDraft(EMPTY_TEMPLATE_VALUES);
+      setBaseline(EMPTY_TEMPLATE_VALUES);
       await refresh();
     } catch (e) {
       console.error("Failed to delete the type:", e);
@@ -230,7 +222,7 @@ export default function LibraryEditor() {
       const copy = await duplicateTemplateToLibrary(template, savedTemplates);
       await refresh();
       if (copy) {
-        const values = toValues(copy);
+        const values = templateValues(copy);
         setSelection({ kind: "saved", id: copy.id });
         setDraft(values);
         setBaseline(values);
@@ -293,6 +285,7 @@ export default function LibraryEditor() {
             <p className="mb-4 text-xs text-chrome-400">
               This type ships with Prelude. Duplicate it to get an editable copy in your library.
             </p>
+            <TemplateMetadataView template={tmpl} testIdPrefix="builtin" showVersions />
             {tmpl.inputs.length + tmpl.outputs.length === 0 ? (
               // Every shipped optimizer: two empty lists would say less than one line.
               <p className="text-[13px] text-chrome-300" data-testid="builtin-no-ports">

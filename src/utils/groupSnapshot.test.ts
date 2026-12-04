@@ -16,6 +16,8 @@ import {
 import type { GroupFileJSON } from "./groupSnapshot";
 import { applyExtraFields } from "./diagramFile";
 import { walkElements } from "./elementTree";
+import { setTemplateMetadata, templateMetadata } from "./templateMetadata";
+import { elementVersion, setElementVersion } from "./elementVersion";
 
 /**
  * A diagram with one group holding two coupled disciplines, a third discipline
@@ -306,6 +308,38 @@ describe("instantiateGroup", () => {
     const root = instantiateGroup(json, new N2Data())!;
 
     expect((root as unknown as { tabAnchor?: string }).tabAnchor).toBe("left");
+  });
+
+  it("keeps where a member's type comes from", () => {
+    const data = load();
+    setTemplateMetadata(data.templates[0], { origin: "github.com/org/aero" });
+    const { json } = snapshot(data);
+    const target = new N2Data();
+
+    instantiateGroup(JSON.parse(JSON.stringify(json)), target);
+
+    expect(templateMetadata(target.templates[0]).origin).toBe("github.com/org/aero");
+  });
+
+  it("keeps the version a member chose, unless the diagram's own copy of its type lacks it", () => {
+    const data = load();
+    setTemplateMetadata(data.templates[0], { versions: ["1.0", "2.0"] });
+    const aero = walkElements(data.disciplines).find((e) => e.el.id === "aero")!.el;
+    setElementVersion(aero, "1.0", data.templates[0]);
+    const { json } = snapshot(data);
+
+    expect(json.disciplines[0].disciplines![0]).toMatchObject({ version: "1.0", versionSource: "chosen" });
+    const fresh = instantiateGroup(JSON.parse(JSON.stringify(json)), new N2Data())!;
+    expect(elementVersion(fresh.children[0])).toBe("1.0");
+
+    // The target already has its own Aero, which never had a 1.0.
+    const target = new N2Data();
+    const own = new N2Template("aero", "Aero", "explicit");
+    setTemplateMetadata(own, { versions: ["3.0"] });
+    target.templates = [own];
+    const placed = instantiateGroup(JSON.parse(JSON.stringify(json)), target)!;
+    expect(placed.children[0].templateId).toBe("aero");
+    expect(elementVersion(placed.children[0])).toBe("");
   });
 
   it("survives a round trip through JSON text", () => {

@@ -6,12 +6,17 @@ import type { N2Template } from "mdo-n2";
 import type { ElementTypeChoice } from "../hooks/useTemplateLibrary";
 import type { SavedGroup } from "../utils/savedGroups";
 import TypeBadge from "./TypeBadge";
+import { defaultVersionOf, templateMetadata } from "../utils/templateMetadata";
 
 interface AddElementMenuProps {
   open: boolean;
   onClose: () => void;
   onSelectCustom: () => void;
-  onSelectTemplate: (template: N2Template) => void;
+  /**
+   * `version` is passed only when one was picked from the type's version list;
+   * picking the type itself leaves the element on the type's default.
+   */
+  onSelectTemplate: (template: N2Template, version?: string) => void;
   /** Placing a saved group stamps its whole subtree in at once. */
   onSelectGroup: (group: SavedGroup) => void;
   /** Diagram types and library types in one list, already deduplicated. */
@@ -23,11 +28,15 @@ interface AddElementMenuProps {
 }
 
 // Item at index 0 is "Custom Element" (no type), rest are element types and
-// then whole groups
+// then whole groups. A type whose version list is open is followed by one item
+// per version.
 type Item =
   | { type: "custom" }
   | { type: "choice"; choice: ElementTypeChoice }
+  | { type: "version"; choice: ElementTypeChoice; version: string }
   | { type: "group"; group: SavedGroup };
+
+const choiceKey = (choice: ElementTypeChoice) => `${choice.source}:${choice.template.id}`;
 
 /**
  * Which heading an item sits under. The diagram's own types come first because
@@ -42,12 +51,19 @@ function groupOf(item: Item): keyof typeof GROUPS | null {
   return item.choice.source === "diagram" ? "diagram" : "library";
 }
 
+/** A type's versions, oldest first; empty when it lists none. */
+function versionsOf(choice: ElementTypeChoice): string[] {
+  return templateMetadata(choice.template).versions;
+}
+
 export default function AddElementMenu({ open, onClose, onSelectCustom, onSelectTemplate, onSelectGroup, choices, groups, anchorX, anchorY }: AddElementMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  /** The type whose version list is open, by `choiceKey`. */
+  const [expanded, setExpanded] = useState<string | null>(null);
 
   const query = search.toLowerCase();
   const filtered = choices.filter(
@@ -62,20 +78,23 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
   // and the catalog: they are the user's own material, and a catalog of a dozen
   // shipped types would otherwise push them off the bottom of the menu.
   const items: Item[] = [];
+  const pushChoice = (choice: ElementTypeChoice) => {
+    items.push({ type: "choice", choice });
+    if (expanded === choiceKey(choice)) {
+      for (const version of versionsOf(choice)) items.push({ type: "version", choice, version });
+    }
+  };
   if (!search) items.push({ type: "custom" });
-  for (const choice of filtered.filter((c) => c.source === "diagram")) {
-    items.push({ type: "choice", choice });
-  }
+  for (const choice of filtered.filter((c) => c.source === "diagram")) pushChoice(choice);
   for (const group of filteredGroups) items.push({ type: "group", group });
-  for (const choice of filtered.filter((c) => c.source !== "diagram")) {
-    items.push({ type: "choice", choice });
-  }
+  for (const choice of filtered.filter((c) => c.source !== "diagram")) pushChoice(choice);
 
   // Reset active index when search or open changes
   useEffect(() => {
     if (open) {
       setSearch("");
       setActiveIndex(0);
+      setExpanded(null);
       requestAnimationFrame(() => searchRef.current?.focus());
     }
   }, [open]);
@@ -94,6 +113,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
   const selectItem = useCallback((item: Item) => {
     if (item.type === "custom") onSelectCustom();
     else if (item.type === "group") onSelectGroup(item.group);
+    else if (item.type === "version") onSelectTemplate(item.choice.template, item.version);
     else onSelectTemplate(item.choice.template);
   }, [onSelectCustom, onSelectTemplate, onSelectGroup]);
 
@@ -120,6 +140,19 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (items[activeIndex]) selectItem(items[activeIndex]);
+    } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      // Open or close the active type's versions, but leave the caret alone
+      // while there is a search to edit.
+      const item = items[activeIndex];
+      if (!item || (item.type !== "choice" && item.type !== "version")) return;
+      if (e.key === "ArrowRight" && item.type === "choice" && versionsOf(item.choice).length > 0 && !search) {
+        e.preventDefault();
+        setExpanded(choiceKey(item.choice));
+      } else if (e.key === "ArrowLeft" && expanded === choiceKey(item.choice) && (!search || item.type === "version")) {
+        e.preventDefault();
+        setExpanded(null);
+        setActiveIndex(items.findIndex((it) => it.type === "choice" && choiceKey(it.choice) === expanded));
+      }
     }
   };
 
@@ -204,19 +237,60 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
           }
 
           const tmpl = item.choice.template;
+          const key = choiceKey(item.choice);
+
+          if (item.type === "version") {
+            const isDefault = item.version === defaultVersionOf(tmpl);
+            return (
+              <div key={`${key}@${item.version}`}>
+                <button
+                  onClick={() => onSelectTemplate(tmpl, item.version)}
+                  onMouseEnter={() => setActiveIndex(i)}
+                  title={`Add a new element of type ${tmpl.name} at version ${item.version}`}
+                  className={`flex w-full items-center justify-between py-1.5 pl-7 pr-3 text-left font-mono text-xs text-chrome-200 hover:bg-chrome-800 ${bg}`}
+                  data-testid="add-from-template-version"
+                >
+                  <span className="min-w-0 truncate">{item.version}</span>
+                  {isDefault && <span className="ml-2 shrink-0 font-sans text-[11px] text-chrome-400">default</span>}
+                </button>
+              </div>
+            );
+          }
+
+          const versions = versionsOf(item.choice);
+          const isOpen = expanded === key;
           return (
-            <div key={`${item.choice.source}:${tmpl.id}`}>
+            <div key={key}>
               {headingEl}
-              <button
-                onClick={() => onSelectTemplate(tmpl)}
-                title={`Add a new element of type ${tmpl.name}`}
-                onMouseEnter={() => setActiveIndex(i)}
-                className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm text-chrome-200 hover:bg-chrome-800 ${bg}`}
-                data-testid="add-from-template"
-              >
-                <span>{tmpl.name}</span>
-                <TypeBadge type={tmpl.type} className="ml-2" />
-              </button>
+              <div className={`flex w-full items-stretch text-sm text-chrome-200 ${bg}`} onMouseEnter={() => setActiveIndex(i)}>
+                <button
+                  onClick={() => onSelectTemplate(tmpl)}
+                  title={
+                    versions.length > 0
+                      ? `Add a new element of type ${tmpl.name} at its default version, ${defaultVersionOf(tmpl)}`
+                      : `Add a new element of type ${tmpl.name}`
+                  }
+                  className={`flex min-w-0 flex-1 items-center justify-between py-2 pl-3 text-left hover:bg-chrome-800 ${versions.length > 0 ? "pr-1" : "pr-3"}`}
+                  data-testid="add-from-template"
+                >
+                  <span className="min-w-0 truncate">{tmpl.name}</span>
+                  <TypeBadge type={tmpl.type} className="ml-2" />
+                </button>
+                {versions.length > 0 && (
+                  <button
+                    onClick={() => setExpanded(isOpen ? null : key)}
+                    aria-expanded={isOpen}
+                    aria-label={`Versions of ${tmpl.name}`}
+                    title={isOpen ? `Hide the versions of ${tmpl.name}` : `Choose a version of ${tmpl.name}`}
+                    className="flex w-7 shrink-0 items-center justify-center text-chrome-400 hover:bg-chrome-800 hover:text-chrome-100"
+                    data-testid="template-versions-toggle"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`h-3.5 w-3.5 transition-transform ${isOpen ? "rotate-90" : ""}`}>
+                      <path d="M9 6l6 6-6 6" />
+                    </svg>
+                  </button>
+                )}
+              </div>
             </div>
           );
         })}

@@ -14,7 +14,7 @@ interface DocumentChipProps {
 }
 
 /**
- * Says which model is open: its coupling matrix, its name, and its size. The
+ * Says which model is open: its coupling matrix and its name. The
  * canvas had no way to tell one open diagram from another short of the window
  * title, and the matrix is the same mark the model carries on the home screen.
  *
@@ -31,11 +31,6 @@ export default function DocumentChip({ name, data, dirty }: DocumentChipProps) {
       {matrix && matrix.n > 0 && <SpyGlyph matrix={matrix} size={22} />}
       <span className="truncate text-[13px] font-semibold text-chrome-100">{name}</span>
       {dirty && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-500" aria-label="Unsaved changes" role="img" />}
-      {matrix && matrix.n > 0 && (
-        <span className="shrink-0 font-mono text-[11px] text-chrome-400">
-          {matrix.n} × {matrix.n}
-        </span>
-      )}
     </div>
   );
 }

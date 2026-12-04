@@ -11,6 +11,7 @@ import {
   parseBuiltinTemplateFile,
 } from "./builtinTemplates";
 import { assertSafeFileId } from "./safeFileId";
+import { templateMetadata } from "./templateMetadata";
 
 // Same glob the loader uses, so the count below reflects the files on disk.
 const files = import.meta.glob<unknown>("../data/templates/*.json", {
@@ -88,6 +89,29 @@ describe("parseBuiltinTemplateFile", () => {
   it("ignores unknown keys so extra fields stay additive", () => {
     const tmpl = parseBuiltinTemplateFile("../data/templates/foo.json", { ...valid, description: "hi" });
     expect(tmpl?.name).toBe("Aero");
+  });
+
+  it("reads an optional origin, and rejects one that is not a string", () => {
+    const path = "../data/templates/foo.json";
+    expect(templateMetadata(parseBuiltinTemplateFile(path, { ...valid, origin: "github.com/org/aero" })!).origin).toBe("github.com/org/aero");
+    expect(templateMetadata(parseBuiltinTemplateFile(path, valid)!).origin).toBe("");
+    expect(parseBuiltinTemplateFile(path, { ...valid, origin: 7 })).toBeNull();
+  });
+
+  it("reads optional authors and a license, and rejects them in the wrong shape", () => {
+    const path = "../data/templates/foo.json";
+    const tmpl = parseBuiltinTemplateFile(path, { ...valid, authors: ["Ada Lovelace"], license: "BSD-3-Clause" })!;
+    expect(templateMetadata(tmpl)).toEqual({ origin: "", authors: ["Ada Lovelace"], license: "BSD-3-Clause", versions: [], defaultVersion: "" });
+    expect(parseBuiltinTemplateFile(path, { ...valid, authors: "Ada Lovelace" })).toBeNull();
+    expect(parseBuiltinTemplateFile(path, { ...valid, license: 3 })).toBeNull();
+  });
+
+  it("reads optional versions and a default, and rejects them in the wrong shape", () => {
+    const path = "../data/templates/foo.json";
+    const tmpl = parseBuiltinTemplateFile(path, { ...valid, versions: ["7.6", "7.7"], defaultVersion: "7.6" })!;
+    expect(templateMetadata(tmpl)).toMatchObject({ versions: ["7.6", "7.7"], defaultVersion: "7.6" });
+    expect(parseBuiltinTemplateFile(path, { ...valid, versions: "7.7" })).toBeNull();
+    expect(parseBuiltinTemplateFile(path, { ...valid, defaultVersion: 7 })).toBeNull();
   });
 
   it("rejects a filename that is unsafe as an id", () => {

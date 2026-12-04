@@ -4,7 +4,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { N2Template } from "mdo-n2";
 import AddElementModal from "./AddElementModal";
+import { setTemplateMetadata } from "../utils/templateMetadata";
 
 const noop = () => {};
 
@@ -120,6 +122,98 @@ describe("AddElementModal", () => {
     expect(onDirtyChange).not.toHaveBeenLastCalledWith(true);
     await userEvent.type(screen.getByDisplayValue("Aero"), "x");
     expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+  });
+
+  describe("where the type comes from", () => {
+    const aero = new N2Template("t1", "Aero", "explicit");
+    setTemplateMetadata(aero, { origin: "github.com/org/aero", authors: ["Ada Lovelace", "Alan Turing"], license: "Apache-2.0" });
+
+    it("shows a linked element's authors and license from its type, read-only", () => {
+      renderModal({ mode: "edit", initialValues: { name: "Wing", id: "wing", type: "explicit", templateId: "t1" }, templates: [aero] });
+      expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Ada Lovelace", "Alan Turing"]);
+      expect(screen.getByText("Authors")).toBeInTheDocument();
+      expect(screen.getByTestId("element-license")).toHaveTextContent("Apache-2.0");
+      expect(screen.queryByRole("textbox", { name: /author|license/i })).toBeNull();
+    });
+
+    it("shows only what the type records", () => {
+      const bare = new N2Template("t2", "Bare", "explicit");
+      setTemplateMetadata(bare, { authors: ["Ada Lovelace"] });
+      renderModal({ mode: "edit", initialValues: { name: "Wing", id: "wing", type: "explicit", templateId: "t2" }, templates: [bare] });
+      expect(screen.getByText("Author")).toBeInTheDocument();
+      expect(screen.queryByTestId("element-origin")).toBeNull();
+      expect(screen.queryByTestId("element-license")).toBeNull();
+    });
+
+    it("shows a linked element's origin from its type, read-only", () => {
+      renderModal({ mode: "edit", initialValues: { name: "Wing", id: "wing", type: "explicit", templateId: "t1" }, templates: [aero] });
+      expect(screen.getByTestId("element-origin")).toHaveTextContent("github.com/org/aero");
+      expect(screen.queryByRole("textbox", { name: /origin/i })).toBeNull();
+    });
+
+    it("shows none for an element that follows no type", () => {
+      renderModal({ mode: "edit", initialValues: { name: "Wing", id: "wing", type: "explicit" }, templates: [aero] });
+      expect(screen.queryByTestId("element-origin")).toBeNull();
+    });
+
+    it("drops it once the element is unlinked from its type", async () => {
+      renderModal({
+        mode: "edit",
+        initialValues: { name: "Wing", id: "wing", type: "explicit", templateId: "t1" },
+        templates: [aero],
+        onUnlink: noop,
+      });
+      await userEvent.click(screen.getByTestId("unlink-btn"));
+      expect(screen.queryByTestId("element-origin")).toBeNull();
+    });
+  });
+
+  describe("version", () => {
+    const linked = (versions: string[], defaultVersion = "") => {
+      const t = new N2Template("t1", "SNOPT", "driver");
+      setTemplateMetadata(t, { versions, defaultVersion });
+      return t;
+    };
+    const editLinked = (template: N2Template, props: Partial<React.ComponentProps<typeof AddElementModal>> = {}, version?: string) =>
+      renderModal({
+        mode: "edit",
+        initialValues: { name: "Opt", id: "opt", type: "driver", templateId: "t1", version },
+        templates: [template],
+        ...props,
+      });
+
+    it("offers the type's versions, led by its default", () => {
+      editLinked(linked(["7.6", "7.7"], "7.6"));
+      const select = screen.getByLabelText("Version");
+      expect(select).toHaveValue("");
+      expect([...select.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["Type default (7.6)", "7.6", "7.7"]);
+    });
+
+    it("names the latest as the default when the type sets none", () => {
+      editLinked(linked(["7.6", "7.7"]));
+      expect(screen.getByRole("option", { name: "Type default (7.7)" })).toBeInTheDocument();
+    });
+
+    it("shows the version the element chose, and submits a new choice", async () => {
+      const onSubmit = vi.fn();
+      editLinked(linked(["7.6", "7.7"]), { onSubmit }, "7.6");
+      expect(screen.getByLabelText("Version")).toHaveValue("7.6");
+
+      await userEvent.selectOptions(screen.getByLabelText("Version"), "7.7");
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(onSubmit).toHaveBeenCalledWith("Opt", "opt", "driver", [], [], "t1", null, "7.7");
+    });
+
+    it("says the version is unspecified when the type lists none", () => {
+      editLinked(linked([]));
+      expect(screen.getByTestId("element-version-unspecified")).toHaveTextContent("Unspecified");
+      expect(screen.queryByTestId("element-version-select")).toBeNull();
+    });
+
+    it("has no version for an element that follows no type", () => {
+      renderModal({ mode: "edit", initialValues: { name: "Opt", id: "opt", type: "driver" } });
+      expect(screen.queryByText("Version")).toBeNull();
+    });
   });
 
   it("calls onClose on Escape key", async () => {
@@ -449,7 +543,7 @@ describe("AddElementModal", () => {
       await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
       expect(onSubmit).toHaveBeenCalledWith(
-        "Renamed", "inst", "solver", ["velocity"], ["drag"], "t1", null,
+        "Renamed", "inst", "solver", ["velocity"], ["drag"], "t1", null, "",
       );
     });
 

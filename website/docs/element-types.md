@@ -10,6 +10,36 @@ An **element type** is a reusable definition — a name, a kind, and a set of
 inputs and outputs. Placing one gives you an element already carrying all of it,
 so `SNOPT` is typed once and used everywhere.
 
+A type can also record where it comes from, in three optional fields below its
+inputs and outputs:
+
+- **Origin** — the repository its code lives in, a package, or a path.
+- **Authors** — one name to a line, as many as it has. Type a name and press
+  <kbd>Enter</kbd> to add the next.
+- **License** — the terms it is under, such as `Apache-2.0`.
+
+They are saved with the type, in your library and in every diagram file that
+uses it. Every element of that type shows them in the element inspector, where
+they can be read but not changed, since they describe the type rather than one
+element. They are never drawn on the diagram.
+
+## Versions
+
+A type can list its **Versions**, one to a line, oldest first: the last one
+added is the latest. Its **Default version** is the one its elements use unless
+they choose another; left at *Latest*, that is whichever version is last.
+
+Each element uses one version of its type:
+
+- Placing a type uses its default. To use another, open the type's versions in
+  the add menu and choose one.
+- The element inspector's **Version** changes it later. *Type default* puts the
+  element back on whatever the type's default is — including after the default
+  changes.
+- If the type stops listing the version an element chose, the element returns
+  to the default.
+- A type with no versions leaves the version unspecified.
+
 There are two places types live, and both are tabs of the **Library**.
 
 ## In this diagram
