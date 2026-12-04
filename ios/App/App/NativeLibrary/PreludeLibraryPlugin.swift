@@ -44,6 +44,9 @@ public final class PreludeLibraryPlugin: CAPPlugin, CAPBridgedPlugin {
                     removeOverlay()
                     call.resolve(["ownerId": mutation.ownerId, "revision": mutation.revision, "active": false]); return
                 }
+                // The app's appearance at the window, before the screen is built, so its first
+                // layout already resolves colors for it (see PreludeAppearance)
+                PreludeAppearance.apply(mutation.state.appearance, to: content.view)
                 if activation {
                     try model.apply(mutation, activation: true)
                     removeOverlay()

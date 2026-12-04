@@ -12,6 +12,14 @@ public final class PreludeEditorFormsPlugin: CAPPlugin, CAPBridgedPlugin {
     let model = PreludeEditorFormsModel()
     private weak var content: PreludeViewController?
     private(set) var controller: PreludeEditorFormsController?
+    /// The sheet the form is shown in, and the clear view that keeps the editor
+    /// from taking touches above a medium sheet while the form is up.
+    private var sheet: UINavigationController?
+    private(set) var blocker: UIView?
+    /// Sheets still animating away. A new form waits for them, as UIKit cannot
+    /// present from a controller that is mid-dismissal.
+    private var dismissals = 0
+    private var queued: UINavigationController?
     private var loading: NSKeyValueObservation?
     private let lock = NSLock()
     private var generation: UInt64 = 0
@@ -42,8 +50,11 @@ public final class PreludeEditorFormsPlugin: CAPPlugin, CAPBridgedPlugin {
                     if activation { try model.apply(mutation, activation: true) }
                     else { try model.apply(mutation, activation: false) }
                     removeOverlay()
-                    call.resolve(["ownerId": mutation.ownerId, "revision": mutation.revision, "draftId": mutation.state.draft.draftId, "active": false]); return
+                    call.resolve(["ownerId": mutation.ownerId, "revision": mutation.revision, "draftId": mutation.state.draft.draftId, "active": false, "sheet": 0]); return
                 }
+                // The app's appearance at the window, before the sheet is built, so a form shown
+                // first already follows Light or Dark (see PreludeAppearance)
+                PreludeAppearance.apply(mutation.state.appearance, to: content.view)
                 if activation {
                     try model.apply(mutation, activation: true)
                     removeOverlay()
@@ -55,17 +66,23 @@ public final class PreludeEditorFormsPlugin: CAPPlugin, CAPBridgedPlugin {
                         self.notifyListeners("command", data: request)
                         return id
                     }
-                    content.addChild(screen); content.view.addSubview(screen.view); screen.view.translatesAutoresizingMaskIntoConstraints = false
-                    NSLayoutConstraint.activate([screen.view.leadingAnchor.constraint(equalTo: content.view.leadingAnchor), screen.view.trailingAnchor.constraint(equalTo: content.view.trailingAnchor), screen.view.topAnchor.constraint(equalTo: content.view.topAnchor), screen.view.bottomAnchor.constraint(equalTo: content.view.bottomAnchor)])
-                    screen.didMove(toParent: content)
+                    screen.sheetSettled = { [weak self, weak screen] in
+                        guard let self, self.controller === screen, var reply = self.model.acknowledgement else { return }
+                        reply["sheet"] = self.coveredHeight(); self.notifyListeners("presentation", data: reply)
+                    }
+                    let nav = screen.makeSheet(); sheet = nav
+                    let block = UIView(); block.backgroundColor = .clear; block.isAccessibilityElement = false; block.accessibilityElementsHidden = true
+                    content.view.addSubview(block); block.frame = content.view.bounds; block.autoresizingMask = [.flexibleWidth, .flexibleHeight]; blocker = block
+                    nav.overrideUserInterfaceStyle = style(mutation.state.appearance)
+                    if dismissals > 0 { queued = nav } else { present(nav, from: content) }
                 } else {
                     try model.apply(mutation, activation: false)
                     controller?.apply(mutation.state)
                 }
-                controller?.overrideUserInterfaceStyle = mutation.state.appearance == "dark" ? .dark : mutation.state.appearance == "light" ? .light : .unspecified
-                content.view.layoutIfNeeded()
-                let active = controller?.view.window != nil
-                call.resolve(["ownerId": mutation.ownerId, "revision": mutation.revision, "draftId": mutation.state.draft.draftId, "active": active])
+                sheet?.overrideUserInterfaceStyle = style(mutation.state.appearance)
+                let active = sheet != nil && (queued === sheet || sheet?.presentingViewController != nil)
+                if !active { removeOverlay(animated: false) }
+                call.resolve(["ownerId": mutation.ownerId, "revision": mutation.revision, "draftId": mutation.state.draft.draftId, "active": active, "sheet": active ? coveredHeight() : 0])
             } catch let error as EditorFormsError { call.reject("Obsolete Editor forms request", error.rawValue) }
             catch { call.reject("Invalid Editor forms request", EditorFormsError.invalid.rawValue) }
         }
@@ -99,17 +116,50 @@ public final class PreludeEditorFormsPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         return nil // Keep Capacitor's delegate and navigation policy.
     }
+    /// How far up from the foot of the web view the presented sheet reaches, in points: what
+    /// the page keeps the form's subject above. Zero until the sheet is on screen.
+    func coveredHeight() -> Double {
+        guard let nav = sheet, nav.presentingViewController != nil, !nav.isBeingDismissed,
+              let web = content?.webView, web.window != nil, nav.view.window === web.window else { return 0 }
+        return Double(Self.covered(by: nav.view.convert(nav.view.bounds, to: web), in: web.bounds))
+    }
+    /// The height of `bounds` a sheet with this frame covers from the foot, whole points.
+    static func covered(by sheet: CGRect, in bounds: CGRect) -> CGFloat {
+        guard !sheet.isNull, !sheet.isEmpty, sheet.minY < bounds.maxY else { return 0 }
+        return (bounds.maxY - max(bounds.minY, sheet.minY)).rounded()
+    }
+    private func style(_ appearance: String) -> UIUserInterfaceStyle { appearance == "dark" ? .dark : appearance == "light" ? .light : .unspecified }
+    /// Presents over whatever already sits on the navigation controller, so a
+    /// form opened from a panel's sheet still shows.
+    private func present(_ nav: UINavigationController, from content: PreludeViewController) {
+        var host: UIViewController = content.navigationController ?? content
+        while let next = host.presentedViewController, !next.isBeingDismissed { host = next }
+        host.present(nav, animated: true)
+    }
     func rendererWillReload() {
         precondition(Thread.isMainThread)
         lock.lock(); generation &+= 1; lock.unlock()
         if var reply = model.acknowledgement { reply["active"] = false; notifyListeners("presentation", data: reply) }
-        model.invalidate(); removeOverlay()
+        model.invalidate(); removeOverlay(animated: false)
     }
     func controllerDidTearDown() { tornDown = true; rendererWillReload(); loading = nil; content = nil }
-    private func removeOverlay() {
-        guard let controller else { return }
-        controller.invalidate(); controller.overrideUserInterfaceStyle = .unspecified
-        controller.willMove(toParent: nil); controller.view.removeFromSuperview(); controller.removeFromParent()
-        self.controller = nil
+    private func removeOverlay(animated: Bool = true) {
+        controller?.invalidate(); controller = nil
+        blocker?.removeFromSuperview(); blocker = nil
+        guard let nav = sheet else { return }
+        sheet = nil
+        if queued === nav { queued = nil; return }
+        guard nav.presentingViewController != nil else { return }
+        dismissals += 1
+        let finish = { [weak self] in
+            guard let self else { return }
+            self.dismissals -= 1
+            // The sheet took the keyboard from the page; give it back so the editor's keys work again.
+            if self.dismissals == 0, self.sheet == nil, let web = self.content?.webView, web.window != nil { web.becomeFirstResponder() }
+            if self.dismissals == 0, let next = self.queued, next === self.sheet, let content = self.content { self.queued = nil; self.present(next, from: content) }
+        }
+        if nav.isBeingPresented, let coordinator = nav.transitionCoordinator {
+            coordinator.animate(alongsideTransition: nil) { _ in nav.dismiss(animated: animated, completion: finish) }
+        } else { nav.dismiss(animated: animated, completion: finish) }
     }
 }

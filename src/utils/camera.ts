@@ -50,6 +50,26 @@ export function fitTransform(box: Box, viewport: { width: number; height: number
   return { k, x: offsetX - box.x * k, y: offsetY - box.y * k };
 }
 
+export interface AnchorOptions extends FitOptions {
+  /** Never zoom out past this to fit: a diagram that needs more is panned instead. */
+  minScale?: number;
+}
+
+/**
+ * The camera a phone opens with: the box's top-left corner at the top-left of
+ * the viewport's uncovered part, `padding` in. At 100% where the whole box fits;
+ * otherwise zoomed out just enough to fit, but never past `minScale`, below
+ * which the labels stop being readable, so a larger box runs on past the edge.
+ */
+export function anchoredTransform(box: Box, viewport: { width: number; height: number }, options: AnchorOptions = {}): CameraTransform {
+  const { insetLeft = 0, insetRight = 0, insetTop = 0, insetBottom = 0, padding = 24, maxScale = 1, minScale = 0.7 } = options;
+  const availableWidth = Math.max(1, viewport.width - insetLeft - insetRight - padding * 2);
+  const availableHeight = Math.max(1, viewport.height - insetTop - insetBottom - padding * 2);
+  const fit = Math.min(availableWidth / Math.max(box.width, 1), availableHeight / Math.max(box.height, 1));
+  const k = Math.min(maxScale, Math.max(minScale, fit));
+  return { k, x: insetLeft + padding - box.x * k, y: insetTop + padding - box.y * k };
+}
+
 /**
  * The least pan that brings `box` into the viewport's uncovered part, at the
  * zoom it is being looked at with, or null where it is already in view. A box
@@ -70,6 +90,29 @@ export function panIntoView(box: Box, camera: CameraTransform, viewport: { width
   const dx = x0 < left ? left - x0 : x0 + box.width * k > right ? right - (x0 + box.width * k) : 0;
   const dy = y0 < top ? top - y0 : y0 + box.height * k > bottom ? bottom - (y0 + box.height * k) : 0;
   if (dx === 0 && dy === 0) return null;
+  return { k, x: camera.x + dx, y: camera.y + dy };
+}
+
+/**
+ * The least pan that brings `box` into the viewport's uncovered part without changing the
+ * zoom: what is left above a sheet standing over the foot. A box larger than that part
+ * has its top-left corner brought in, so as much of it shows as can. Null where the box is
+ * already in view, or where the part left is shorter than `minHeight` (a sheet pulled up
+ * to fill the window), which shows nothing worth moving the camera for.
+ */
+export function panIntoViewAtZoom(box: Box, camera: CameraTransform, viewport: { width: number; height: number }, options: FitOptions & { minHeight?: number } = {}): CameraTransform | null {
+  const { insetLeft = 0, insetRight = 0, insetTop = 0, insetBottom = 0, padding = 24, minHeight = 96 } = options;
+  const { k } = camera;
+  const left = insetLeft + padding;
+  const right = viewport.width - insetRight - padding;
+  const top = insetTop + padding;
+  const bottom = viewport.height - insetBottom - padding;
+  if (bottom - top < minHeight || right - left <= 0) return null;
+  const along = (start: number, size: number, low: number, high: number) =>
+    size > high - low ? low - start : start < low ? low - start : start + size > high ? high - (start + size) : 0;
+  const dx = along(camera.x + box.x * k, box.width * k, left, right);
+  const dy = along(camera.y + box.y * k, box.height * k, top, bottom);
+  if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return null;
   return { k, x: camera.x + dx, y: camera.y + dy };
 }
 

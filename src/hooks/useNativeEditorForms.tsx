@@ -11,7 +11,7 @@ import type { EditorForm, EditorFormsCommand, NativeEditorFormsSession, NativeEd
 import type { DraftMeta } from "../application/editorDraft";
 import type { ElementDraftSnapshot } from "../application/elementDraft";
 type Close = { form: EditorForm; draftId: string; committedId: string | null };
-const Context = createContext({ active: "", subscribe: (_fn: (event: Close) => void): (() => void) => () => {} });
+const Context = createContext({ active: "", sheet: 0, subscribe: (_fn: (event: Close) => void): (() => void) => () => {} });
 /** Root subscription and acquisition survive removal of any form DOM. */
 export function NativeEditorFormsProvider({ children }: { children: ReactNode }) {
   const drafts = useEditorDrafts(), navigation = useNavigation();
@@ -22,16 +22,22 @@ export function NativeEditorFormsProvider({ children }: { children: ReactNode })
   const key = selected && route === "/diagram" ? editorFormIdentity(selected) : "";
   const latest = useRef(selected); latest.current = selected;
   const [active, setActive] = useState("");
+  /** How far up the presented sheet reaches, in points; 0 while none is on screen. */
+  const [sheet, setSheet] = useState(0);
   const [listeners] = useState(() => new Set<(event: Close) => void>());
   const pumpRef = useRef<(() => void) | null>(null);
   useLayoutEffect(() => { pumpRef.current?.(); }, [element, connection, process, appearanceMode]);
   useLayoutEffect(() => {
-    setActive("");
+    setActive(""); setSheet(0);
     if (!key || !canMountEditorForms() || !latest.current) return;
     let live = true, dirty = false, pumping = false;
     let session: NativeEditorFormsSession | null = null;
     const initial = latest.current;
-    const presentation = (ack: { active: boolean; draftId: string }) => { if (live) setActive(ack.active && ack.draftId === initial.draft.draftId ? key : ""); };
+    const presentation = (ack: { active: boolean; draftId: string; sheet: number }) => {
+      if (!live) return;
+      const shown = ack.active && ack.draftId === initial.draft.draftId;
+      setActive(shown ? key : ""); setSheet(shown ? ack.sheet : 0);
+    };
     const pump = async () => {
       dirty = true;
       if (!session || pumping) return;
@@ -59,7 +65,14 @@ export function NativeEditorFormsProvider({ children }: { children: ReactNode })
     }).catch(() => { if (live) setActive(""); });
     return () => { live = false; pumpRef.current = null; void session?.dispose().catch(() => {}); };
   }, [key, drafts, listeners]);
-  return <Context.Provider value={{ active: active === key ? active : "", subscribe: fn => { listeners.add(fn); return () => { listeners.delete(fn); }; } }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ active: active === key ? active : "", sheet: active === key && key ? sheet : 0, subscribe: fn => { listeners.add(fn); return () => { listeners.delete(fn); }; } }}>{children}</Context.Provider>;
+}
+/**
+ * How far up from the window's foot a native form's sheet reaches, in points, while one
+ * is presented; 0 otherwise, and always 0 where forms are not native.
+ */
+export function useNativeFormSheet(): number {
+  return useContext(Context).sheet;
 }
 /** Keep camera/focus callbacks in the existing canvas adapter, even while DOM is omitted. */
 export function useNativeEditorForm(form: EditorForm, state: DraftMeta, onClose: () => void, onCommitted?: (id: string) => void) {

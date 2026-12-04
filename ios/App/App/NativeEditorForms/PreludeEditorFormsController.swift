@@ -3,82 +3,157 @@
 import UIKit
 
 /// Presentation and composing buffers only. All validation/transactions use the root TS drafts.
-final class PreludeEditorFormsController: UIViewController, UITextFieldDelegate {
+///
+/// The form is a list in a sheet, as the system presents an editing task on an
+/// iPhone: the title and its Cancel and Save in the sheet's navigation bar, the
+/// fields as list rows. `PreludeEditorFormsPlugin` presents it through
+/// `makeSheet()`; nothing here draws its own panel.
+final class PreludeEditorFormsController: UIViewController, UITextFieldDelegate, UITableViewDelegate, UISheetPresentationControllerDelegate {
     private(set) var state: EditorFormsState
     var send: (([String: Any]) -> String?)?
-    private let panel = UIView(), scroll = UIScrollView(), stack = UIStackView()
-    private let titleLabel = UILabel(), message = UILabel()
+    /// Called once the sheet has settled at a height: shown, moved to another detent, or
+    /// resized with the window. The plugin reads the sheet's frame and tells the page.
+    var sheetSettled: (() -> Void)?
+    private let table = UITableView(frame: .zero, style: .insetGrouped)
+    private lazy var source = EditorFormsDataSource(tableView: table) { [weak self] _, _, id in self?.cells[id] ?? UITableViewCell() }
+    private let message = UILabel()
     private var fields: [String: UITextField] = [:], local: [String: String] = [:]
+    private var cells: [String: UITableViewCell] = [:]
+    private var sections: [EditorFormsSection] = []
     private var pending: (id: String, field: String?, value: String?)?
     private var deferred: [String: Any]?
     private var invalidated = false
     private var recovery: String?
     private var buttons: [UIButton] = []
-    private var saveButton: UIButton?
-    private var centerX: NSLayoutConstraint?, centerY: NSLayoutConstraint?, panelHeight: NSLayoutConstraint?
+    /// The fields whose validation has earned the right to show: a message
+    /// appears only once its field has been edited, or a commit was attempted.
+    private var touched = Set<String>()
+    private var revealAll = false
+    private var statusShown = false
+    private lazy var cancelItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(systemItem: state.form == "connection" ? .done : .cancel, primaryAction: UIAction { [weak self] _ in self?.perform(["kind": "cancel"]) })
+        item.accessibilityIdentifier = "prelude.forms.cancel"
+        // The connection form's Done is its primary action: the accent with that accent's own
+        // ink on the glyph, as Home's New is drawn, not the system's white
+        if state.form == "connection", #available(iOS 26.0, *) {
+            let done = UIBarButtonItem(image: UIImage(systemName: "checkmark")?.withTintColor(EditorAppearance.onAccent, renderingMode: .alwaysOriginal),
+                                       primaryAction: UIAction { [weak self] _ in self?.perform(["kind": "cancel"]) })
+            done.style = .prominent; done.tintColor = EditorAppearance.accentFill
+            done.accessibilityLabel = "Done"; done.accessibilityIdentifier = "prelude.forms.cancel"
+            return done
+        }
+        return item
+    }()
+    /// The primary action in the app's accent with that accent's own ink, as the editor's
+    /// primary buttons are: the system's prominent item draws its title white whatever it is
+    /// given, and white on the dark appearance's light accent is under 2:1.
+    private lazy var saveButton: UIButton = {
+        var config = EditorAppearance.primaryButton(); config.cornerStyle = .capsule
+        config.title = state.draft.mode == "add" ? "Add" : "Save"
+        config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16)
+        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { var a = $0; a.font = .preferredFont(forTextStyle: .headline); return a }
+        let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in self?.savePressed() })
+        button.accessibilityIdentifier = "prelude.forms.save.button"
+        return button
+    }()
+    private lazy var saveItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(customView: saveButton)
+        item.title = saveButton.configuration?.title; item.accessibilityIdentifier = "prelude.forms.save"
+        if #available(iOS 26.0, *) { item.hidesSharedBackground = true }
+        return item
+    }()
     init(state: EditorFormsState) { self.state = state; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+
+    /// The sheet this form is shown in: a navigation bar for its title and
+    /// actions, a medium detent that leaves the diagram in view above it, and the
+    /// system's own background and grabber.
+    func makeSheet() -> UINavigationController {
+        let nav = UINavigationController(rootViewController: self)
+        nav.modalPresentationStyle = .pageSheet
+        nav.view.tintColor = EditorAppearance.accent
+        nav.presentationController?.delegate = self
+        if let sheet = nav.sheetPresentationController {
+            sheet.detents = [.medium(), .large()]
+            sheet.selectedDetentIdentifier = .medium
+            sheet.prefersGrabberVisible = true
+            // The diagram above a medium sheet stays undimmed; the plugin blocks it instead.
+            sheet.largestUndimmedDetentIdentifier = .medium
+            sheet.prefersScrollingExpandsWhenScrolledToEdge = true
+            sheet.prefersEdgeAttachedInCompactHeight = true
+        }
+        return nav
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = state.form == "connection" ? .clear : UIColor.black.withAlphaComponent(0.25)
+        view.backgroundColor = .clear
         view.accessibilityViewIsModal = true
-        let outside = UIButton(type: .custom); outside.accessibilityLabel = "Close form"; outside.accessibilityIdentifier = "prelude.forms.outside"
-        outside.addAction(UIAction { [weak self] _ in self?.perform(["kind": "cancel"]) }, for: .touchUpInside)
-        view.addSubview(outside); outside.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([outside.leadingAnchor.constraint(equalTo: view.leadingAnchor), outside.trailingAnchor.constraint(equalTo: view.trailingAnchor), outside.topAnchor.constraint(equalTo: view.topAnchor), outside.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
-        panel.backgroundColor = .systemBackground; panel.layer.cornerRadius = 26; panel.layer.cornerCurve = .continuous; panel.clipsToBounds = true
-        panel.accessibilityIdentifier = "prelude.forms.sheet"
-        view.addSubview(panel); panel.translatesAutoresizingMaskIntoConstraints = false
-        let safe = view.safeAreaLayoutGuide
-        let width: CGFloat = state.form == "connection" ? 500 : 600
-        let preferredWidth = panel.widthAnchor.constraint(equalToConstant: width); preferredWidth.priority = UILayoutPriority(998)
-        let compactWidth = panel.widthAnchor.constraint(equalTo: safe.widthAnchor, constant: -16); compactWidth.priority = UILayoutPriority(999); compactWidth.isActive = true
-        let preferredHeight = panel.heightAnchor.constraint(equalToConstant: state.form == "connection" ? 400 : 600); preferredHeight.priority = .defaultHigh; panelHeight = preferredHeight
-        centerX = panel.centerXAnchor.constraint(equalTo: safe.centerXAnchor); centerX?.priority = .defaultLow
-        centerY = panel.centerYAnchor.constraint(equalTo: safe.centerYAnchor); centerY?.priority = .defaultLow
-        NSLayoutConstraint.activate([centerX!, centerY!, panel.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: 8), panel.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -8), panel.topAnchor.constraint(greaterThanOrEqualTo: safe.topAnchor, constant: 8), panel.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor, constant: -8), panel.widthAnchor.constraint(lessThanOrEqualToConstant: width), preferredWidth, preferredHeight])
-        panel.addSubview(scroll); scroll.translatesAutoresizingMaskIntoConstraints = false; scroll.keyboardDismissMode = .interactive
-        NSLayoutConstraint.activate([scroll.leadingAnchor.constraint(equalTo: panel.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: panel.trailingAnchor), scroll.topAnchor.constraint(equalTo: panel.topAnchor), scroll.bottomAnchor.constraint(equalTo: panel.bottomAnchor)])
-        stack.axis = .vertical; stack.spacing = 12; stack.isLayoutMarginsRelativeArrangement = true; stack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 20, leading: 20, bottom: 20, trailing: 20)
-        scroll.addSubview(stack); stack.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor), stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor), stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor), stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor), stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor)])
-        let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swiped)); swipe.direction = .down; titleLabel.isUserInteractionEnabled = true; titleLabel.addGestureRecognizer(swipe)
+        navigationItem.leftBarButtonItem = cancelItem
+        if state.form != "connection" { navigationItem.rightBarButtonItem = saveItem }
+        navigationItem.largeTitleDisplayMode = .never
+        table.backgroundColor = .clear
+        table.delegate = self; table.keyboardDismissMode = .interactive
+        table.rowHeight = UITableView.automaticDimension; table.estimatedRowHeight = 44
+        table.sectionHeaderTopPadding = 0; table.sectionFooterHeight = 0
+        table.accessibilityIdentifier = "prelude.forms.sheet"
+        view.addSubview(table); table.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([table.leadingAnchor.constraint(equalTo: view.leadingAnchor), table.trailingAnchor.constraint(equalTo: view.trailingAnchor), table.topAnchor.constraint(equalTo: view.topAnchor), table.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
+        message.numberOfLines = 0; message.font = .preferredFont(forTextStyle: .footnote); message.adjustsFontForContentSizeCategory = true; message.textColor = .systemRed; message.accessibilityIdentifier = "prelude.forms.validation"
         render()
     }
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        guard state.form == "connection" else { return }
-        let safe = view.safeAreaLayoutGuide.layoutFrame
-        let fitting = stack.systemLayoutSizeFitting(CGSize(width: max(1, panel.bounds.width), height: UIView.layoutFittingCompressedSize.height), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
-        panelHeight?.constant = min(max(200, fitting), max(200, safe.height - 16))
-        if let point = (parent as? PreludeViewController)?.editorPlugin.controller?.connectionPoint {
-            let w = panel.bounds.width, h = panel.bounds.height
-            let x = min(max(point.x + 12 + w / 2, safe.minX + 8 + w / 2), safe.maxX - 8 - w / 2)
-            let y = min(max(point.y + 12 + h / 2, safe.minY + 8 + h / 2), safe.maxY - 8 - h / 2)
-            centerX?.constant = x - safe.midX; centerY?.constant = y - safe.midY
-        }
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // The sheet takes the keyboard from the web view, so Escape and Command-Return reach the form.
+        if !fields.values.contains(where: { $0.isFirstResponder }) { becomeFirstResponder() }
+        UIAccessibility.post(notification: .screenChanged, argument: navigationController?.navigationBar ?? view)
+        sheetSettled?()
     }
-    override func viewDidAppear(_ animated: Bool) { super.viewDidAppear(animated); UIAccessibility.post(notification: .screenChanged, argument: titleLabel) }
+    /// Pulled to the other detent. The sheet animates there from its new frame, so the frame
+    /// is read now and once more after the animation, in case the system set it late.
+    func sheetPresentationControllerDidChangeSelectedDetentIdentifier(_ sheetPresentationController: UISheetPresentationController) {
+        sheetSettled?()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.sheetSettled?() }
+    }
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.sheetSettled?() }
+    }
     override var keyCommands: [UIKeyCommand]? {
-        let escape = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escapePressed)); escape.wantsPriorityOverSystemBehavior = true
+        let escape = UIKeyCommand(title: "Cancel", action: #selector(escapePressed), input: UIKeyCommand.inputEscape); escape.wantsPriorityOverSystemBehavior = true
         let back = UIKeyCommand(input: "[", modifierFlags: .command, action: #selector(backPressed))
-        let save = UIKeyCommand(input: "\r", modifierFlags: .command, action: #selector(savePressed))
-        return [escape, back, save]
+        var commands = [escape, back]
+        if state.form != "connection" {
+            let save = UIKeyCommand(title: saveItem.title ?? "Save", action: #selector(savePressed), input: "\r", modifierFlags: .command); save.wantsPriorityOverSystemBehavior = true
+            commands.append(save)
+        }
+        return commands
     }
     override var canBecomeFirstResponder: Bool { true }
-    override func accessibilityPerformEscape() -> Bool { perform(["kind": state.form == "connection" ? "escape" : "cancel"]); return true }
-    @objc private func swiped() { perform(["kind": "cancel"]) }
+    override func accessibilityPerformEscape() -> Bool { escapePressed(); return true }
     @objc func escapePressed() { perform(["kind": state.form == "connection" ? "escape" : "cancel"]) }
     @objc private func backPressed() { perform(["kind": "cancel"]) }
-    @objc private func savePressed() { if saveButton?.isEnabled == true { perform(["kind": "commit"]) } }
+    /// Command-Return and the bar's Save: commits only what the draft accepts,
+    /// and otherwise shows every field's message so the user sees why not.
+    @objc func savePressed() {
+        guard state.form != "connection" else { return }
+        if saveItem.isEnabled { perform(["kind": "commit"]); return }
+        if !revealAll { revealAll = true; render() }
+    }
+    var isSaveEnabled: Bool { saveItem.isEnabled }
+
+    // A pull down or a tap outside a large sheet is a Cancel, which the draft decides.
+    func presentationControllerShouldDismiss(_ presentationController: UIPresentationController) -> Bool { false }
+    func presentationControllerDidAttemptToDismiss(_ presentationController: UIPresentationController) { perform(["kind": "cancel"]) }
+
     func invalidate() {
-        invalidated = true; send = nil; pending = nil; deferred = nil; local.removeAll(); fields.removeAll()
-        viewIfLoaded?.endEditing(true); presentedViewController?.dismiss(animated: false)
+        invalidated = true; send = nil; sheetSettled = nil; pending = nil; deferred = nil; local.removeAll()
+        viewIfLoaded?.endEditing(true); fields.removeAll()
     }
     func apply(_ next: EditorFormsState) {
         guard !invalidated, state.sameSession(next), next.draft.draftRevision >= state.draft.draftRevision else { return }
         state = next
-        if !next.draft.open { viewIfLoaded?.isHidden = true; return }
+        if !next.draft.open { return }
         if isViewLoaded { render() }
         flush()
     }
@@ -106,6 +181,14 @@ final class PreludeEditorFormsController: UIViewController, UITextFieldDelegate 
         guard !invalidated, pending == nil, state.draft.open else { return }
         var intent = state.draft.envelope; intent["command"] = command
         guard let request = send?(["form": state.form, "intent": intent]) else { recovery = "This action could not be sent. Try again or Cancel."; updateEnablement(); return }
+        switch command["kind"] as? String {
+        case "setName": touched.formUnion(["name", "id"])
+        case "setId": touched.insert("id")
+        case "setKind": touched.insert("type")
+        case "setParent": touched.insert("parentId")
+        case "setStep", "removeStep", "moveStep", "addStep", "expandStep": touched.insert("steps")
+        default: break
+        }
         pending = (request, field, value); updateEnablement()
     }
     func perform(_ command: [String: Any]) {
@@ -130,182 +213,379 @@ final class PreludeEditorFormsController: UIViewController, UITextFieldDelegate 
         let key = textField.accessibilityIdentifier?.split(separator: ".").last.map(String.init)
         if key == "setInputText" || key == "setOutputText" {
             // Queue only the action, read current accepted text after the edit completion.
-            if pending != nil || !local.isEmpty { recovery = "Wait for the port text to be accepted, then tap Add."; updateEnablement(); return false }
+            if pending != nil || !local.isEmpty { recovery = "Wait for the port text to be accepted, then add it."; updateEnablement(); return false }
             perform(["kind": "addPort", "side": key == "setInputText" ? "input" : "output", "name": textField.text ?? ""])
-        } else { textField.resignFirstResponder() }
+        } else { textField.resignFirstResponder(); becomeFirstResponder() }
         return false
     }
-    private func label(_ text: String, error: Bool = false, title: Bool = false) -> UILabel {
-        let l = UILabel(); l.text = text; l.numberOfLines = 0; l.font = .preferredFont(forTextStyle: title ? .headline : .body); l.adjustsFontForContentSizeCategory = true; l.textColor = error ? .systemRed : .label
-        l.setContentCompressionResistancePriority(.required, for: .vertical); return l
+
+    // MARK: Rows
+
+    private static let kindNames = ["explicit": "Explicit Discipline", "implicit": "Implicit Discipline", "solver": "Solver", "driver": "Driver", "datablock": "Datablock", "group": "Group", "partition": "Partition"]
+    static func kindName(_ kind: String) -> String { kindNames[kind] ?? kind.capitalized }
+    static func monoFont(_ style: UIFont.TextStyle = .body) -> UIFont {
+        UIFontMetrics(forTextStyle: style).scaledFont(for: .monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).pointSize, weight: .regular))
     }
-    @discardableResult private func button(_ title: String, id: String, enabled: Bool = true, destructive: Bool = false, action: @escaping () -> Void) -> UIButton {
-        let b = UIButton(type: .system); var c = id == "save" ? UIButton.Configuration.filled() : UIButton.Configuration.gray(); c.cornerStyle = .capsule; c.title = title; if id != "save" { c.baseForegroundColor = destructive ? .systemRed : .label }; c.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12); b.configuration = c
-        b.titleLabel?.numberOfLines = 0; b.titleLabel?.lineBreakMode = .byWordWrapping; b.titleLabel?.adjustsFontForContentSizeCategory = true; b.titleLabel?.font = .preferredFont(forTextStyle: .body)
-        b.role = destructive ? .destructive : .normal
-        b.accessibilityIdentifier = "prelude.forms." + id; b.accessibilityLabel = title; b.isEnabled = enabled; b.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        // A delayed callback from removed controls may not apply to a replacement revision.
+    private func cell(_ id: String, build: (UITableViewCell) -> Void = { _ in }) -> UITableViewCell {
+        if let c = cells[id] { return c }
+        let c = UITableViewCell(style: .default, reuseIdentifier: nil); c.selectionStyle = .none; build(c); cells[id] = c; return c
+    }
+    /// Binds a control's action to the revision it was drawn for: a delayed
+    /// callback from a replaced revision does nothing.
+    private func bind(_ b: UIButton, _ id: String, enabled: Bool = true, action: @escaping () -> Void) {
+        b.accessibilityIdentifier = "prelude.forms." + id; b.isEnabled = enabled
         let revision = state.draft.draftRevision, draftId = state.draft.draftId
-        b.addAction(UIAction { [weak self] _ in guard let self, !self.invalidated, self.state.draft.draftId == draftId, self.state.draft.draftRevision == revision else { return }; action() }, for: .touchUpInside)
-        stack.addArrangedSubview(b); buttons.append(b); return b
+        b.removeAction(identifiedBy: UIAction.Identifier("prelude.forms.bound"), for: .touchUpInside)
+        b.addAction(UIAction(identifier: UIAction.Identifier("prelude.forms.bound")) { [weak self] _ in guard let self, !self.invalidated, self.state.draft.draftId == draftId, self.state.draft.draftRevision == revision else { return }; action() }, for: .touchUpInside)
+        buttons.append(b)
     }
-    private func field(_ title: String, key: String, enabled: Bool = true) {
-        stack.addArrangedSubview(label(title))
+    /// A guarded menu choice, bound to the revision it was drawn for.
+    private func choice(_ title: String, value: String, selected: Bool, run: @escaping (String) -> Void) -> UIAction {
+        let revision = state.draft.draftRevision, draftId = state.draft.draftId
+        return UIAction(title: title, state: selected ? .on : .off) { [weak self] _ in guard let self, !self.invalidated, self.state.draft.draftId == draftId, self.state.draft.draftRevision == revision else { return }; run(value) }
+    }
+    /// A text row: its label on the leading side, the field filling the rest.
+    private func fieldRow(_ title: String, key: String, placeholder: String? = nil, mono: Bool = false, enabled: Bool = true) -> String {
+        let id = "field." + key
         let f = fields[key] ?? UITextField()
-        if fields[key] == nil { f.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true }
-        fields[key] = f
-        if f.markedTextRange == nil { f.text = local[key] ?? value(key) }
-        f.borderStyle = .roundedRect; f.font = .preferredFont(forTextStyle: .body); f.adjustsFontForContentSizeCategory = true; f.autocapitalizationType = .none; f.autocorrectionType = .no; f.clearButtonMode = .whileEditing; f.returnKeyType = key.contains("Text") ? .done : .next
-        f.accessibilityIdentifier = "prelude.forms." + key; f.accessibilityLabel = title; f.isEnabled = enabled && !state.draft.stale; f.delegate = self
-        f.removeTarget(self, action: #selector(edited(_:)), for: .editingChanged); f.addTarget(self, action: #selector(edited(_:)), for: .editingChanged)
-        stack.addArrangedSubview(f)
-    }
-    private func choose(_ title: String, rows: [(String, String)], selected: String?, action: @escaping (String) -> Void) {
-        guard pending == nil, local.isEmpty, !state.draft.stale else { return }
-        let revision = state.draft.draftRevision, id = state.draft.draftId
-        let picker = EditorFormsChoicesController(title: title, rows: rows, selected: selected) { [weak self] value in
-            guard let self, !self.invalidated, self.state.draft.draftId == id, self.state.draft.draftRevision == revision else { return }; action(value)
+        let c = cell(id) { c in
+            let label = UILabel(); label.tag = 1; label.font = .preferredFont(forTextStyle: .body); label.adjustsFontForContentSizeCategory = true
+            label.setContentHuggingPriority(.required, for: .horizontal); label.setContentCompressionResistancePriority(.required, for: .horizontal)
+            f.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            let row = UIStackView(arrangedSubviews: [label, f]); row.spacing = 12; row.alignment = .center
+            c.contentView.addSubview(row); row.translatesAutoresizingMaskIntoConstraints = false
+            let m = c.contentView.layoutMarginsGuide
+            NSLayoutConstraint.activate([row.leadingAnchor.constraint(equalTo: m.leadingAnchor), row.trailingAnchor.constraint(equalTo: m.trailingAnchor), row.topAnchor.constraint(equalTo: c.contentView.topAnchor), row.bottomAnchor.constraint(equalTo: c.contentView.bottomAnchor), f.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)])
         }
-        // This is a transient chooser, not an independent feature navigation stack.
-        present(UINavigationController(rootViewController: picker), animated: true)
+        fields[key] = f
+        if let label = c.contentView.viewWithTag(1) as? UILabel { label.text = title; label.isHidden = title.isEmpty }
+        if f.markedTextRange == nil { let text = local[key] ?? value(key); if f.text != text { f.text = text } }
+        f.font = mono ? Self.monoFont() : .preferredFont(forTextStyle: .body); f.adjustsFontForContentSizeCategory = true
+        f.placeholder = placeholder; f.textAlignment = title.isEmpty ? .natural : .right
+        f.autocapitalizationType = .none; f.autocorrectionType = .no; f.spellCheckingType = .no; f.clearButtonMode = .whileEditing; f.returnKeyType = key.contains("Text") ? .done : .next
+        f.accessibilityIdentifier = "prelude.forms." + key; f.accessibilityLabel = title.isEmpty ? placeholder : title; f.isEnabled = enabled && !state.draft.stale; f.delegate = self
+        f.removeTarget(self, action: #selector(edited(_:)), for: .editingChanged); f.addTarget(self, action: #selector(edited(_:)), for: .editingChanged)
+        return id
     }
+    /// A value row that opens a menu: its label leading, the current value and a
+    /// pop-up chevron trailing. The whole row is the button.
+    private func menuRow(_ id: String, title: String, value: String, enabled: Bool = true, accessibility: String? = nil, menu: @escaping () -> [UIMenuElement]) -> String {
+        let c = cell(id) { c in
+            let b = UIButton(type: .system); b.tag = 2
+            var config = UIButton.Configuration.plain(); config.image = UIImage(systemName: "chevron.up.chevron.down", withConfiguration: UIImage.SymbolConfiguration(textStyle: .footnote, scale: .small))
+            config.imagePlacement = .trailing; config.imagePadding = 4; config.contentInsets = .zero; config.titleLineBreakMode = .byTruncatingTail
+            b.configuration = config; b.contentHorizontalAlignment = .trailing; b.showsMenuAsPrimaryAction = true
+            let label = UILabel(); label.tag = 1; label.font = .preferredFont(forTextStyle: .body); label.adjustsFontForContentSizeCategory = true; label.isUserInteractionEnabled = false; label.isAccessibilityElement = false
+            label.setContentHuggingPriority(.required, for: .horizontal); label.setContentCompressionResistancePriority(.required, for: .horizontal)
+            c.contentView.addSubview(b); c.contentView.addSubview(label)
+            for v in [b, label] { v.translatesAutoresizingMaskIntoConstraints = false }
+            let m = c.contentView.layoutMarginsGuide
+            NSLayoutConstraint.activate([b.leadingAnchor.constraint(equalTo: m.leadingAnchor), b.trailingAnchor.constraint(equalTo: m.trailingAnchor), b.topAnchor.constraint(equalTo: c.contentView.topAnchor), b.bottomAnchor.constraint(equalTo: c.contentView.bottomAnchor), b.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+                                         label.leadingAnchor.constraint(equalTo: m.leadingAnchor), label.centerYAnchor.constraint(equalTo: c.contentView.centerYAnchor)])
+        }
+        guard let b = c.contentView.viewWithTag(2) as? UIButton, let label = c.contentView.viewWithTag(1) as? UILabel else { return id }
+        label.text = title
+        var config = b.configuration ?? .plain()
+        var text = AttributedString(value); text.font = .preferredFont(forTextStyle: .body); config.attributedTitle = text
+        config.baseForegroundColor = .secondaryLabel; b.configuration = config
+        // Leave room for the label: the value truncates rather than running under it.
+        b.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: label.intrinsicContentSize.width + 12, bottom: 0, trailing: 0)
+        b.accessibilityLabel = accessibility ?? title; b.accessibilityValue = value
+        b.menu = UIMenu(children: menu())
+        bind(b, id, enabled: enabled) {}
+        return id
+    }
+    /// A tappable list row that performs one action, in the tint or in red.
+    private func actionRow(_ id: String, title: String, destructive: Bool = false, enabled: Bool = true, action: @escaping () -> Void) -> String {
+        let c = cell(id) { c in
+            let b = UIButton(type: .system); b.tag = 2; var config = UIButton.Configuration.plain(); config.contentInsets = .zero; config.titleAlignment = .leading; b.configuration = config; b.contentHorizontalAlignment = .leading
+            c.contentView.addSubview(b); b.translatesAutoresizingMaskIntoConstraints = false
+            let m = c.contentView.layoutMarginsGuide
+            NSLayoutConstraint.activate([b.leadingAnchor.constraint(equalTo: m.leadingAnchor), b.trailingAnchor.constraint(equalTo: m.trailingAnchor), b.topAnchor.constraint(equalTo: c.contentView.topAnchor), b.bottomAnchor.constraint(equalTo: c.contentView.bottomAnchor), b.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)])
+        }
+        guard let b = c.contentView.viewWithTag(2) as? UIButton else { return id }
+        var text = AttributedString(title); text.font = .preferredFont(forTextStyle: .body)
+        b.configuration?.attributedTitle = text; b.configuration?.baseForegroundColor = destructive ? .systemRed : nil
+        b.role = destructive ? .destructive : .normal; b.accessibilityLabel = title
+        bind(b, id, enabled: enabled, action: action)
+        return id
+    }
+    /// A port or member: its name, removable by the trailing button or a swipe.
+    private func itemRow(_ id: String, removeId: String, name: String, mono: Bool, removeLabel: String?, remove: @escaping () -> Void) -> String {
+        let c = cell(id) { c in
+            let b = UIButton(type: .system); var config = UIButton.Configuration.plain(); config.image = UIImage(systemName: "minus.circle.fill"); config.baseForegroundColor = .systemRed; config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 0); b.configuration = config
+            b.frame = CGRect(x: 0, y: 0, width: 36, height: 44); c.accessoryView = b
+        }
+        var content = c.defaultContentConfiguration(); content.text = name; content.directionalLayoutMargins.top = 11; content.directionalLayoutMargins.bottom = 11; content.textProperties.font = mono ? Self.monoFont() : .preferredFont(forTextStyle: .body); content.textProperties.adjustsFontForContentSizeCategory = true
+        c.contentConfiguration = content
+        removers[id] = removeLabel == nil ? nil : remove
+        if let b = c.accessoryView as? UIButton {
+            b.isHidden = removeLabel == nil
+            b.accessibilityLabel = removeLabel
+            if removeLabel != nil { bind(b, removeId, action: remove) }
+        }
+        return id
+    }
+    private var removers: [String: () -> Void] = [:]
+    private func messageRow(_ id: String, _ text: String) -> String {
+        let c = cell(id)
+        var content = c.defaultContentConfiguration(); content.text = text; content.textProperties.color = .systemRed; content.textProperties.font = .preferredFont(forTextStyle: .footnote); content.textProperties.adjustsFontForContentSizeCategory = true
+        content.directionalLayoutMargins.top = 6; content.directionalLayoutMargins.bottom = 6
+        c.contentConfiguration = content; c.accessibilityLabel = text; c.accessibilityIdentifier = "prelude.forms." + id
+        return id
+    }
+    /// Field messages earn their place only after the field's first edit.
+    private func error(_ key: String) -> String? {
+        guard let text = state.draft.fieldErrors[key] else { return nil }
+        let always: Set<String> = ["document", "target", "port"]
+        return always.contains(key) || revealAll || touched.contains(key) ? text : nil
+    }
+
     private func render() {
         guard isViewLoaded, !invalidated else { return }
         if fields.values.contains(where: { $0.markedTextRange != nil }) { updateEnablement(); return }
-        let focused = fields.first { $0.value.isFirstResponder }?.key
-        let selection = focused.flatMap { fields[$0]?.selectedTextRange }.flatMap { range -> (Int, Int)? in guard let f = focused.flatMap({ fields[$0] }) else { return nil }; return (f.offset(from: f.beginningOfDocument, to: range.start), f.offset(from: f.beginningOfDocument, to: range.end)) }
-        // Keep input views in the hierarchy while rearranging the form so an
-        // acknowledged keystroke does not tear down the keyboard/input session.
-        let inputViews = Set(fields.values.map(ObjectIdentifier.init))
-        stack.arrangedSubviews.forEach { stack.removeArrangedSubview($0); if !inputViews.contains(ObjectIdentifier($0)) { $0.removeFromSuperview() } }; buttons.removeAll(); saveButton = nil
-        titleLabel.text = state.form == "element" ? (state.draft.mode == "edit" ? "Edit Element" : "Add Element") : state.form == "connection" ? "Connections" : "Edit Process"
-        titleLabel.font = .preferredFont(forTextStyle: .title2); titleLabel.adjustsFontForContentSizeCategory = true; titleLabel.numberOfLines = 0; titleLabel.accessibilityTraits = .header; stack.addArrangedSubview(titleLabel)
-        if state.form == "connection" {
-            titleLabel.text = "\(state.draft.source?.name ?? "Source") → \(state.draft.target?.name ?? "Target")"; titleLabel.font = .preferredFont(forTextStyle: .headline)
-            let close = button("Close", id: "cancel") { [weak self] in self?.perform(["kind": "cancel"]) }
-            close.configuration = EditorAppearance.closeConfiguration(); close.widthAnchor.constraint(equalToConstant: 44).isActive = true
-            stack.removeArrangedSubview(titleLabel); stack.removeArrangedSubview(close)
-            let header = UIStackView(arrangedSubviews: [titleLabel, close]); header.axis = .horizontal; header.spacing = 8; header.alignment = .center; stack.addArrangedSubview(header)
-        } else { button("Cancel", id: "cancel") { [weak self] in self?.perform(["kind": "cancel"]) } }
-        switch state.form { case "element": renderElement(); case "connection": renderConnection(); default: renderProcess() }
-        for field in fields.values where !stack.arrangedSubviews.contains(field) { field.removeFromSuperview() }
-        for key in state.draft.fieldErrors.keys.sorted() { stack.addArrangedSubview(label(state.draft.fieldErrors[key]!, error: true)) }
-        message.numberOfLines = 0; message.font = .preferredFont(forTextStyle: .body); message.adjustsFontForContentSizeCategory = true; message.textColor = .systemRed; message.accessibilityIdentifier = "prelude.forms.validation"; stack.addArrangedSubview(message)
-        button("Retry edits", id: "retry", enabled: !local.isEmpty && !state.draft.stale) { [weak self] in self?.recovery = nil; self?.flush() }
-        if state.form != "connection" { saveButton = button("Save", id: "save", enabled: state.draft.canCommit == true) { [weak self] in self?.perform(["kind": "commit"]) } }
-        updateEnablement()
-        if let focused, let f = fields[focused], f.window != nil, f.isEnabled { f.becomeFirstResponder(); if let selection, let start = f.position(from: f.beginningOfDocument, offset: selection.0), let end = f.position(from: f.beginningOfDocument, offset: selection.1) { f.selectedTextRange = f.textRange(from: start, to: end) } }
+        buttons.removeAll(); removers.removeAll()
+        switch state.form {
+        case "element": navigationItem.title = state.draft.mode == "edit" ? "Edit Element" : "Add Element"
+        case "connection": navigationItem.title = "\(state.draft.source?.name ?? "Source") → \(state.draft.target?.name ?? "Target")"
+        default: navigationItem.title = "Edit Process"
+        }
+        var next: [EditorFormsSection] = []
+        if let text = error("document") { next.append(EditorFormsSection(id: "document", rows: [messageRow("error.document", text)])) }
+        switch state.form { case "element": next += renderElement(); case "connection": next += renderConnection(); default: next += renderProcess() }
+        sections = next
+        let live = Set(sections.flatMap(\.rows) + ["status.message", "status.retry"])
+        for id in cells.keys where !live.contains(id) { cells.removeValue(forKey: id) }
+        updateEnablement(force: true)
+        // Rows whose content changed in place (the bay, a wrapped message) take their new heights.
+        if view.window != nil { UIView.performWithoutAnimation { table.performBatchUpdates(nil) } }
     }
-    private func updateEnablement() {
+    private func applySnapshot() {
+        var snapshot = NSDiffableDataSourceSnapshot<String, String>()
+        var all = sections
+        if statusShown { all.insert(EditorFormsSection(id: "status", rows: ["status.message"] + (statusRetry ? ["status.retry"] : [])), at: 0) }
+        for section in all { snapshot.appendSections([section.id]); snapshot.appendItems(section.rows, toSection: section.id) }
+        source.headers = Dictionary(all.compactMap { s in s.header.map { (s.id, $0) } }, uniquingKeysWith: { a, _ in a })
+        source.footers = Dictionary(all.compactMap { s in s.footer.map { (s.id, $0) } }, uniquingKeysWith: { a, _ in a })
+        source.deletable = Set(removers.keys)
+        source.apply(snapshot, animatingDifferences: view.window != nil)
+    }
+    private var statusRetry = false
+    private func updateEnablement(force: Bool = false) {
         let oversized = local.contains { $0.value.utf16.count > 10000 }
         message.text = oversized ? "This text is too long. Shorten it to continue, or Cancel." : recovery
-        message.isHidden = message.text == nil
         let waiting = pending != nil || !local.isEmpty || fields.values.contains { $0.markedTextRange != nil }
-        for b in buttons {
-            let id = b.accessibilityIdentifier ?? ""
-            if id == "prelude.forms.cancel" { b.isEnabled = true }
-            else if id == "prelude.forms.retry" { b.isHidden = recovery == nil && !oversized; b.isEnabled = !oversized && !local.isEmpty && pending == nil && !state.draft.stale }
-            else if waiting || state.draft.stale { b.isEnabled = false }
+        for b in buttons where waiting || state.draft.stale { b.isEnabled = false }
+        let shown = message.text != nil, retry = recovery != nil || oversized
+        if shown != statusShown || retry != statusRetry || force {
+            statusShown = shown; statusRetry = retry
+            if shown {
+                let c = cell("status.message") { c in self.message.removeFromSuperview(); c.contentView.addSubview(self.message); self.message.translatesAutoresizingMaskIntoConstraints = false; let m = c.contentView.layoutMarginsGuide; NSLayoutConstraint.activate([self.message.leadingAnchor.constraint(equalTo: m.leadingAnchor), self.message.trailingAnchor.constraint(equalTo: m.trailingAnchor), self.message.topAnchor.constraint(equalTo: m.topAnchor), self.message.bottomAnchor.constraint(equalTo: m.bottomAnchor)]) }
+                _ = c
+            }
+            if retry { _ = actionRow("status.retry", title: "Retry Edits") { [weak self] in self?.recovery = nil; self?.flush() } }
+            if isViewLoaded { applySnapshot() }
         }
-        saveButton?.isEnabled = state.draft.canCommit == true && !waiting && recovery == nil
+        if let retry = (cells["status.retry"]?.contentView.viewWithTag(2) as? UIButton) {
+            retry.accessibilityIdentifier = "prelude.forms.retry"
+            retry.isEnabled = !oversized && !local.isEmpty && pending == nil && !state.draft.stale
+        }
+        message.isHidden = !shown
+        saveItem.isEnabled = state.draft.canCommit == true && !waiting && recovery == nil; saveButton.isEnabled = saveItem.isEnabled
     }
-    private func renderElement() {
-        guard let v = state.draft.values else { return }
-        field("Name", key: "setName"); field("ID", key: "setId")
-        if let linked = state.draft.linkedType {
-            stack.addArrangedSubview(label("Linked to \(linked.name). Unlink applies immediately and survives Cancel."))
-            button("Unlink", id: "unlink") { [weak self] in self?.perform(["kind": "unlink"]) }
+
+    private func renderElement() -> [EditorFormsSection] {
+        guard let v = state.draft.values else { return [] }
+        let linked = state.draft.linkedType
+        var main = [fieldRow("Name", key: "setName")]
+        if let e = error("name") { main.append(messageRow("error.name", e)) }
+        main.append(fieldRow("ID", key: "setId", mono: true))
+        if let e = error("id") { main.append(messageRow("error.id", e)) }
+        main.append(menuRow("kind", title: "Kind", value: Self.kindName(v.type), enabled: linked == nil && !state.draft.stale) { [weak self] in
+            guard let self else { return [] }
+            return (self.state.draft.legalKinds ?? []).map { self.choice(Self.kindName($0), value: $0, selected: $0 == v.type) { [weak self] in self?.perform(["kind": "setKind", "value": $0]) } }
+        })
+        if let e = error("type") { main.append(messageRow("error.type", e)) }
+        let parent = state.draft.parents?.first { $0.id == v.parentId }?.name ?? v.parentId ?? "Top Level"
+        main.append(menuRow("parent", title: "Place Inside", value: parent, enabled: !state.draft.stale) { [weak self] in
+            guard let self else { return [] }
+            let top = self.choice("Top Level", value: "", selected: v.parentId == nil) { [weak self] _ in self?.perform(["kind": "setParent", "parentId": NSNull()]) }
+            return [top] + (self.state.draft.parents ?? []).map { p in self.choice(p.name, value: p.id, selected: p.id == v.parentId) { [weak self] in self?.perform(["kind": "setParent", "parentId": $0]) } }
+        })
+        if let e = error("parentId") { main.append(messageRow("error.parentId", e)) }
+        var out = [EditorFormsSection(id: "main", rows: main)]
+        if let linked {
+            let id = "link"
+            let c = cell(id) { c in let b = UIButton(type: .system); var config = UIButton.Configuration.plain(); config.title = "Unlink"; config.contentInsets = .zero; b.configuration = config; b.sizeToFit(); b.frame.size.height = 44; c.accessoryView = b }
+            var content = c.defaultContentConfiguration(); content.text = "Linked to \(linked.name)"; content.directionalLayoutMargins.top = 11; content.directionalLayoutMargins.bottom = 11; content.textProperties.font = .preferredFont(forTextStyle: .body); c.contentConfiguration = content
+            if let b = c.accessoryView as? UIButton { b.accessibilityLabel = "Unlink from \(linked.name)"; bind(b, "unlink") { [weak self] in self?.perform(["kind": "unlink"]) } }
+            out.append(EditorFormsSection(id: "link", rows: [id], footer: "Unlink applies at once and is kept on Cancel."))
         }
-        button("Kind: \(v.type)", id: "kind", enabled: state.draft.linkedType == nil) { [weak self] in guard let self else { return }; self.choose("Kind", rows: (self.state.draft.legalKinds ?? []).map { ($0, $0.capitalized) }, selected: self.state.draft.values?.type) { [weak self] in self?.perform(["kind": "setKind", "value": $0]) } }
-        let parent = state.draft.parents?.first { $0.id == v.parentId }?.name ?? v.parentId ?? "Top level"
-        button("Place inside: \(parent)", id: "parent") { [weak self] in guard let self else { return }; self.choose("Place inside", rows: [("", "Top level")] + (self.state.draft.parents ?? []).map { ($0.id, $0.name) }, selected: self.state.draft.values?.parentId) { [weak self] in self?.perform(["kind": "setParent", "parentId": $0.isEmpty ? NSNull() : $0 as Any]) } }
         if state.draft.isContainer == true {
-            stack.addArrangedSubview(label("Members — changes apply immediately and survive Cancel", title: true))
-            if state.draft.members?.isEmpty == true { stack.addArrangedSubview(label("No members")) }
-            for m in state.draft.members ?? [] { button("Remove member: \(m.name)", id: "member.remove.\(m.id)", destructive: true) { [weak self] in self?.perform(["kind": "moveMember", "memberId": m.id, "intoContainer": false]) } }
-            let chosen = state.draft.addableMembers?.first { $0.id == state.draft.memberToAdd }
-            button("Member to add: \(chosen?.name ?? "Choose an element")", id: "member.choose") { [weak self] in guard let self else { return }; self.choose("Add member", rows: (self.state.draft.addableMembers ?? []).map { ($0.id, $0.name) }, selected: self.state.draft.memberToAdd) { [weak self] in self?.perform(["kind": "setMemberToAdd", "value": $0]) } }
-            button("Add member", id: "member.add", enabled: chosen != nil) { [weak self] in guard let self, let id = self.state.draft.memberToAdd, !id.isEmpty else { return }; self.perform(["kind": "moveMember", "memberId": id, "intoContainer": true]) }
+            var rows = (state.draft.members ?? []).map { m in itemRow("member:" + m.id, removeId: "member.remove.\(m.id)", name: m.name, mono: false, removeLabel: "Remove member \(m.name)") { [weak self] in self?.perform(["kind": "moveMember", "memberId": m.id, "intoContainer": false]) } }
+            let addable = state.draft.addableMembers ?? []
+            rows.append(menuRow("member.add", title: "Add Member", value: addable.isEmpty ? "None" : "Choose", enabled: !addable.isEmpty && !state.draft.stale) { [weak self] in
+                guard let self else { return [] }
+                return addable.map { m in self.choice(m.name, value: m.id, selected: false) { [weak self] in self?.perform(["kind": "moveMember", "memberId": $0, "intoContainer": true]) } }
+            })
+            out.append(EditorFormsSection(id: "members", rows: rows, header: "Members", footer: "Member changes apply at once and are kept on Cancel."))
         }
         if state.draft.supportsIO == true {
             for side in ["input", "output"] {
-                stack.addArrangedSubview(label(side == "input" ? "Inputs" : "Outputs", title: true))
-                let ports = side == "input" ? v.inputs : v.outputs
-                if ports.isEmpty { stack.addArrangedSubview(label("None")) }
-                for name in ports { button("Remove \(side): \(name)", id: "\(side).remove.\(name)", enabled: state.draft.linkedType == nil, destructive: true) { [weak self] in self?.perform(["kind": "removePort", "side": side, "name": name]) } }
-                let key = side == "input" ? "setInputText" : "setOutputText"
-                field("New \(side)", key: key, enabled: state.draft.linkedType == nil)
-                button("Add \(side)", id: "\(side).add", enabled: state.draft.linkedType == nil && !value(key).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) { [weak self] in guard let self else { return }; self.perform(["kind": "addPort", "side": side, "name": self.value(key)]) }
+                let ports = side == "input" ? v.inputs : v.outputs, key = side == "input" ? "setInputText" : "setOutputText"
+                var rows = ports.map { name in itemRow("\(side):\(name)", removeId: "\(side).remove.\(name)", name: name, mono: true, removeLabel: linked == nil ? "Remove \(side) \(name)" : nil) { [weak self] in self?.perform(["kind": "removePort", "side": side, "name": name]) } }
+                if linked == nil {
+                    rows.append(fieldRow("", key: key, placeholder: side == "input" ? "Add Input" : "Add Output", mono: true))
+                    if let c = cells["field." + key] {
+                        if !(c.accessoryView is UIButton) { let b = UIButton(type: .system); var config = UIButton.Configuration.plain(); config.image = UIImage(systemName: "plus.circle.fill"); config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 0); b.configuration = config; b.frame = CGRect(x: 0, y: 0, width: 36, height: 44); c.accessoryView = b }
+                        if let b = c.accessoryView as? UIButton {
+                            b.accessibilityLabel = "Add \(side)"
+                            bind(b, "\(side).add", enabled: !value(key).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) { [weak self] in guard let self else { return }; self.perform(["kind": "addPort", "side": side, "name": self.value(key)]) }
+                        }
+                    }
+                }
+                out.append(EditorFormsSection(id: side + "s", rows: rows, header: side == "input" ? "Inputs" : "Outputs"))
             }
         }
+        return out
     }
-    private func renderConnection() {
+    private func renderConnection() -> [EditorFormsSection] {
         let s = state.draft
-        let hint = label("Tap ports to connect · Tap a wire to disconnect"); hint.font = .preferredFont(forTextStyle: .caption1); hint.textColor = .secondaryLabel; stack.addArrangedSubview(hint)
         let bay = EditorPatchBay()
         bay.accessibilityIdentifier = "prelude.forms.patch-bay"
+        func port(_ title: String, id: String, enabled: Bool = true, action: @escaping () -> Void) -> UIButton {
+            let b = UIButton(type: .system); var c = UIButton.Configuration.gray(); c.cornerStyle = .capsule; c.baseForegroundColor = .label
+            var text = AttributedString(title); text.font = Self.monoFont(); c.attributedTitle = text; c.titleLineBreakMode = .byTruncatingMiddle
+            c.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12); b.configuration = c; b.accessibilityLabel = title
+            bind(b, id, enabled: enabled, action: action); return b
+        }
         func ports(_ side: String) -> [(String, UIButton)] {
             if s.driverSide == side {
                 let endpoint = side == "out" ? s.source : s.target
-                let b = button(endpoint?.name ?? "Driver", id: "driver." + side, enabled: false) {}
-                stack.removeArrangedSubview(b); b.removeFromSuperview(); return [("\u{0}driver", b)]
+                let b = port(endpoint?.name ?? "Driver", id: "driver." + side, enabled: false) {}
+                var text = AttributedString(endpoint?.name ?? "Driver"); text.font = .preferredFont(forTextStyle: .body); b.configuration?.attributedTitle = text
+                return [("\u{0}driver", b)]
             }
-            return (side == "out" ? s.outputs ?? [] : s.inputs ?? []).map { port in
-                let b = button(port.name, id: "\(side).\(port.name)") { [weak self] in self?.perform(["kind": "selectPort", "side": side, "name": port.name]) }
-                if port.armed { b.configuration?.baseBackgroundColor = .tertiarySystemFill; b.configuration?.baseForegroundColor = .tintColor; b.accessibilityTraits.insert(.selected) }
-                if port.undeclared { b.tintColor = .systemRed }
-                b.accessibilityLabel = "\(side == "out" ? "Output" : "Input") \(port.name), \(port.wireCount) connections"
-                stack.removeArrangedSubview(b); b.removeFromSuperview(); return (port.name, b)
+            return (side == "out" ? s.outputs ?? [] : s.inputs ?? []).map { p in
+                let b = port(p.name, id: "\(side).\(p.name)") { [weak self] in self?.perform(["kind": "selectPort", "side": side, "name": p.name]) }
+                if p.armed { b.configuration?.baseBackgroundColor = EditorAppearance.accentWash; b.configuration?.baseForegroundColor = .tintColor; b.accessibilityTraits.insert(.selected) }
+                if p.undeclared { b.configuration?.baseForegroundColor = .systemRed }
+                b.accessibilityLabel = "\(side == "out" ? "Output" : "Input") \(p.name), \(p.wireCount) connections"
+                return (p.name, b)
             }
         }
         bay.configure(outputs: ports("out"), inputs: ports("in"), connections: s.connections ?? [], driverSide: s.driverSide)
         let revision = s.draftRevision
         bay.remove = { [weak self] pair in guard let self, self.state.draft.draftRevision == revision else { return }; self.perform(["kind": "removePair", "outputName": pair.outputName, "inputName": pair.inputName]) }
-        stack.addArrangedSubview(bay)
         // Explicit wire controls remain accessible with VoiceOver and a keyboard.
         for pair in s.connections ?? [] {
-            let b = button("Disconnect \(pair.outputName) → \(pair.inputName)", id: "pair.\(pair.outputName).\(pair.inputName)", destructive: true) { [weak self] in self?.perform(["kind": "removePair", "outputName": pair.outputName, "inputName": pair.inputName]) }
-            stack.removeArrangedSubview(b); b.removeFromSuperview(); bay.addWireControl(b, pair: pair)
+            let b = UIButton(type: .system); b.accessibilityLabel = "Disconnect \(pair.outputName) → \(pair.inputName)"; b.role = .destructive
+            bind(b, "pair.\(pair.outputName).\(pair.inputName)") { [weak self] in self?.perform(["kind": "removePair", "outputName": pair.outputName, "inputName": pair.inputName]) }
+            bay.addWireControl(b, pair: pair)
         }
+        // The bay is rebuilt with each revision, in the one row that holds it.
+        let c = cell("bay"); c.contentView.subviews.forEach { $0.removeFromSuperview() }
+        c.contentView.addSubview(bay); bay.translatesAutoresizingMaskIntoConstraints = false
+        let m = c.contentView.layoutMarginsGuide
+        NSLayoutConstraint.activate([bay.leadingAnchor.constraint(equalTo: m.leadingAnchor), bay.trailingAnchor.constraint(equalTo: m.trailingAnchor), bay.topAnchor.constraint(equalTo: m.topAnchor), bay.bottomAnchor.constraint(equalTo: m.bottomAnchor)])
+        var rows = ["bay"]
+        for key in ["target", "port"] { if let e = error(key) { rows.append(messageRow("error." + key, e)) } }
+        return [EditorFormsSection(id: "bay", rows: rows)]
     }
-    private func renderProcess() {
+    private func renderProcess() -> [EditorFormsSection] {
         let s = state.draft, rows = s.rows ?? []
-        stack.addArrangedSubview(label("Ordered steps", title: true))
+        var steps: [String] = []
         for (i, row) in rows.enumerated() {
-            let name = s.choices?.first { $0.id == row.id }?.name ?? row.container?.name ?? (row.id.isEmpty ? "Choose element" : row.id)
-            let stepButton = button("\(i + 1). \(name)", id: "step.\(i)") { [weak self] in guard let self else { return }; self.choose("Step \(i + 1)", rows: [("", "Choose element")] + (self.state.draft.choices ?? []).map { ($0.id, $0.name) }, selected: row.id) { [weak self] in self?.perform(["kind": "setStep", "occurrence": i, "elementId": $0]) } }
-            if let issue = row.issue { stack.addArrangedSubview(label(issue == "missing" ? "Missing element: \(row.id). Choose an available element or remove this step." : issue == "container" ? "Legacy \(row.container?.type ?? "container"): expand into its elements." : issue == "adjacent-repeat" ? "Choose a different element from the preceding step." : "Choose an element for this step.", error: true)) }
-            if let c = row.container { button(c.memberCount == 0 ? "Remove empty container" : "Expand into \(c.memberCount) elements", id: "expand.\(i)") { [weak self] in self?.perform(["kind": "expandStep", "occurrence": i]) } }
-            let upButton = button("Move step \(i + 1) up", id: "up.\(i)", enabled: i > 0) { [weak self] in self?.perform(["kind": "moveStep", "occurrence": i, "to": i - 1]) }
-            let downButton = button("Move step \(i + 1) down", id: "down.\(i)", enabled: i + 1 < rows.count) { [weak self] in self?.perform(["kind": "moveStep", "occurrence": i, "to": i + 1]) }
-            let removeButton = button("Remove step \(i + 1)", id: "remove.\(i)", enabled: rows.count > 2, destructive: true) { [weak self] in self?.perform(["kind": "removeStep", "occurrence": i]) }
-            let rowStack = UIStackView(); rowStack.axis = .horizontal; rowStack.spacing = 4; rowStack.alignment = .center
-            for b in [stepButton, upButton, downButton, removeButton] { stack.removeArrangedSubview(b); b.removeFromSuperview(); rowStack.addArrangedSubview(b) }
-            for (b, symbol) in [(upButton, "arrow.up"), (downButton, "arrow.down"), (removeButton, "minus.circle")] { b.configuration = .plain(); b.setTitle(nil, for: .normal); b.setImage(UIImage(systemName: symbol), for: .normal); b.widthAnchor.constraint(equalToConstant: 44).isActive = true }
-            stack.addArrangedSubview(rowStack)
+            let name = s.choices?.first { $0.id == row.id }?.name ?? row.container?.name ?? (row.id.isEmpty ? "Choose Element" : row.id)
+            let id = "step.\(i)"
+            let c = cell(id) { c in
+                let index = UILabel(); index.tag = 1; index.font = .monospacedDigitSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .body).pointSize, weight: .regular); index.textColor = .secondaryLabel
+                index.setContentHuggingPriority(.required, for: .horizontal); index.setContentCompressionResistancePriority(.required, for: .horizontal)
+                let pick = UIButton(type: .system); pick.tag = 2; var config = UIButton.Configuration.plain(); config.image = UIImage(systemName: "chevron.up.chevron.down", withConfiguration: UIImage.SymbolConfiguration(textStyle: .footnote, scale: .small)); config.imagePlacement = .trailing; config.imagePadding = 4; config.contentInsets = .zero; config.titleLineBreakMode = .byTruncatingTail; pick.configuration = config; pick.showsMenuAsPrimaryAction = true; pick.contentHorizontalAlignment = .leading
+                pick.setContentHuggingPriority(.defaultLow, for: .horizontal); pick.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+                var arranged: [UIView] = [index, pick]
+                for (tag, symbol, color) in [(3, "arrow.up", nil), (4, "arrow.down", nil), (5, "minus.circle.fill", UIColor.systemRed)] as [(Int, String, UIColor?)] {
+                    let b = UIButton(type: .system); b.tag = tag; var bc = UIButton.Configuration.plain(); bc.image = UIImage(systemName: symbol); bc.baseForegroundColor = color; bc.contentInsets = .zero; b.configuration = bc
+                    b.widthAnchor.constraint(equalToConstant: 36).isActive = true; b.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true; arranged.append(b)
+                }
+                let stack = UIStackView(arrangedSubviews: arranged); stack.spacing = 6; stack.alignment = .center; stack.setCustomSpacing(10, after: index)
+                c.contentView.addSubview(stack); stack.translatesAutoresizingMaskIntoConstraints = false
+                let m = c.contentView.layoutMarginsGuide
+                NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: m.leadingAnchor), stack.trailingAnchor.constraint(equalTo: m.trailingAnchor), stack.topAnchor.constraint(equalTo: c.contentView.topAnchor), stack.bottomAnchor.constraint(equalTo: c.contentView.bottomAnchor)])
+            }
+            (c.contentView.viewWithTag(1) as? UILabel)?.text = "\(i + 1)"
+            if let pick = c.contentView.viewWithTag(2) as? UIButton {
+                var text = AttributedString(name); text.font = .preferredFont(forTextStyle: .body); pick.configuration?.attributedTitle = text
+                pick.configuration?.baseForegroundColor = row.issue == nil ? .label : .systemRed
+                pick.accessibilityLabel = "Step \(i + 1)"; pick.accessibilityValue = name
+                pick.menu = UIMenu(title: "Step \(i + 1)", children: (s.choices ?? []).map { ch in choice(ch.name, value: ch.id, selected: ch.id == row.id) { [weak self] in self?.perform(["kind": "setStep", "occurrence": i, "elementId": $0]) } })
+                bind(pick, "step.\(i)", enabled: !s.stale) {}
+            }
+            if let up = c.contentView.viewWithTag(3) as? UIButton { up.accessibilityLabel = "Move step \(i + 1) up"; bind(up, "up.\(i)", enabled: i > 0) { [weak self] in self?.perform(["kind": "moveStep", "occurrence": i, "to": i - 1]) } }
+            if let down = c.contentView.viewWithTag(4) as? UIButton { down.accessibilityLabel = "Move step \(i + 1) down"; bind(down, "down.\(i)", enabled: i + 1 < rows.count) { [weak self] in self?.perform(["kind": "moveStep", "occurrence": i, "to": i + 1]) } }
+            if let remove = c.contentView.viewWithTag(5) as? UIButton {
+                remove.accessibilityLabel = "Remove step \(i + 1)"; remove.isHidden = rows.count <= 2
+                bind(remove, "remove.\(i)", enabled: rows.count > 2) { [weak self] in self?.perform(["kind": "removeStep", "occurrence": i]) }
+                if rows.count > 2 { removers[id] = { [weak self] in self?.perform(["kind": "removeStep", "occurrence": i]) } }
+            }
+            steps.append(id)
+            if let issue = row.issue {
+                let text = issue == "missing" ? "Missing element: \(row.id). Choose an available element or remove this step." : issue == "container" ? "Legacy \(row.container?.type ?? "container"): expand into its elements." : issue == "adjacent-repeat" ? "Choose a different element from the preceding step." : "Choose an element for this step."
+                steps.append(messageRow("issue.\(i)", text))
+            }
+            if let ct = row.container { steps.append(actionRow("expand.\(i)", title: ct.memberCount == 0 ? "Remove Empty Container" : "Expand into \(ct.memberCount) Elements") { [weak self] in self?.perform(["kind": "expandStep", "occurrence": i]) }) }
         }
-        button("Add Step", id: "step.add") { [weak self] in self?.perform(["kind": "addStep"]) }
-        let arrow = UISwitch(); arrow.isOn = s.arrow == true; arrow.isEnabled = !s.stale; arrow.accessibilityIdentifier = "prelude.forms.arrow"; arrow.accessibilityLabel = "Show arrowheads"
-        let revision = s.draftRevision
-        arrow.addAction(UIAction { [weak self, weak arrow] _ in guard let self, let arrow, self.state.draft.draftRevision == revision else { return }; self.perform(["kind": "setArrow", "value": arrow.isOn]) }, for: .valueChanged)
-        stack.addArrangedSubview(label("Show arrowheads")); stack.addArrangedSubview(arrow)
-        button("Delete Process", id: "delete", destructive: true) { [weak self] in self?.perform(["kind": "delete"]) }
+        steps.append(actionRow("step.add", title: "Add Step") { [weak self] in self?.perform(["kind": "addStep"]) })
+        if let e = error("steps") { steps.append(messageRow("error.steps", e)) }
+        let arrowId = "arrow"
+        let c = cell(arrowId) { c in let sw = UISwitch(); sw.accessibilityIdentifier = "prelude.forms.arrow"; c.accessoryView = sw }
+        var content = c.defaultContentConfiguration(); content.text = "Show Arrowheads"; content.directionalLayoutMargins.top = 11; content.directionalLayoutMargins.bottom = 11; c.contentConfiguration = content
+        if let sw = c.accessoryView as? UISwitch {
+            sw.isOn = s.arrow == true; sw.isEnabled = !s.stale; sw.accessibilityLabel = "Show arrowheads"
+            let revision = s.draftRevision
+            sw.removeAction(identifiedBy: UIAction.Identifier("prelude.forms.bound"), for: .valueChanged)
+            sw.addAction(UIAction(identifier: UIAction.Identifier("prelude.forms.bound")) { [weak self, weak sw] _ in guard let self, let sw, self.state.draft.draftRevision == revision else { return }; self.perform(["kind": "setArrow", "value": sw.isOn]) }, for: .valueChanged)
+        }
+        return [EditorFormsSection(id: "steps", rows: steps, header: "Steps"), EditorFormsSection(id: "options", rows: [arrowId]),
+                EditorFormsSection(id: "delete", rows: [actionRow("delete", title: "Delete Process", destructive: true) { [weak self] in self?.perform(["kind": "delete"]) }])]
     }
+
+    // MARK: Table delegate
+
+    func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+        guard let id = source.itemIdentifier(for: indexPath), let remove = removers[id], !state.draft.stale, pending == nil, local.isEmpty else { return nil }
+        let action = UIContextualAction(style: .destructive, title: "Delete") { _, _, done in remove(); done(true) }
+        action.image = UIImage(systemName: "trash")
+        return UISwipeActionsConfiguration(actions: [action])
+    }
+    // Sections without a title sit close together, so more rows fit a medium sheet.
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        source.sectionIdentifier(for: section).flatMap { source.headers[$0] } == nil ? (section == 0 ? 4 : 12) : UIFontMetrics(forTextStyle: .footnote).scaledValue(for: 36)
+    }
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        guard let title = source.sectionIdentifier(for: section).flatMap({ source.headers[$0] }) else { return nil }
+        let header = UITableViewHeaderFooterView(reuseIdentifier: nil)
+        var content = UIListContentConfiguration.groupedHeader(); content.text = title
+        content.directionalLayoutMargins.top = 12; content.directionalLayoutMargins.bottom = 4
+        header.contentConfiguration = content; header.accessibilityTraits = .header; return header
+    }
+    func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat {
+        source.sectionIdentifier(for: section).flatMap { source.footers[$0] } == nil ? .leastNonzeroMagnitude : UITableView.automaticDimension
+    }
+    func tableView(_ tableView: UITableView, shouldHighlightRowAt indexPath: IndexPath) -> Bool { false }
 }
 
-private final class EditorFormsChoicesController: UITableViewController, UISearchResultsUpdating {
-    private let rows: [(String, String)], selected: String?, choose: (String) -> Void
-    private var filtered: [(String, String)]
-    init(title: String, rows: [(String, String)], selected: String?, choose: @escaping (String) -> Void) { self.rows = rows; filtered = rows; self.selected = selected; self.choose = choose; super.init(style: .insetGrouped); self.title = title }
-    required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
-    override func viewDidLoad() { super.viewDidLoad(); let search = UISearchController(searchResultsController: nil); search.searchResultsUpdater = self; navigationItem.searchController = search; navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) }); tableView.rowHeight = UITableView.automaticDimension; tableView.estimatedRowHeight = 60 }
-    func updateSearchResults(for searchController: UISearchController) { let query = searchController.searchBar.text ?? ""; filtered = query.isEmpty ? rows : rows.filter { $0.1.localizedCaseInsensitiveContains(query) }; tableView.reloadData() }
-    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { filtered.count }
-    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell { let cell = UITableViewCell(style: .default, reuseIdentifier: nil); cell.textLabel?.text = filtered[indexPath.row].1; cell.textLabel?.numberOfLines = 0; cell.textLabel?.font = .preferredFont(forTextStyle: .body); cell.textLabel?.adjustsFontForContentSizeCategory = true; cell.accessoryType = filtered[indexPath.row].0 == selected ? .checkmark : .none; return cell }
-    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) { let value = filtered[indexPath.row].0; dismiss(animated: true) { [choose] in choose(value) } }
+struct EditorFormsSection { let id: String; var rows: [String]; var header: String? = nil; var footer: String? = nil }
+
+private final class EditorFormsDataSource: UITableViewDiffableDataSource<String, String> {
+    var headers: [String: String] = [:], footers: [String: String] = [:], deletable = Set<String>()
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { sectionIdentifier(for: section).flatMap { headers[$0] } }
+    override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? { sectionIdentifier(for: section).flatMap { footers[$0] } }
+    override func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool { itemIdentifier(for: indexPath).map(deletable.contains) ?? false }
 }
 
-/// The original output → input patch bay, using native port buttons and tappable wires.
+/// The output → input patch bay: two columns of port buttons and tappable wires
+/// drawn in the theme's accent between them.
 private final class EditorPatchBay: UIView, UIGestureRecognizerDelegate {
     var remove: ((EditorFormsPair) -> Void)?
     private var outputs: [(String, UIButton)] = [], inputs: [(String, UIButton)] = [], pairs: [EditorFormsPair] = []
@@ -313,10 +593,11 @@ private final class EditorPatchBay: UIView, UIGestureRecognizerDelegate {
     private var wirePaths: [(CGPath, EditorFormsPair)] = []
     private var driverSide: String?
     private let wires = CAShapeLayer(), outputHeading = UILabel(), inputHeading = UILabel()
+    private static let row: CGFloat = 48, heading: CGFloat = 26
     override init(frame: CGRect) {
-        super.init(frame: frame); layer.addSublayer(wires); wires.fillColor = UIColor.clear.cgColor; wires.strokeColor = UIColor.systemBlue.cgColor; wires.lineWidth = 2
+        super.init(frame: frame); layer.addSublayer(wires); wires.fillColor = UIColor.clear.cgColor; wires.lineWidth = 2; wires.lineCap = .round
         outputHeading.text = "Outputs"; inputHeading.text = "Inputs"
-        for heading in [outputHeading, inputHeading] { heading.font = .preferredFont(forTextStyle: .caption1); heading.textColor = .secondaryLabel; addSubview(heading) }
+        for heading in [outputHeading, inputHeading] { heading.font = .preferredFont(forTextStyle: .footnote); heading.adjustsFontForContentSizeCategory = true; heading.textColor = .secondaryLabel; addSubview(heading) }
         inputHeading.textAlignment = .right
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapWire(_:))); tap.delegate = self; addGestureRecognizer(tap)
     }
@@ -324,20 +605,21 @@ private final class EditorPatchBay: UIView, UIGestureRecognizerDelegate {
     func configure(outputs: [(String, UIButton)], inputs: [(String, UIButton)], connections: [EditorFormsPair], driverSide: String?) {
         self.outputs = outputs; self.inputs = inputs; pairs = connections; self.driverSide = driverSide
         for (_, button) in outputs + inputs { addSubview(button) }
-        heightAnchor.constraint(equalToConstant: CGFloat(max(1, max(outputs.count, inputs.count))) * 52 + 28).isActive = true
+        let height = heightAnchor.constraint(equalToConstant: CGFloat(max(1, max(outputs.count, inputs.count))) * Self.row + Self.heading); height.priority = UILayoutPriority(999); height.isActive = true
     }
     func addWireControl(_ button: UIButton, pair: EditorFormsPair) {
         // The visible wire's midpoint is the native disconnect button's hit target.
-        button.configuration = .plain(); button.setTitle(nil, for: .normal); button.setImage(UIImage(systemName: "circle.fill"), for: .normal)
-        button.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: 6), forImageIn: .normal)
+        var config = UIButton.Configuration.plain(); config.image = UIImage(systemName: "circle.fill"); config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 7); config.contentInsets = .zero; button.configuration = config
         addSubview(button); wireControls.append((button, pair))
     }
+    override func tintColorDidChange() { super.tintColorDidChange(); wires.strokeColor = tintColor.resolvedColor(with: traitCollection).cgColor }
     override func layoutSubviews() {
         super.layoutSubviews()
-        let portWidth = max(70, (bounds.width - 86) / 2)
-        outputHeading.frame = CGRect(x: 0, y: 0, width: portWidth, height: 22); inputHeading.frame = CGRect(x: bounds.width - portWidth, y: 0, width: portWidth, height: 22)
+        wires.strokeColor = tintColor.resolvedColor(with: traitCollection).cgColor
+        let portWidth = max(70, (bounds.width - 72) / 2)
+        outputHeading.frame = CGRect(x: 0, y: 0, width: portWidth, height: 20); inputHeading.frame = CGRect(x: bounds.width - portWidth, y: 0, width: portWidth, height: 20)
         for (column, x) in [(outputs, CGFloat(0)), (inputs, bounds.width - portWidth)] {
-            for (i, row) in column.enumerated() { row.1.frame = CGRect(x: x, y: 28 + CGFloat(i) * 52, width: portWidth, height: 44) }
+            for (i, row) in column.enumerated() { row.1.frame = CGRect(x: x, y: Self.heading + CGFloat(i) * Self.row, width: portWidth, height: 40) }
         }
         let path = UIBezierPath()
         func ends(_ pair: EditorFormsPair) -> (CGPoint, CGPoint)? {
@@ -356,5 +638,4 @@ private final class EditorPatchBay: UIView, UIGestureRecognizerDelegate {
         return true
     }
     @objc private func tapWire(_ gesture: UITapGestureRecognizer) { let point = gesture.location(in: self); if let pair = wirePaths.first(where: { $0.0.contains(point) })?.1 { remove?(pair) } }
-
 }

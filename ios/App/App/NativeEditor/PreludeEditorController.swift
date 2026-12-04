@@ -38,14 +38,17 @@ enum PreludeTheme {
     /// The lens's tint: a neutral grey strong enough that the selection, and its
     /// slide between tools, show on white glass over a white canvas.
     static let lensTint = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.28) : UIColor(white: 0, alpha: 0.22) }
-    static func lens() -> UIView {
+    /// `prominent` marks the current tool: glass tinted with the theme's solid accent, as the
+    /// system draws a prominent bar item, so the current tool reads at a glance in light and
+    /// dark. Otherwise a faint neutral lens, for a current row in a list.
+    static func lens(prominent: Bool = false) -> UIView {
         if #available(iOS 26.0, *) {
-            // A faint neutral tint, as the tab bar's selected platter has: untinted clear glass
-            // on white glass over a white canvas cannot be seen, nor its slide between tools
-            let glass = UIGlassEffect(style: .clear); glass.tintColor = lensTint
+            // Untinted clear glass on white glass over a white canvas cannot be seen, nor its slide
+            // between tools
+            let glass = UIGlassEffect(style: prominent ? .regular : .clear); glass.tintColor = prominent ? accentFill : lensTint
             let lens = UIVisualEffectView(effect: glass); lens.cornerConfiguration = .capsule(); lens.isUserInteractionEnabled = false; return lens
         }
-        let fill = UIView(); fill.backgroundColor = selection; fill.layer.cornerRadius = 22; fill.layer.cornerCurve = .continuous; fill.isUserInteractionEnabled = false; return fill
+        let fill = UIView(); fill.backgroundColor = prominent ? accentFill : selection; fill.layer.cornerRadius = 22; fill.layer.cornerCurve = .continuous; fill.isUserInteractionEnabled = false; return fill
     }
     /// Prelude's partition teal: the desktop's `accent-400` for selected symbols
     /// and marks, and `accent-500` behind the primary action where glass is
@@ -70,9 +73,13 @@ enum PreludeTheme {
     }
     /// The primary action: the system's prominent glass, which takes the
     /// accent as its background, as the Done button does.
+    /// The system's filled style, its fill the theme's solid accent and its text that accent's own
+    /// foreground, which the palette holds to 4.5:1 against it. Prominent glass would be the
+    /// natural choice, but it draws its title white whatever it is given, and white on a light
+    /// accent (the dark appearance's) is under 2:1.
     static func primaryButton() -> UIButton.Configuration {
-        if #available(iOS 26.0, *) { return .prominentGlass() }
-        var config = UIButton.Configuration.filled(); config.baseBackgroundColor = accentFill; config.baseForegroundColor = onAccent; return config
+        var config = UIButton.Configuration.filled()
+        config.baseBackgroundColor = accentFill; config.baseForegroundColor = onAccent; return config
     }
     /// Shapes a floating surface. Glass takes its shape from the view's corner
     /// configuration; clipping a rounded layer cuts off its edge rendering.
@@ -110,7 +117,8 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     private let zoomBar = UIVisualEffectView(effect: EditorAppearance.controlEffect())
     private let zoomStack = UIStackView()
     private let contextBar = UIVisualEffectView(effect: EditorAppearance.floatingEffect())
-    private let contextScroll = UIScrollView(), contextStack = UIStackView(), contextActions = UIStackView()
+    /// The selection and process bars: one row, always. What does not fit goes into its ellipsis menu.
+    private let contextStack = UIStackView()
     private let saveNotice = UIVisualEffectView(effect: EditorAppearance.floatingEffect())
     private let saveNoticeLabel = UILabel()
     private var pendingSave = false
@@ -142,7 +150,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     private let leaders = CAShapeLayer()
     var canvasFrame: (() -> CGRect)?
     private var paletteButtons: [String: UIButton] = [:]
-    private let selection = EditorAppearance.lens(), secondarySelection = EditorAppearance.lens()
+    private let selection = EditorAppearance.lens(prominent: true), secondarySelection = EditorAppearance.lens(prominent: true)
     private var selectionAnimations: [UIViewPropertyAnimator?] = [nil, nil]
     private var selectionMode: String?
     private var selectionLayout = ""
@@ -192,10 +200,8 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         secondaryPalette.accessibilityIdentifier = "native-editor-secondary-palette"
         zoomBar.accessibilityIdentifier = "native-editor-zoom"
         view.addSubview(contextBar); EditorAppearance.shape(contextBar, radius: 26)
-        contextBar.contentView.addSubview(contextScroll); contextScroll.addSubview(contextStack); contextBar.contentView.addSubview(contextActions)
-        contextActions.axis = .horizontal; contextActions.spacing = 6; contextActions.alignment = .center
-        contextStack.axis = .horizontal; contextStack.spacing = 8; contextStack.alignment = .center
-        contextScroll.showsHorizontalScrollIndicator = false
+        contextBar.contentView.addSubview(contextStack)
+        contextStack.axis = .horizontal; contextStack.spacing = Self.contextSpacing; contextStack.alignment = .center
         contextBar.accessibilityIdentifier = "native-editor-context"
         EditorAppearance.shape(exportPanel, radius: 26); view.addSubview(exportPanel); exportPanel.contentView.addSubview(exportStack)
         EditorAppearance.shape(problemsPanel, radius: 22); problemsPanel.isHidden = true; problemsPanel.accessibilityIdentifier = "native-editor-problems"; view.addSubview(problemsPanel)
@@ -240,7 +246,17 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     /// The one line every bottom-anchored bar stands on: the zoom bar, the
     /// palette's lower group, a bottom context bar and the export panel. Above
     /// the home indicator, and on the Duo above the display's corner curve.
-    private var footY: CGFloat { safeBounds.maxY }
+    /// Beside the Duo's strip that line is the safe area's foot itself, so the bars and the round
+    /// Problems and Views buttons end on one line just above the home indicator.
+    private var footY: CGFloat { usesSystemStrip ? view.bounds.maxY - view.safeAreaInsets.bottom : safeBounds.maxY }
+    /// The strip's fixed spacings: between its two groups of tools, and between the groups and
+    /// the round buttons. A fixed spacer, not a flexible one: the system's vertical bars add no
+    /// spacing of their own, and room left over falls below the tools rather than between them.
+    static let groupGap: CGFloat = 8
+    /// A group's inset around its buttons, the same on every side, so the capsule is concentric with them
+    static let groupInset: CGFloat = 4
+    /// The height a vertical group of `count` 44 pt buttons takes, 2 pt apart
+    static func groupHeight(_ count: Int) -> CGFloat { count == 0 ? 0 : CGFloat(count) * 44 + CGFloat(count - 1) * 2 + groupInset * 2 }
     private var usesSystemStrip: Bool { state.canvas.strip != nil && (rightPalette ? view.safeAreaInsets.right : view.safeAreaInsets.left) >= 52 }
     private var railBounds: CGRect {
         var bounds = usesSystemStrip ? view.bounds : safeBounds
@@ -248,16 +264,16 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         // The palette's groups stop 12 pt short of the round buttons
         if let view = viewButtonFrame, let problems = problemsButtonFrame {
             let button = view.union(problems)
-            if button.midY > bounds.midY { bounds.size.height = max(0, min(bounds.maxY, button.minY - 12) - bounds.minY) }
-            else { let maxY = bounds.maxY; bounds.origin.y = max(bounds.minY, button.maxY + 12); bounds.size.height = max(0, maxY - bounds.minY) }
+            if button.midY > bounds.midY { bounds.size.height = max(0, min(bounds.maxY, button.minY - Self.groupGap) - bounds.minY) }
+            else { let maxY = bounds.maxY; bounds.origin.y = max(bounds.minY, button.maxY + Self.groupGap); bounds.size.height = max(0, maxY - bounds.minY) }
         }
         return bounds
     }
-    /// The round Problems button: on the same axis, 12 pt further from the corner
-    /// than the view button.
+    /// The round Problems button: on the same axis, a fixed gap further from the
+    /// corner than the view button.
     private var problemsButtonFrame: CGRect? {
         guard let view = viewButtonFrame, let strip = state.canvas.strip else { return nil }
-        return view.offsetBy(dx: 0, dy: strip.top >= strip.bottom ? -(52 + 12) : 52 + 12)
+        return view.offsetBy(dx: 0, dy: strip.top >= strip.bottom ? -(52 + Self.groupGap) : 52 + Self.groupGap)
     }
     /// The round view button: on the status axis, at the end of the strip the
     /// status items leave free, as far from that edge as the axis leaves it
@@ -266,7 +282,8 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         guard usesSystemStrip, let strip = state.canvas.strip else { return nil }
         let center = stripCenterX, side = rightPalette ? view.bounds.maxX - (center + 26) : center - 26
         let atFoot = strip.top >= strip.bottom
-        return CGRect(x: center - 26, y: atFoot ? view.bounds.maxY - side - 52 : view.bounds.minY + side, width: 52, height: 52)
+        // At the foot it stands on the foot line, inside the safe area, never over the home indicator
+        return CGRect(x: center - 26, y: atFoot ? min(view.bounds.maxY - side, footY) - 52 : view.bounds.minY + side, width: 52, height: 52)
     }
     private var rightPalette: Bool { state.canvas.strip?.side == "right" }
     /// The axis the system stands its status items on: the camera's, which on
@@ -294,18 +311,22 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let bounds = safeBounds, rail = railBounds
-        let nextClass = "\(splitPalette):\(rightPalette):\(Int(rail.height / 46))"
+        let nextClass = "\(splitPalette):\(rightPalette):\(Int(rail.height))"
         if nextClass != layoutClass { layoutClass = nextClass; rebuild() }
         let size = fit(paletteStack)
         // The Duo reserves a side strip for controls. Line up with its status
         // items, rather than subtracting its safe inset twice.
         let x = usesSystemStrip ? stripCenterX - 26 : (rightPalette ? bounds.maxX - 52 : bounds.minX)
-        palette.frame = CGRect(x: x, y: splitPalette ? rail.minY : max(bounds.minY, bounds.midY - (size.height + 12) / 2), width: 52, height: size.height + 12)
-        paletteStack.frame = palette.bounds.insetBy(dx: 4, dy: 6)
+        let inset = Self.groupInset
+        palette.frame = CGRect(x: x, y: splitPalette ? rail.minY : max(bounds.minY, bounds.midY - (size.height + inset * 2) / 2), width: 52, height: size.height + inset * 2)
+        paletteStack.frame = palette.bounds.insetBy(dx: 4, dy: inset)
         let second = fit(secondaryStack)
         secondaryPalette.isHidden = !splitPalette
-        secondaryPalette.frame = CGRect(x: x, y: rail.maxY - second.height - 12, width: 52, height: second.height + 12)
-        secondaryStack.frame = secondaryPalette.bounds.insetBy(dx: 4, dy: 6)
+        // In the strip the tools follow the document commands a fixed gap below them; elsewhere
+        // they keep to the foot of the rail
+        let secondY = usesSystemStrip ? palette.frame.maxY + Self.groupGap : rail.maxY - second.height - inset * 2
+        secondaryPalette.frame = CGRect(x: x, y: secondY, width: 52, height: second.height + inset * 2)
+        secondaryStack.frame = secondaryPalette.bounds.insetBy(dx: 4, dy: inset)
         let buttonFrame = viewButtonFrame
         zoomBar.isHidden = state.editor.mode == "export" || buttonFrame != nil
         viewButton.isHidden = state.editor.mode == "export" || buttonFrame == nil
@@ -319,17 +340,14 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         let foot = footY
         zoomBar.frame = CGRect(x: zoomX, y: foot - 54, width: min(zoom.width + 12, bounds.maxX - zoomX - (rightPalette && !usesSystemStrip ? 64 : 0)), height: 54)
         zoomStack.frame = zoomBar.bounds.insetBy(dx: 6, dy: 5)
-        let context = fit(contextStack), actions = fit(contextActions)
-        contextBar.isHidden = contextStack.arrangedSubviews.isEmpty && contextActions.arrangedSubviews.isEmpty
+        let context = fit(contextStack)
+        contextBar.isHidden = contextStack.arrangedSubviews.isEmpty
         let available = usesSystemStrip ? bounds : CGRect(x: rightPalette ? bounds.minX : palette.frame.maxX + 10, y: bounds.minY, width: max(0, bounds.width - 64), height: bounds.height)
-        let twoRows = !contextActions.arrangedSubviews.isEmpty && actions.width + min(context.width, 140) + 30 > available.width
-        let cw = min(context.width + actions.width + 30, available.width), ch: CGFloat = twoRows ? 102 : 54
+        let cw = min(context.width + 20, available.width), ch: CGFloat = 54
         let cx = max(available.minX, available.midX - cw / 2)
         let atBottom = !CGRect(x: cx, y: foot - ch, width: cw, height: ch).intersects(zoomBar.isHidden ? .null : zoomBar.frame.insetBy(dx: -8, dy: 0))
         contextBar.frame = CGRect(x: cx, y: atBottom ? foot - ch : bounds.minY, width: cw, height: ch)
-        contextActions.frame = CGRect(x: twoRows ? 10 : max(10, cw - actions.width - 10), y: twoRows ? 52 : 4, width: min(actions.width, cw - 20), height: 46)
-        contextScroll.frame = CGRect(x: 10, y: 4, width: max(0, twoRows || contextActions.arrangedSubviews.isEmpty ? cw - 20 : contextActions.frame.minX - 18), height: 46)
-        contextStack.frame = CGRect(origin: .zero, size: CGSize(width: context.width, height: 46)); contextScroll.contentSize = contextStack.bounds.size
+        contextStack.frame = CGRect(x: 10, y: 4, width: max(0, cw - 20), height: 46)
         exportPanel.isHidden = state.editor.mode != "export"
         if !exportPanel.isHidden {
             let width = min(300, available.width), height = min(fit(exportStack).height + 28, foot - available.minY)
@@ -400,8 +418,12 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             else { next["bottom"] = Double(height - contextBar.frame.minY + 8) }
         }
         for bar in [zoomBar, exportPanel] where !bar.isHidden { next["bottom"] = max(next["bottom"]!, Double(height - bar.frame.minY + 8)) }
-        // Docked at the foot beside the strip, Problems keeps revealed findings above it
+        // Docked at the foot beside the strip, Problems keeps revealed findings above it; the
+        // Views panel, at the foot wherever it opens, likewise keeps a fit above it
         if !problemsPanel.isHidden && usesSystemStrip { next["bottom"] = max(next["bottom"]!, Double(height - problemsPanel.frame.minY + 8)) }
+        if !viewsPanel.isHidden { next["bottom"] = max(next["bottom"]!, Double(height - viewsPanel.frame.minY + 8)) }
+        // Nothing is framed under the status bar or the home indicator either
+        next["top"] = max(next["top"]!, Double(view.safeAreaInsets.top)); next["bottom"] = max(next["bottom"]!, Double(view.safeAreaInsets.bottom))
         if next != insets { insets = next; geometryChanged?(next) }
         if !saveNotice.isHidden {
             let width = min(280, available.width)
@@ -571,7 +593,9 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         let lensed = selected && !movingSelection
         var config: UIButton.Configuration = .plain()
         if lensed, #available(iOS 26.0, *) { config = .clearGlass() }
-        config.image = toolbarImage(title) ?? UIImage(systemName: symbol); config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular); config.baseForegroundColor = selected ? .tintColor : .label
+        config.image = toolbarImage(title) ?? UIImage(systemName: symbol); config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
+        // The current tool stands on the accent lens, so its glyph takes the accent's foreground
+        config.baseForegroundColor = selected ? (movingSelection ? EditorAppearance.onAccent : .tintColor) : .label
         if #unavailable(iOS 26.0) { config.background.backgroundColor = lensed ? EditorAppearance.selection : .clear }
         config.cornerStyle = .capsule; config.background.cornerRadius = 22
         b.configuration = config; b.accessibilityLabel = title; b.accessibilityIdentifier = "native-editor-" + title; b.isEnabled = enabled
@@ -582,19 +606,39 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     private func chip(_ title: String, key: String? = nil, enabled: Bool = true, prominent: Bool = false, plain: Bool = false, run: @escaping () -> Void) -> UIButton {
         let (b, created) = button(key)
         var c = prominent ? EditorAppearance.primaryButton() : plain ? UIButton.Configuration.plain() : EditorAppearance.secondaryButton(); c.title = title; c.cornerStyle = .capsule
-        if !prominent { c.baseForegroundColor = .label }; c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in var result = incoming; result.font = UIFont.preferredFont(forTextStyle: .subheadline); return result }; c.titleLineBreakMode = .byTruncatingTail; c.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8); b.configuration = c; b.isEnabled = enabled; b.accessibilityLabel = title; b.accessibilityIdentifier = "native-editor-action-" + title
+        if !prominent { c.baseForegroundColor = .label }; c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+            var result = incoming; result.font = UIFont.preferredFont(forTextStyle: .subheadline)
+            return result
+        }; c.titleLineBreakMode = .byTruncatingTail; c.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8); b.configuration = c; b.isEnabled = enabled
+        b.tintColor = prominent ? EditorAppearance.accentFill : nil; b.accessibilityLabel = title; b.accessibilityIdentifier = "native-editor-action-" + title
         if created {
             b.widthAnchor.constraint(lessThanOrEqualToConstant: 180).isActive = true; b.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
             if key == "zoom.percent" { b.widthAnchor.constraint(equalToConstant: 64).isActive = true }
         }
         bind(b, run); return b
     }
+    /// What leaves the strip for More when it is too short for every item, least important
+    /// first and from the bottom of a group: Undo and Redo, as a pair (one without the other
+    /// reads as missing), then Save, then the tools from the last, and Home, the way out, last
+    /// of all. The current tool never leaves, so it is always shown, nor Problems while it has a
+    /// badge. More itself always stays.
+    static func overflow(top: inout [String], bottom: inout [String], height: CGFloat, mode: String, problemsBadged: Bool) -> [String] {
+        func fits() -> Bool { groupHeight(top.count + 1) + (bottom.isEmpty ? 0 : groupGap + groupHeight(bottom.count)) <= height + 1 }
+        var overflow: [String] = []
+        let units = [["undo", "redo"], ["save"]] + bottom.reversed().map { [$0] } + [["home"]]
+        for unit in units where !fits() {
+            if unit.contains(mode) || (unit == ["problems"] && problemsBadged) { continue }
+            guard unit.contains(where: { top.contains($0) || bottom.contains($0) }) else { continue }
+            top.removeAll { unit.contains($0) }; bottom.removeAll { unit.contains($0) }; overflow.append(contentsOf: unit)
+        }
+        return overflow
+    }
     private func rebuild() {
         guard isViewLoaded else { return }
         // A brief mode acknowledgement must not dim and relight the entire palette.
         // perform still serializes commands; only subsequent mode taps are coalesced.
         let e = state.editor, ready = self.ready
-        clear(contextStack); clear(contextActions)
+        clear(contextStack)
         var topButtons: [UIView] = [], bottomButtons: [UIView] = [], zoomButtons: [UIView] = []
         let definitions: [(String, String, String)] = [("pan", "Pan", "cursorarrow"), ("select", "Edit Mode", "cursorarrow.click"), ("connections", "Edit Connections", "point.3.connected.trianglepath.dotted"), ("processes", "Edit Processes", "arrow.triangle.branch"), ("export", "Export", "square.and.arrow.up")]
         func tool(_ id: String) -> UIButton {
@@ -618,32 +662,32 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             }
         }
         if splitPalette {
-            var top = ["home", "undo", "redo", "save"], bottom = ["pan", "select", "connections", "processes", "problems"], overflow: [String] = []
+            var top = ["home", "undo", "redo", "save"], bottom = ["pan", "select", "connections", "processes", "problems"]
             // Beside the strip, Problems has its own round button
             if problemsButtonFrame != nil { bottom.removeAll { $0 == "problems" } }
-            // Undo and Redo leave the strip as a pair, as on the desktop: one
-            // without the other reads as missing.
-            for unit in [["undo", "redo"], ["processes"], ["connections"], ["save"], ["select"], ["pan"]] {
-                if CGFloat(top.count + bottom.count + 1) * 46 + 40 <= railBounds.height { break }
-                top.removeAll { unit.contains($0) }; bottom.removeAll { unit.contains($0) }; overflow.append(contentsOf: unit)
-            }
+            let overflow = Self.overflow(top: &top, bottom: &bottom, height: railBounds.height, mode: e.mode, problemsBadged: state.problems.contains { $0.severity != "note" })
             for id in top { topButtons.append(tool(id)) }
             let more = icon("More", "ellipsis", key: "tool.more", enabled: ready, selected: e.mode == "export" || overflow.contains(e.mode), movingSelection: true) {}
             // A menu grows out of the glass behind its button. Out of the bar's clear glass it is
             // dimmed grey with white text; out of the button's own regular glass it reads as the
             // system's menus do
             if #available(iOS 26.0, *), let look = more.configuration {
-                var glass = UIButton.Configuration.glass(); glass.image = look.image; glass.preferredSymbolConfigurationForImage = look.preferredSymbolConfigurationForImage
-                // Its glass covers the sliding lens, so a mode inside More shows in its teal dots. The
-                // glass style draws symbols in its own colour, so the colour goes into the image
-                let dots = e.mode == "export" || overflow.contains(e.mode) ? EditorAppearance.accent : UIColor.label
+                // Its glass covers the sliding lens, so a mode inside More (Export) makes More itself the
+                // prominent item, as the lens marks a tool. The glass style draws symbols in its own
+                // colour, so the colour goes into the image
+                let current = e.mode == "export" || overflow.contains(e.mode)
+                var glass = current ? UIButton.Configuration.prominentGlass() : UIButton.Configuration.glass(); glass.image = look.image; glass.preferredSymbolConfigurationForImage = look.preferredSymbolConfigurationForImage
+                let dots = current ? EditorAppearance.onAccent : UIColor.label
                 glass.image = look.image?.withTintColor(dots, renderingMode: .alwaysOriginal); glass.baseForegroundColor = dots
-                glass.cornerStyle = .capsule; more.configuration = glass
+                if current { glass.baseBackgroundColor = EditorAppearance.accentFill }
+                glass.cornerStyle = .capsule; more.configuration = glass; more.tintColor = current ? EditorAppearance.accentFill : nil
             }
             var menu: [UIAction] = [action("Element Types", symbol: "square.grid.2x2", enabled: ready) { [weak self] in self?.editor(["kind": "navigate", "to": "types"]) }, action("Export", symbol: "square.and.arrow.up", enabled: ready) { [weak self] in self?.editor(["kind": "setMode", "mode": "export"]) }, action("Settings", symbol: "gearshape", enabled: ready) { [weak self] in self?.editor(["kind": "navigate", "to": "settings"]) }, action("Save As…", enabled: ready && e.canSaveAs) { [weak self] in self?.editor(["kind": "saveAs"]) }]
             for id in overflow {
                 if let d = definitions.first(where: { $0.0 == id }) { menu.append(action(d.1, symbol: d.2, enabled: ready) { [weak self] in self?.editor(["kind": "setMode", "mode": id]) }) }
-                else { menu.append(action(id.capitalized, enabled: ready && (id == "undo" ? e.canUndo : id == "redo" ? e.canRedo : e.canSave)) { [weak self] in self?.editor(["kind": id]) }) }
+                else if id == "home" { menu.append(action("Home", symbol: "house", enabled: ready && e.canNavigate) { [weak self] in self?.editor(["kind": "navigate", "to": "home"]) }) }
+                else if id == "problems" { menu.append(action("Problems", symbol: "exclamationmark.triangle", enabled: ready && e.problems.canToggle) { [weak self] in self?.editor(["kind": "toggleProblems"]) }) }
+                else { menu.append(action(id.capitalized, symbol: ["undo": "arrow.uturn.backward", "redo": "arrow.uturn.forward"][id], enabled: ready && (id == "undo" ? e.canUndo : id == "redo" ? e.canRedo : e.canSave)) { [weak self] in self?.editor(["kind": id]) }) }
             }
             more.menu = UIMenu(children: menu); more.showsMenuAsPrimaryAction = true; topButtons.append(more)
             for id in bottom { bottomButtons.append(tool(id)) }
@@ -693,44 +737,142 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         if state.tools.insertion == nil { table.tableHeaderView = nil }
         panelKind = ""
         if state.tools.insertion != nil { panelKind = "insertion"; insertionRows() }
-        else if let deletion = state.tools.deletion {
-            panelKind = "deletion"
-            add("Delete \(deletion.name)?", "Contains \(deletion.count) elements.", enabled: false)
-            add("Ungroup", "Keep its contents", enabled: pending == nil) { [weak self] in self?.perform(["kind": "confirmDelete", "id": deletion.id, "keepContents": true]) }
-            add("Delete All", "Remove the container and its contents", enabled: pending == nil) { [weak self] in self?.perform(["kind": "confirmDelete", "id": deletion.id, "keepContents": false]) }
-            cancelToolRow()
-        }
+        else if let deletion = state.tools.deletion { panelKind = "deletion"; askDeletion(deletion) }
         else if state.tools.group != nil { panelKind = "group"; groupRows() }
         else if e.mode == "export" { /* Compact export controls have their own floating panel. */ }
         else if e.problems.open { panelKind = "problems"; rebuildProblems() }
         else if e.views.open { panelKind = "views"; rebuildViews() }
+        // Withdrawn elsewhere (Escape, a newer document): the question goes too, once it has finished arriving
+        if state.tools.deletion == nil, let asked = deletionAlert {
+            deletionAlert = nil
+            if let arriving = asked.transitionCoordinator { arriving.animate(alongsideTransition: nil) { [weak asked] _ in asked?.dismiss(animated: true) } }
+            else if asked.presentingViewController != nil { asked.dismiss(animated: true) }
+        }
         table.reloadData(); view.setNeedsLayout()
+    }
+    /// The alert asking what deleting a container with contents means, while one is shown
+    private var deletionAlert: UIAlertController?
+    /// Deleting a group or partition that still holds elements asks first, as a system alert
+    /// worded as the app's other alerts are: a question naming it, what is at stake, then the
+    /// safe choice (preferred, so Return answers it), the destructive one, and Cancel.
+    static func deletionWording(_ deletion: EditorDeletion) -> (title: String, message: String) {
+        let name = deletion.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = name.isEmpty ? "Delete this group?" : "Delete “\(name)”?"
+        let message = deletion.count == 1 ? "It holds 1 element. Ungroup keeps it in the diagram; Delete All deletes it too."
+            : "It holds \(deletion.count) elements. Ungroup keeps them in the diagram; Delete All deletes them too."
+        return (title, message)
+    }
+    private func askDeletion(_ deletion: EditorDeletion) {
+        if let asked = deletionAlert, asked.presentingViewController != nil { return }
+        guard presentedViewController == nil, view.window != nil else { return }
+        let wording = Self.deletionWording(deletion)
+        let alert = UIAlertController(title: wording.title, message: wording.message, preferredStyle: .alert)
+        let answer = { [weak self] (keep: Bool?) in
+            guard let self else { return }; self.deletionAlert = nil
+            guard let keep else { self.perform(["kind": "cancelTool"]); return }
+            self.perform(["kind": "confirmDelete", "id": deletion.id, "keepContents": keep])
+        }
+        let ungroup = UIAlertAction(title: "Ungroup", style: .default) { _ in answer(true) }
+        alert.addAction(ungroup)
+        alert.addAction(UIAlertAction(title: "Delete All", style: .destructive) { _ in answer(false) })
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in answer(nil) })
+        alert.preferredAction = ungroup
+        alert.view.accessibilityIdentifier = "native-editor-deletion"
+        deletionAlert = alert; present(alert, animated: true)
+    }
+    static let contextSpacing: CGFloat = 6
+    /// The room a context bar's row has: the bar's lane less its own 10 pt inset on each side.
+    private var contextRowWidth: CGFloat { max(0, (usesSystemStrip ? safeBounds.width : safeBounds.width - 64) - 20) }
+    /// One action of a context bar. `on` makes it a toggle.
+    struct ContextAction { let title: String; var style: Style = .plain; var enabled = true; var on: Bool? = nil; let run: () -> Void
+        enum Style { case plain, primary, destructive } }
+    /// Fills the context bar's single row: `lead` (what the bar is about; a label in it gives way
+    /// first, truncating), then the actions in order. While the row is too wide, actions leave
+    /// for an ellipsis menu at its end in `dropOrder`; `menu` adds entries that always live there.
+    private func fillContext(lead: [UIView], actions: [ContextAction], dropOrder: [String], menu extra: [UIMenuElement] = []) {
+        // A label is counted at up to 140 pt, so a name keeps most of its length before the
+        // actions are kept; past that it truncates
+        func width(_ v: UIView) -> CGFloat { v is UILabel ? min(v.intrinsicContentSize.width, 140) : v.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width }
+        let buttons = actions.map { a -> UIButton in
+            let b = chip(a.title, enabled: a.enabled, prominent: a.style == .primary) { a.run() }
+            if a.style == .destructive { b.configuration?.baseForegroundColor = .systemRed }
+            if let on = a.on {
+                b.configuration?.image = UIImage(systemName: on ? "checkmark.circle.fill" : "circle"); b.configuration?.imagePadding = 4
+                b.configuration?.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 13, weight: .regular)
+                b.accessibilityValue = on ? "On" : "Off"
+                if on { b.accessibilityTraits.insert(.selected) } else { b.accessibilityTraits.remove(.selected) }
+            }
+            b.setContentCompressionResistancePriority(.required, for: .horizontal); return b
+        }
+        var shown = Array(actions.indices), moved: [Int] = []
+        let leadWidth = lead.map(width).reduce(0, +)
+        func total() -> CGFloat {
+            let items = shown.map { width(buttons[$0]) }.reduce(0, +) + (moved.isEmpty && extra.isEmpty ? 0 : 44)
+            let count = lead.count + shown.count + (moved.isEmpty && extra.isEmpty ? 0 : 1)
+            return leadWidth + items + CGFloat(max(0, count - 1)) * Self.contextSpacing
+        }
+        for title in dropOrder where total() > contextRowWidth {
+            guard let index = actions.firstIndex(where: { $0.title == title }), shown.contains(index) else { continue }
+            shown.removeAll { $0 == index }; moved.append(index)
+        }
+        moved.sort()
+        for view in lead { contextStack.addArrangedSubview(view) }
+        for index in shown { contextStack.addArrangedSubview(buttons[index]) }
+        let entries: [UIMenuElement] = moved.map { index in
+            let a = actions[index]
+            let item = UIAction(title: a.title, attributes: a.enabled ? (a.style == .destructive ? [.destructive] : []) : [.disabled]) { _ in a.run() }
+            if let on = a.on { item.state = on ? .on : .off }
+            return item
+        } + extra
+        if !entries.isEmpty {
+            let more = UIButton(type: .system); var c = EditorAppearance.secondaryButton(); c.image = UIImage(systemName: "ellipsis"); c.cornerStyle = .capsule; c.baseForegroundColor = .label
+            more.configuration = c; more.menu = UIMenu(children: entries); more.showsMenuAsPrimaryAction = true; more.isEnabled = enabled
+            more.accessibilityLabel = "More actions"; more.accessibilityIdentifier = "native-editor-action-more"
+            more.widthAnchor.constraint(equalToConstant: 44).isActive = true; more.heightAnchor.constraint(equalToConstant: 44).isActive = true
+            contextStack.addArrangedSubview(more)
+        }
+    }
+    /// What a context bar is about, in one line that truncates rather than wraps.
+    private func contextLabel(_ text: String, spoken: String? = nil) -> UILabel {
+        let label = UILabel(); label.text = text; label.numberOfLines = 1; label.lineBreakMode = .byTruncatingTail
+        label.font = .preferredFont(forTextStyle: .subheadline); label.adjustsFontForContentSizeCategory = true; label.textColor = .label
+        label.accessibilityLabel = spoken ?? text; label.accessibilityIdentifier = "native-editor-context-label"
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal); label.setContentHuggingPriority(.required, for: .horizontal)
+        return label
     }
     private func rebuildContext() {
         let e = state.editor
-        func text(_ value: String) { let label = UILabel(); label.text = value; label.numberOfLines = 2; label.font = .preferredFont(forTextStyle: .caption1); label.textColor = .secondaryLabel; label.widthAnchor.constraint(lessThanOrEqualToConstant: max(100, safeBounds.width - 96)).isActive = true; label.adjustsFontForContentSizeCategory = true; contextStack.addArrangedSubview(label) }
         guard state.tools.insertion == nil, state.tools.deletion == nil, state.tools.group == nil, !e.modal else { return }
         if e.mode == "select" {
-            if !e.selection.isEmpty {
-                for item in e.selection { contextStack.addArrangedSubview(chip(item.name + " ×", enabled: enabled) { [weak self] in self?.editor(["kind": "deselect", "elementId": item.id]) }) }
-                contextActions.addArrangedSubview(chip("Group", enabled: enabled && e.canWrapGroup) { [weak self] in self?.editor(["kind": "wrap", "type": "group"]) })
-                contextActions.addArrangedSubview(chip("Partition", enabled: enabled && e.canWrapPartition) { [weak self] in self?.editor(["kind": "wrap", "type": "partition"]) })
-                if e.canSaveGroup { contextActions.addArrangedSubview(chip("Save Group", enabled: enabled) { [weak self] in self?.editor(["kind": "requestSaveGroup"]) }) }
-                contextActions.addArrangedSubview(chip("Clear", enabled: enabled) { [weak self] in self?.editor(["kind": "clearSelection"]) })
-            }
+            guard let first = e.selection.first else { return }
+            let several = e.selection.count > 1
+            let clear = EditorRoomyButton(type: .system); clear.configuration = EditorAppearance.closeConfiguration(); clear.isEnabled = enabled
+            clear.accessibilityLabel = "Clear selection"; clear.accessibilityIdentifier = "native-editor-action-Clear"
+            clear.widthAnchor.constraint(equalToConstant: 30).isActive = true; clear.heightAnchor.constraint(equalToConstant: 30).isActive = true
+            clear.addAction(UIAction { [weak self] _ in self?.editor(["kind": "clearSelection"]) }, for: .touchUpInside)
+            let label = contextLabel(several ? "\(e.selection.count) selected" : first.name, spoken: several ? "\(e.selection.count) selected: " + e.selection.map(\.name).joined(separator: ", ") : nil)
+            // The primary action first, prominent: Edit for one element, Group for several. Delete
+            // names the first element and removes the whole selection.
+            let group = ContextAction(title: "Group", style: several ? .primary : .plain, enabled: enabled && e.canWrapGroup) { [weak self] in self?.editor(["kind": "wrap", "type": "group"]) }
+            var actions: [ContextAction] = several ? [group] : [ContextAction(title: "Edit", style: .primary, enabled: enabled) { [weak self] in self?.perform(["kind": "element", "id": first.id, "action": "edit"]) }, group]
+            actions.append(ContextAction(title: "Partition", enabled: enabled && e.canWrapPartition) { [weak self] in self?.editor(["kind": "wrap", "type": "partition"]) })
+            if e.canSaveGroup { actions.append(ContextAction(title: "Save Group", enabled: enabled) { [weak self] in self?.editor(["kind": "requestSaveGroup"]) }) }
+            actions.append(ContextAction(title: "Delete", style: .destructive, enabled: enabled) { [weak self] in self?.perform(["kind": "element", "id": first.id, "action": "delete"]) })
+            fillContext(lead: [clear, label], actions: actions, dropOrder: ["Save Group", "Partition", several ? "" : "Group", "Delete"])
         } else if e.mode == "processes" {
             let draft = e.processDraft
-            if !draft.steps.isEmpty {
-                for step in draft.steps {
-                    if step.occurrence > 0 { text("→") }
-                    contextStack.addArrangedSubview(chip("\(step.occurrence + 1). \(step.name) ×", enabled: enabled) { [weak self] in self?.editor(["kind": "removeProcessStep", "occurrence": step.occurrence]) })
-                }
-                let arrowsLabel = UILabel(); arrowsLabel.text = "Arrows"; arrowsLabel.setContentCompressionResistancePriority(.required, for: .horizontal); arrowsLabel.font = .preferredFont(forTextStyle: .caption1); contextActions.addArrangedSubview(arrowsLabel)
-                let toggle = UISwitch(); toggle.transform = CGAffineTransform(scaleX: 0.85, y: 0.85); toggle.isOn = draft.arrowheads; toggle.isEnabled = enabled; toggle.accessibilityLabel = "Process arrowheads"
-                toggle.addAction(UIAction { [weak self, weak toggle] _ in self?.editor(["kind": "setProcessArrowheads", "value": toggle?.isOn == true]) }, for: .valueChanged); contextActions.addArrangedSubview(toggle)
-                contextActions.addArrangedSubview(chip("Add process", enabled: enabled && draft.canCommit, prominent: true) { [weak self] in self?.editor(["kind": "commitProcess"]) })
-                contextActions.addArrangedSubview(chip("Cancel", enabled: enabled) { [weak self] in self?.editor(["kind": "cancelProcess"]) })
-            }
+            guard !draft.steps.isEmpty else { return }
+            let count = draft.steps.count
+            let label = contextLabel(count == 1 ? "1 step" : "\(count) steps", spoken: "Process: " + draft.steps.map(\.name).joined(separator: ", then "))
+            // Each step can still be taken out, from the menu, as its chip's × did
+            let remove = UIMenu(title: "Remove Step", image: UIImage(systemName: "minus.circle"), children: draft.steps.map { step in
+                UIAction(title: "\(step.occurrence + 1). \(step.name)", attributes: enabled ? [] : [.disabled]) { [weak self] _ in self?.editor(["kind": "removeProcessStep", "occurrence": step.occurrence]) }
+            })
+            fillContext(lead: [label], actions: [
+                ContextAction(title: "Arrows", enabled: enabled, on: draft.arrowheads) { [weak self] in self?.editor(["kind": "setProcessArrowheads", "value": !draft.arrowheads]) },
+                ContextAction(title: "Add process", style: .primary, enabled: enabled && draft.canCommit) { [weak self] in self?.editor(["kind": "commitProcess"]) },
+                ContextAction(title: "Cancel", enabled: enabled) { [weak self] in self?.editor(["kind": "cancelProcess"]) },
+            ], dropOrder: ["Arrows", "Cancel"], menu: [remove])
         }
     }
     private func layoutCanvasControls() {
@@ -1110,7 +1252,7 @@ private final class EditorInspectionCard: UIVisualEffectView {
         accessibilityIdentifier = "native-connection-inspection"
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) unavailable") }
-    func configure(title: String, lines: [String], pinned: Bool) { heading.text = title; detail.text = (lines + (pinned ? [] : ["Tap to pin"])).joined(separator: "\n"); self.pinned = pinned; setNeedsLayout() }
+    func configure(title: String, lines: [String], pinned: Bool) { heading.text = title; detail.text = lines.joined(separator: "\n"); detail.accessibilityHint = pinned ? nil : "Pins the card"; self.pinned = pinned; setNeedsLayout() }
     func preferredSize(maxWidth: CGFloat) -> CGSize {
         let width = min(maxWidth, max(200, max(heading.sizeThatFits(CGSize(width: 280, height: 1000)).width + 52, detail.sizeThatFits(CGSize(width: 296, height: 1000)).width + 24)))
         return CGSize(width: width, height: min(300, heading.sizeThatFits(CGSize(width: width - 52, height: 1000)).height + detail.sizeThatFits(CGSize(width: width - 24, height: 1000)).height + 28))

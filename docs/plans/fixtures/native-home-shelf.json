@@ -12,7 +12,15 @@
       "preview": null
     }
   ],
-  "recovery": [],
+  "recovery": [
+    {
+      "id": "recovery-1",
+      "name": "Wing.json",
+      "detail": "2026-12-04T17:10:52.000Z",
+      "status": "empty",
+      "preview": null
+    }
+  ],
   "loading": false,
   "busy": false,
   "error": null

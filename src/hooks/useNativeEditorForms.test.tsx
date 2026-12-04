@@ -23,7 +23,7 @@ function root() {
   act(() => { const data = new N2Data(); data.disciplines = [new N2Element("A", "a", "explicit")]; diagram.setN2Data(data); drafts.element.begin({ elementId: "a" }); }); return view;
 }
 const callbacks = (): EditorFormsCallbacks => native.mount.mock.calls.slice(-1)[0]![1];
-const ack = (s: NativeEditorFormsState, active = true) => ({ ownerId: "11111111-1111-4111-8111-111111111111", revision: 1, draftId: s.draft.draftId, active });
+const ack = (s: NativeEditorFormsState, active = true) => ({ ownerId: "11111111-1111-4111-8111-111111111111", revision: 1, draftId: s.draft.draftId, active, sheet: 0 });
 function session(s: NativeEditorFormsState): NativeEditorFormsSession { return { presentation: ack(s), update: vi.fn(async next => ack(next)), dispose: vi.fn(async () => {}) }; }
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; }
 beforeEach(() => { localStorage.clear(); native.capable.mockReset().mockReturnValue(true); native.mount.mockReset().mockImplementation(async s => session(s)); close.mockReset(); committed.mockReset(); });

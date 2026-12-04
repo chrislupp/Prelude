@@ -20,7 +20,7 @@ import {
 import { discardRecovery, listRecoveries, writeRecovery } from "../utils/recovery";
 import type { RecoveryEntry } from "../utils/recovery";
 import { droppedConnections } from "../utils/diagnostics";
-import { CloudError, cloudProviders, hasFileStorage, type HomeControlCommand } from "../utils/desktop";
+import { askNativeDialog, canAskNativeDialog, CloudError, cloudProviders, hasFileStorage, type HomeControlCommand } from "../utils/desktop";
 import { ariaKeyShortcut, formatActionShortcut, isActionChord } from "../utils/shortcuts";
 import { useNativeHomeControls } from "../hooks/useNativeHomeControls";
 import { useHomeShelf } from "../hooks/useHomeShelf";
@@ -206,6 +206,8 @@ function HomeStrip({ strip, disabled, onNew, onOpen, onLibrary, onSettings }: Ho
   );
 }
 
+const discardPrompt = (entry: RecoveryEntry) => `Discard the unsaved changes to “${recoveryName(entry)}”? This can’t be undone.`;
+
 export default function Home() {
   const navigation = useNavigation();
   const { filePath, setN2Data, setFilePath, markUnsaved } = useDiagram();
@@ -374,7 +376,12 @@ export default function Home() {
     const operation = begin();
     if (!operation) return;
     try {
-      if (!window.confirm(`Discard the unsaved changes to “${recoveryName(entry)}”? This can’t be undone.`)) return;
+      // The phone asks with a native alert; elsewhere, or if it cannot be shown, the confirm as before.
+      const confirmed = canAskNativeDialog()
+        ? await askNativeDialog({ kind: "discardRecovery", name: recoveryName(entry).replace(/\.json$/i, "") }).then((choice) =>
+          choice === null ? window.confirm(discardPrompt(entry)) : choice === "discard")
+        : window.confirm(discardPrompt(entry));
+      if (!confirmed) return;
       if (!isCurrent(operation)) return;
       await discardRecovery(entry.id);
       if (isCurrent(operation)) setRecoveries((current) => current.filter((e) => e.id !== entry.id));

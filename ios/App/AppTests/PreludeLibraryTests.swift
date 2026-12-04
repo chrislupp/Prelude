@@ -200,7 +200,7 @@ final class PreludeLibraryTests: XCTestCase {
         h.controller.complete(try XCTUnwrap(h.requests.last).id, try result("written"))
         try h.publish(5, name: "Newest during save", dirty: false)
         XCTAssertEqual(name.text, "Newest during save"); XCTAssertFalse(save.isEnabled)
-        let back: UIButton = try h.view("backtolist"); XCTAssertTrue(back.isEnabled)
+        XCTAssertTrue(h.controller.backItem.isEnabled, "The way back in the bar")
     }
     func testStaleCompletionWaitsForFreshSameDraftSnapshotAndStopsAfterOneRetry() throws {
         let h = try EditHarness(fixtures()["activate"]!["state"] as! [String: Any]); defer { h.close() }
@@ -239,8 +239,8 @@ final class PreludeLibraryTests: XCTestCase {
             h.controller.complete(h.edits[1].id, try result(status))
             let discard: UIButton = try h.view("discardpendinginput"); discard.sendActions(for: .touchUpInside)
             XCTAssertEqual(name.text, "Aerodynamics")
-            let back: UIButton = try h.view("backtolist"), revert: UIButton = try h.view("revert")
-            XCTAssertTrue(back.isEnabled); XCTAssertTrue(revert.isEnabled)
+            let revert: UIButton = try h.view("revert")
+            XCTAssertTrue(h.controller.backItem.isEnabled); XCTAssertTrue(revert.isEnabled)
             XCTAssertEqual(h.edits.count, 2)
         }
     }
@@ -253,7 +253,7 @@ final class PreludeLibraryTests: XCTestCase {
         try h.assertRecovery("transport limits")
         let discard: UIButton = try h.view("discardpendinginput"); discard.sendActions(for: .touchUpInside)
         XCTAssertEqual(name.text, "Aerodynamics")
-        let back: UIButton = try h.view("backtolist"); XCTAssertTrue(back.isEnabled)
+        XCTAssertTrue(h.controller.backItem.isEnabled, "The way back in the bar")
         try h.typeName(oversized)
         // Editing the retained input into the existing wire limit recovers directly.
         try h.typeName("Corrected")
@@ -274,7 +274,7 @@ final class PreludeLibraryTests: XCTestCase {
         XCTAssertEqual((h.edits[0].command["values"] as? [String: Any])?["name"] as? String, "Not sent")
         h.controller.complete(h.edits[0].id, try result())
         try h.publish(1, name: "Not sent")
-        let back: UIButton = try h.view("backtolist"); XCTAssertTrue(back.isEnabled)
+        XCTAssertTrue(h.controller.backItem.isEnabled, "The way back in the bar")
     }
     func testReplacementDraftNeverReceivesRetiredOrRejectedInput() throws {
         for rejectionFirst in [false, true] {
@@ -304,7 +304,7 @@ final class PreludeLibraryTests: XCTestCase {
         XCTAssertEqual(description.text, oversized); XCTAssertEqual(h.edits.count, 0)
         let discard: UIButton = try h.view("discardpendinginput"); discard.sendActions(for: .touchUpInside)
         XCTAssertEqual(description.text, h.controller.state.groupDraft?.values.description)
-        let back: UIButton = try h.view("backtolist"); XCTAssertTrue(back.isEnabled)
+        XCTAssertTrue(h.controller.backItem.isEnabled, "The way back in the bar")
     }
     private func find(_ view: UIView, _ id: String) -> UIView? { if view.accessibilityIdentifier == id { return view }; return view.subviews.lazy.compactMap { self.find($0, id) }.first }
     private struct Harness {
@@ -436,7 +436,9 @@ final class PreludeLibraryTests: XCTestCase {
         _ = screen.send?(["kind": "newType", "expectedRevision": screen.state.intentRevision])
         try await until("New production draft") { screen.state.typeDraft != nil }
         resize(950)
-        XCTAssertFalse(listPane.isHidden); XCTAssertGreaterThan(list.bounds.width, 300)
+        // The bar's way back and actions now stand in the strip, whose inset the panes leave clear
+        XCTAssertFalse(listPane.isHidden); XCTAssertGreaterThan(list.bounds.width, 280)
+        XCTAssertEqual(list.bounds.width, (listPane.superview?.bounds.width ?? 0) * 0.38, accuracy: 1)
         capture("Native Library wide production form")
         resize(390)
         XCTAssertTrue(listPane.isHidden)
@@ -459,9 +461,9 @@ final class PreludeLibraryTests: XCTestCase {
         capture("Native Library compact oversized input recovery")
         discard.sendActions(for: .touchUpInside)
         XCTAssertEqual(name.text, "Simulator form edit")
-        let close = try XCTUnwrap(find(screen.view, "prelude.library.backtolist") as? UIButton)
-        XCTAssertTrue(close.isEnabled); close.sendActions(for: .touchUpInside)
-        try await until("Shared discard decision after native Back to list") { screen.state.decision != nil }
+        // The way back in the bar goes back one level: out of the detail the list covers
+        XCTAssertTrue(screen.backItem.isEnabled); screen.goBack()
+        try await until("Shared discard decision after the native way back") { screen.state.decision != nil }
         XCTAssertTrue(screen.presentedViewController is UIAlertController)
         _ = screen.send?(["kind": "resolveDecision", "decisionId": screen.state.decision!.id, "approve": true])
         try await until("Native list restored after guarded discard") { screen.state.typeDraft == nil && screen.state.decision == nil && !screen.state.busy && screen.presentedViewController == nil }

@@ -463,7 +463,7 @@ final class PreludeHomePluginTests: XCTestCase {
         XCTAssertEqual(reply["active"] as? Bool, true)
         XCTAssertFalse(harness.container.isNavigationBarHidden)
         XCTAssertFalse(harness.container.isToolbarHidden)
-        XCTAssertEqual(harness.container.overrideUserInterfaceStyle, .dark)
+        XCTAssertEqual(harness.window.overrideUserInterfaceStyle, .dark)
         XCTAssertTrue(harness.webView.navigationDelegate === navigationDelegate)
         let safe = harness.webView.convert(harness.content.view.safeAreaLayoutGuide.layoutFrame, from: harness.content.view)
         let bounds = harness.webView.bounds
@@ -500,7 +500,7 @@ final class PreludeHomePluginTests: XCTestCase {
         XCTAssertEqual(keys as? Int, 0)
         let updated = try await invoke(plugin, "update", options: payload(revision: 2, appearance: "system"))
         XCTAssertEqual(updated["revision"] as? Double, 2)
-        XCTAssertEqual(harness.container.overrideUserInterfaceStyle, .unspecified)
+        XCTAssertEqual(harness.window.overrideUserInterfaceStyle, .unspecified)
         _ = try await invoke(plugin, "deactivate", options: ["ownerId": ownerA])
         XCTAssertTrue(harness.container.isNavigationBarHidden)
         XCTAssertTrue(harness.container.isToolbarHidden)
@@ -600,7 +600,7 @@ final class PreludeHomePluginTests: XCTestCase {
             "return await window.Capacitor.nativePromise('PreludeHomeControls', 'update', payload)",
             arguments: ["payload": payload(revision: 2, appearance: "dark")], in: nil, contentWorld: .page)
         XCTAssertEqual((updated as? [String: Any])?["revision"] as? Int, 2)
-        XCTAssertEqual(harness.container.overrideUserInterfaceStyle, .dark)
+        XCTAssertEqual(harness.window.overrideUserInterfaceStyle, .dark)
         var invalid = payload(); invalid["extra"] = true
         let rejected = try await harness.webView.callAsyncJavaScript(
             "try { await window.Capacitor.nativePromise('PreludeHomeControls', 'activate', payload); return 'accepted'; } catch (error) { return error.code; }",
@@ -699,7 +699,7 @@ final class PreludeHomePluginTests: XCTestCase {
         XCTAssertTrue(harness.container.isNavigationBarHidden)
         XCTAssertTrue(harness.container.isToolbarHidden)
         XCTAssertNil(harness.content.toolbarItems)
-        XCTAssertEqual(harness.container.overrideUserInterfaceStyle, .unspecified)
+        XCTAssertEqual(harness.window.overrideUserInterfaceStyle, .unspecified)
     }
 }
 
@@ -719,7 +719,130 @@ private final class LoadingHomeWebView: WKWebView {
 extension UIViewController {
     /// Home's actions, New, Open and Library, in the top bar.
     var homeActionItems: [UIBarButtonItem] {
-        if #available(iOS 16.0, *) { return navigationItem.trailingItemGroups.first?.barButtonItems ?? [] }
+        if #available(iOS 16.0, *) { return navigationItem.trailingItemGroups.flatMap(\.barButtonItems) }
         return (navigationItem.rightBarButtonItems ?? []).reversed()
+    }
+}
+
+/// The shell's own alerts, the app's appearance at the window, the way back in
+/// the bar, and the shelf's display text. The alerts cannot be answered in a
+/// test, so their choices are read from the controller they build.
+@MainActor
+final class PreludeNativeChromeTests: XCTestCase {
+    func testDialogRequestsAcceptOnlyTheirExactShape() {
+        XCTAssertEqual(PreludeDialogRequest(["kind": "unsavedChanges", "name": " Specimen "]), .unsavedChanges(name: "Specimen"))
+        XCTAssertEqual(PreludeDialogRequest(["kind": "discardRecovery", "name": "A"]), .discardRecovery(name: "A"))
+        XCTAssertNil(PreludeDialogRequest(["kind": "unsavedChanges"]))
+        XCTAssertNil(PreludeDialogRequest(["kind": "other", "name": "A"]))
+        XCTAssertNil(PreludeDialogRequest(["kind": "unsavedChanges", "name": "A", "title": "Injected"]))
+        XCTAssertNil(PreludeDialogRequest(["kind": "unsavedChanges", "name": String(repeating: "x", count: 501)]))
+        XCTAssertNil(PreludeDialogRequest(["kind": "unsavedChanges", "name": 3]))
+    }
+
+    func testLeavingOffersSaveDiscardAndCancelWithSavePreferred() {
+        var answers: [String] = []
+        let alert = PreludeDialogRequest.unsavedChanges(name: "Specimen").alert { answers.append($0) }
+        XCTAssertEqual(alert.preferredStyle, .alert)
+        XCTAssertEqual(alert.title, "Save changes to “Specimen” before closing?")
+        XCTAssertEqual(alert.actions.map(\.title), ["Save", "Discard Changes", "Cancel"])
+        XCTAssertEqual(alert.actions.map(\.style), [.default, .destructive, .cancel])
+        XCTAssertEqual(alert.preferredAction?.title, "Save", "Return answers Save")
+        XCTAssertEqual(PreludeDialogRequest.unsavedChanges(name: "").title, "Save changes before closing?")
+        XCTAssertEqual(PreludeDialogRequest.unsavedChanges(name: "A").choices.map(\.answer), ["save", "discard", "cancel"])
+    }
+
+    func testDiscardingARecoveryOffersOnlyDiscardAndCancel() {
+        let request = PreludeDialogRequest.discardRecovery(name: "Specimen")
+        let alert = request.alert { _ in }
+        XCTAssertEqual(alert.actions.map(\.title), ["Discard", "Cancel"])
+        XCTAssertEqual(alert.actions.map(\.style), [.destructive, .cancel])
+        XCTAssertNil(alert.preferredAction, "Return must not confirm a destructive choice")
+        XCTAssertEqual(request.choices.map(\.answer), ["discard", "cancel"])
+    }
+
+    func testDialogPluginSaysItIsUnavailableOffThePhone() {
+        let saved = PreludePresentationGate.idiom
+        defer { PreludePresentationGate.idiom = saved }
+        PreludePresentationGate.idiom = .pad
+        XCTAssertFalse(PreludePresentationGate.isPhone)
+        PreludePresentationGate.idiom = .phone
+        XCTAssertTrue(PreludePresentationGate.isPhone)
+    }
+
+    func testAppearanceIsAppliedAtTheWindowAndKeptForTheNextScreen() throws {
+        XCTAssertEqual(PreludeAppearance.style("dark"), .dark)
+        XCTAssertEqual(PreludeAppearance.style("light"), .light)
+        XCTAssertEqual(PreludeAppearance.style("system"), .unspecified)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene), root = UIViewController()
+        window.rootViewController = root; window.isHidden = false
+        defer { window.isHidden = true; window.rootViewController = nil }
+        PreludeAppearance.apply("dark", to: root.view)
+        XCTAssertEqual(window.overrideUserInterfaceStyle, .dark)
+        let alert = PreludeDialogRequest.discardRecovery(name: "A").alert { _ in }
+        root.present(alert, animated: false)
+        // Traits reach a presented controller when it is laid out, not on the call itself; with
+        // the system in Light the alert read Light until then
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2)); alert.view.layoutIfNeeded()
+        XCTAssertEqual(alert.view.traitCollection.userInterfaceStyle, .dark, "A presented alert follows the app, not the system")
+        alert.dismiss(animated: false)
+        PreludeAppearance.apply("light", to: root.view)
+        XCTAssertEqual(window.overrideUserInterfaceStyle, .light)
+        PreludeAppearance.apply("system", to: root.view)
+        XCTAssertEqual(window.overrideUserInterfaceStyle, .unspecified)
+        PreludeAppearance.apply("dark", to: UIView())  // not in a window: nothing to apply to
+        XCTAssertEqual(window.overrideUserInterfaceStyle, .unspecified)
+    }
+
+    func testTheWayBackStandsFirstAndLeavesOtherScreensItems() {
+        let host = UIViewController(), nav = UINavigationController(rootViewController: host)
+        nav.setNavigationBarHidden(true, animated: false)
+        let back = PreludeStripItems.back(label: "Back to Home", identifier: "back") {}
+        let add = PreludeStripItems.action(title: "New Type", symbol: "plus", identifier: "add") {}
+        XCTAssertEqual(back.image, UIImage(systemName: "chevron.backward"))
+        XCTAssertEqual(back.accessibilityLabel, "Back to Home")
+        XCTAssertEqual(add.accessibilityLabel, "New Type")
+        PreludeStripItems.install(back: back, actions: [add], on: host)
+        XCTAssertTrue(host.navigationItem.leftBarButtonItem === back)
+        XCTAssertFalse(nav.isNavigationBarHidden)
+        if #available(iOS 16.0, *) { XCTAssertTrue(host.navigationItem.trailingItemGroups.first?.barButtonItems.first === add) }
+        // A later screen's items survive this one's removal
+        let other = PreludeStripItems.back(label: "Back", identifier: "other") {}
+        host.navigationItem.leftBarButtonItem = other
+        PreludeStripItems.remove(back: back, actions: [add], from: host)
+        XCTAssertTrue(host.navigationItem.leftBarButtonItem === other)
+        XCTAssertFalse(nav.isNavigationBarHidden)
+        PreludeStripItems.remove(back: other, actions: [], from: host)
+        XCTAssertNil(host.navigationItem.leftBarButtonItem)
+        XCTAssertTrue(nav.isNavigationBarHidden, "An empty bar is hidden")
+    }
+
+    func testShelfNamesDropJsonAndTimesAreRelative() throws {
+        XCTAssertEqual(HomeShelfText.displayName("Aerostructural Specimen.json"), "Aerostructural Specimen")
+        XCTAssertEqual(HomeShelfText.displayName("Wing.JSON"), "Wing")
+        XCTAssertEqual(HomeShelfText.displayName(".json"), ".json")
+        XCTAssertEqual(HomeShelfText.displayName("Notes"), "Notes")
+        let en = Locale(identifier: "en_US"), zone = TimeZone.current
+        let parser = DateFormatter(); parser.locale = Locale(identifier: "en_US_POSIX"); parser.dateFormat = "M/d/yyyy, h:mm:ss a"
+        let now = Date(), today = parser.string(from: now)
+        XCTAssertEqual(HomeShelfText.date(today).map { Int($0.timeIntervalSince1970) }, Int(now.timeIntervalSince1970))
+        let relative = HomeShelfText.relativeTime(today, locale: en, timeZone: zone)
+        XCTAssertTrue(relative.hasPrefix("Today"), relative)
+        XCTAssertFalse(relative.contains(":") && relative.split(separator: ":").count > 2, "No seconds: \(relative)")
+        let iso = ISO8601DateFormatter().string(from: now.addingTimeInterval(-86_400))
+        XCTAssertTrue(HomeShelfText.relativeTime(iso, locale: en, timeZone: zone).hasPrefix("Yesterday"))
+        // What the page sends: `Date.toISOString()`, with milliseconds and a Z
+        let sent = "2026-12-04T17:10:52.000Z"
+        XCTAssertEqual(HomeShelfText.date(sent), ISO8601DateFormatter().date(from: "2026-12-04T17:10:52Z"))
+        XCTAssertEqual(HomeShelfText.relativeTime("not a date", locale: en), "not a date")
+    }
+
+    func testLibraryEmptyStatesSayWhatHappened() {
+        XCTAssertEqual(LibraryEmptyState.text(section: "groups", status: "ready", search: "", filter: "all").0, "No saved groups yet")
+        XCTAssertTrue(LibraryEmptyState.text(section: "groups", status: "ready", search: "", filter: "all").1?.contains("Save Group") == true)
+        XCTAssertEqual(LibraryEmptyState.text(section: "groups", status: "ready", search: "wing", filter: "all").0, "No matches")
+        XCTAssertEqual(LibraryEmptyState.text(section: "types", status: "ready", search: "", filter: "solver").0, "No matches")
+        XCTAssertEqual(LibraryEmptyState.text(section: "types", status: "loading", search: "", filter: "all").0, "Loading library…")
+        XCTAssertEqual(LibraryEmptyState.text(section: "types", status: "error", search: "", filter: "all").0, "Could not load the library")
     }
 }

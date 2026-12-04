@@ -78,19 +78,75 @@ final class PreludeEditorFormsTests: XCTestCase {
             XCTAssertEqual(((commands.last?["intent"] as? [String: Any])?["command"] as? [String: Any])?["kind"] as? String, form == "connection" ? "escape" : "cancel")
         }
     }
-    func testEveryFormFitsCompactAndWideLayouts() throws {
+    /// The height the page keeps a form's subject above: what the sheet covers from the foot.
+    func testSheetCoverageIsMeasuredFromTheFoot() throws {
+        let display = CGRect(x: 0, y: 0, width: 466, height: 678)
+        XCTAssertEqual(PreludeEditorFormsPlugin.covered(by: CGRect(x: 0, y: 282, width: 466, height: 396), in: display), 396)
+        // Pulled to the large detent it covers nearly everything; the page then leaves the camera alone
+        XCTAssertEqual(PreludeEditorFormsPlugin.covered(by: CGRect(x: 0, y: 58, width: 466, height: 620), in: display), 620)
+        // Not on screen yet, or not at all
+        XCTAssertEqual(PreludeEditorFormsPlugin.covered(by: CGRect(x: 0, y: 678, width: 466, height: 396), in: display), 0)
+        XCTAssertEqual(PreludeEditorFormsPlugin.covered(by: .null, in: display), 0)
+        XCTAssertEqual(PreludeEditorFormsPlugin.covered(by: CGRect(x: 0, y: -10, width: 466, height: 700), in: display), 678)
+        // The sheet tells the plugin when it settles at another detent
+        let controller = PreludeEditorFormsController(state: try EditorFormsWire.decode(EditorFormsState.self, try raw("element")))
+        let nav = controller.makeSheet(), sheet = try XCTUnwrap(nav.sheetPresentationController)
+        XCTAssertTrue(sheet.delegate === controller)
+        var settled = 0; controller.sheetSettled = { settled += 1 }
+        controller.sheetPresentationControllerDidChangeSelectedDetentIdentifier(sheet)
+        XCTAssertEqual(settled, 1)
+        controller.invalidate(); controller.sheetPresentationControllerDidChangeSelectedDetentIdentifier(sheet)
+        XCTAssertEqual(settled, 1)
+    }
+    func testEveryFormIsASheetWithBarActionsAndKeys() throws {
         for form in ["element", "connection", "process"] {
             let controller = PreludeEditorFormsController(state: try EditorFormsWire.decode(EditorFormsState.self, raw(form)))
-            let window = try show(controller); defer { controller.invalidate(); window.isHidden = true; window.rootViewController = nil }
-            for width: CGFloat in [390, 1024] {
-                window.frame = CGRect(x: 0, y: 0, width: width, height: 850); controller.view.frame = window.bounds; controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
-                let panel = try XCTUnwrap(find(controller.view, "prelude.forms.sheet")); let safe = controller.view.safeAreaLayoutGuide.layoutFrame
-                XCTAssertEqual(panel.bounds.width, min(form == "connection" ? 500 : 600, safe.width - 16), accuracy: 1)
-                XCTAssertGreaterThanOrEqual(panel.frame.minX, safe.minX); XCTAssertLessThanOrEqual(panel.frame.maxX, safe.maxX)
-                let image = UIGraphicsImageRenderer(size: controller.view.bounds.size).image { _ in controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true) }
+            let nav = controller.makeSheet()
+            let sheet = try XCTUnwrap(nav.sheetPresentationController)
+            XCTAssertEqual(sheet.detents.count, 2); XCTAssertEqual(sheet.selectedDetentIdentifier, .medium); XCTAssertTrue(sheet.prefersGrabberVisible)
+            XCTAssertEqual(nav.modalPresentationStyle, .pageSheet)
+            let window = try show(nav); defer { controller.invalidate(); window.isHidden = true; window.rootViewController = nil }
+            XCTAssertEqual(controller.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "prelude.forms.cancel")
+            XCTAssertEqual(controller.navigationItem.rightBarButtonItem?.accessibilityIdentifier, form == "connection" ? nil : "prelude.forms.save")
+            let keys = controller.keyCommands ?? []
+            XCTAssertTrue(keys.contains { $0.input == UIKeyCommand.inputEscape && $0.modifierFlags.isEmpty })
+            XCTAssertEqual(keys.contains { $0.input == "\r" && $0.modifierFlags == .command }, form != "connection")
+            for width: CGFloat in [390, 466] {
+                window.frame = CGRect(x: 0, y: 0, width: width, height: 678); nav.view.frame = window.bounds; nav.view.setNeedsLayout(); nav.view.layoutIfNeeded()
+                let table = try XCTUnwrap(find(controller.view, "prelude.forms.sheet") as? UITableView)
+                XCTAssertGreaterThan(table.visibleCells.count, form == "connection" ? 0 : 3)
+                let image = UIGraphicsImageRenderer(size: nav.view.bounds.size).image { _ in nav.view.drawHierarchy(in: nav.view.bounds, afterScreenUpdates: true) }
                 let attachment = XCTAttachment(image: image); attachment.name = "Native \(form) form width \(width)"; attachment.lifetime = .keepAlways; add(attachment)
             }
         }
+    }
+    func testPortsAreMonospacedRowsAndKindShowsItsName() throws {
+        let controller = PreludeEditorFormsController(state: try EditorFormsWire.decode(EditorFormsState.self, raw()))
+        var commands: [[String: Any]] = []; controller.send = { commands.append($0); return UUID().uuidString }
+        let window = try show(controller.makeSheet()); defer { controller.invalidate(); window.isHidden = true; window.rootViewController = nil }
+        let remove = try XCTUnwrap(find(controller.view, "prelude.forms.input.remove.temperature") as? UIButton)
+        XCTAssertEqual(remove.accessibilityLabel, "Remove input temperature")
+        let kind = try XCTUnwrap(find(controller.view, "prelude.forms.kind") as? UIButton)
+        XCTAssertEqual(kind.accessibilityValue, "Explicit Discipline"); XCTAssertNotNil(kind.menu)
+        let add = try XCTUnwrap(find(controller.view, "prelude.forms.setInputText") as? UITextField)
+        XCTAssertTrue(add.font?.fontDescriptor.symbolicTraits.contains(.traitMonoSpace) == true)
+        remove.sendActions(for: .touchUpInside)
+        XCTAssertEqual(((commands.last?["intent"] as? [String: Any])?["command"] as? [String: Any])?["kind"] as? String, "removePort")
+    }
+    func testValidationWaitsForTheFieldsFirstEdit() throws {
+        var raw = try raw(); var draft = raw["draft"] as! [String: Any], values = draft["values"] as! [String: Any]
+        values["name"] = ""; draft["values"] = values; draft["fieldErrors"] = ["name": "Enter an element name"]; draft["canCommit"] = false; raw["draft"] = draft
+        let controller = PreludeEditorFormsController(state: try EditorFormsWire.decode(EditorFormsState.self, raw))
+        var sent: [(String, [String: Any])] = []; controller.send = { let id = UUID().uuidString; sent.append((id, $0)); return id }
+        let window = try show(controller.makeSheet()); defer { controller.invalidate(); window.isHidden = true; window.rootViewController = nil }
+        XCTAssertNil(find(controller.view, "prelude.forms.error.name"), "No message before the field is edited")
+        XCTAssertFalse(controller.isSaveEnabled)
+        let field = try XCTUnwrap(find(controller.view, "prelude.forms.setName") as? UITextField)
+        field.text = "x"; field.sendActions(for: .editingChanged); field.text = ""; field.sendActions(for: .editingChanged)
+        draft["draftRevision"] = (draft["draftRevision"] as! NSNumber).doubleValue + 1; raw["draft"] = draft
+        let next = try EditorFormsWire.decode(EditorFormsState.self, raw)
+        controller.complete(sent[0].0, EditorFormsResult(status: "applied", state: next, error: nil)); controller.view.layoutIfNeeded()
+        XCTAssertNotNil(find(controller.view, "prelude.forms.error.name"), "The message follows the first edit")
     }
     private func until(_ message: String, _ check: () async throws -> Bool) async throws {
         for _ in 0..<200 { if try await check() { return }; try await Task.sleep(nanoseconds: 50_000_000) }
@@ -120,13 +176,14 @@ final class PreludeEditorFormsTests: XCTestCase {
         try await until("Native element form active") { content.editorFormsPlugin.controller != nil }
         let form = try XCTUnwrap(content.editorFormsPlugin.controller)
         try await until("Acknowledged form hides DOM") { (try? await web.evaluateJavaScript("!document.querySelector('[data-testid=add-element-backdrop]')")) as? Bool == true }
+        try await until("Element sheet shown") { self.find(form.view, "prelude.forms.setName") != nil }
         let field = try XCTUnwrap(find(form.view, "prelude.forms.setName") as? UITextField); field.becomeFirstResponder()
         for value in ["Native", "Native element", "Native element final"] { field.text = value; field.sendActions(for: .editingChanged) }
-        try await until("Latest native field acknowledged") { form.state.draft.values?.name == "Native element final" && (self.find(form.view, "prelude.forms.save") as? UIButton)?.isEnabled == true }
+        try await until("Latest native field acknowledged") { form.state.draft.values?.name == "Native element final" && form.isSaveEnabled }
         XCTAssertEqual(field.text, "Native element final")
         form.perform(["kind": "addPort", "side": "output", "name": "x"])
-        try await until("Native output accepted") { form.state.draft.values?.outputs == ["x"] && (self.find(form.view, "prelude.forms.save") as? UIButton)?.isEnabled == true }
-        (find(form.view, "prelude.forms.save") as! UIButton).sendActions(for: .touchUpInside)
+        try await until("Native output accepted") { form.state.draft.values?.outputs == ["x"] && form.isSaveEnabled }
+        form.savePressed()
         try await until("Native Save updates canvas and closes") { let rendered = (try? await web.evaluateJavaScript("document.querySelector('svg')?.textContent.includes('Native element final')")) as? Bool; return content.editorFormsPlugin.controller == nil && rendered == true }
         _ = try await web.evaluateJavaScript("document.dispatchEvent(new KeyboardEvent('keydown',{key:'z',metaKey:true,bubbles:true})); true")
         try await until("One Undo removes the committed element") { (try? await web.evaluateJavaScript("!document.querySelector('svg')?.textContent.includes('Native element final')")) as? Bool == true }
@@ -135,12 +192,13 @@ final class PreludeEditorFormsTests: XCTestCase {
         try await openCustom()
         try await until("Native target form") { content.editorFormsPlugin.controller != nil }
         let target = try XCTUnwrap(content.editorFormsPlugin.controller)
+        try await until("Target sheet shown") { self.find(target.view, "prelude.forms.setName") != nil }
         let targetName = try XCTUnwrap(find(target.view, "prelude.forms.setName") as? UITextField)
         targetName.text = "Native target"; targetName.sendActions(for: .editingChanged)
-        try await until("Target named") { target.state.draft.values?.name == "Native target" && (self.find(target.view, "prelude.forms.save") as? UIButton)?.isEnabled == true }
+        try await until("Target named") { target.state.draft.values?.name == "Native target" && target.isSaveEnabled }
         target.perform(["kind": "addPort", "side": "input", "name": "y"])
-        try await until("Native input accepted") { target.state.draft.values?.inputs == ["y"] && (self.find(target.view, "prelude.forms.save") as? UIButton)?.isEnabled == true }
-        (find(target.view, "prelude.forms.save") as! UIButton).sendActions(for: .touchUpInside)
+        try await until("Native input accepted") { target.state.draft.values?.inputs == ["y"] && target.isSaveEnabled }
+        target.savePressed()
         try await until("Target committed") { content.editorFormsPlugin.controller == nil }
         _ = try await web.evaluateJavaScript("document.dispatchEvent(new KeyboardEvent('keydown',{key:'c',bubbles:true})); true")
         let cell = "Array.from(document.querySelectorAll('.connection-cell')).find(e=>e.textContent.includes('Native element final → Native target'))"
@@ -148,6 +206,7 @@ final class PreludeEditorFormsTests: XCTestCase {
         _ = try await web.evaluateJavaScript("(" + cell + ").dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:180,clientY:200})); true")
         try await until("Native connection form") { content.editorFormsPlugin.controller?.state.form == "connection" }
         let connection = try XCTUnwrap(content.editorFormsPlugin.controller)
+        try await until("Connection sheet shown") { self.find(connection.view, "prelude.forms.out.x") != nil }
         (find(connection.view, "prelude.forms.out.x") as! UIButton).sendActions(for: .touchUpInside)
         try await until("Output armed") { connection.state.draft.selected?.name == "x" && (self.find(connection.view, "prelude.forms.in.y") as? UIButton)?.isEnabled == true }
         (find(connection.view, "prelude.forms.in.y") as! UIButton).sendActions(for: .touchUpInside)
@@ -185,9 +244,10 @@ final class PreludeEditorFormsTests: XCTestCase {
         _ = try await web.evaluateJavaScript("document.querySelector('.process-hit-area').dispatchEvent(new MouseEvent('click',{bubbles:true})); true")
         try await until("Native process editor") { content.editorFormsPlugin.controller?.state.form == "process" }
         let process = try XCTUnwrap(content.editorFormsPlugin.controller), originalSteps = process.state.draft.steps!
+        try await until("Process sheet shown") { self.find(process.view, "prelude.forms.down.0") != nil }
         (find(process.view, "prelude.forms.down.0") as! UIButton).sendActions(for: .touchUpInside)
-        try await until("Process reordered") { process.state.draft.steps == Array(originalSteps.reversed()) && (self.find(process.view, "prelude.forms.save") as? UIButton)?.isEnabled == true }
-        (find(process.view, "prelude.forms.save") as! UIButton).sendActions(for: .touchUpInside)
+        try await until("Process reordered") { process.state.draft.steps == Array(originalSteps.reversed()) && process.isSaveEnabled }
+        process.savePressed()
         try await until("Process Save closes") { content.editorFormsPlugin.controller == nil }
         _ = try await web.evaluateJavaScript("document.querySelector('.process-hit-area').dispatchEvent(new MouseEvent('click',{bubbles:true})); true")
         try await until("Reordered process persisted") { content.editorFormsPlugin.controller?.state.draft.steps == Array(originalSteps.reversed()) }

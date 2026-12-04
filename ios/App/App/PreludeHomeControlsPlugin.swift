@@ -219,11 +219,8 @@ public final class PreludeHomeControlsPlugin: CAPPlugin, CAPBridgedPlugin {
     private func showBars() {
         guard let current = model.current, let content, let container else { return }
         container.loadViewIfNeeded()
-        switch current.appearance {
-        case .light: container.overrideUserInterfaceStyle = .light
-        case .dark: container.overrideUserInterfaceStyle = .dark
-        case .system: container.overrideUserInterfaceStyle = .unspecified
-        }
+        // At the window, so the bars, menus and alerts follow the app's choice too
+        PreludeAppearance.apply(current.appearance.rawValue, to: content.view)
         let items = PreludeHomeCommand.allCases.map { command -> UIBarButtonItem in
             let owner = current.ownerId
             let action = UIAction(title: command.title, image: UIImage(systemName: command.symbol)) { [weak self] _ in
@@ -236,6 +233,11 @@ public final class PreludeHomeControlsPlugin: CAPPlugin, CAPBridgedPlugin {
             item.accessibilityIdentifier = "prelude.home.\(command.rawValue)"
             item.isEnabled = current.enabled.contains(command)
             if #available(iOS 27.0, *), command == .new { item.visibilityPriority = .high }
+            // New is Home's one primary action: the system's prominent treatment marks it,
+            // in the app's accent; Open and Library stay plain.
+            if #available(iOS 26.0, *), command == .new { item.style = .prominent; item.tintColor = EditorAppearance.accentFill
+                // The glyph in the fill's own ink, held to 4.5:1 against it, rather than white
+                item.image = UIImage(systemName: command.symbol)?.withTintColor(EditorAppearance.onAccent, renderingMode: .alwaysOriginal) }
             if #available(iOS 27.1, *) { item.axisBehavior = .verticalPreferred }
             return item
         }
@@ -243,8 +245,11 @@ public final class PreludeHomeControlsPlugin: CAPPlugin, CAPBridgedPlugin {
         // The desktop's rail: New, Open and Library at the top, Settings at the foot. On the
         // Duo these bars are the head and the foot of the system strip.
         content.setToolbarItems([items[3]], animated: false)
+        // New in a group of its own, so its prominent glass does not merge with the plain pair
+        installed = Array(items.prefix(3))
         if #available(iOS 16.0, *) {
-            content.navigationItem.trailingItemGroups = [UIBarButtonItemGroup(barButtonItems: Array(items.prefix(3)), representativeItem: nil)]
+            content.navigationItem.trailingItemGroups = [UIBarButtonItemGroup(barButtonItems: [items[0]], representativeItem: nil),
+                                                         UIBarButtonItemGroup(barButtonItems: [items[1], items[2]], representativeItem: nil)]
         } else { content.navigationItem.rightBarButtonItems = Array(items.prefix(3)).reversed() }
         content.navigationItem.hidesBackButton = true
         container.setNavigationBarHidden(false, animated: false)
@@ -255,12 +260,23 @@ public final class PreludeHomeControlsPlugin: CAPPlugin, CAPBridgedPlugin {
     private func hideBars() {
         barsVisible = false
         content?.setToolbarItems(nil, animated: false)
-        if #available(iOS 16.0, *) { content?.navigationItem.trailingItemGroups = [] }
-        content?.navigationItem.rightBarButtonItems = nil
-        container?.setNavigationBarHidden(true, animated: false)
+        // Only Home's own items: the next screen may already have stood its way back
+        // and actions in the bar, and the window keeps the app's appearance.
+        let mine = installed
+        installed = []
+        if let content, !mine.isEmpty {
+            if #available(iOS 16.0, *) {
+                let groups = content.navigationItem.trailingItemGroups
+                if groups.flatMap(\.barButtonItems).elementsEqual(mine, by: ===) { content.navigationItem.trailingItemGroups = [] }
+            }
+            if let items = content.navigationItem.rightBarButtonItems, items.elementsEqual(mine.reversed(), by: ===) {
+                content.navigationItem.rightBarButtonItems = nil
+            }
+        }
+        if let content, !PreludeStripItems.occupied(content) { container?.setNavigationBarHidden(true, animated: false) }
         container?.setToolbarHidden(true, animated: false)
-        container?.overrideUserInterfaceStyle = .unspecified
     }
+    private var installed: [UIBarButtonItem] = []
 
     private func settleInactive() {
         hideBars()

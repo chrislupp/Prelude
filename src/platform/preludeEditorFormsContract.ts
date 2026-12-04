@@ -27,7 +27,12 @@ export type EditorFormsCommand =
   | { form: "element"; intent: DraftIntent<ElementDraftCommand> }
   | { form: "connection"; intent: DraftIntent<ConnectionDraftCommand> }
   | { form: "process"; intent: DraftIntent<ProcessDraftCommand> };
-export interface EditorFormsPresentation { ownerId: string; revision: number; draftId: string; active: boolean }
+/**
+ * `sheet` is how far up from the foot of the window the presented sheet reaches, in
+ * points: 0 until it is on screen, and again when it is put away. The canvas keeps the
+ * form's subject in the part above it.
+ */
+export interface EditorFormsPresentation { ownerId: string; revision: number; draftId: string; active: boolean; sheet: number }
 export interface EditorFormsMutation { ownerId: string; revision: number; state: NativeEditorFormsState }
 export interface EditorFormsRequest { ownerId: string; requestId: string; command: EditorFormsCommand }
 export interface EditorFormsResult { status: DraftStatus | "failed"; state: NativeEditorFormsState; error: string | null }
@@ -62,7 +67,7 @@ export function isEditorFormsCommand(v: unknown): v is EditorFormsCommand {
   const form = (v as EditorFormsCommand | null)?.form;
   return !!form && Object.prototype.hasOwnProperty.call(commands, form) && shape({ form: kind(form), intent: shape({ draftId: string, draftRevision: index, document, command: commands[form] }) })(v);
 }
-export const isEditorFormsPresentation = (v: unknown): v is EditorFormsPresentation => shape({ ownerId: editorFormsUUID, revision: v => index(v) && v > 0, draftId: string, active: bool })(v);
+export const isEditorFormsPresentation = (v: unknown): v is EditorFormsPresentation => shape({ ownerId: editorFormsUUID, revision: v => index(v) && v > 0, draftId: string, active: bool, sheet: v => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 10000 })(v);
 export const isEditorFormsRequest = (v: unknown): v is EditorFormsRequest => shape({ ownerId: editorFormsUUID, requestId: editorFormsUUID, command: isEditorFormsCommand })(v);
 export const isEditorFormsResult = (v: unknown): v is EditorFormsResult => shape({ status: kind("applied", "unchanged", "cancelled", "invalid", "stale", "failed"), state: isEditorFormsState, error: nullable(string) })(v);
 export const editorFormIdentity = (s: { form: EditorForm; draft: DraftMeta }) => JSON.stringify([s.form, s.draft.draftId, s.draft.document?.documentId]);

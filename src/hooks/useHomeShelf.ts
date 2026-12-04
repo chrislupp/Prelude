@@ -12,6 +12,15 @@ import { useTheme } from "../context/ThemeContext";
 import { useDiagramStyle } from "../context/DiagramStyleContext";
 import { renderLibraryPNG } from "../platform/preludeLibraryPreview";
 import type { HomeShelfRow, NativeHomeShelfState } from "../platform/preludeHomeShelfContract";
+/**
+ * When a recovered diagram was saved, as the shelf is sent it: an ISO 8601 instant, which
+ * the native shelf reads and words for its own locale ("Today, 5:10 PM"). A stamp that
+ * names no instant goes as it came.
+ */
+export function recoveryDetail(savedAt: string): string {
+  const time = new Date(savedAt);
+  return Number.isNaN(time.getTime()) ? savedAt : time.toISOString();
+}
 export function useHomeShelf(enabled: boolean, paths: string[], recoveries: RecoveryEntry[], status: Pick<NativeHomeShelfState, "busy" | "loading" | "error">, handlers: {
   open(path: string): Promise<void>; restore(entry: RecoveryEntry): Promise<void>; discard(entry: RecoveryEntry): Promise<void>; dismiss(): void;
 }) {
@@ -19,7 +28,7 @@ export function useHomeShelf(enabled: boolean, paths: string[], recoveries: Reco
   const id = (key: string) => { if (!identities.current.has(key)) identities.current.set(key, createIdentity()); return identities.current.get(key)!; };
   const { appearanceMode, theme, tokens } = useTheme(), { styleInput, boundary } = useDiagramStyle();
   const recent = paths.slice(0, 6).map(path => { const label = diagramFileLabel(path); return { id: id(`recent:${path}`), path, name: label.name, detail: shortLocation(label.location) }; });
-  const recovery = recoveries.map(entry => ({ id: id(`recovery:${entry.id}`), entry, name: recoveryName(entry), detail: new Date(entry.savedAt).toLocaleString() }));
+  const recovery = recoveries.map(entry => ({ id: id(`recovery:${entry.id}`), entry, name: recoveryName(entry), detail: recoveryDetail(entry.savedAt) }));
   const [previews, setPreviews] = useState<Record<string, Pick<HomeShelfRow, "status" | "preview">>>({});
   const options = useMemo(() => ({ style: styleInput, container: { groupStroke: boundary.groupStroke, groupDash: boundary.groupDash }, background: tokens.chrome[950], dark: theme === "dark" }), [styleInput, boundary, tokens, theme]);
   const key = JSON.stringify([recent.map(r => r.path), recoveries, options]);

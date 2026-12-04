@@ -341,6 +341,11 @@ export interface PlatformBridge {
   mountLibrary?: MountNativeLibrary;
   mountSettings?: MountNativeSettings;
   mountHomeShelf?: import("./preludeHomeShelfContract").MountNativeHomeShelf;
+  /**
+   * Asks a question with the shell's own alert rather than `window.confirm`.
+   * Present only where the shell can; see `preludeDialog.ts`.
+   */
+  nativeDialog?: import("./preludeDialog").NativeDialogTransport;
   /** Hands the app theme's colors to a native shell whose controls draw their own. */
   applyTheme?: (theme: import("./preludeTheme").NativeTheme) => Promise<void>;
   mountTypes?: import("./preludeTypesContract").MountNativeTypes;

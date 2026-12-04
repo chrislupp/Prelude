@@ -17,6 +17,7 @@ import { createTypesTransport } from "./preludeTypes";
 import { createEditorTransport } from "./preludeEditor";
 import { createEditorFormsTransport } from "./preludeEditorForms";
 import { createSettingsTransport } from "./preludeSettings";
+import { createDialogTransport } from "./preludeDialog";
 import { PreludeFiles, decodeBookmark, encodeBookmark, isBookmark } from "./preludeFiles";
 import { PlatformUnsupportedError } from "./types";
 import type { PlatformBridge, ScreenRect, VerticalBar } from "./types";
@@ -248,6 +249,9 @@ export function createCapacitorBridge(): PlatformBridge {
     mountHomeShelf: createHomeShelfTransport(),
     applyTheme: (theme) => PreludeTheme.apply(theme),
     mountLibrary: createLibraryTransport(),
+    // Save / Discard / Cancel as a native alert on the phone; iPad answers that
+    // it does not present them and keeps `window.confirm`.
+    nativeDialog: createDialogTransport(),
 
     // Drawn natively; a failure leaves the system's own menus, which is a
     // smaller menu bar rather than a broken app.

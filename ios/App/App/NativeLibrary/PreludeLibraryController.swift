@@ -6,11 +6,22 @@ import UIKit
 final class PreludeLibraryController: UIViewController, UITableViewDataSource, UITableViewDelegate, UISearchBarDelegate, UITextViewDelegate {
     var send: (([String: Any]) -> String?)?
     private(set) var state: LibraryState
-    private let header = UINavigationBar()
-    private let item = UINavigationItem(title: "Library")
+    /// The page's name, under the top safe area: the way back and New Type stand in the bar.
+    private let heading = UILabel()
+    private(set) lazy var backItem = PreludeStripItems.back(label: "Back", identifier: "prelude.library.back") { [weak self] in self?.goBack() }
+    private lazy var newTypeItem = PreludeStripItems.action(title: "New Type", symbol: "plus", identifier: "prelude.library.newType") { [weak self] in self?.transition("newType") }
+    private lazy var filterItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(title: "Filter by Kind", image: UIImage(systemName: "line.3.horizontal.decrease"), menu: nil)
+        item.accessibilityLabel = "Filter by Kind"; item.accessibilityIdentifier = "prelude.library.filter"
+        if #available(iOS 27.1, *) { item.axisBehavior = .verticalPreferred }
+        return item
+    }()
+    private var barActions: [UIBarButtonItem] = []
+    /// The text areas' editing height, dropped when they only show a built-in type's ports.
+    private var editFloors: [NSLayoutConstraint] = []
+    private let readOnlyNote = UILabel()
     private let sections = UISegmentedControl(items: ["Types", "Groups"])
     private let search = UISearchBar()
-    private let filter = UIButton(type: .system)
     private let list = UITableView(frame: .zero, style: .insetGrouped)
     private let listPane = UIStackView()
     private let panes = UIStackView()
@@ -30,7 +41,6 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
     private let revert = UIButton(type: .system)
     private let duplicate = UIButton(type: .system)
     private let delete = UIButton(type: .system)
-    private let close = UIButton(type: .system)
     private let retryEdit = UIButton(type: .system)
     private let discardEdit = UIButton(type: .system)
     private var identity = ""
@@ -62,19 +72,18 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        header.items = [item]
-        item.leftBarButtonItem = UIBarButtonItem(title: "Back", image: UIImage(systemName: "chevron.backward"), primaryAction: UIAction { [weak self] _ in self?.routeBack() })
-        item.rightBarButtonItem = UIBarButtonItem(title: "New Type", image: UIImage(systemName: "plus"), primaryAction: UIAction { [weak self] _ in self?.transition("newType") })
-        item.leftBarButtonItem?.accessibilityIdentifier = "prelude.library.back"
-        item.rightBarButtonItem?.accessibilityIdentifier = "prelude.library.newType"
+        heading.text = "Library"; heading.font = .preferredFont(forTextStyle: .largeTitle).bold(); heading.adjustsFontForContentSizeCategory = true
+        heading.accessibilityTraits = .header
+        readOnlyNote.numberOfLines = 0; readOnlyNote.font = .preferredFont(forTextStyle: .subheadline); readOnlyNote.textColor = .secondaryLabel; readOnlyNote.adjustsFontForContentSizeCategory = true
+        readOnlyNote.accessibilityIdentifier = "prelude.library.readonly"
         sections.accessibilityLabel = "Library section"
         sections.addTarget(self, action: #selector(sectionChanged), for: .valueChanged)
         search.delegate = self; search.placeholder = "Search types"; search.searchTextField.accessibilityIdentifier = "prelude.library.search"
-        filter.showsMenuAsPrimaryAction = true
         list.dataSource = self; list.delegate = self; list.keyboardDismissMode = .interactive
         list.accessibilityIdentifier = "prelude.library.list"
         listPane.axis = .vertical
-        [search, filter, list].forEach(listPane.addArrangedSubview)
+        search.searchBarStyle = .minimal
+        [search, list].forEach(listPane.addArrangedSubview)
         panes.axis = .horizontal; panes.spacing = 1
         panes.addArrangedSubview(listPane); panes.addArrangedSubview(detailScroll)
         detail.axis = .vertical; detail.spacing = 14
@@ -87,11 +96,22 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
             detail.widthAnchor.constraint(equalTo: detailScroll.frameLayoutGuide.widthAnchor, constant: -40)
         ])
         messages.numberOfLines = 0; messages.font = .preferredFont(forTextStyle: .footnote); messages.textColor = .secondaryLabel
-        let stack = UIStackView(arrangedSubviews: [header, sections, messages, panes]); stack.axis = .vertical; stack.spacing = 8
+        let top = UIStackView(arrangedSubviews: [heading, sections, messages]); top.axis = .vertical; top.spacing = 12
+        top.isLayoutMarginsRelativeArrangement = true; top.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20)
+        let stack = UIStackView(arrangedSubviews: [top, panes]); stack.axis = .vertical; stack.spacing = 8
         view.addSubview(stack); stack.translatesAutoresizingMaskIntoConstraints = false
         let safe = view.safeAreaLayoutGuide
-        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: safe.leadingAnchor), stack.trailingAnchor.constraint(equalTo: safe.trailingAnchor), stack.topAnchor.constraint(equalTo: safe.topAnchor), stack.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)])
-        header.setContentHuggingPriority(.required, for: .vertical)
+        // Below the top safe area and clear of the display's rounded corner, with no bar of its own
+        let flush = stack.topAnchor.constraint(equalTo: safe.topAnchor, constant: 8); flush.priority = .defaultLow
+        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: safe.leadingAnchor), stack.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+                                     stack.topAnchor.constraint(greaterThanOrEqualTo: safe.topAnchor, constant: 8), stack.topAnchor.constraint(greaterThanOrEqualTo: view.topAnchor, constant: 24), flush,
+                                     stack.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)])
+        list.preservesSuperviewLayoutMargins = false; list.insetsLayoutMarginsFromSafeArea = false
+        list.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20)
+        search.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20)
+        // No grouped-table band between the search field and the first row
+        list.sectionHeaderHeight = 8; list.sectionHeaderTopPadding = 0
+        heading.setContentHuggingPriority(.required, for: .vertical)
         sections.setContentHuggingPriority(.required, for: .vertical)
         messages.setContentHuggingPriority(.required, for: .vertical)
         // Column geometry outranks text compression so long guidance wraps.
@@ -102,7 +122,7 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
         for text in [inputs, outputs, descriptionField] {
             text.delegate = self; text.font = .preferredFont(forTextStyle: .body); text.isScrollEnabled = false
             text.backgroundColor = .secondarySystemBackground; text.layer.cornerRadius = 8
-            text.heightAnchor.constraint(greaterThanOrEqualToConstant: 88).isActive = true
+            let floor = text.heightAnchor.constraint(greaterThanOrEqualToConstant: 88); floor.isActive = true; editFloors.append(floor)
             text.autocorrectionType = .no; text.autocapitalizationType = .none
         }
         inputs.accessibilityIdentifier = "prelude.library.inputs"; outputs.accessibilityIdentifier = "prelude.library.outputs"; descriptionField.accessibilityIdentifier = "prelude.library.description"
@@ -111,7 +131,6 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
         preview.contentMode = .scaleAspectFit; preview.heightAnchor.constraint(equalToConstant: 220).isActive = true
         preview.isAccessibilityElement = true; preview.accessibilityLabel = "Group diagram preview"; preview.accessibilityIdentifier = "prelude.library.preview"
         previewStatus.numberOfLines = 0; previewStatus.textColor = .secondaryLabel; previewStatus.font = .preferredFont(forTextStyle: .footnote)
-        button(close, "Back to list", "chevron.backward") { [weak self] in self?.transition(self?.state.section == "types" ? "closeType" : "closeGroup") }
         button(save, "Save", "checkmark") { [weak self] in self?.act("save") }
         button(revert, "Revert", "arrow.uturn.backward") { [weak self] in self?.act("revert") }
         button(duplicate, "Duplicate", "plus.square.on.square") { [weak self] in self?.act("duplicate") }
@@ -162,13 +181,16 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
         }
         sections.selectedSegmentIndex = state.section == "types" ? 0 : 1
         sections.isEnabled = !state.busy && cleanTransport && !actionPending
-        search.placeholder = state.section == "types" ? "Search types" : "Search groups by name or description"
+        search.placeholder = state.section == "types" ? "Search types" : "Search groups"
         let searchText = state.section == "types" ? state.typeSearch : state.groupSearch
         if search.text != searchText && !search.searchTextField.isFirstResponder { search.text = searchText }
-        filter.isHidden = state.section != "types"; filter.setTitle("Kind: \(kindLabel(state.typeFilter))", for: .normal)
-        filter.menu = UIMenu(children: (["all"] + LibraryWire.kinds).map { value in UIAction(title: kindLabel(value), state: value == state.typeFilter ? .on : .off) { [weak self] _ in
+        filterItem.menu = UIMenu(title: "Kind", options: .singleSelection, children: (["all"] + LibraryWire.kinds).map { value in UIAction(title: kindLabel(value), state: value == state.typeFilter ? .on : .off) { [weak self] _ in
             guard let self else { return }; _ = self.send?(["kind": "filterTypes", "filter": value, "search": self.search.text ?? ""])
         } })
+        // A filter in force fills its symbol, as the system's filter buttons do
+        filterItem.image = UIImage(systemName: state.typeFilter == "all" ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+        filterItem.accessibilityValue = kindLabel(state.typeFilter)
+        installBarItems()
         messages.text = ([state.busy ? "Working…" : "", !state.writable ? "Library is read-only on this platform." : ""] + state.messages + [lastResult]).filter { !$0.isEmpty }.joined(separator: "\n")
         messages.isHidden = messages.text?.isEmpty ?? true
         list.reloadData(); updatePreview(); finishEditIfReady(); updateControls(); adaptiveLayout()
@@ -179,11 +201,15 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
         guard hasDetail else {
             detail.addArrangedSubview(label(state.section == "types" ? "Select a type to view or edit it. Create a New Type, or duplicate a built-in type to make your own." : "Select a saved group. Groups can be captured from the diagram editor.")); return
         }
-        detail.addArrangedSubview(close)
         detail.addArrangedSubview(label(state.section == "types" ? "Element Type" : "Saved Group", title: true))
+        // A built-in type says once that it is read-only, with Duplicate beside the sentence
+        // rather than below a form it cannot change
+        detail.addArrangedSubview(readOnlyNote)
+        if state.section == "types" { detail.addArrangedSubview(duplicate) }
         field("Name", name)
         if state.section == "types" {
-            field("Kind", kind); field("Inputs (one port per line)", inputs); field("Outputs (one port per line)", outputs)
+            let editable = state.typeDraft?.editable ?? true
+            field("Kind", kind); field(editable ? "Inputs (one port per line)" : "Inputs", inputs); field(editable ? "Outputs (one port per line)" : "Outputs", outputs)
         } else {
             field("Description", descriptionField); detail.addArrangedSubview(preview); detail.addArrangedSubview(previewStatus)
             if let group = state.selectedGroup { detail.addArrangedSubview(label("\(Int(group.elementCount)) elements · \(Int(group.connectionCount)) connections")) }
@@ -197,13 +223,15 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
         detail.addArrangedSubview(formStatus)
         [retryEdit, discardEdit].forEach(detail.addArrangedSubview)
         // Vertical actions keep full native hit targets at compact widths and large text sizes.
-        [save, revert, duplicate, delete].forEach(detail.addArrangedSubview)
+        [save, revert, delete].forEach(detail.addArrangedSubview)
     }
     private func updateFields(force: Bool = false) {
         let type = localType, group = localGroup
         if force || !name.isFirstResponder { name.text = state.section == "types" ? type?.name : group?.name }
-        if force || !inputs.isFirstResponder { inputs.text = type?.inputs.joined(separator: "\n") }
-        if force || !outputs.isFirstResponder { outputs.text = type?.outputs.joined(separator: "\n") }
+        // A read-only type with no ports says so rather than showing an empty box
+        let fixed = state.section == "types" && !(state.typeDraft?.editable ?? true)
+        if force || !inputs.isFirstResponder { inputs.text = type.map { fixed && $0.inputs.isEmpty ? "None" : $0.inputs.joined(separator: "\n") } }
+        if force || !outputs.isFirstResponder { outputs.text = type.map { fixed && $0.outputs.isEmpty ? "None" : $0.outputs.joined(separator: "\n") } }
         if force || !descriptionField.isFirstResponder { descriptionField.text = group?.description }
         kind.setTitle(kindLabel(type?.type ?? "explicit"), for: .normal)
         kind.menu = UIMenu(children: LibraryWire.kinds.map { value in UIAction(title: kindLabel(value), state: value == type?.type ? .on : .off) { [weak self] _ in
@@ -214,17 +242,31 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
         let type = state.typeDraft, group = state.groupDraft
         let editable = state.section == "types" ? type?.editable ?? false : group?.editable ?? false
         name.isEnabled = editable; kind.isEnabled = editable; inputs.isEditable = editable; outputs.isEditable = editable; descriptionField.isEditable = editable
+        // Read-only values are shown as text, not as fields that look editable
+        name.borderStyle = editable ? .roundedRect : .none; name.textColor = .label
+        for text in [inputs, outputs, descriptionField] { text.backgroundColor = editable ? .secondarySystemBackground : .clear; text.textContainerInset = editable ? UIEdgeInsets(top: 8, left: 4, bottom: 8, right: 4) : .zero; text.textContainer.lineFragmentPadding = editable ? 5 : 0 }
+        kind.configuration?.contentInsets = editable ? NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12) : .zero
+        kind.contentHorizontalAlignment = .leading; kind.setTitleColor(.label, for: .disabled)
+        editFloors.forEach { $0.isActive = editable }
+        for text in [inputs, outputs] { text.textColor = editable || text.text != "None" ? .label : .secondaryLabel }
+        let builtin = state.section == "types" && !(type?.editable ?? true)
+        readOnlyNote.text = builtin ? "Built-in types are read-only. Duplicate this one to make an editable copy." : nil
+        readOnlyNote.isHidden = !builtin
+        save.isHidden = !editable; revert.isHidden = !editable; delete.isHidden = !editable && !(state.section == "types" ? type?.canDelete ?? false : group?.canDelete ?? false)
         let enabled = cleanTransport && !state.busy && !actionPending
         save.isEnabled = enabled && (state.section == "types" ? type?.canSave ?? false : group?.canSave ?? false)
         revert.isEnabled = enabled && (state.section == "types" ? type?.dirty ?? false : group?.dirty ?? false)
         delete.isEnabled = enabled && (state.section == "types" ? type?.canDelete ?? false : group?.canDelete ?? false)
         duplicate.isHidden = state.section != "types"; duplicate.isEnabled = enabled && (type?.canDuplicate ?? false)
-        close.isEnabled = enabled; list.allowsSelection = enabled
-        item.leftBarButtonItem?.isEnabled = enabled && backRequest == nil
-        item.rightBarButtonItem?.isEnabled = enabled && state.section == "types" && state.writable
+        list.allowsSelection = enabled
+        backItem.isEnabled = enabled && backRequest == nil
+        // Out of a detail it is named for the list it returns to, as the Element Types screen does
+        backItem.accessibilityLabel = hasDetail && listPane.isHidden ? (state.section == "types" ? "Back to Types" : "Back to Groups") : "Back"
+        newTypeItem.isEnabled = enabled && state.section == "types" && state.writable; filterItem.isEnabled = enabled
         let errors = state.section == "types" ? type?.errors ?? [] : group?.errors ?? []
         let dirty = state.section == "types" ? type?.dirty ?? false : group?.dirty ?? false
-        formStatus.text = ([editError ?? ""] + errors + [dirty ? "Unsaved changes" : "", editable ? "" : "Read-only. Duplicate a built-in type to edit a copy."]).filter { !$0.isEmpty }.joined(separator: "\n")
+        formStatus.text = ([editError ?? ""] + errors + [dirty ? "Unsaved changes" : ""]).filter { !$0.isEmpty }.joined(separator: "\n")
+        formStatus.isHidden = formStatus.text?.isEmpty ?? true
         retryEdit.isHidden = editError == nil; discardEdit.isHidden = editError == nil
         retryEdit.isEnabled = editRequest == nil && editable
         discardEdit.isEnabled = editRequest == nil || editResult?.status == "stale"
@@ -235,6 +277,7 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
         let compact = view.safeAreaLayoutGuide.layoutFrame.width < 700 || traitCollection.preferredContentSizeCategory.isAccessibilityCategory
         listWidth?.isActive = !compact
         listPane.isHidden = compact && hasDetail; detailScroll.isHidden = compact && !hasDetail
+        if valid { installBarItems() }
     }
     override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); adaptiveLayout(); updateQuestion() }
     @objc private func sectionChanged() {
@@ -360,8 +403,8 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
         let count = state.section == "types" ? state.types.count : state.groups.count
         if count == 0 {
             let status = state.section == "types" ? state.typeStatus : state.groupStatus
-            let text = status == "loading" || status == "idle" ? "Loading library…" : status == "error" ? "Could not load the library. See the error above." : "No matching entries. Clear search or change the filter."
-            tableView.backgroundView = label(text)
+            let (title, detail) = LibraryEmptyState.text(section: state.section, status: status, search: state.section == "types" ? state.typeSearch : state.groupSearch, filter: state.typeFilter)
+            tableView.backgroundView = emptyView(title, detail)
         } else { tableView.backgroundView = nil }
         return count
     }
@@ -370,7 +413,15 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
         var content = cell.defaultContentConfiguration(); content.textProperties.numberOfLines = 2; content.secondaryTextProperties.numberOfLines = 3
         var selected = false
         if state.section == "types" {
-            let row = state.types[indexPath.row]; content.text = row.name; content.secondaryText = "\(kindLabel(row.type)) · \(row.source == "builtin" ? "Built-in · Read-only" : "Saved")\n\(Int(row.inputCount)) inputs · \(Int(row.outputCount)) outputs"; selected = row.rowId == state.selectedType
+            // One line: the name, and its kind on the trailing side. Whether it is built in is
+            // said once, in its detail.
+            let row = state.types[indexPath.row]; selected = row.rowId == state.selectedType
+            var line = UIListContentConfiguration.valueCell(); line.text = row.name; line.secondaryText = kindLabel(row.type)
+            line.textProperties.numberOfLines = 1; line.secondaryTextProperties.numberOfLines = 1; line.prefersSideBySideTextAndSecondaryText = true
+            cell.contentConfiguration = line; cell.accessoryType = selected ? .checkmark : .disclosureIndicator
+            cell.accessibilityLabel = "\(row.name), \(kindLabel(row.type))\(row.source == "builtin" ? ", built-in" : "")"
+            cell.accessibilityTraits = selected ? [.button, .selected] : .button
+            return cell
         } else {
             let row = state.groups[indexPath.row]; content.text = row.name; content.secondaryText = "\(Int(row.elementCount)) elements · \(Int(row.connectionCount)) connections\n\(row.description)"
             content.image = images[row.previewKey] ?? UIImage(systemName: "square.grid.3x3"); content.imageProperties.maximumSize = CGSize(width: 96, height: 72)
@@ -391,11 +442,63 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
         if state.section == "types" { _ = send?(["kind": "filterTypes", "filter": state.typeFilter, "search": searchText]) }
         else { _ = send?(["kind": "searchGroups", "search": searchText]) }
     }
+    private func emptyView(_ title: String, _ detail: String?) -> UIView {
+        let heading = UILabel(); heading.text = title; heading.font = .preferredFont(forTextStyle: .headline); heading.adjustsFontForContentSizeCategory = true; heading.numberOfLines = 0; heading.textAlignment = .center
+        let body = UILabel(); body.text = detail; body.font = .preferredFont(forTextStyle: .subheadline); body.textColor = .secondaryLabel; body.adjustsFontForContentSizeCategory = true; body.numberOfLines = 0; body.textAlignment = .center; body.isHidden = detail == nil
+        let stack = UIStackView(arrangedSubviews: [heading, body]); stack.axis = .vertical; stack.spacing = 6; stack.translatesAutoresizingMaskIntoConstraints = false
+        let holder = UIView(); holder.addSubview(stack); holder.accessibilityIdentifier = "prelude.library.empty"
+        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: 24), stack.trailingAnchor.constraint(equalTo: holder.trailingAnchor, constant: -24), stack.topAnchor.constraint(equalTo: holder.topAnchor, constant: 48)])
+        return holder
+    }
+    /// One level back: out of a detail the list covers, else out of the Library.
+    func goBack() {
+        if hasDetail && listPane.isHidden { transition(state.section == "types" ? "closeType" : "closeGroup") } else { routeBack() }
+    }
+    private func installBarItems() {
+        // The list's own actions only while the list shows, as Element Types does: a detail
+        // that covers it keeps just the way back
+        let actions = state.section == "types" && !(hasDetail && listPane.isHidden) ? [newTypeItem, filterItem] : []
+        guard let host = parent else { return }
+        if barActions.elementsEqual(actions, by: ===), host.navigationItem.leftBarButtonItem === backItem { return }
+        barActions = actions
+        PreludeStripItems.install(back: backItem, actions: actions, on: host)
+    }
+    override func didMove(toParent parent: UIViewController?) {
+        super.didMove(toParent: parent)
+        guard parent != nil else { return }
+        barActions = []; installBarItems()
+    }
+    override func willMove(toParent parent: UIViewController?) {
+        super.willMove(toParent: parent)
+        guard parent == nil else { return }
+        PreludeStripItems.remove(back: backItem, actions: barActions, from: self.parent)
+    }
+    override func viewWillLayoutSubviews() { super.viewWillLayoutSubviews(); if valid { PreludeStripItems.reveal(on: parent) } }
+    // The web view keeps first responder otherwise, and the hardware Escape this screen
+    // answers would never reach it: its view is beside the web view, not above it.
+    override var canBecomeFirstResponder: Bool { true }
+    override func viewDidAppear(_ animated: Bool) { super.viewDidAppear(animated); if valid { becomeFirstResponder() } }
     override var keyCommands: [UIKeyCommand]? { [UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escape)), UIKeyCommand(input: "n", modifierFlags: .command, action: #selector(newType))] }
     @objc private func escape() {
         if !(search.text ?? "").isEmpty { search.text = ""; searchBar(search, textDidChange: "") }
-        else if hasDetail { transition(state.section == "types" ? "closeType" : "closeGroup") }
-        else { routeBack() }
+        else { goBack() }
     }
     @objc private func newType() { if state.section == "types", state.writable { transition("newType") } }
+}
+
+/// What the Library's list says when it has no rows: nothing loaded yet, nothing saved yet
+/// (with how to save one), or nothing matching what was searched for.
+enum LibraryEmptyState {
+    static func text(section: String, status: String, search: String, filter: String) -> (String, String?) {
+        if status == "loading" || status == "idle" { return ("Loading library…", nil) }
+        if status == "error" { return ("Could not load the library", "See the message above.") }
+        let searched = !search.trimmingCharacters(in: .whitespaces).isEmpty || (section == "types" && filter != "all")
+        if searched { return ("No matches", section == "types" ? "Clear the search or choose another kind." : "Clear the search to see every saved group.") }
+        if section == "groups" { return ("No saved groups yet", "Select a group in a diagram and choose Save Group to keep it here.") }
+        return ("No types yet", "Choose New Type to make one.")
+    }
+}
+
+private extension UIFont {
+    func bold() -> UIFont { fontDescriptor.withSymbolicTraits(.traitBold).map { UIFont(descriptor: $0, size: 0) } ?? self }
 }

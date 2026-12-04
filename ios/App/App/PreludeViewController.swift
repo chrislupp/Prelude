@@ -57,6 +57,7 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
     let typesPlugin = PreludeTypesPlugin()
     let editorPlugin = PreludeEditorPlugin()
     let editorFormsPlugin = PreludeEditorFormsPlugin()
+    let dialogPlugin = PreludeDialogPlugin()
 
     /// Capacitor only auto-registers plugins named in the generated
     /// capacitor.config.json, which `cap sync` fills from installed npm
@@ -73,6 +74,8 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
         bridge?.registerPluginInstance(menuPlugin)
         bridge?.registerPluginInstance(barsPlugin)
         bridge?.registerPluginInstance(PreludeThemePlugin())
+        dialogPlugin.attach(to: self)
+        bridge?.registerPluginInstance(dialogPlugin)
         homeControlsPlugin.attach(to: self)
         bridge?.registerPluginInstance(homeControlsPlugin)
         libraryPlugin.attach(to: self)

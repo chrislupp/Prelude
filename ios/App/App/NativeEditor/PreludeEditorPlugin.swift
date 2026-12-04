@@ -44,6 +44,9 @@ public final class PreludeEditorPlugin: CAPPlugin, CAPBridgedPlugin {
                     removeOverlay()
                     call.resolve(["ownerId": mutation.ownerId, "revision": mutation.revision, "surfaceId": mutation.state.surfaceId, "active": false, "insets": ["top": 0, "right": 0, "bottom": 0, "left": 0]]); return
                 }
+                // The app's appearance at the window, before the screen is built, so an editor
+                // shown first already follows Light or Dark (see PreludeAppearance)
+                PreludeAppearance.apply(mutation.state.appearance, to: content.view)
                 if activation {
                     try model.apply(mutation, activation: true)
                     removeOverlay()
@@ -63,9 +66,11 @@ public final class PreludeEditorPlugin: CAPPlugin, CAPBridgedPlugin {
                     content.addChild(screen)
                     content.view.addSubview(screen.view)
                     // Capacitor nests WKWebView; inserting at index zero would put
-                    // acknowledged controls behind its opaque hosting view.
-                    if let forms = content.editorFormsPlugin.controller?.view, forms.superview === content.view {
-                        content.view.insertSubview(screen.view, belowSubview: forms)
+                    // acknowledged controls behind its opaque hosting view. A form is a
+                    // presented sheet, above all of this; only the clear view that holds the
+                    // canvas while it is up lives here, and these controls stay under it.
+                    if let blocker = content.editorFormsPlugin.blocker, blocker.superview === content.view {
+                        content.view.insertSubview(screen.view, belowSubview: blocker)
                     }
                      screen.view.translatesAutoresizingMaskIntoConstraints = false
                     NSLayoutConstraint.activate([screen.view.leadingAnchor.constraint(equalTo: content.view.leadingAnchor), screen.view.trailingAnchor.constraint(equalTo: content.view.trailingAnchor), screen.view.topAnchor.constraint(equalTo: content.view.topAnchor), screen.view.bottomAnchor.constraint(equalTo: content.view.bottomAnchor)])
@@ -74,7 +79,6 @@ public final class PreludeEditorPlugin: CAPPlugin, CAPBridgedPlugin {
                     try model.apply(mutation, activation: false)
                     controller?.apply(mutation.state)
                 }
-                content.editorFormsPlugin.controller?.view.setNeedsLayout()
                 controller?.overrideUserInterfaceStyle = mutation.state.appearance == "dark" ? .dark : mutation.state.appearance == "light" ? .light : .unspecified
                 content.view.layoutIfNeeded()
                 let active = controller?.view.window != nil

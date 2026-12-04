@@ -57,13 +57,15 @@ const bars = vi.hoisted(() => ({
 }));
 vi.mock("../hooks/useBarStrip", () => ({ useBarStrip: () => bars.strip }));
 
-const native = vi.hoisted(() => ({ capable: false, storage: false, mount: vi.fn() }));
+const native = vi.hoisted(() => ({ capable: false, storage: false, mount: vi.fn(), dialog: false, ask: vi.fn() }));
 vi.mock("../utils/desktop", async (importOriginal) => ({
   ...await importOriginal<typeof import("../utils/desktop")>(),
   cloudProviders: () => cloud.providers,
   canMountHomeControls: () => native.capable,
   mountHomeControls: native.mount,
   hasFileStorage: () => native.storage,
+  canAskNativeDialog: () => native.dialog,
+  askNativeDialog: native.ask,
 }));
 
 vi.mock("../components/CloudShelf", () => ({
@@ -318,6 +320,36 @@ describe("Home recovery", () => {
     expect(recovery.discard).toHaveBeenCalledWith("old-session");
     expect(screen.queryByTestId("recovered-diagrams")).toBeNull();
     confirm.mockRestore();
+  });
+
+  it("asks the shell's own Discard / Cancel alert where it has one", async () => {
+    recovery.list = [snapshot("/work/Specimen.json")];
+    const confirm = vi.spyOn(window, "confirm");
+    native.dialog = true;
+    native.ask.mockResolvedValueOnce("cancel").mockResolvedValueOnce("discard");
+    try {
+      renderHome();
+      const discard = await screen.findByRole("button", { name: "Discard" });
+      await userEvent.click(discard);
+      expect(native.ask).toHaveBeenCalledWith({ kind: "discardRecovery", name: "Specimen" });
+      expect(recovery.discard).not.toHaveBeenCalled();
+      await userEvent.click(discard);
+      expect(recovery.discard).toHaveBeenCalledWith("old-session");
+      expect(confirm).not.toHaveBeenCalled();
+    } finally { native.dialog = false; native.ask.mockReset(); confirm.mockRestore(); }
+  });
+
+  it("falls back to the confirm when the shell cannot show its alert", async () => {
+    recovery.list = [snapshot(null)];
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(true);
+    native.dialog = true;
+    native.ask.mockResolvedValueOnce(null);
+    try {
+      renderHome();
+      await userEvent.click(await screen.findByRole("button", { name: "Discard" }));
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(recovery.discard).toHaveBeenCalledWith("old-session");
+    } finally { native.dialog = false; native.ask.mockReset(); confirm.mockRestore(); }
   });
 });
 

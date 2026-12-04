@@ -40,6 +40,7 @@ final class PreludeHomeShelfController: UIViewController, UICollectionViewDataSo
         grid.register(UICollectionViewListCell.self, forCellWithReuseIdentifier: "row")
         grid.register(HomeTileCell.self, forCellWithReuseIdentifier: "tile")
         grid.register(HomeEmptyCell.self, forCellWithReuseIdentifier: "empty")
+        grid.register(HomeRecoveryCell.self, forCellWithReuseIdentifier: "recovery")
         grid.register(HomeHeader.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "header")
         grid.dataSource = self; grid.delegate = self; grid.accessibilityIdentifier = "native-home-shelf"
     }
@@ -52,6 +53,16 @@ final class PreludeHomeShelfController: UIViewController, UICollectionViewDataSo
             let width = environment.container.effectiveContentSize.width
             let content = min(width - 2 * Self.margin, Self.gridMaximum)
             let trailing = width - Self.margin - content
+            if kind == .recovery {
+                // Rows in the tiles' column: the same left edge and width as a Recent row of tiles
+                let item = NSCollectionLayoutItem(layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .estimated(96)))
+                let group = NSCollectionLayoutGroup.vertical(layoutSize: NSCollectionLayoutSize(widthDimension: .absolute(content), heightDimension: .estimated(96)), subitems: [item])
+                let section = NSCollectionLayoutSection(group: group)
+                section.interGroupSpacing = 12
+                section.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: Self.margin, bottom: 24, trailing: trailing)
+                section.boundarySupplementaryItems = [header]
+                return section
+            }
             if kind == .recent && !self.state.recent.isEmpty {
                 let columns = max(1, min(3, Int((content + Self.tileGap) / (Self.tileMinimum + Self.tileGap))))
                 let tile = (content - CGFloat(columns - 1) * Self.tileGap) / CGFloat(columns)
@@ -119,13 +130,24 @@ final class PreludeHomeShelfController: UIViewController, UICollectionViewDataSo
     func collectionView(_ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String, at indexPath: IndexPath) -> UICollectionReusableView {
         let header = collectionView.dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: "header", for: indexPath) as! HomeHeader
         let section = sections[indexPath.section]
-        header.label.text = title(for: section)?.uppercased(); header.inset = section == .recent ? Self.margin : 20
+        header.label.text = title(for: section); // The tile and recovery sections' headers already follow their content insets, so
+        // they take no inset of their own: heading, rows and tiles share one left edge
+        header.inset = section == .recent || section == .recovery ? 0 : 20
         return header
     }
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
         let section = sections[indexPath.section]
         if section == .recent && state.recent.isEmpty {
             return collectionView.dequeueReusableCell(withReuseIdentifier: "empty", for: indexPath)
+        }
+        if section == .recovery {
+            let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "recovery", for: indexPath) as! HomeRecoveryCell
+            let row = state.recovery[indexPath.item]
+            cell.show(row, enabled: interactive,
+                      restore: { [weak self] in self?.perform(["kind": "restore", "id": row.id]) },
+                      discard: { [weak self] in self?.perform(["kind": "discard", "id": row.id]) })
+            cell.accessibilityIdentifier = "native-home-recovery-\(indexPath.item)"
+            return cell
         }
         if section == .recent {
             let tile = collectionView.dequeueReusableCell(withReuseIdentifier: "tile", for: indexPath) as! HomeTileCell
@@ -147,22 +169,16 @@ final class PreludeHomeShelfController: UIViewController, UICollectionViewDataSo
             cell.isUserInteractionEnabled = acceptsCommand
         case .status:
             config.text = state.error?.message ?? message ?? (state.busy ? "Opening…" : "Loading diagrams…")
-            config.secondaryText = state.error.map { [$0.detail, "Tap to dismiss"].filter { !$0.isEmpty }.joined(separator: "\n") }
+            config.secondaryText = state.error.flatMap { $0.detail.isEmpty ? nil : $0.detail }
             config.image = UIImage(systemName: state.error == nil ? "clock" : "exclamationmark.triangle")
+            // A message can be put away: a close mark says so, with no standing instruction text
+            if state.error != nil {
+                let close = UIImageView(image: UIImage(systemName: "xmark.circle.fill")); close.tintColor = .tertiaryLabel
+                cell.accessories = [.customView(configuration: .init(customView: close, placement: .trailing()))]
+                cell.accessibilityHint = "Dismisses the message"
+            }
             cell.isUserInteractionEnabled = acceptsCommand && !state.busy
-        case .recovery:
-            let row = state.recovery[indexPath.item]
-            config.text = row.name
-            let status = row.status == "missing" ? "File unavailable" : row.status == "loading" ? "Loading preview…" : row.status == "empty" ? "Preview unavailable" : ""
-            config.secondaryText = [row.detail, status].filter { !$0.isEmpty }.joined(separator: "\n")
-            config.image = row.preview.flatMap { Data(base64Encoded: $0) }.flatMap { UIImage(data: $0) } ?? UIImage(systemName: "arrow.counterclockwise")
-            config.imageProperties.maximumSize = CGSize(width: 128, height: 96); config.imageProperties.cornerRadius = 8
-            cell.accessibilityHint = "Restore unsaved changes. More actions includes Discard."
-            let button = UIButton(type: .system); button.setImage(UIImage(systemName: "ellipsis.circle"), for: .normal); button.accessibilityLabel = "Actions for \(row.name)"; button.frame.size = CGSize(width: 44, height: 44)
-            button.menu = UIMenu(children: [UIAction(title: "Restore", image: UIImage(systemName: "arrow.counterclockwise")) { [weak self] _ in self?.perform(["kind": "restore", "id": row.id]) }, UIAction(title: "Discard…", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.perform(["kind": "discard", "id": row.id]) }])
-            button.showsMenuAsPrimaryAction = true; button.isEnabled = interactive
-            cell.accessories = [.customView(configuration: UICellAccessory.CustomViewConfiguration(customView: button, placement: .trailing()))]
-            cell.isUserInteractionEnabled = interactive
+        case .recovery: break
         case .recent: break
         }
         cell.contentConfiguration = config
@@ -179,14 +195,18 @@ final class PreludeHomeShelfController: UIViewController, UICollectionViewDataSo
     }
 }
 
-/// The desktop's small-caps section heading.
+/// A section heading in the system's header style for a list, in the label color, on
+/// the same left edge as the rows and tiles beneath it.
 private final class HomeHeader: UICollectionReusableView {
     let label = UILabel()
     var inset: CGFloat = 20 { didSet { leading?.constant = inset } }
     private var leading: NSLayoutConstraint?
     override init(frame: CGRect) {
         super.init(frame: frame)
-        label.font = .monospacedSystemFont(ofSize: 11, weight: .medium); label.textColor = .secondaryLabel; label.translatesAutoresizingMaskIntoConstraints = false
+        let system: UIListContentConfiguration.TextProperties
+        if #available(iOS 18.0, *) { system = UIListContentConfiguration.header().textProperties } else { system = UIListContentConfiguration.groupedHeader().textProperties }
+        label.font = system.font; label.adjustsFontForContentSizeCategory = true; label.textColor = .label
+        label.numberOfLines = 1; label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label); let lead = label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset); leading = lead
         NSLayoutConstraint.activate([lead, label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor), label.topAnchor.constraint(equalTo: topAnchor, constant: 12), label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8)])
         accessibilityTraits = .header
@@ -229,8 +249,8 @@ private final class HomeTileCell: UICollectionViewCell {
         preview.image = image; placeholder.isHidden = image != nil
         placeholderIcon.image = UIImage(systemName: row.status == "missing" ? "exclamationmark.triangle" : row.status == "loading" ? "clock" : "doc")
         placeholderText.text = row.status == "missing" ? "FILE UNAVAILABLE" : row.status == "loading" ? "LOADING PREVIEW" : "NO PREVIEW"
-        name.text = row.name; detail.text = row.detail; detail.isHidden = row.detail.isEmpty
-        accessibilityLabel = [row.name, row.status == "missing" ? "File unavailable" : nil].compactMap { $0 }.joined(separator: ", ")
+        name.text = HomeShelfText.displayName(row.name); detail.text = row.detail; detail.isHidden = row.detail.isEmpty
+        accessibilityLabel = [HomeShelfText.displayName(row.name), row.status == "missing" ? "File unavailable" : nil].compactMap { $0 }.joined(separator: ", ")
     }
     override func traitCollectionDidChange(_ previous: UITraitCollection?) {
         super.traitCollectionDidChange(previous); contentView.layer.borderColor = UIColor.separator.resolvedColor(with: traitCollection).cgColor
@@ -277,6 +297,114 @@ private final class HomeEmptyCell: UICollectionViewCell {
         }
     }
     override func traitCollectionDidChange(_ previous: UITraitCollection?) { super.traitCollectionDidChange(previous); recolor() }
+}
+
+/// Display text for the shelf. The page sends file names and, for a recovered diagram, an
+/// ISO 8601 time stamp (a page from before that sent a locale string, which is still read);
+/// the shelf shows a name without its ".json" and the time relative to today.
+enum HomeShelfText {
+    static func displayName(_ name: String) -> String {
+        guard name.lowercased().hasSuffix(".json"), name.count > 5 else { return name }
+        return String(name.dropLast(5))
+    }
+
+    /// The moment a detail names: an ISO 8601 stamp, or a date and time written for this
+    /// locale (what `Date.toLocaleString()` produces). Nil when the text holds no date.
+    static func date(_ text: String) -> Date? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = iso.date(from: trimmed) { return date }
+        iso.formatOptions = [.withInternetDateTime]
+        if let date = iso.date(from: trimmed) { return date }
+        for format in ["M/d/yyyy, h:mm:ss a", "d/M/yyyy, HH:mm:ss", "dd/MM/yyyy, HH:mm:ss", "d.M.yyyy, HH:mm:ss", "yyyy-MM-dd HH:mm:ss"] {
+            let parser = DateFormatter(); parser.locale = Locale(identifier: "en_US_POSIX"); parser.dateFormat = format
+            if let date = parser.date(from: trimmed) { return date }
+        }
+        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue),
+              let match = detector.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)) else { return nil }
+        return match.date
+    }
+
+    /// "Today, 3:06 PM", "Yesterday, 9:12 AM" or "Dec 1, 2026, 4:00 PM", by the system's
+    /// relative date formatting. Text that holds no date is shown as it came.
+    static func relativeTime(_ detail: String, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        guard let date = date(detail) else { return detail }
+        let formatter = DateFormatter(); formatter.locale = locale; formatter.timeZone = timeZone
+        formatter.dateStyle = .medium; formatter.timeStyle = .short; formatter.doesRelativeDateFormatting = true
+        formatter.formattingContext = .standalone
+        return formatter.string(from: date)
+    }
+}
+
+/// A recovered diagram: its preview, its name and when it was saved, each on one line,
+/// with Restore and Discard visible beside them. Where the two buttons do not fit
+/// (a large text size), they fold into one menu.
+private final class HomeRecoveryCell: UICollectionViewCell {
+    private let preview = UIImageView(), name = UILabel(), time = UILabel()
+    private let restore = UIButton(type: .system), discard = UIButton(type: .system), more = UIButton(type: .system)
+    private let actions = UIStackView()
+    private var onRestore: (() -> Void)?, onDiscard: (() -> Void)?
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        contentView.backgroundColor = EditorAppearance.surface; contentView.layer.cornerRadius = 16; contentView.layer.cornerCurve = .continuous
+        contentView.layer.borderWidth = 1; contentView.layer.borderColor = UIColor.separator.cgColor; contentView.clipsToBounds = true
+        preview.contentMode = .scaleAspectFit; preview.layer.cornerRadius = 8; preview.clipsToBounds = true; preview.backgroundColor = .systemBackground
+        preview.tintColor = .tertiaryLabel; preview.isAccessibilityElement = false
+        name.font = .preferredFont(forTextStyle: .headline); name.adjustsFontForContentSizeCategory = true; name.numberOfLines = 1; name.lineBreakMode = .byTruncatingMiddle
+        time.font = .preferredFont(forTextStyle: .subheadline); time.adjustsFontForContentSizeCategory = true; time.textColor = .secondaryLabel; time.numberOfLines = 1; time.lineBreakMode = .byTruncatingTail
+        var r = UIButton.Configuration.tinted(); r.title = "Restore"; r.buttonSize = .small; r.cornerStyle = .capsule
+        restore.configuration = r; restore.accessibilityIdentifier = "native-home-recovery-restore"
+        restore.addAction(UIAction { [weak self] _ in self?.onRestore?() }, for: .touchUpInside)
+        var d = UIButton.Configuration.plain(); d.title = "Discard"; d.buttonSize = .small; d.baseForegroundColor = .systemRed
+        discard.configuration = d; discard.accessibilityIdentifier = "native-home-recovery-discard"
+        discard.addAction(UIAction { [weak self] _ in self?.onDiscard?() }, for: .touchUpInside)
+        more.setImage(UIImage(systemName: "ellipsis.circle"), for: .normal); more.showsMenuAsPrimaryAction = true; more.isHidden = true
+        actions.axis = .horizontal; actions.spacing = 8; actions.alignment = .center
+        for b in [restore, discard, more] { actions.addArrangedSubview(b); b.setContentCompressionResistancePriority(.required, for: .horizontal) }
+        actions.addArrangedSubview(UIView())
+        let text = UIStackView(arrangedSubviews: [name, time, actions]); text.axis = .vertical; text.spacing = 2; text.setCustomSpacing(8, after: time)
+        for v in [preview, text] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false; contentView.addSubview(v) }
+        NSLayoutConstraint.activate([
+            preview.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 12), preview.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
+            preview.widthAnchor.constraint(equalToConstant: 96), preview.heightAnchor.constraint(equalToConstant: 72),
+            preview.topAnchor.constraint(greaterThanOrEqualTo: contentView.topAnchor, constant: 12),
+            text.leadingAnchor.constraint(equalTo: preview.trailingAnchor, constant: 12), text.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -12),
+            text.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12), text.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -12)
+        ])
+        let floor = contentView.heightAnchor.constraint(greaterThanOrEqualToConstant: 96); floor.priority = .defaultHigh; floor.isActive = true
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    func show(_ row: HomeShelfRow, enabled: Bool, restore restoreAction: @escaping () -> Void, discard discardAction: @escaping () -> Void) {
+        onRestore = restoreAction; onDiscard = discardAction
+        let shown = HomeShelfText.displayName(row.name)
+        name.text = shown
+        let status = row.status == "missing" ? "File unavailable" : nil
+        time.text = status ?? HomeShelfText.relativeTime(row.detail)
+        preview.image = row.preview.flatMap { Data(base64Encoded: $0) }.flatMap { UIImage(data: $0) } ?? UIImage(systemName: "arrow.counterclockwise")
+        preview.contentMode = preview.image?.isSymbolImage == true ? .center : .scaleAspectFit
+        restore.accessibilityLabel = "Restore \(shown)"; discard.accessibilityLabel = "Discard \(shown)"
+        more.accessibilityLabel = "Actions for \(shown)"
+        more.menu = UIMenu(children: [UIAction(title: "Restore", image: UIImage(systemName: "arrow.counterclockwise")) { _ in restoreAction() },
+                                      UIAction(title: "Discard…", image: UIImage(systemName: "trash"), attributes: .destructive) { _ in discardAction() }])
+        for b in [restore, discard, more] { b.isEnabled = enabled }
+        isUserInteractionEnabled = enabled
+        accessibilityElements = nil
+        setNeedsLayout()
+    }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // Both buttons when they fit beside the preview; one menu when they do not
+        let room = contentView.bounds.width - 12 - 96 - 12 - 12
+        let needed = restore.intrinsicContentSize.width + 8 + discard.intrinsicContentSize.width
+        let fits = needed <= room
+        if restore.isHidden == fits || more.isHidden != fits {
+            restore.isHidden = !fits; discard.isHidden = !fits; more.isHidden = fits
+        }
+    }
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous); contentView.layer.borderColor = UIColor.separator.resolvedColor(with: traitCollection).cgColor
+    }
 }
 
 private extension UIFont {

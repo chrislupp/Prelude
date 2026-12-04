@@ -98,12 +98,7 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
     /// The way out is a bar button in the navigation bar Home's actions stand in, so the
     /// system draws it as it draws them: their glass, size and place — top left on a phone or
     /// iPad, the head of the side strip on iPhone Duo. A button drawn here could only imitate it.
-    private lazy var backItem: UIBarButtonItem = {
-        let item = UIBarButtonItem(title: "Back", image: UIImage(systemName: "chevron.backward"), primaryAction: UIAction { [weak self] _ in self?.back() })
-        item.accessibilityIdentifier = "prelude.settings.back"
-        if #available(iOS 27.1, *) { item.axisBehavior = .verticalPreferred }
-        return item
-    }()
+    private lazy var backItem = PreludeStripItems.back(label: "Back to Home", identifier: "prelude.settings.back") { [weak self] in self?.back() }
     private var sectionButtons: [String: UIButton] = [:]
     private static let sections = [("appearance", "Appearance"), ("diagram-style", "Diagram Style"), ("updates", "Updates")]
     private struct Row { let id: String; let section: String; let cell: UITableViewCell; let action: (() -> Void)? }
@@ -124,7 +119,8 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
         table.preservesSuperviewLayoutMargins = false; table.insetsLayoutMarginsFromSafeArea = false
         view.addSubview(table); view.addSubview(rail)
         for part in [railHeading, railSections, railRule] as [UIView] { rail.addSubview(part) }
-        railHeading.text = "SETTINGS"; railHeading.font = .monospacedSystemFont(ofSize: 10, weight: .medium); railHeading.textColor = .secondaryLabel; railHeading.accessibilityTraits = .header
+        // The page's name as Library and Element Types show theirs: a large title, the way back in the bar
+        railHeading.text = "Settings"; railHeading.font = UIFont(descriptor: UIFont.preferredFont(forTextStyle: .largeTitle).fontDescriptor.withSymbolicTraits(.traitBold) ?? UIFont.preferredFont(forTextStyle: .largeTitle).fontDescriptor, size: 0); railHeading.adjustsFontForContentSizeCategory = true; railHeading.textColor = .label; railHeading.accessibilityTraits = .header
         railSections.spacing = 4; railRule.backgroundColor = .separator
         for (id, title) in Self.sections {
             let b = UIButton(type: .system); b.accessibilityIdentifier = "prelude.settings.section." + id; b.contentHorizontalAlignment = .leading
@@ -139,25 +135,16 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
     override var keyCommands: [UIKeyCommand]? { [UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(back)), UIKeyCommand(input: ",", modifierFlags: .command, action: #selector(back))] }
     override func didMove(toParent parent: UIViewController?) {
         super.didMove(toParent: parent)
-        guard let parent else { return }
-        parent.navigationItem.leftBarButtonItem = backItem
-        parent.navigationItem.hidesBackButton = true
-        showBar()
+        guard parent != nil else { return }
+        PreludeStripItems.install(back: backItem, actions: [], on: parent)
     }
     override func willMove(toParent parent: UIViewController?) {
         super.willMove(toParent: parent)
-        guard parent == nil, let host = self.parent else { return }
-        if host.navigationItem.leftBarButtonItem === backItem { host.navigationItem.leftBarButtonItem = nil }
-        // Leave the bar to whichever screen has put items in it since
-        var others = !(host.navigationItem.rightBarButtonItems?.isEmpty ?? true)
-        if #available(iOS 16.0, *) { others = others || !host.navigationItem.trailingItemGroups.isEmpty }
-        if !others { host.navigationController?.setNavigationBarHidden(true, animated: false) }
+        guard parent == nil else { return }
+        PreludeStripItems.remove(back: backItem, actions: [], from: self.parent)
     }
     /// Home hides the bar as it goes, which can land after this screen has shown it
-    private func showBar() {
-        guard !invalid, let nav = parent?.navigationController, nav.isNavigationBarHidden else { return }
-        nav.setNavigationBarHidden(false, animated: false)
-    }
+    private func showBar() { guard !invalid else { return }; PreludeStripItems.reveal(on: parent) }
     override func viewWillLayoutSubviews() { super.viewWillLayoutSubviews(); showBar() }
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
@@ -173,7 +160,7 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
         if wide {
             // Beside the panel: 256 pt, a hairline on its inner edge
             rail.frame = CGRect(x: safe.minX, y: safe.minY, width: 256, height: view.bounds.maxY - safe.minY)
-            railHeading.frame = CGRect(x: 28, y: 20, width: 212, height: 16)
+            railHeading.frame = CGRect(x: 28, y: 20, width: 212, height: railHeading.sizeThatFits(CGSize(width: 212, height: 0)).height)
             let sections = railSections.systemLayoutSizeFitting(CGSize(width: 224, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
             railSections.frame = CGRect(x: 16, y: railHeading.frame.maxY + 10, width: 224, height: sections.height)
             railRule.frame = CGRect(x: rail.bounds.width - line, y: 0, width: line, height: rail.bounds.height)
@@ -184,9 +171,10 @@ final class PreludeSettingsController: UIViewController, UITableViewDataSource, 
             table.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 40, bottom: 0, trailing: 40)
         } else {
             // Above the panel, as the desktop stacks it below its md breakpoint
-            railHeading.frame = CGRect(x: 16, y: 14, width: safe.width - 32, height: 16)
+            // Below the top safe area and clear of the display's rounded corner, as Library's is
+            railHeading.frame = CGRect(x: 20, y: max(8, 24 - safe.minY), width: safe.width - 40, height: railHeading.sizeThatFits(CGSize(width: safe.width - 40, height: 0)).height)
             let sections = railSections.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-            railSections.frame = CGRect(x: 4, y: railHeading.frame.maxY + 8, width: sections.width, height: sections.height)
+            railSections.frame = CGRect(x: 12, y: railHeading.frame.maxY + 8, width: sections.width, height: sections.height)
             let height = railSections.frame.maxY + 12
             rail.frame = CGRect(x: safe.minX, y: safe.minY, width: safe.width, height: height)
             railRule.frame = CGRect(x: 0, y: height - line, width: rail.bounds.width, height: line)

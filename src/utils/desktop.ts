@@ -204,3 +204,14 @@ export const applyNativeTheme = (theme: import("../platform/preludeTheme").Nativ
 export const canMountHomeShelf = (): boolean => typeof getPlatform().mountHomeShelf === "function";
 export const mountHomeShelf: import("../platform/preludeHomeShelfContract").MountNativeHomeShelf =
   (state, callbacks) => getPlatform().mountHomeShelf?.(state, callbacks) ?? Promise.resolve(null);
+
+/**
+ * Whether the shell asks questions with its own alert (the phone). Synchronous,
+ * so a caller that cannot use it keeps `window.confirm` in the same event turn.
+ */
+export const canAskNativeDialog = (): boolean => getPlatform().nativeDialog?.available() ?? false;
+/** Null when no native alert could be shown: ask the way the page always has. */
+export const askNativeDialog = (
+  request: import("../platform/preludeDialog").NativeDialogRequest,
+): Promise<import("../platform/preludeDialog").NativeDialogChoice | null> =>
+  getPlatform().nativeDialog?.ask(request) ?? Promise.resolve(null);

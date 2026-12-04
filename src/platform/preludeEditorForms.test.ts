@@ -4,14 +4,14 @@ import { describe, expect, it, vi } from "vitest";
 import fixtures from "../../docs/plans/fixtures/native-editor-drafts.json";
 import { createEditorFormsTransport } from "./preludeEditorForms";
 import type { PreludeEditorFormsPlugin } from "./preludeEditorForms";
-import { isEditorFormsState, isEditorFormsCommand } from "./preludeEditorFormsContract";
+import { isEditorFormsState, isEditorFormsCommand, isEditorFormsPresentation } from "./preludeEditorFormsContract";
 import type { NativeEditorFormsState, EditorFormsCallbacks, EditorFormsMutation } from "./preludeEditorFormsContract";
 const state = { form: "element", appearance: "system", draft: fixtures.snapshots.element } as Extract<NativeEditorFormsState, { form: "element" }>;
 const tick = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; }
 function harness() {
   const listeners: Record<string, (v: unknown) => void> = {}, order: string[] = [];
-  const ack = (v: EditorFormsMutation) => ({ ownerId: v.ownerId, revision: v.revision, draftId: v.state.draft.draftId, active: true });
+  const ack = (v: EditorFormsMutation) => ({ ownerId: v.ownerId, revision: v.revision, draftId: v.state.draft.draftId, active: true, sheet: 0 });
   const remove = vi.fn(async () => {});
   const plugin = { addListener: vi.fn(async (name: string, fn: (v: unknown) => void) => { order.push(name); listeners[name] = fn; return { remove }; }), activate: vi.fn(async (v: EditorFormsMutation) => { order.push("activate"); return ack(v); }), update: vi.fn(async (v: EditorFormsMutation) => ack(v)), complete: vi.fn(async () => {}), deactivate: vi.fn(async () => {}) };
   const callbacks: EditorFormsCallbacks = { onPresentation: vi.fn(), onCommand: vi.fn(async () => ({ status: "applied" as const, state, error: null })) };
@@ -39,14 +39,14 @@ describe("native editor forms transport", () => {
     await session!.dispose(); expect(h.remove).toHaveBeenCalledTimes(2);
   });
   it("rejects a mismatched acknowledgement and keeps fallback for an unavailable plugin", async () => {
-    const h = harness(); h.plugin.activate.mockImplementationOnce(async v => ({ ownerId: v.ownerId, revision: 1, draftId: "another", active: true }));
+    const h = harness(); h.plugin.activate.mockImplementationOnce(async v => ({ ownerId: v.ownerId, revision: 1, draftId: "another", active: true, sheet: 0 }));
     expect(await h.mount(state, h.callbacks)).toBeNull(); expect(h.plugin.deactivate).toHaveBeenCalledTimes(1);
     h.plugin.activate.mockRejectedValueOnce({ code: "UNIMPLEMENTED" }); expect(await h.mount(state, h.callbacks)).toBeNull();
   });
   it("replaces an unresolved acquisition, ignores late completions and preserves new ownership", async () => {
     const h = harness(), gate = deferred<Awaited<ReturnType<typeof h.plugin.activate>>>(); h.plugin.activate.mockImplementationOnce(() => gate.promise);
     const old = h.mount(state, h.callbacks); await tick(); const first = h.plugin.activate.mock.calls[0][0]; const newer = h.mount(state, h.callbacks);
-    gate.resolve({ ownerId: first.ownerId, revision: 1, draftId: state.draft.draftId, active: true }); expect(await old).toBeNull(); const session = await newer;
+    gate.resolve({ ownerId: first.ownerId, revision: 1, draftId: state.draft.draftId, active: true, sheet: 0 }); expect(await old).toBeNull(); const session = await newer;
     const pending = deferred<Awaited<ReturnType<EditorFormsCallbacks["onCommand"]>>>(); h.callbacks.onCommand = () => pending.promise;
     h.listeners.command(h.request()); await tick(); await session!.dispose(); pending.resolve({ status: "applied", state, error: null }); await tick(); expect(h.plugin.complete).not.toHaveBeenCalled();
   });
@@ -55,5 +55,18 @@ describe("native editor forms transport", () => {
     await expect(session!.update({ ...state, draft: { ...state.draft, draftId: "new" } })).rejects.toThrow();
     h.plugin.update.mockRejectedValueOnce(new Error("lost")); await expect(session!.update(state)).rejects.toThrow("lost");
     expect(h.callbacks.onPresentation).toHaveBeenLastCalledWith(expect.objectContaining({ active: false })); expect(h.plugin.deactivate).toHaveBeenCalledTimes(1);
+  });
+  it("passes on where the sheet stands once it has settled, and again when it is pulled to another detent", async () => {
+    const h = harness(), session = await h.mount(state, h.callbacks);
+    const ownerId = h.plugin.activate.mock.calls[0][0].ownerId, ack = { ownerId, revision: 1, draftId: state.draft.draftId, active: true };
+    h.listeners.presentation({ ...ack, sheet: 398 });
+    expect(h.callbacks.onPresentation).toHaveBeenLastCalledWith(expect.objectContaining({ active: true, sheet: 398 }));
+    const calls = vi.mocked(h.callbacks.onPresentation).mock.calls.length;
+    h.listeners.presentation({ ...ack, sheet: 398 });
+    expect(h.callbacks.onPresentation).toHaveBeenCalledTimes(calls);
+    h.listeners.presentation({ ...ack, sheet: 620 });
+    expect(h.callbacks.onPresentation).toHaveBeenLastCalledWith(expect.objectContaining({ sheet: 620 }));
+    expect(isEditorFormsPresentation({ ...ack, sheet: -1 })).toBe(false);
+    await session!.dispose();
   });
 });

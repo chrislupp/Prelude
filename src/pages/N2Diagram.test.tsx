@@ -1590,6 +1590,29 @@ describe("home view", () => {
     }
   });
 
+  // The phone opens on the diagram's first element instead (N2Diagram.nativeEditor.test.tsx);
+  // without native controls or a device strip, the camera is the one it has always been.
+  it("opens a desktop or iPad diagram at 100%, centered on the canvas", async () => {
+    const restore = withCanvasSize();
+    try {
+      const { container } = renderOpened(makeGrouped());
+      const svg = container.querySelector("svg") as ZoomedSvg;
+      const box = ["grp", "c"].map((id) => {
+        const r = container.querySelector(`rect#${id}`)!;
+        const n = (a: string) => Number(r.getAttribute(a));
+        return { x: n("x"), y: n("y"), right: n("x") + n("width"), bottom: n("y") + n("height") };
+      });
+      const minX = Math.min(...box.map((b) => b.x)), maxX = Math.max(...box.map((b) => b.right));
+      const minY = Math.min(...box.map((b) => b.y)), maxY = Math.max(...box.map((b) => b.bottom));
+      expect(maxX - minX).toBeGreaterThan(0);
+      expect(svg.__zoom.k).toBe(1);
+      expect(svg.__zoom.x).toBeCloseTo((800 - (maxX - minX)) / 2 - minX);
+      expect(svg.__zoom.y).toBeCloseTo((600 - (maxY - minY)) / 2 - minY);
+    } finally {
+      restore();
+    }
+  });
+
   it("returns to 100% with Shift+0, as the Actual Size button does", async () => {
     const restore = withCanvasSize();
     try {

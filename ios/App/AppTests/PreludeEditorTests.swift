@@ -60,7 +60,9 @@ import WebKit
             // system strip the zoom bar stays, and there is no round view button
             let zoom = try XCTUnwrap(find(controller.view, "native-editor-zoom"))
             XCTAssertFalse(zoom.isHidden); XCTAssertTrue(try XCTUnwrap(find(controller.view, "native-editor-view-button")).isHidden)
-            XCTAssertEqual(top, 0); XCTAssertEqual(bottom, Double(controller.view.bounds.height - zoom.frame.minY + 8), accuracy: 0.5)
+            // The open Views panel above the zoom bar keeps the camera above it in turn
+            let views = try XCTUnwrap(find(controller.view, "native-editor-views"))
+            XCTAssertEqual(top, Double(controller.view.safeAreaInsets.top)); XCTAssertEqual(bottom, Double(controller.view.bounds.height - views.frame.minY + 8), accuracy: 0.5)
             // 10 pt above the home indicator
             XCTAssertEqual(zoom.frame.maxY, controller.view.bounds.height - controller.view.safeAreaInsets.bottom - 10, accuracy: 0.5)
             let palette = try XCTUnwrap(find(controller.view, "native-editor-palette")), panel = try XCTUnwrap(find(controller.view, "native-editor-views"))
@@ -214,41 +216,44 @@ import WebKit
         }
         XCTAssertNotEqual(axis, controller.view.bounds.maxX - controller.view.safeAreaInsets.right / 2, accuracy: 1)
         // Beside the strip, one round view button replaces the zoom bar. It stands on the status axis
-        // in the free corner, as far from the bottom edge as from the side, and the palette's lower
-        // group ends 12 pt above it
+        // in the free corner, on the foot line inside the safe area
         let lower = try XCTUnwrap(find(controller.view, "native-editor-secondary-palette")), zoom = try XCTUnwrap(find(controller.view, "native-editor-zoom"))
         let round = try XCTUnwrap(find(controller.view, "native-editor-view-button") as? UIButton)
         XCTAssertTrue(zoom.isHidden); XCTAssertFalse(round.isHidden)
         XCTAssertEqual(round.frame.size, CGSize(width: 52, height: 52))
         XCTAssertEqual(round.frame.midX, axis, accuracy: 0.5)
-        XCTAssertEqual(controller.view.bounds.maxY - round.frame.maxY, controller.view.bounds.maxX - round.frame.maxX, accuracy: 0.5)
-        // Problems is a panel, not a mode: its own round button, 12 pt above the view button,
-        // and the modes' group ends 12 pt above that
+        let foot = controller.view.bounds.maxY - controller.view.safeAreaInsets.bottom
+        XCTAssertEqual(round.frame.maxY, min(foot, controller.view.bounds.maxY - (controller.view.bounds.maxX - round.frame.maxX)), accuracy: 0.5)
+        XCTAssertLessThanOrEqual(round.frame.maxY, foot + 0.5)
+        // Problems is a panel, not a mode: its own round button, a fixed 8 pt above the view
+        // button; the tools follow the document commands 8 pt below them, and end above it
         let problemsRound = try XCTUnwrap(find(controller.view, "native-editor-problems-button") as? UIButton)
         XCTAssertFalse(problemsRound.isHidden); XCTAssertEqual(problemsRound.frame.size, CGSize(width: 52, height: 52))
-        XCTAssertEqual(problemsRound.frame.midX, axis, accuracy: 0.5); XCTAssertEqual(problemsRound.frame.maxY, round.frame.minY - 12, accuracy: 0.5)
-        XCTAssertEqual(lower.frame.maxY, problemsRound.frame.minY - 12, accuracy: 0.5)
+        XCTAssertEqual(problemsRound.frame.midX, axis, accuracy: 0.5); XCTAssertEqual(problemsRound.frame.maxY, round.frame.minY - 8, accuracy: 0.5)
+        let upperGroup = try XCTUnwrap(find(controller.view, "native-editor-palette"))
+        XCTAssertEqual(lower.frame.minY, upperGroup.frame.maxY + 8, accuracy: 0.5)
+        XCTAssertLessThanOrEqual(lower.frame.maxY, problemsRound.frame.minY - 8 + 1)
         XCTAssertEqual(problemsRound.accessibilityLabel, "Problems (1)"); XCTAssertEqual((find(problemsRound, "native-editor-problems-badge") as? UILabel)?.text, "1")
         // The desktop's Views glyph rather than the zoom percentage, which the panel's row and VoiceOver carry
         XCTAssertNil(round.configuration?.title); XCTAssertNotNil(round.configuration?.image)
         XCTAssertEqual(round.accessibilityLabel, "Views and zoom, 100 percent")
         // It opens the docked panel rather than a menu
         XCTAssertNil(round.menu); XCTAssertFalse(round.showsMenuAsPrimaryAction)
-        // With the zoom bar gone, nothing covers the canvas's foot
-        XCTAssertEqual(controller.insets["bottom"]!, 0)
-        // All five tools still fit in the lower group
-        for tool in ["Pan", "Edit Mode", "Edit Connections"] { XCTAssertNotNil(find(lower, "native-editor-" + tool), tool) }
+        // With the zoom bar gone, only the home indicator covers the canvas's foot
+        XCTAssertEqual(controller.insets["bottom"]!, Double(controller.view.safeAreaInsets.bottom))
+        // All four tools fit in the lower group on the Duo's outer display, with Home, Save and More above
+        for tool in ["Pan", "Edit Mode", "Edit Connections", "Edit Processes"] { XCTAssertNotNil(find(lower, "native-editor-" + tool), tool) }
+        for item in ["Home", "Save", "More"] { XCTAssertNotNil(find(upperGroup, "native-editor-" + item), item) }
         XCTAssertNil(find(lower, "native-editor-Problems (1)"))
-        // Edit Processes stays reachable: in the group where it fits, otherwise in More
-        let moreItems = (try XCTUnwrap(find(controller.view, "native-editor-More") as? UIButton).menu?.children ?? []).map(\.title)
-        XCTAssertTrue(find(lower, "native-editor-Edit Processes") != nil || moreItems.contains("Edit Processes"))
-        // With the current mode inside More, More shows it in teal
-        if moreItems.contains("Edit Processes") {
-            var processes = try self.raw(), editor = processes["editor"] as! [String: Any], strip = processes["canvas"] as! [String: Any]
-            editor["mode"] = "processes"; processes["editor"] = editor; strip["strip"] = ["side": "right", "top": 174, "bottom": 0]; processes["canvas"] = strip; processes["revision"] = 99
-            controller.apply(try EditorFormsWire.decode(EditorState.self, processes)); controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
-            XCTAssertEqual((find(controller.view, "native-editor-More") as? UIButton)?.configuration?.baseForegroundColor, EditorAppearance.accent)
-        }
+        // The current tool stands on the accent lens, its glyph in the accent's foreground
+        let pan = try XCTUnwrap(find(lower, "native-editor-Pan") as? UIButton), lens = try XCTUnwrap(find(lower, "native-editor-mode-highlight"))
+        XCTAssertFalse(lens.isHidden); XCTAssertEqual(lens.frame, pan.convert(pan.bounds, to: lens.superview))
+        XCTAssertEqual(pan.configuration?.baseForegroundColor, EditorAppearance.onAccent)
+        // In Export, the one mode More holds, More itself is the prominent item
+        var exporting = try self.raw(), editor = exporting["editor"] as! [String: Any], strip = exporting["canvas"] as! [String: Any]
+        editor["mode"] = "export"; exporting["editor"] = editor; strip["strip"] = ["side": "right", "top": 174, "bottom": 0]; exporting["canvas"] = strip; exporting["revision"] = 99
+        controller.apply(try EditorFormsWire.decode(EditorState.self, exporting)); controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
+        if #available(iOS 26.0, *) { XCTAssertEqual((find(controller.view, "native-editor-More") as? UIButton)?.configuration?.baseForegroundColor, EditorAppearance.onAccent) }
         // The Duo's strip has room for Undo but not Redo: the pair leaves together
         let palette = try XCTUnwrap(find(controller.view, "native-editor-palette"))
         XCTAssertEqual(find(palette, "native-editor-Undo") != nil, find(palette, "native-editor-Redo") != nil)
@@ -264,6 +269,112 @@ import WebKit
             defer { controller.invalidate() }
             XCTAssertTrue(try XCTUnwrap(find(controller.view, "native-editor-context")).isHidden, mode)
         }
+    }
+    func testSelectionBarIsOneRowWithTheRestInItsMenu() throws {
+        // A tap selects, so the selection bar is the only place a finger can edit or delete.
+        var raw = try raw(), editor = raw["editor"] as! [String: Any], canvas = raw["canvas"] as! [String: Any]
+        editor["mode"] = "select"; editor["canWrapGroup"] = true; editor["canWrapPartition"] = true; editor["canSaveGroup"] = true; editor["savableGroupId"] = "g"
+        editor["selection"] = [["id": "g", "name": "Aerostructural"]]; raw["editor"] = editor
+        canvas["strip"] = ["side": "right", "top": 174, "bottom": 0]; raw["canvas"] = canvas
+        let controller = PreludeEditorController(state: try EditorFormsWire.decode(EditorState.self, raw)), window = try show(controller)
+        defer { controller.invalidate(); window.isHidden = true; window.rootViewController = nil }
+        var sent: [[String: Any]] = []; controller.send = { sent.append($0); return "one" }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3)); controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
+        let bar = try XCTUnwrap(find(controller.view, "native-editor-context"))
+        // One row, inside the safe area, never under the strip
+        XCTAssertEqual(bar.frame.height, 54)
+        let safe = controller.view.bounds.inset(by: controller.view.safeAreaInsets)
+        XCTAssertLessThanOrEqual(bar.frame.maxY, safe.maxY + 0.5); XCTAssertLessThanOrEqual(bar.frame.maxX, safe.maxX + 0.5)
+        // The element's name, then Edit first and prominent, Delete in red, and the rest in the menu
+        XCTAssertEqual((find(bar, "native-editor-context-label") as? UILabel)?.text, "Aerostructural")
+        let edit = try XCTUnwrap(find(bar, "native-editor-action-Edit") as? UIButton), delete = try XCTUnwrap(find(bar, "native-editor-action-Delete") as? UIButton)
+        let shown = try XCTUnwrap(edit.superview as? UIStackView).arrangedSubviews
+        let actions = shown.compactMap { $0 as? UIButton }.filter { $0.accessibilityIdentifier != "native-editor-action-Clear" }
+        XCTAssertTrue(actions.first === edit)
+        XCTAssertEqual(edit.tintColor, EditorAppearance.accentFill)
+        XCTAssertEqual(delete.configuration?.baseForegroundColor, .systemRed)
+        let more = try XCTUnwrap(find(bar, "native-editor-action-more") as? UIButton)
+        XCTAssertTrue(actions.last === more); XCTAssertTrue(more.showsMenuAsPrimaryAction)
+        let inBar = Set(actions.compactMap(\.accessibilityIdentifier)), inMenu = Set(more.menu?.children.map(\.title) ?? [])
+        for id in ["Group", "Partition", "Save Group"] { XCTAssertTrue(inBar.contains("native-editor-action-" + id) != inMenu.contains(id), id) }
+        // Nothing is cut: every action shown keeps its whole title, and the row fits its bar
+        for action in actions { XCTAssertGreaterThanOrEqual(action.bounds.width + 1, action.intrinsicContentSize.width, action.accessibilityIdentifier ?? "") }
+        XCTAssertLessThanOrEqual(more.convert(more.bounds, to: bar).maxX, bar.bounds.width - 9)
+        delete.sendActions(for: .touchUpInside)
+        let action = try XCTUnwrap((sent.last?["action"]) as? [String: Any])
+        XCTAssertEqual(action["kind"] as? String, "element"); XCTAssertEqual(action["id"] as? String, "g"); XCTAssertEqual(action["action"] as? String, "delete")
+        capture(controller.view, "Selection bar, one element")
+        // Several: a count, not a row of names; Group first and prominent
+        editor["selection"] = [["id": "a", "name": "Aerodynamics"], ["id": "b", "name": "Structures"], ["id": "c", "name": "Performance"]]; editor["canSaveGroup"] = false; raw["editor"] = editor; raw["revision"] = 50
+        controller.complete("one", EditorResult(status: "applied", error: nil, state: try EditorFormsWire.decode(EditorState.self, raw)))
+        controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
+        let label = try XCTUnwrap(find(bar, "native-editor-context-label") as? UILabel)
+        XCTAssertEqual(label.text, "3 selected"); XCTAssertEqual(label.accessibilityLabel, "3 selected: Aerodynamics, Structures, Performance")
+        XCTAssertNil(find(bar, "native-editor-action-Edit"))
+        XCTAssertEqual((find(bar, "native-editor-action-Group") as? UIButton)?.tintColor, EditorAppearance.accentFill)
+        XCTAssertEqual(bar.frame.height, 54)
+        capture(controller.view, "Selection bar, three elements")
+    }
+    func testProcessBarIsOneRowAndStepsStayRemovable() throws {
+        var raw = try raw(), editor = raw["editor"] as! [String: Any], canvas = raw["canvas"] as! [String: Any]
+        editor["mode"] = "processes"; editor["processDraft"] = ["steps": [["id": "a", "name": "Optimizer", "occurrence": 0], ["id": "b", "name": "Solver", "occurrence": 1], ["id": "c", "name": "Aerodynamics", "occurrence": 2]], "arrowheads": true, "canCommit": true]; raw["editor"] = editor
+        canvas["strip"] = ["side": "right", "top": 174, "bottom": 0]; raw["canvas"] = canvas
+        let controller = PreludeEditorController(state: try EditorFormsWire.decode(EditorState.self, raw)), window = try show(controller)
+        defer { controller.invalidate(); window.isHidden = true; window.rootViewController = nil }
+        var sent: [[String: Any]] = []; controller.send = { sent.append($0); return "one" }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3)); controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
+        let bar = try XCTUnwrap(find(controller.view, "native-editor-context"))
+        XCTAssertEqual(bar.frame.height, 54)
+        XCTAssertEqual((find(bar, "native-editor-context-label") as? UILabel)?.text, "3 steps")
+        let add = try XCTUnwrap(find(bar, "native-editor-action-Add process") as? UIButton)
+        XCTAssertEqual(add.tintColor, EditorAppearance.accentFill)
+        XCTAssertNotNil(find(bar, "native-editor-action-Cancel"))
+        let more = try XCTUnwrap(find(bar, "native-editor-action-more") as? UIButton), entries = more.menu?.children ?? []
+        // Arrows is in the row or the menu, never both, and each step can be taken out from the menu
+        XCTAssertTrue((find(bar, "native-editor-action-Arrows") != nil) != entries.contains { $0.title == "Arrows" })
+        let remove = try XCTUnwrap(entries.compactMap { $0 as? UIMenu }.first { $0.title == "Remove Step" })
+        XCTAssertEqual(remove.children.map(\.title), ["1. Optimizer", "2. Solver", "3. Aerodynamics"])
+        capture(controller.view, "Process bar")
+    }
+    func testStripOverflowKeepsTheCurrentToolAndABadgedProblems() {
+        func run(_ height: CGFloat, mode: String = "pan", badged: Bool = false, problems: Bool = false) -> (top: [String], bottom: [String], overflow: [String]) {
+            var top = ["home", "undo", "redo", "save"], bottom = ["pan", "select", "connections", "processes"] + (problems ? ["problems"] : [])
+            let overflow = PreludeEditorController.overflow(top: &top, bottom: &bottom, height: height, mode: mode, problemsBadged: badged)
+            return (top, bottom, overflow)
+        }
+        // The Duo's outer display in portrait: 182 to 524, 342 pt, holds Home, Save, More and the four tools
+        let portrait = run(342)
+        XCTAssertEqual(portrait.top, ["home", "save"]); XCTAssertEqual(portrait.bottom, ["pan", "select", "connections", "processes"])
+        XCTAssertEqual(portrait.overflow, ["undo", "redo"])
+        XCTAssertEqual(PreludeEditorController.groupHeight(3) + PreludeEditorController.groupGap + PreludeEditorController.groupHeight(4), 342)
+        // Shorter: the document command goes before any tool, then tools from the last, never the current one
+        XCTAssertEqual(run(296).overflow, ["undo", "redo", "save"])
+        let short = run(250, mode: "processes")
+        XCTAssertTrue(short.bottom.contains("processes")); XCTAssertEqual(short.overflow, ["undo", "redo", "save", "connections"])
+        // Problems with a badge stays; without one it goes before the tools
+        XCTAssertTrue(run(296, badged: true, problems: true).bottom.contains("problems"))
+        XCTAssertEqual(run(296, problems: true).overflow, ["undo", "redo", "save", "problems"])
+    }
+    func testDeletingAGroupWithContentsAsksInASystemAlert() throws {
+        var raw = try raw(), tools = raw["tools"] as! [String: Any]
+        tools["deletion"] = ["id": "g", "name": "Aerostructural", "count": 3]; raw["tools"] = tools
+        let controller = PreludeEditorController(state: try EditorFormsWire.decode(EditorState.self, raw)), window = try show(controller)
+        defer { controller.invalidate(); window.isHidden = true; window.rootViewController = nil }
+        var sent: [[String: Any]] = []; controller.send = { sent.append($0); return "one" }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3)); controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
+        let alert = try XCTUnwrap(controller.presentedViewController as? UIAlertController)
+        XCTAssertEqual(alert.title, "Delete “Aerostructural”?"); XCTAssertEqual(alert.preferredStyle, .alert)
+        XCTAssertEqual(alert.message, "It holds 3 elements. Ungroup keeps them in the diagram; Delete All deletes them too.")
+        XCTAssertEqual(alert.preferredAction?.title, "Ungroup")
+        XCTAssertEqual(alert.actions.map(\.title), ["Ungroup", "Delete All", "Cancel"])
+        XCTAssertEqual(alert.actions.map(\.style), [.default, .destructive, .cancel])
+        // No table is drawn for it
+        XCTAssertTrue(try XCTUnwrap(find(controller.view, "native-editor-panel")).isHidden)
+        // Once the question is answered or withdrawn, the alert goes
+        tools["deletion"] = NSNull(); raw["tools"] = tools; raw["revision"] = 50
+        controller.apply(try EditorFormsWire.decode(EditorState.self, raw))
+        for _ in 0..<40 where controller.presentedViewController != nil { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+        XCTAssertNil(controller.presentedViewController)
     }
     func testSaveFeedbackDoesNotReportCancelledOrFailedWritesAsSaved() throws {
         let state = try EditorFormsWire.decode(EditorState.self, raw())
@@ -442,7 +553,9 @@ import WebKit
         try await until("Element ready for export") { !editor.state.tools.elements.isEmpty && editor.state.tools.insertion == nil && editor.acceptsCommand && editor.state.editor.enabled }
         // Insertion follows the new element with a 700 ms camera animation.
         try await Task.sleep(nanoseconds: 850_000_000)
-        _ = try await web.evaluateJavaScript("(()=>{const s=document.querySelector('svg.touch-canvas'),r=s.querySelector('.edit-click-handle').getBoundingClientRect();s.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:r.right,clientY:r.bottom}));return true})()")
+        // Corner actions are hover-revealed, so only for a pointer that can hover (a mouse or
+        // trackpad); a finger selects instead and finds them on the selection bar.
+        _ = try await web.evaluateJavaScript("(()=>{const s=document.querySelector('svg.touch-canvas'),r=s.querySelector('.edit-click-handle').getBoundingClientRect();s.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse',clientX:r.right,clientY:r.bottom}));s.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:r.right,clientY:r.bottom}));return true})()")
         try await until("Native element actions stay on the diagram") { editor.state.canvas.anchors.contains(where: { $0.kind == "delete" }) }
         let deleteAnchor = try XCTUnwrap(editor.state.canvas.anchors.first(where: { $0.kind == "delete" }))
         let deleteButton = try XCTUnwrap(find(editor.view, "native-canvas-" + deleteAnchor.id))
@@ -640,7 +753,7 @@ import WebKit
         // Three to a row at this width, each a 4:3 preview above the name
         XCTAssertEqual(tiles[0].frame.minY, tiles[2].frame.minY, accuracy: 0.5); XCTAssertGreaterThan(tiles[3].frame.minY, tiles[0].frame.maxY)
         XCTAssertGreaterThanOrEqual(tiles[0].frame.width, 220); XCTAssertEqual(tiles[0].frame.height, (tiles[0].frame.width * 0.75).rounded() + 54, accuracy: 0.5)
-        XCTAssertEqual(tiles[1].accessibilityLabel, "Diagram 1.json")
+        XCTAssertEqual(tiles[1].accessibilityLabel, "Diagram 1")
         var commands: [[String: Any]] = []; screen.send = { commands.append($0); return "one" }
         screen.collectionView(grid, didSelectItemAt: IndexPath(item: 2, section: 0))
         XCTAssertEqual((commands.first?["action"] as? [String: Any])?["id"] as? String, "r2")

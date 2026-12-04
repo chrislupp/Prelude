@@ -9,6 +9,7 @@ import { renderLibraryPNG } from "../platform/preludeLibraryPreview";
 import { uniqueGroupName } from "../utils/savedGroups";
 import { groupFileName, withGroupMeta } from "../utils/groupSnapshot";
 import { useNativeEditor } from "../hooks/useNativeEditor";
+import { useNativeFormSheet } from "../hooks/useNativeEditorForms";
 import { problemText } from "../utils/diagnostics";
 import type { EditorSurfaceCommand } from "../platform/preludeEditorContract";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -63,7 +64,7 @@ import { diagramFileLabel, saveDiagramFile, saveDiagramToCloud } from "../utils/
 import { setMenuChecked } from "../utils/appMenu";
 import { CONTAINER_TYPES, ancestorIds, walkElements, walkVisibleElements } from "../utils/elementTree";
 import { numberedElementId } from "../utils/elementNaming";
-import { fitTransform, panIntoView, unionBoxes } from "../utils/camera";
+import { anchoredTransform, fitTransform, panIntoView, panIntoViewAtZoom, unionBoxes } from "../utils/camera";
 import { clearStripInsets, placeInView, setStripInsets } from "../utils/uncovered";
 import { isProcessStep } from "../utils/processSteps";
 import type { Box, CameraTransform } from "../utils/camera";
@@ -186,9 +187,15 @@ function visibleLayoutBounds(data: N2Data): { x: number; y: number; width: numbe
 /**
  * The camera a diagram opens with: 100%, centered in the canvas. The Home
  * button returns here, so both read it from this one place.
+ *
+ * On a phone (`phone`: native controls, or the toolbar in a device strip) a
+ * centered diagram starts off the left edge, so there it opens on its first
+ * element instead: top-left in the part the controls leave, at 100% if the
+ * whole diagram fits, otherwise at a readable zoom, panned rather than shrunk.
  */
-function homeTransform(data: N2Data, width: number, height: number, insets: Insets = NO_INSETS): d3.ZoomTransform {
+function homeTransform(data: N2Data, width: number, height: number, insets: Insets = NO_INSETS, phone = false): d3.ZoomTransform {
   const b = visibleLayoutBounds(data) ?? { x: 0, y: 0, width: 0, height: 0 };
+  if (phone) return toZoomTransform(anchoredTransform(b, { width, height }, cameraInsets(insets)));
   const top = insets.top ?? 0, bottom = insets.bottom ?? 0;
   return d3.zoomIdentity.translate(insets.left + (width - insets.left - insets.right - b.width) / 2 - b.x, top + (height - top - bottom - b.height) / 2 - b.y);
 }
@@ -273,6 +280,19 @@ function problemBox(data: N2Data, target: NonNullable<ProblemTarget>): Box | nul
   const tgt = shown(target.targetId);
   if (!src || !tgt) return unionBoxes([src, tgt].filter((el): el is N2Element => el !== null).map(boxOf));
   return unionBoxes([boxOf(src), boxOf(tgt), { x: tgt.x, y: src.y, width: tgt.width, height: src.height }]);
+}
+
+/**
+ * What a form is about, as the canvas shows it: the element being edited, or the
+ * coupling cell whose connections are, where its row and column cross. A member of a
+ * collapsed container is shown by that container.
+ */
+function formSubjectBox(data: N2Data, subject: { kind: "element"; id: string } | { kind: "cell"; sourceId: string; targetId: string }): Box | null {
+  if (subject.kind === "element") return problemBox(data, { kind: "elements", ids: [subject.id] });
+  const vis = buildVisibilityMap(data.disciplines);
+  const shown = (id: string) => { const rep = vis.get(id); return rep ? data.findElement(rep) : null; };
+  const src = shown(subject.sourceId), tgt = shown(subject.targetId);
+  return src && tgt ? { x: tgt.x, y: src.y, width: tgt.width, height: src.height } : null;
 }
 
 /** Compatibility mount until App installs the root provider; an existing root always wins. */
@@ -443,6 +463,8 @@ function EditorCanvas() {
     if (began.current.connection) setConnCell(null);
   };
   const nativeCameraInsets = useRef<Insets>({ left: 0, right: 0 });
+  /** The camera the diagram was first drawn with, until native controls take over or it moves. */
+  const openingCameraRef = useRef<d3.ZoomTransform | null>(null);
   const exportBusyRef = useRef(false);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -867,6 +889,9 @@ function EditorCanvas() {
 
   /** Where the camera's home centers the diagram: clear of a strip, otherwise the whole canvas. */
   const homeInsets = (): Insets => stripInsets() ?? NO_INSETS;
+  /** The camera's home on this canvas; anchored at the top-left on a phone, centered elsewhere. */
+  const homeCamera = (data: N2Data, svg: SVGSVGElement) =>
+    homeTransform(data, svg.clientWidth, svg.clientHeight, homeInsets(), nativeEditorActive.current || !!stripRef.current);
 
   /** The canvas the toolbar and the Problems panel beside it leave uncovered, in svg pixels. */
   const panelInsets = (): Insets => {
@@ -1295,9 +1320,10 @@ function EditorCanvas() {
       setZoomLevel(existingTransform.k);
       (svg as unknown as { __zoom: d3.ZoomTransform }).__zoom = existingTransform;
     } else if (svg.clientWidth > 0 && svg.clientHeight > 0) {
-      const centerTransform = homeTransform(data, svg.clientWidth, svg.clientHeight, homeInsets());
+      const centerTransform = homeCamera(data, svg);
       n2.attr("transform", centerTransform.toString());
       (svg as unknown as { __zoom: d3.ZoomTransform }).__zoom = centerTransform;
+      openingCameraRef.current = centerTransform;
     }
 
     // A saved view or Home was applied with a collapse change: the redraw has
@@ -1307,7 +1333,7 @@ function EditorCanvas() {
       pendingCameraRef.current = null;
       const target =
         pendingCamera === "home"
-          ? homeTransform(data, svg.clientWidth, svg.clientHeight, homeInsets())
+          ? homeCamera(data, svg)
           : typeof pendingCamera === "function"
             ? pendingCamera(data)
             : pendingCamera;
@@ -2607,7 +2633,7 @@ function EditorCanvas() {
       .transition()
       .duration(700)
       .ease(appleEase)
-      .call(zoomBehavior.transform, homeTransform(dataRef.current, svg.clientWidth, svg.clientHeight, homeInsets()));
+      .call(zoomBehavior.transform, homeCamera(dataRef.current, svg));
   };
 
   const handleFitToScreen = () => {
@@ -3233,6 +3259,10 @@ function EditorCanvas() {
         if (action.action === "edit") { const request = editRequestFor(el.id); if (!request) return { status: "stale", error: null }; setEditingElement(request); }
         if (action.action === "collapse") { if (!CONTAINER_TYPES.has(el.type)) return { status: "invalid", error: null }; toggleCollapsed(el.id); }
         if (action.action === "saveGroup") return editor.dispatch(editor.intent({ kind: "saveGroup", elementId: el.id }));
+        // The selection bar's Delete names its first element and means the
+        // whole selection, as the React bar's does: one undo step, and one
+        // container with contents still asks first.
+        if (action.action === "delete" && editor.getSnapshot().mode === "select" && selectedIdsRef.current.includes(el.id)) { deleteSelection(); break; }
         if (action.action === "delete") { if (el.children.length) setPendingDelete({ id: el.id, name: el.name, count: el.children.length, x: anchor?.x ?? window.innerWidth / 2, y: anchor?.y ?? window.innerHeight / 2 }); else removeElementById(el.id); }
         break;
       }
@@ -3272,6 +3302,66 @@ function EditorCanvas() {
   });
   nativeEditorActive.current = nativeEditor.active;
   nativeCameraInsets.current = nativeEditor.insets;
+
+  // The diagram is drawn before the native controls say they are showing, so it
+  // opens with the web page's camera. Once they do, and so long as nobody has
+  // moved it, it opens again as a phone opens one, clear of what they cover.
+  useEffect(() => {
+    if (!nativeEditor.active) return;
+    const svg = svgRef.current;
+    const zoomBehavior = zoomBehaviorRef.current;
+    const opening = openingCameraRef.current;
+    openingCameraRef.current = null;
+    if (!svg || !zoomBehavior || !opening || !sameCamera(d3.zoomTransform(svg), opening)) return;
+    d3.select(svg).interrupt().call(zoomBehavior.transform, homeCamera(dataRef.current, svg));
+  }, [nativeEditor.active]);
+
+  // Natively a form is a sheet over the canvas's foot. While it is up, the element it
+  // edits, or the cell whose connections it edits, glides into the part above it at the
+  // zoom it is being looked at with, as a revealed problem does above the Problems panel.
+  // Closing it puts the camera back where it was when it opened, unless the camera or the
+  // selection has moved since. A sheet pulled up to fill the window leaves nothing to show
+  // the subject in, and the camera stays put rather than chase it.
+  const formSheet = useNativeFormSheet();
+  const formSubject = !nativeEditor.active ? null
+    : editingElementId ? { kind: "element" as const, id: editingElementId }
+    : connCell ? { kind: "cell" as const, sourceId: connCell.sourceId, targetId: connCell.targetId }
+    : null;
+  const formSubjectKey = formSubject ? JSON.stringify(formSubject) : null;
+  const selectionKey = selectedElements.map((el) => el.id).join("\n");
+  const selectionKeyRef = useRef(selectionKey);
+  selectionKeyRef.current = selectionKey;
+  const sheetCameraRef = useRef<{ subject: string; selection: string; before: d3.ZoomTransform; last: d3.ZoomTransform } | null>(null);
+  useEffect(() => {
+    const svg = svgRef.current;
+    const zb = zoomBehaviorRef.current;
+    if (!svg || !zb) return;
+    const glide = (to: d3.ZoomTransform) => { const selection = d3.select(svg); selection.interrupt(); selection.transition().duration(700).ease(appleEase).call(zb.transform, to); };
+    const held = sheetCameraRef.current;
+    if (held && held.subject !== formSubjectKey) {
+      sheetCameraRef.current = null;
+      const now = d3.zoomTransform(svg);
+      if (!formSubjectKey && held.selection === selectionKeyRef.current && sameCamera(now, held.last) && !sameCamera(now, held.before)) glide(held.before);
+    }
+    if (!formSubjectKey || !formSubject || formSheet <= 0) return;
+    const camera = d3.zoomTransform(svg);
+    const trip = sheetCameraRef.current ?? { subject: formSubjectKey, selection: selectionKeyRef.current, before: camera, last: camera };
+    sheetCameraRef.current = trip;
+    const box = formSubjectBox(dataRef.current, formSubject);
+    if (!box) return;
+    // The sheet's reach is measured from the window's foot; the canvas may stop short of it
+    const covered = formSheet - (window.innerHeight - svg.getBoundingClientRect().bottom);
+    const insets = nativeCameraInsets.current;
+    const next = panIntoViewAtZoom(box, camera, { width: svg.clientWidth, height: svg.clientHeight }, {
+      insetLeft: insets.left, insetRight: insets.right, insetTop: insets.top ?? 0, insetBottom: Math.max(0, covered), padding: 24,
+    });
+    if (!next) return;
+    const to = toZoomTransform(next);
+    trip.last = to;
+    glide(to);
+    // The subject's identity and the sheet's reach decide; the box is read when they change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formSubjectKey, formSheet]);
 
   // Natively the export panel stands over the canvas's foot. Once it has said
   // how much it covers, bring the page frame into the part it leaves, so what

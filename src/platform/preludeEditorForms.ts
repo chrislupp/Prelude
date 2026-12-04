@@ -28,7 +28,7 @@ export function createEditorFormsTransport(plugin: PreludeEditorFormsPlugin = Pr
     const initial = copy(input), ownerId = crypto.randomUUID();
     const previous = latest?.dispose();
     let closed = false, ready = false, attempted = false, unsupported = false, revision = 1;
-    let presentation: EditorFormsPresentation = { ownerId, revision, draftId: initial.draft.draftId, active: false };
+    let presentation: EditorFormsPresentation = { ownerId, revision, draftId: initial.draft.draftId, active: false, sheet: 0 };
     let buffered: EditorFormsPresentation | null = null;
     let updating = false;
 
@@ -47,7 +47,8 @@ export function createEditorFormsTransport(plugin: PreludeEditorFormsPlugin = Pr
     const owner = { dispose() { closed = true; ready = false; return disposePromise ??= enqueue(cleanup); } };
     latest = owner;
     function publish(value: EditorFormsPresentation) {
-      const changed = presentation.active !== value.active;
+      // The sheet's reach matters to the canvas as much as whether it is up
+      const changed = presentation.active !== value.active || presentation.sheet !== value.sheet;
       presentation = copy(value);
       if (ready && changed) safely(() => callbacks.onPresentation(copy(value)));
     }
@@ -69,7 +70,7 @@ export function createEditorFormsTransport(plugin: PreludeEditorFormsPlugin = Pr
           if (!ready) return;
           if (!presentation.active || value.command.form !== initial.form || value.command.intent.draftId !== initial.draft.draftId || value.command.intent.document?.documentId !== initial.draft.document?.documentId) return;
           // Bound the acquisition; never evict IDs and accidentally replay a write.
-          if (seen.size >= 100000) { safely(() => callbacks.onPresentation({ ownerId, revision, draftId: initial.draft.draftId, active: false })); void owner.dispose().catch(() => {}); return; }
+          if (seen.size >= 100000) { safely(() => callbacks.onPresentation({ ownerId, revision, draftId: initial.draft.draftId, active: false, sheet: 0 })); void owner.dispose().catch(() => {}); return; }
           seen.add(value.requestId);
           // Do not serialize awaiting a command: Back can await a decision whose
           // answer is another command. Only native mutations/results share the queue.
@@ -78,7 +79,7 @@ export function createEditorFormsTransport(plugin: PreludeEditorFormsPlugin = Pr
             if (!isEditorFormsResult(result)) result = { status: "failed", error: "Invalid EditorForms command result", state: initial };
             const detached = copy(result);
             return enqueue(async () => { if (!closed) await plugin.complete({ ownerId, requestId: value.requestId, result: detached }); });
-          }).catch(() => { if (!closed) { safely(() => callbacks.onPresentation({ ownerId, revision, draftId: initial.draft.draftId, active: false })); void owner.dispose().catch(() => {}); } });
+          }).catch(() => { if (!closed) { safely(() => callbacks.onPresentation({ ownerId, revision, draftId: initial.draft.draftId, active: false, sheet: 0 })); void owner.dispose().catch(() => {}); } });
         };
         handles.push(await plugin.addListener("command", receive));
         if (closed) { await cleanup(); return null; }
@@ -104,7 +105,7 @@ export function createEditorFormsTransport(plugin: PreludeEditorFormsPlugin = Pr
                 if (closed) throw new Error("EditorForms session disposed");
                 publish(ack(reply)); return copy(presentation);
               } catch (error) {
-                if (!closed) safely(() => callbacks.onPresentation({ ownerId, revision, draftId: initial.draft.draftId, active: false }));
+                if (!closed) safely(() => callbacks.onPresentation({ ownerId, revision, draftId: initial.draft.draftId, active: false, sheet: 0 }));
                 await cleanup(); throw error;
               } finally { updating = false; }
             });

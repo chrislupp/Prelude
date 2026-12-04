@@ -127,5 +127,5 @@ final class PreludeEditorFormsModel {
         if result.state.draft.draftRevision >= state.draft.draftRevision { self.state = result.state }
         return (id, result)
     }
-    var acknowledgement: [String: Any]? { guard let ownerId, let state else { return nil }; return ["ownerId": ownerId, "revision": revision, "draftId": state.draft.draftId, "active": true] }
+    var acknowledgement: [String: Any]? { guard let ownerId, let state else { return nil }; return ["ownerId": ownerId, "revision": revision, "draftId": state.draft.draftId, "active": true, "sheet": 0] }
 }
