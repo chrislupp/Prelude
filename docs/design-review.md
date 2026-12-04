@@ -9,7 +9,7 @@ can be picked up again later.
 Work order agreed: **(a) color system → (b) diagram canvas & controls → (c)
 rest of the app.**
 
-Progress: **(a), (b), and (c) landed** on `feature/design-review` — see the Status column. Open: the docked-inspector half of F40; F8 waits on an mdo-n2 release.
+Progress: **(a), (b), and (c) landed** on `feature/design-review` — see the Status column. Open: the docked-inspector half of F40;
 
 Decisions (2026-12-03):
 - Dark mode keeps the paper's hierarchy (quiet bands, strong process lines).
@@ -112,7 +112,7 @@ belongs in the library rather than the app.
 | F5 | P2 | `N2Diagram.tsx:1407` | Save-group and delete are 14px discs 18px apart (4px gap). | Centers 24px apart at 18px, or Save at the boundary's top-left after the name tab. | done — 26px apart |
 | F6 | P3 | `N2Diagram.tsx:1430-1438` | Bookmark glyph 5.2×7px in a 14px disc. | 8×10px, 1.5 stroke, in an 18px disc. | done |
 | F7 | P2 | `N2Diagram.tsx:1173-1182` | "+" sits on the group corner over "Coupled MDA"; insertion outline is teal dashed — identical to a partition. | Solid 1.5px accent @ 60%, 6% fill, outset 4px. Name-tab inset 12 → 24 when the + takes the top-left. | done — solid outline; label inset 24 |
-| F8 | P2 | mdo-n2 layout | Group rectangle lies on its edge children; dashes print over Newton Solver and Displacement Transfer. | Outset container 6px, or `containerPadding` in `N2DimensionStyles`. | done in mdo-n2 (`feature/container-padding`, `dimensions.containerPadding`, default 6); reaches Prelude with the next mdo-n2 release |
+| F8 | P2 | mdo-n2 layout | Group rectangle lies on its edge children; dashes print over Newton Solver and Displacement Transfer. | Outset container 6px, or `containerPadding` in `N2DimensionStyles`. | done — mdo-n2 0.2.0 (`dimensions.containerPadding`, 6 by default), adopted by Prelude |
 | F9 | P2 | `N2Diagram.tsx ~1131-1143` | Selection stroke paints over the 2px type border; 8% fill invisible on #2d3748. | Outset ring: x−3, y−3, w+6, h+6, radius +3, 2px accent, no fill. | done |
 | F10 | P2 | `N2Diagram.tsx:2076-2099` | Step badges at (x+11, y+11) cover each label's first letter. | Corner badge: cx = x + k·20, cy = y, r = 8, 10px/600. | done |
 | F11 | P3 | `N2Diagram.tsx:2064-2071` | Draft path (1.5px, 5/4 dash, 0.7) lost in 10px bands. | 2.5px, 6/4 dash, opacity 1, above the bands. | done — also drawn beneath elements |

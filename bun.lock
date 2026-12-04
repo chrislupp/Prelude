@@ -13,7 +13,7 @@
         "d3": "^7.9.0",
         "electron-updater": "^6.8.9",
         "jspdf": "^4.2.1",
-        "mdo-n2": "^0.1.0",
+        "mdo-n2": "^0.2.0",
         "react": "^19.2.7",
         "react-dom": "^19.2.7",
         "react-router": "^8.5.3",
@@ -935,7 +935,7 @@
 
     "mdn-data": ["mdn-data@2.27.1", "", {}, "sha512-9Yubnt3e8A0OKwxYSXyhLymGW4sCufcLG6VdiDdUGVkPhpqLxlvP5vl1983gQjJl3tqbrM731mjaZaP68AgosQ=="],
 
-    "mdo-n2": ["mdo-n2@0.1.0", "", { "dependencies": { "@types/d3": "^7.4.3" }, "peerDependencies": { "canvas": "^3.0.0", "d3": "^7.0.0" }, "optionalPeers": ["canvas"] }, "sha512-FgjAfnyMmIYbjvLLXD5cXMngOVu2L1BPr7Wc9GxDSVHJUJSN07rIRwPkglqaWHrvF8qC8RHSckwB97ewnqwExw=="],
+    "mdo-n2": ["mdo-n2@0.2.0", "", { "dependencies": { "@types/d3": "^7.4.3" }, "peerDependencies": { "canvas": "^3.0.0", "d3": "^7.0.0" }, "optionalPeers": ["canvas"] }, "sha512-fL5Usm2O0WU6XTwGJOf7Mllew1IeKAcLG4GW84EUHkc1TteV0GoHhJFQTLJenmuOMQDIRit1c+pm0gXcwIapKw=="],
 
     "mime": ["mime@2.6.0", "", { "bin": { "mime": "cli.js" } }, "sha512-USPkMeET31rOMiarsBNIHZKLGgvKc/LrjofAnBlOttf5ajRvqiRA8QsenbcooctK6d6Ts6aqZXBA+XbkKthiQg=="],
 

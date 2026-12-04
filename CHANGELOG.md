@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- A group's or partition's dashed boundary no longer lies on the borders of the elements at its corners, where it read as part of their outlines: it is drawn a few pixels outside its contents, from `mdo-n2` 0.2.0.
 - Prelude no longer asks for your keychain password on launch when you are not signed in to iCloud. It checked whether encryption was available before looking for a saved session, and on macOS that check alone reads the keychain, so every launch could raise the "wants to use your confidential information" dialog just to draw the home screen. The keychain is now reached only to read a saved session or store a new one.
 - The dark diagram now keeps the hierarchy of the printed one. The data bands sit just off the canvas instead of as mid-grey stripes, so the process lines lead again; a coupling point is a ring rather than a bright white disc; and each element's name takes its type's color, as it does on paper. Explicit and implicit elements, which had become almost the same pale blue, are now near-neutral and blue.
 - Text on filled accent buttons is legible in every theme. Light mode wrote near-white on bright teal (2.3:1) and several buttons used white on teal in both modes (2.6:1); filled buttons and the canvas's "+" and collapse discs now use a dedicated fill and ink held to 4.5:1, with a deeper teal under white in light mode. Destructive buttons and the Problems badge use one red that carries white in both modes.
@@ -87,6 +88,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- Updated `mdo-n2` to 0.2.0, which pads expanded groups and partitions (`dimensions.containerPadding`).
 - The Element Types and Keyboard Shortcuts pages describe the Library's This Diagram tab.
 - Added `docs/design-review.md`, the December 2026 design review: scores, findings with fixes, and a status column tracking each one.
 - Release builds read a CloudKit Web Services API token from the `CLOUDKIT_API_TOKEN` repository secret and compile it into the desktop app. Without it the app builds as before and does not offer iCloud for saving; Settings › Cloud says the build was made without it, rather than leaving the section out. The iPadOS app gains the iCloud (CloudKit) entitlement for the `iCloud.com.clupp.prelude` container.
