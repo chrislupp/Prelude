@@ -59,7 +59,7 @@ const config: Config = {
     image: "img/social-card.png",
     colorMode: {
       // One identity, executed once. The app ships a light theme for the
-      // canvas you draw on; the site is the graphite shell around it, and the
+      // canvas you draw on; the site is the ink shell around it, and the
       // wordmark artwork is drawn for that background.
       defaultMode: "dark",
       disableSwitch: true,

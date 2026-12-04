@@ -1,35 +1,32 @@
 /* SPDX-License-Identifier: Apache-2.0
    Copyright 2026 Christopher Lupp
 
-   The site wears the app's own chrome: IBM Plex, a graphite shell, and the
-   blue→teal of the nested-corner mark. Diagram colors are never redefined here
+   The site wears the app's own chrome: Mona Sans, the ink navy shell, ocean
+   blue for what can be pressed, and the blue→teal of the nested-corner mark
+   on one rule. Diagram colors are never redefined here
    — the hero renders through mdo-n2, the same library the app draws with, so
    what the page shows is what the app produces. */
 
-@import "@fontsource/dm-sans/400.css";
-@import "@fontsource/dm-sans/500.css";
-@import "@fontsource/ibm-plex-sans/400.css";
-@import "@fontsource/ibm-plex-sans/500.css";
-@import "@fontsource/ibm-plex-sans/600.css";
-@import "@fontsource/ibm-plex-sans/700.css";
-@import "@fontsource/ibm-plex-mono/400.css";
-@import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource-variable/mona-sans/wdth.css";
+@import "@fontsource-variable/geist-mono/wght.css";
 
 :root {
-  /* Graphite shell, from src/index.css in the app */
-  --p-ink: #0b0e14;
-  --p-panel: #11151d;
-  --p-panel-high: #1a2029;
-  --p-rule: #212a36;
-  --p-mute: #8b97a7;
-  --p-dim: #738090;
-  --p-text: #e8ecf0;
+  /* The ink ramp, from src/index.css in the app: surfaces tinted with the navy
+     the notation draws an explicit element in. */
+  --p-ink: #09111c;
+  --p-panel: #0e1826;
+  --p-panel-high: #152234;
+  --p-rule: #1e2e45;
+  --p-mute: #96a5ba;
+  --p-dim: #7c8da6;
+  --p-text: #e9eef5;
   --p-paper: #ffffff;
 
-  /* Interactive accent — the partition teal the diagram itself uses */
-  --p-accent: #00b2a9;
-  --p-accent-bright: #2cc8c0;
-  --p-accent-deep: #008f88;
+  /* Interactive accent — the app's ocean blue. The partition teal is a
+     diagram color and stays in the diagrams. */
+  --p-accent: #70b9ee;
+  --p-accent-bright: #81c9fd;
+  --p-accent-deep: #5d99c4;
 
   /* The mark's outer and middle corners: blue → teal. Used on one rule and
      nothing else; assets/brand/mark.svg is the source of both stops. */
@@ -37,46 +34,48 @@
   --p-mark-2: #18c8b1;
   --p-mark: linear-gradient(90deg, var(--p-mark-1), var(--p-mark-2));
 
-  /* Display face. The wordmark is set in a geometric sans, and headlines
-     follow it rather than the interface face the app uses for its own chrome;
-     IBM Plex Sans still carries every paragraph. */
-  --p-display: "DM Sans", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  /* One family in three voices, as in the app: Mona Sans a little expanded
+     for headlines, at its normal width for everything read, and a little
+     condensed for small caps labels. Geist Mono is for what is literally
+     code. */
+  --p-display: "Mona Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --p-display-stretch: 112%;
 
-  /* Utility type: the wordmark sets "N 2  D I A G R A M  E D I T O R" this
-     way, so every label on the site follows it. */
-  --p-label: 500 0.6875rem/1 "IBM Plex Mono", ui-monospace, monospace;
-  --p-label-tracking: 0.18em;
+  --p-label: 650 0.6875rem/1 "Mona Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --p-label-stretch: 88%;
+  --p-label-tracking: 0.09em;
 
-  --ifm-font-family-base: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --ifm-font-family-monospace: "IBM Plex Mono", ui-monospace, monospace;
-  --ifm-color-primary: #00b2a9;
-  --ifm-color-primary-dark: #00a099;
-  --ifm-color-primary-darker: #009790;
-  --ifm-color-primary-darkest: #007c76;
-  --ifm-color-primary-light: #00c4ba;
-  --ifm-color-primary-lighter: #00cdc2;
-  --ifm-color-primary-lightest: #14e6da;
+  --ifm-font-family-base: "Mona Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --ifm-font-family-monospace: "Geist Mono Variable", ui-monospace, monospace;
+  --ifm-color-primary: #70b9ee;
+  --ifm-color-primary-dark: #55acea;
+  --ifm-color-primary-darker: #47a5e9;
+  --ifm-color-primary-darkest: #1c8fe0;
+  --ifm-color-primary-light: #8bc6f2;
+  --ifm-color-primary-lighter: #99cdf3;
+  --ifm-color-primary-lightest: #c1e0f8;
   --ifm-code-font-size: 92%;
-  --docusaurus-highlighted-code-line-bg: rgba(0, 178, 169, 0.14);
+  --docusaurus-highlighted-code-line-bg: rgba(112, 185, 238, 0.14);
 }
 
 [data-theme="dark"] {
   --ifm-background-color: var(--p-ink);
   --ifm-background-surface-color: var(--p-panel);
-  --ifm-navbar-background-color: rgba(11, 14, 20, 0.82);
+  --ifm-navbar-background-color: var(--p-ink);
   --ifm-footer-background-color: var(--p-panel);
   --ifm-color-content: var(--p-text);
   --ifm-color-content-secondary: var(--p-mute);
   --ifm-toc-border-color: var(--p-rule);
   --ifm-hr-border-color: var(--p-rule);
   --ifm-menu-color: var(--p-mute);
-  --ifm-menu-color-background-active: rgba(0, 178, 169, 0.1);
+  --ifm-menu-color-background-active: rgba(112, 185, 238, 0.1);
   --ifm-heading-font-weight: 600;
 }
 
 html,
 body {
   background-color: var(--p-ink);
+  -webkit-font-smoothing: antialiased;
 }
 
 /* A quiet imprint, centred: the year and the licence on the page's own colour
@@ -102,7 +101,8 @@ body {
    lowercase, so the site's own name has to be too. */
 .navbar__title {
   font-family: var(--p-display);
-  font-weight: 500;
+  font-stretch: var(--p-display-stretch);
+  font-weight: 650;
   letter-spacing: -0.015em;
 }
 
@@ -115,12 +115,13 @@ body {
 h1,
 h2 {
   font-family: var(--p-display);
-  letter-spacing: -0.025em;
+  font-stretch: var(--p-display-stretch);
+  letter-spacing: -0.02em;
 }
 
+/* Opaque, like every plate in the app: a hairline, no frosted glass. */
 .navbar {
   border-bottom: 1px solid var(--p-rule);
-  backdrop-filter: blur(12px);
 }
 
 .navbar__logo {
@@ -150,6 +151,7 @@ h2 {
 
 .markdown table th {
   font: var(--p-label);
+  font-stretch: var(--p-label-stretch);
   letter-spacing: var(--p-label-tracking);
   text-transform: uppercase;
   color: var(--p-dim);

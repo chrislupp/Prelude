@@ -142,7 +142,7 @@
   inset: -0.55rem -1.2rem;
   z-index: -1;
   border-radius: 1.25rem;
-  background: rgba(11, 14, 20, 0.55);
+  background: rgba(9, 17, 28, 0.55);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   /* Feathered, so the frosted area never announces itself as a rectangle when
@@ -155,10 +155,11 @@
 .headline {
   margin-block: 0;
   font-family: var(--p-display);
+  font-stretch: var(--p-display-stretch);
   font-size: clamp(2.6rem, 6.6vw, 5rem);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.02;
-  letter-spacing: -0.042em;
+  letter-spacing: -0.03em;
 }
 
 .lede {
@@ -180,8 +181,8 @@
   justify-content: center;
   padding: 0.85rem 1.6rem;
   border-radius: 999px;
-  background: #f2f5f8;
-  color: #0b0e14;
+  background: #e9eef5;
+  color: #09111c;
   font-weight: 600;
   font-size: 0.95rem;
   text-decoration: none;
@@ -192,7 +193,7 @@
 
 .primaryAction:hover {
   background: #ffffff;
-  color: #0b0e14;
+  color: #09111c;
   text-decoration: none;
   transform: translateY(-1px);
 }
@@ -291,6 +292,7 @@
   gap: 0.7rem;
   margin: 0 0 1.1rem;
   font: var(--p-label);
+  font-stretch: var(--p-label-stretch);
   letter-spacing: var(--p-label-tracking);
   text-transform: uppercase;
   color: var(--p-dim);
@@ -307,9 +309,10 @@
 .sectionTitle {
   margin: 0;
   font-family: var(--p-display);
+  font-stretch: var(--p-display-stretch);
   font-size: clamp(1.9rem, 3.4vw, 2.75rem);
-  font-weight: 500;
-  letter-spacing: -0.032em;
+  font-weight: 600;
+  letter-spacing: -0.025em;
   line-height: 1.1;
 }
 

@@ -92,6 +92,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- The website wears the app's new look: Mona Sans and Geist Mono in place of DM Sans and IBM Plex, the ink navy surfaces, and ocean blue for links and controls, with an opaque menu bar. Its two screenshots of the app were retaken in the new interface.
 - Added `PRODUCT.md` (who Prelude is for and what must not change) and `DESIGN.md` (the visual system as built: tokens, type, and its named rules), with the direction's brief under `.impeccable/`. Replaced IBM Plex with Mona Sans and Geist Mono (`@fontsource-variable`).
 - Updated `mdo-n2` to 0.2.0, which pads expanded groups and partitions (`dimensions.containerPadding`).
 - The Element Types and Keyboard Shortcuts pages describe the Library's This Diagram tab.
