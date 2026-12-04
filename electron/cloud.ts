@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { CloudKitError, createCloudKitClient, isRecordName } from "./cloudkit";
 import type { CloudKitClient, CloudKitConfig, FetchLike, SessionStore } from "./cloudkit";
 import { isAllowedSignInURL, isCallbackURL, tokenFromCallback } from "./cloudSignInPolicy";
+import { createSessionStore } from "./sessionStore";
 import { MAX_CLOUD_DOCUMENT_BYTES, isCloudProviderId } from "./cloudTypes";
 import type { CloudAccount, CloudProviderId, CloudResult, CloudWriteRequest } from "./cloudTypes";
 import { assertTrustedSender } from "./ipcSecurity";
@@ -43,40 +44,13 @@ function cloudKitConfig(): (CloudKitConfig & { callbackURL: string }) | null {
 }
 
 /**
- * The session token, encrypted with the OS keychain and kept in the app's
- * userData directory — not in the app-data directory, which the renderer may
- * read. Where the OS offers no encryption (Linux without a keyring), the token
- * lives in memory only and sign-in lasts until quit.
+ * The session token, kept in the app's userData directory — not in the
+ * app-data directory, which the renderer may read. See `createSessionStore`
+ * for when it reaches the keychain.
  */
-function createSessionStore(): SessionStore {
-  const file = join(app.getPath("userData"), "icloud-session");
-  let cached: string | null | undefined;
-
-  return {
-    get: async () => {
-      if (cached !== undefined) return cached;
-      cached = null;
-      if (!safeStorage.isEncryptionAvailable()) return cached;
-      try {
-        cached = safeStorage.decryptString(await fs.readFile(file));
-      } catch {
-        // Missing or unreadable: signed out.
-      }
-      return cached;
-    },
-    set: async (token) => {
-      cached = token;
-      try {
-        if (token === null) await fs.rm(file, { force: true });
-        else if (safeStorage.isEncryptionAvailable()) {
-          await fs.mkdir(app.getPath("userData"), { recursive: true });
-          await fs.writeFile(file, safeStorage.encryptString(token), { mode: 0o600 });
-        }
-      } catch (error) {
-        console.warn("Could not persist the iCloud session:", error);
-      }
-    },
-  };
+function sessionStore(): SessionStore {
+  const dir = app.getPath("userData");
+  return createSessionStore(join(dir, "icloud-session"), dir, safeStorage, fs);
 }
 
 /**
@@ -187,7 +161,7 @@ export function unconfiguredCloudProviders(): CloudProviderId[] {
 export function registerCloudIpc(): void {
   const config = cloudKitConfig();
   const client: CloudKitClient | null = config
-    ? createCloudKitClient(config, createSessionStore(), net.fetch as unknown as FetchLike)
+    ? createCloudKitClient(config, sessionStore(), net.fetch as unknown as FetchLike)
     : null;
 
   /** Validates the sender and the provider, then runs `work` against the client. */

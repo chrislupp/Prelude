@@ -290,7 +290,10 @@ validation/conversion, layout, SVG rendering, and export helpers.
   renderer, and the web auth token never crosses IPC. The token is single-use —
   each response carries its replacement — so the client serializes requests.
   It is kept encrypted with `safeStorage` in `userData`, not in the app-data
-  directory, which the renderer can read.
+  directory, which the renderer can read. Touch `safeStorage` only when there is a
+  token to read or write (`electron/sessionStore.ts`): on macOS any call,
+  `isEncryptionAvailable` included, reads the login keychain, and an
+  ad-hoc–signed development binary gets a password dialog for it.
 - Sign-in runs in a separate window (`electron/cloud.ts`): sandboxed, no
   preload, an in-memory partition, navigation limited to Apple's hosts by
   `electron/cloudSignInPolicy.ts`. Apple redirects to the callback registered

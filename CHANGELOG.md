@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Prelude no longer asks for your keychain password on launch when you are not signed in to iCloud. It checked whether encryption was available before looking for a saved session, and on macOS that check alone reads the keychain, so every launch could raise the "wants to use your confidential information" dialog just to draw the home screen. The keychain is now reached only to read a saved session or store a new one.
 - The dark diagram now keeps the hierarchy of the printed one. The data bands sit just off the canvas instead of as mid-grey stripes, so the process lines lead again; a coupling point is a ring rather than a bright white disc; and each element's name takes its type's color, as it does on paper. Explicit and implicit elements, which had become almost the same pale blue, are now near-neutral and blue.
 - Text on filled accent buttons is legible in every theme. Light mode wrote near-white on bright teal (2.3:1) and several buttons used white on teal in both modes (2.6:1); filled buttons and the canvas's "+" and collapse discs now use a dedicated fill and ink held to 4.5:1, with a deeper teal under white in light mode. Destructive buttons and the Problems badge use one red that carries white in both modes.
 - A group's name label stays legible on paper. The label follows its boundary's hue but is deepened until it reads, rather than printing the pale dashed-line color at 1.75:1.
