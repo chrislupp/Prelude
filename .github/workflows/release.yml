@@ -1,5 +1,15 @@
 name: Release
 
+# Publishes a release once its PR is merged. It does not build: the installers
+# were built and verified on the PR (release-build.yml, called from
+# release-version.yml), and the merge is only possible once they were. This
+# workflow finds those artifacts first — before it commits or tags anything,
+# so a release that cannot be published leaves nothing behind — then dates the
+# changelog, tags, and attaches them to the GitHub Release.
+#
+# Dispatched by hand with an existing tag, it rebuilds that tag with
+# release-build.yml and publishes the result.
+
 on:
   pull_request:
     types: [closed]
@@ -19,6 +29,8 @@ on:
 
 permissions:
   contents: read
+  # Downloading the PR run's artifacts.
+  actions: read
 
 concurrency:
   group: release-main
@@ -38,6 +50,7 @@ jobs:
       release_version: ${{ steps.version.outputs.release_version }}
       tag: ${{ steps.version.outputs.tag }}
       prerelease: ${{ steps.version.outputs.prerelease }}
+      build_run_id: ${{ steps.builds.outputs.run_id }}
     steps:
       - name: Check out main
         uses: actions/checkout@v6
@@ -69,6 +82,7 @@ jobs:
           MANUAL_VERSION: ${{ inputs.version }}
           MANUAL_PRERELEASE: ${{ inputs.prerelease }}
           PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
         run: |
           set -euo pipefail
 
@@ -102,92 +116,62 @@ jobs:
             exit 0
           fi
 
-          IFS=',' read -r -a LABELS <<< "$PR_LABELS"
-
-          count_label() {
-            local expected="$1"
-            local count=0
-            for label in "${LABELS[@]}"; do
-              if [[ "$label" == "$expected" ]]; then
-                ((count += 1))
-              fi
-            done
-            printf '%s' "$count"
-          }
-
-          select_one() {
-            local selection=''
-            local candidate
-            for candidate in "$@"; do
-              if [[ "$(count_label "$candidate")" -gt 0 ]]; then
-                if [[ -n "$selection" ]]; then
-                  echo "::error::Choose exactly one of: $*"
-                  exit 1
-                fi
-                selection="$candidate"
-              fi
-            done
-            if [[ -z "$selection" ]]; then
-              echo "::error::Choose exactly one of: $*"
-              exit 1
-            fi
-            printf '%s' "$selection"
-          }
-
-          RELEASE_TYPE="$(select_one release prerelease)"
-          BUMP="$(select_one major minor patch)"
-          QUALIFIER=''
-          if [[ "$RELEASE_TYPE" == prerelease ]]; then
-            QUALIFIER="$(select_one alpha beta rc)"
-          else
-            for label in alpha beta rc; do
-              if [[ "$(count_label "$label")" -gt 0 ]]; then
-                echo "::error::Pre-release qualifier labels require the prerelease label"
-                exit 1
-              fi
-            done
-          fi
-
-          CURRENT_VERSION="$(node -p "require('./package.json').version")"
-          BASE_VERSION="${CURRENT_VERSION%%-*}"
-          IFS='.' read -r MAJOR MINOR PATCH <<< "$BASE_VERSION"
-          [[ "$MAJOR" =~ ^[0-9]+$ && "$MINOR" =~ ^[0-9]+$ && "$PATCH" =~ ^[0-9]+$ ]] || {
-            echo "::error::package.json must contain a semantic version"
-            exit 1
-          }
-
-          case "$BUMP" in
-            major) BASE_VERSION="$((MAJOR + 1)).0.0" ;;
-            minor) BASE_VERSION="$MAJOR.$((MINOR + 1)).0" ;;
-            patch) BASE_VERSION="$MAJOR.$MINOR.$((PATCH + 1))" ;;
-          esac
-
-          if [[ "$RELEASE_TYPE" == prerelease ]]; then
-            LAST_TAG="$(git tag --list "${BASE_VERSION}-${QUALIFIER}.*" | sort -V | tail -n 1)"
-            if [[ -n "$LAST_TAG" ]]; then
-              LAST_NUMBER="${LAST_TAG##*.}"
-              [[ "$LAST_NUMBER" =~ ^[0-9]+$ ]] || {
-                echo "::error::Unexpected prerelease tag: $LAST_TAG"
-                exit 1
-              }
-              RELEASE_VERSION="${BASE_VERSION}-${QUALIFIER}.$((LAST_NUMBER + 1))"
-            else
-              RELEASE_VERSION="${BASE_VERSION}-${QUALIFIER}.1"
-            fi
-            PRERELEASE=true
-          else
-            RELEASE_VERSION="$BASE_VERSION"
-            PRERELEASE=false
-          fi
-
-          if git rev-parse --verify --quiet "refs/tags/$RELEASE_VERSION"; then
-            echo "::error::Release tag $RELEASE_VERSION already exists"
+          # The version main carried before this merge. Not main's package.json
+          # as it is now: release-version.yml already set the release version
+          # on the PR's branch, so that file names the version being released,
+          # and bumping it again would skip one. The rules are the ones that
+          # workflow used, in scripts/release.mjs.
+          BASE_VERSION="$(node scripts/release.mjs version-at "${MERGE_SHA}^1")"
+          NEXT="$(node scripts/release.mjs next --base "$BASE_VERSION" --labels "$PR_LABELS")"
+          RELEASE_VERSION="$(sed -n 's/^version=//p' <<< "$NEXT")"
+          PRERELEASE="$(sed -n 's/^prerelease=//p' <<< "$NEXT")"
+          if [[ -z "$RELEASE_VERSION" ]]; then
+            echo "::error::The PR's labels do not name a release"
             exit 1
           fi
 
           echo "release_version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
           echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+
+      - name: Find the installers verified on the PR
+        id: builds
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          RELEASE_VERSION: ${{ steps.version.outputs.release_version }}
+        run: |
+          set -euo pipefail
+          # What ships is what was built on the PR's head, so the merge must not
+          # have brought in anything else. release-version.yml refuses a head
+          # that does not contain main, which makes these trees equal.
+          if ! git diff --quiet "$HEAD_SHA" "$MERGE_SHA"; then
+            echo "::error::The merge commit differs from the PR head that was built; nothing was tagged. Merge main into the PR's branch and release again."
+            exit 1
+          fi
+
+          # The newest successful PR run on that commit that still holds all
+          # three installers for this version.
+          RUN_IDS="$(gh api "repos/$REPOSITORY/actions/workflows/release-version.yml/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100" \
+            --jq '[.workflow_runs[] | select(.conclusion == "success")] | sort_by(.created_at) | reverse | .[].id')"
+          for RUN_ID in $RUN_IDS; do
+            NAMES=" $(gh api "repos/$REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" \
+              --jq '[.artifacts[] | select(.expired | not) | .name] | join(" ")') "
+            FOUND=true
+            for PLATFORM in macos linux windows; do
+              [[ "$NAMES" == *" Prelude-$RELEASE_VERSION-$PLATFORM "* ]] || FOUND=false
+            done
+            if [[ "$FOUND" == true ]]; then
+              echo "Publishing the installers built by run $RUN_ID"
+              echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "::error::No verified installers for $RELEASE_VERSION on $HEAD_SHA; nothing was tagged. Re-run the Release PR workflow on that commit, or rebuild by dispatching this workflow once tagged."
+          exit 1
 
       - name: Update package version and changelog
         if: github.event_name == 'pull_request'
@@ -197,31 +181,16 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          node <<'NODE'
-          const fs = require('fs');
-
-          const version = process.env.RELEASE_VERSION;
-          const date = process.env.RELEASE_DATE.slice(0, 10);
-          const repository = process.env.REPOSITORY;
-          const releaseUrl = `https://github.com/${repository}/releases/tag/${version}`;
-          const compareUrl = `https://github.com/${repository}/compare/${version}...HEAD`;
-
-          const packageJson = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-          packageJson.version = version;
-          fs.writeFileSync('package.json', `${JSON.stringify(packageJson, null, 2)}\n`);
-
-          let changelog = fs.readFileSync('CHANGELOG.md', 'utf8');
-          if (!changelog.includes('## [Unreleased]')) {
-            throw new Error('CHANGELOG.md must contain an Unreleased section');
-          }
-          changelog = changelog.replace(
-            '## [Unreleased]',
-            `## [Unreleased]\n\n## [${version}] - ${date}`,
-          );
-          changelog = changelog.replace(/^\[Unreleased\]: .*\n?/m, '');
-          changelog = `${changelog.trimEnd()}\n\n[Unreleased]: ${compareUrl}\n[${version}]: ${releaseUrl}\n`;
-          fs.writeFileSync('CHANGELOG.md', changelog);
-          NODE
+          # The installers being published were built from the PR's head with
+          # this version in it (release-version.yml only builds a head that
+          # carries it), so main must carry it too. Correcting it here would
+          # tag a version the binaries do not report.
+          CURRENT_VERSION="$(node -p "require('./package.json').version")"
+          if [[ "$CURRENT_VERSION" != "$RELEASE_VERSION" ]]; then
+            echo "::error::main carries $CURRENT_VERSION, but the labels release $RELEASE_VERSION; nothing was tagged"
+            exit 1
+          fi
+          node scripts/release.mjs stamp "$RELEASE_VERSION" "${RELEASE_DATE:0:10}" "$REPOSITORY"
 
       - name: Commit, tag, and push release
         if: github.event_name == 'pull_request'
@@ -231,272 +200,33 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          git add package.json CHANGELOG.md
+          git add package.json CHANGELOG.md ios/App/App.xcodeproj/project.pbxproj
           git commit -S -m "chore: release version $RELEASE_VERSION"
           git tag -s "$RELEASE_VERSION" -m "Release $RELEASE_VERSION"
           git remote set-url origin "https://x-access-token:${RELEASE_TOKEN}@github.com/${REPOSITORY}.git"
           git push origin main
           git push origin "$RELEASE_VERSION"
 
-  build-macos:
-    name: Build signed and notarized macOS DMG
+  rebuild:
+    name: Rebuild the tag
     needs: prepare-release
-    runs-on: macos-14
-    steps:
-      - name: Check out Prelude release
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ needs.prepare-release.outputs.tag }}
-          path: Prelude
-
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.14
-
-      - name: Install dependencies
-        working-directory: Prelude
-        run: bun install --frozen-lockfile
-
-      - name: Verify signing configuration
-        working-directory: Prelude
-        env:
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          set -euo pipefail
-          for required_secret in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
-            if [[ -z "${!required_secret}" ]]; then
-              echo "::error::$required_secret Actions secret is required for signed and notarized macOS releases"
-              exit 1
-            fi
-          done
-
-      - name: Package the signed, notarized DMG
-        working-directory: Prelude
-        env:
-          CSC_FOR_PULL_REQUEST: ${{ github.event_name == 'pull_request' && 'true' || 'false' }}
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          # Compiled into the main process. Unset, the app ships without iCloud
-          # rather than failing to build; see "Cloud storage" in CLAUDE.md.
-          MAIN_VITE_CLOUDKIT_API_TOKEN: ${{ secrets.CLOUDKIT_API_TOKEN }}
-        # Bare --mac so the configured targets (dmg + zip) both build. Naming a
-        # target here would override the config and drop the zip the macOS
-        # updater needs.
-        run: bun run package -- --mac --arm64 --publish never
-
-      - name: Verify the DMG, its architecture, signing, and notarization
-        working-directory: Prelude
-        run: |
-          set -euo pipefail
-          APP_PATH="$(find release -type d -name 'Prelude.app' -print -quit)"
-          DMG_PATH="$(find release -type f -name '*.dmg' -print -quit)"
-          test -n "$APP_PATH"
-          test -n "$DMG_PATH"
-
-          APP_EXECUTABLE="$APP_PATH/Contents/MacOS/Prelude"
-          test -x "$APP_EXECUTABLE"
-          # Exactly arm64, not merely including it: a universal build would
-          # pass an "is arm64 present" check while shipping the Intel slice
-          # this build deliberately drops, and quietly double the download.
-          ARCHITECTURES="$(lipo -archs "$APP_EXECUTABLE")"
-          if [[ "$ARCHITECTURES" != "arm64" ]]; then
-            echo "::error::$APP_EXECUTABLE reports architectures '$ARCHITECTURES'; expected arm64 only"
-            exit 1
-          fi
-
-          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
-          xcrun stapler validate "$APP_PATH"
-          spctl --assess --type execute --verbose=4 "$APP_PATH"
-          hdiutil verify "$DMG_PATH"
-
-          MOUNT_PATH="$(mktemp -d)"
-          cleanup_mount() {
-            hdiutil detach "$MOUNT_PATH" >/dev/null 2>&1 || true
-            rmdir "$MOUNT_PATH" >/dev/null 2>&1 || true
-          }
-          trap cleanup_mount EXIT
-
-          hdiutil attach -readonly -nobrowse -mountpoint "$MOUNT_PATH" "$DMG_PATH"
-          test -d "$MOUNT_PATH/Prelude.app"
-          test -L "$MOUNT_PATH/Applications"
-          codesign --verify --deep --strict --verbose=2 "$MOUNT_PATH/Prelude.app"
-          xcrun stapler validate "$MOUNT_PATH/Prelude.app"
-          spctl --assess --type execute --verbose=4 "$MOUNT_PATH/Prelude.app"
-
-          hdiutil detach "$MOUNT_PATH"
-          trap - EXIT
-          rmdir "$MOUNT_PATH"
-
-      - name: Verify the auto-update feed
-        working-directory: Prelude
-        run: |
-          set -euo pipefail
-          ZIP_PATH="$(find release -type f -name '*-mac.zip' -print -quit)"
-          test -n "$ZIP_PATH"
-          test -f release/latest-mac.yml
-          # electron-updater installs macOS updates from the zip, never the dmg.
-          # A feed that lists only the dmg fails with ERR_UPDATER_ZIP_FILE_NOT_FOUND.
-          if ! grep -q '\.zip' release/latest-mac.yml; then
-            echo "::error::latest-mac.yml does not reference a zip; macOS auto-update would fail"
-            exit 1
-          fi
-
-          UNZIP_PATH="$(mktemp -d)"
-          unzip -q "$ZIP_PATH" -d "$UNZIP_PATH"
-          codesign --verify --deep --strict --verbose=2 "$UNZIP_PATH/Prelude.app"
-          xcrun stapler validate "$UNZIP_PATH/Prelude.app"
-          rm -rf "$UNZIP_PATH"
-
-      - name: Upload macOS release artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: Prelude-${{ needs.prepare-release.outputs.tag }}-macos
-          path: |
-            Prelude/release/*.dmg
-            Prelude/release/*.zip
-            Prelude/release/*.blockmap
-            Prelude/release/latest-mac.yml
-          if-no-files-found: error
-          retention-days: 30
-
-  build-linux:
-    name: Build the Linux AppImage
-    needs: prepare-release
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out Prelude release
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ needs.prepare-release.outputs.tag }}
-          path: Prelude
-
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.14
-
-      - name: Install dependencies
-        working-directory: Prelude
-        run: bun install --frozen-lockfile
-
-      - name: Package the AppImage
-        working-directory: Prelude
-        env:
-          MAIN_VITE_CLOUDKIT_API_TOKEN: ${{ secrets.CLOUDKIT_API_TOKEN }}
-        run: bun run package -- --linux AppImage --x64 --publish never
-
-      - name: Verify the auto-update feed
-        working-directory: Prelude
-        run: |
-          set -euo pipefail
-          test -n "$(find release -type f -name '*.AppImage' -print -quit)"
-          test -f release/latest-linux.yml
-          # The AppImage is the only Linux build, and the only one that can
-          # update itself in place — a deb install is apt-managed and the app
-          # refuses to self-update there.
-          if ! grep -q '\.AppImage' release/latest-linux.yml; then
-            echo "::error::latest-linux.yml does not reference an AppImage"
-            exit 1
-          fi
-          cat release/latest-linux.yml
-
-      - name: Upload Linux release artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: Prelude-${{ needs.prepare-release.outputs.tag }}-linux
-          path: |
-            Prelude/release/*.AppImage
-            Prelude/release/*.blockmap
-            Prelude/release/latest-linux.yml
-          if-no-files-found: error
-          retention-days: 30
-
-  build-windows:
-    name: Build Windows NSIS installer
-    needs: prepare-release
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Check out Prelude release
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ needs.prepare-release.outputs.tag }}
-          path: Prelude
-
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.14
-
-      - name: Install dependencies
-        working-directory: Prelude
-        run: bun install --frozen-lockfile
-
-      # Deliberately unsigned, and deliberately given no signing credentials:
-      # `forceCodeSigning` is scoped to the mac block so this build succeeds
-      # without a Windows certificate. SmartScreen will warn on first download.
-      - name: Package NSIS installer
-        working-directory: Prelude
-        env:
-          MAIN_VITE_CLOUDKIT_API_TOKEN: ${{ secrets.CLOUDKIT_API_TOKEN }}
-        run: bun run package -- --win --x64 --publish never
-
-      - name: Verify the installer and auto-update feed
-        working-directory: Prelude
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          INSTALLERS=(release/*.exe)
-          if [[ "${#INSTALLERS[@]}" -eq 0 ]]; then
-            echo "::error::No NSIS installer was produced"
-            exit 1
-          fi
-          test -f release/win-unpacked/Prelude.exe
-          test -f release/latest.yml
-          # The updater fetches exactly the file latest.yml names. electron-builder
-          # writes that name with spaces normalized away, expecting its own
-          # publisher to rename on upload; this pipeline uploads the file as built,
-          # so the two must already agree or every Windows update 404s. `nsis.artifactName`
-          # keeps them in step, and this asserts it.
-          # tr strips a trailing CR: this is the one verification step that only
-          # ever runs on Windows, and a stray \r would fail the check on a file
-          # that is present — after the release tag has already been pushed.
-          FEED_FILE="$(sed -n 's/^path: //p' release/latest.yml | tr -d '\r')"
-          if [[ -z "$FEED_FILE" || ! -f "release/$FEED_FILE" ]]; then
-            echo "::error::latest.yml names '$FEED_FILE', which is not an artifact in release/; Windows auto-update would fail"
-            ls release
-            exit 1
-          fi
-          cat release/latest.yml
-
-      - name: Upload Windows release artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: Prelude-${{ needs.prepare-release.outputs.tag }}-windows
-          path: |
-            Prelude/release/*.exe
-            Prelude/release/*.blockmap
-            Prelude/release/latest.yml
-          if-no-files-found: error
-          retention-days: 30
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/release-build.yml
+    with:
+      ref: ${{ needs.prepare-release.outputs.tag }}
+      version: ${{ needs.prepare-release.outputs.release_version }}
+    secrets: inherit
 
   publish-release:
     name: Publish GitHub release
     needs:
       - prepare-release
-      - build-macos
-      - build-linux
-      - build-windows
+      - rebuild
+    # rebuild is skipped after a merge, which would otherwise skip this too.
+    if: >-
+      always() &&
+      needs.prepare-release.result == 'success' &&
+      (needs.rebuild.result == 'success' || needs.rebuild.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - name: Check out release
@@ -518,12 +248,37 @@ jobs:
 
       # Every platform's feed file must hang off this one release: the updater
       # resolves them from /releases/download/<tag>/<channel file>.
-      - name: Download platform artifacts
+      - name: Download the installers verified on the PR
+        if: github.event_name == 'pull_request'
         uses: actions/download-artifact@v6
         with:
           pattern: Prelude-${{ needs.prepare-release.outputs.tag }}-*
           path: release-assets
           merge-multiple: true
+          run-id: ${{ needs.prepare-release.outputs.build_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Download the rebuilt installers
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/download-artifact@v6
+        with:
+          pattern: Prelude-${{ needs.prepare-release.outputs.tag }}-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Check every platform is attached
+        run: |
+          set -euo pipefail
+          ls -l release-assets
+          for FEED in latest-mac.yml latest-linux.yml latest.yml; do
+            test -f "release-assets/$FEED" || { echo "::error::$FEED is missing"; exit 1; }
+          done
+          for PATTERN in '*.dmg' '*-mac.zip' '*.AppImage' '*.exe'; do
+            if ! compgen -G "release-assets/$PATTERN" > /dev/null; then
+              echo "::error::No $PATTERN in release-assets"
+              exit 1
+            fi
+          done
 
       - name: Create GitHub release and attach installers
         uses: softprops/action-gh-release@v2

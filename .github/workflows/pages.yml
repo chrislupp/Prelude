@@ -76,8 +76,12 @@ jobs:
   deploy:
     name: Deploy to GitHub Pages
     # A pull request builds to prove the site still compiles; only main
-    # publishes.
-    if: github.event_name != 'pull_request'
+    # publishes, and only once Pages is switched on for the repository. The
+    # repository is private and Pages is off until the site may be public, so
+    # deploying without asking would fail every release with a red check on
+    # main. Set the repository variable PAGES_ENABLED to true after enabling
+    # Pages (Settings › Pages › Source: GitHub Actions).
+    if: github.event_name != 'pull_request' && vars.PAGES_ENABLED == 'true'
     needs: build
     runs-on: ubuntu-latest
     permissions:
