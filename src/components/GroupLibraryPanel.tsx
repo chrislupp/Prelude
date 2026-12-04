@@ -164,13 +164,13 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
           disabled={!editable}
           className={`w-full rounded-md border bg-chrome-950 px-3 py-2 text-sm text-chrome-100 focus:outline-none focus:ring-1 disabled:opacity-60 ${
             duplicateName
-              ? "mb-1 border-red-500/70 focus:border-red-500 focus:ring-red-500"
-              : "mb-3 border-chrome-700 focus:border-accent-500 focus:ring-accent-500"
+              ? "mb-1 border-error-500/70 focus:border-error-500 focus:ring-error-500"
+              : "mb-3 border-chrome-500 focus:border-accent-500 focus:ring-accent-500"
           }`}
           data-testid="group-name-input"
         />
         {duplicateName && (
-          <p className="mb-3 text-xs text-red-400" data-testid="duplicate-group-name">
+          <p className="mb-3 text-xs text-error-400" data-testid="duplicate-group-name">
             Another group already goes by that name
           </p>
         )}
@@ -185,7 +185,7 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
           onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
           disabled={!editable}
           placeholder="e.g. Aero and structures, coupled"
-          className="mb-4 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 disabled:opacity-60"
+          className="mb-4 w-full rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 disabled:opacity-60"
           data-testid="group-description-input"
         />
 
@@ -202,7 +202,7 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
         </p>
 
         {error && (
-          <p className="mt-2 text-xs text-red-400" data-testid="group-library-error">
+          <p className="mt-2 text-xs text-error-400" data-testid="group-library-error">
             {error}
           </p>
         )}
@@ -212,7 +212,7 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
             onClick={handleSave}
             disabled={!canSave}
             title={editable ? "Save the changes to this group" : "Available in the desktop app"}
-            className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
             data-testid="save-group-meta-btn"
           >
             Save
@@ -233,7 +233,7 @@ export default function GroupLibraryPanel({ onDirtyChange }: GroupLibraryPanelPr
             onClick={() => setConfirmDelete(selected)}
             disabled={!editable}
             title={editable ? "Delete this group from your library" : "Available in the desktop app"}
-            className="ml-auto rounded-md px-3 py-2 text-sm text-red-400 hover:bg-red-500/15 disabled:cursor-not-allowed disabled:opacity-50"
+            className="ml-auto rounded-md px-3 py-2 text-sm text-error-400 hover:bg-error-500/15 disabled:cursor-not-allowed disabled:opacity-50"
             data-testid="delete-group-btn"
           >
             Delete

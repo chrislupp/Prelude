@@ -40,7 +40,7 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
                 key={el.id}
                 onClick={() => onRemoveSelection(el.id)}
                 title="Remove from selection"
-                className="flex shrink-0 items-center gap-1 rounded-md bg-chrome-800 px-2 py-1 text-sm text-chrome-200 hover:bg-red-500/15 hover:text-red-300"
+                className="flex shrink-0 items-center gap-1 rounded-md bg-chrome-800 px-2 py-1 text-sm text-chrome-200 hover:bg-error-500/15 hover:text-error-300"
                 data-testid={`selection-chip-${el.id}`}
               >
                 {el.name}
@@ -50,7 +50,7 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
           <button
             onClick={() => onWrap("group")}
             title={`Wrap the selection in a group (${formatActionShortcut("g")})`}
-            className="shrink-0 rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-chrome-950 hover:bg-accent-400"
+            className="shrink-0 rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
             data-testid="wrap-group-btn"
           >
             Group {formatActionShortcut("g")}

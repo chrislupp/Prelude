@@ -34,7 +34,7 @@ const HUE_TRACK =
   "linear-gradient(to right, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000)";
 
 const fieldClasses =
-  "w-full rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1.5 text-center font-mono text-xs text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500";
+  "w-full rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1.5 text-center font-mono text-xs text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500";
 
 /**
  * One numeric channel. Holds what was typed and commits as soon as it reads as
@@ -246,7 +246,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
               onChange={(e) => setHsvAndEmit({ ...hsv, h: Number(e.target.value) })}
               aria-label="Hue"
               data-testid="color-picker-hue"
-              className="hue-slider h-3.5 w-full cursor-pointer appearance-none rounded-full border border-chrome-700 focus:outline-none focus:ring-2 focus:ring-accent-500"
+              className="hue-slider h-3.5 w-full cursor-pointer appearance-none rounded-full border border-chrome-500 focus:outline-none focus:ring-2 focus:ring-accent-500"
               style={{ background: HUE_TRACK }}
             />
           </div>
@@ -323,7 +323,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose }: Co
             onClick={onClose}
             title="Keep this color and close"
             data-testid="color-picker-done"
-            className="rounded-md bg-accent-500 px-4 py-1.5 text-sm font-medium text-white hover:bg-accent-400"
+            className="rounded-md bg-accent-solid px-4 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
           >
             Done
           </button>

@@ -118,7 +118,7 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
                     value={step}
                     onChange={(e) => handleStepChange(i, e.target.value)}
                     className={`flex-1 rounded-md border bg-chrome-950 px-3 py-1.5 text-sm text-chrome-100 focus:outline-none focus:ring-1 ${
-                      container || missing ? "border-error-500/70 focus:border-error-500 focus:ring-error-500" : "border-chrome-700 focus:border-accent-500 focus:ring-accent-500"
+                      container || missing ? "border-error-500/70 focus:border-error-500 focus:ring-error-500" : "border-chrome-500 focus:border-accent-500 focus:ring-accent-500"
                     }`}
                     data-testid={`step-select-${i}`}
                   >
@@ -197,7 +197,7 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
           <button
             onClick={handleDelete}
             title="Delete this process from the diagram"
-            className="rounded-md bg-red-500/15 px-4 py-2 text-sm font-medium text-red-400 hover:bg-red-500/25"
+            className="rounded-md bg-error-500/15 px-4 py-2 text-sm font-medium text-error-400 hover:bg-error-500/25"
             data-testid="delete-process-btn"
           >
             Delete
@@ -214,7 +214,7 @@ export default function ProcessModal({ open, onClose, onUpdate, onDelete, initia
               onClick={handleSubmit}
               disabled={!canSubmit}
               title={canSubmit ? `Save the changes to this process (${formatKey("enter")})` : "Pick an element for every step first"}
-              className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               Save
             </button>

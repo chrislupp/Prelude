@@ -54,7 +54,7 @@ function CloudAccountRow({ provider }: { provider: CloudProviderId }) {
         <p className="text-xs text-chrome-400" data-testid={`cloud-account-status-${provider}`}>
           {status}
         </p>
-        {error && <p className="mt-1 text-xs text-red-400">{error}</p>}
+        {error && <p className="mt-1 text-xs text-error-400">{error}</p>}
       </div>
       {store.accountManagement === "app" && account?.status === "signedIn" && (
         <button
@@ -72,7 +72,7 @@ function CloudAccountRow({ provider }: { provider: CloudProviderId }) {
           onClick={() => void act(() => store.signIn())}
           disabled={busy}
           title={`Sign in to ${store.label}`}
-          className="rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:opacity-50"
+          className="rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:opacity-50"
           data-testid={`cloud-sign-in-${provider}`}
         >
           {busy ? "Signing In…" : "Sign In"}

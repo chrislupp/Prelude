@@ -196,7 +196,7 @@ export default function RecentFiles({ paths, onOpen, onDelete, deleteTitle, dele
                   onClick={() => onDelete(path)}
                   title={deleteTitle ? deleteTitle(name) : `Delete “${name}”`}
                   aria-label={`Delete ${name}`}
-                  className="touch-roomy absolute right-2 top-2 flex items-center justify-center rounded-md border border-chrome-700 bg-chrome-900/90 p-1.5 text-chrome-300 opacity-0 backdrop-blur transition hover:border-red-500/60 hover:text-red-400 focus-visible:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:opacity-100"
+                  className="touch-roomy absolute right-2 top-2 flex items-center justify-center rounded-md border border-chrome-700 bg-chrome-900/90 p-1.5 text-chrome-300 opacity-0 backdrop-blur transition hover:border-error-500/60 hover:text-error-400 focus-visible:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:opacity-100"
                   data-testid="recent-delete"
                 >
                   <svg

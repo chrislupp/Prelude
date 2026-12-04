@@ -214,7 +214,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           value={type}
           onChange={(e) => handleTypeChange(e.target.value)}
           disabled={isLinked}
-          className={`mb-3 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 ${isLinked ? "opacity-60" : ""}`}
+          className={`mb-3 w-full rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 ${isLinked ? "opacity-60" : ""}`}
           data-testid="element-type-select"
         >
           {(memberEditing && memberEditing.members.length > 0
@@ -240,7 +240,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
             }
           }}
           placeholder="e.g. Aerodynamics"
-          className="mb-3 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+          className="mb-3 w-full rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
           data-testid="element-name-input"
         />
 
@@ -253,11 +253,11 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
             setIdManuallyEdited(true);
           }}
           placeholder="e.g. aero"
-          className={`w-full rounded-md border bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${isDuplicateId ? "border-red-500/70 focus:border-red-500 focus:ring-red-500" : "border-chrome-700 focus:border-accent-500 focus:ring-accent-500"} ${isDuplicateId ? "mb-1" : "mb-4"}`}
+          className={`w-full rounded-md border bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${isDuplicateId ? "border-error-500/70 focus:border-error-500 focus:ring-error-500" : "border-chrome-500 focus:border-accent-500 focus:ring-accent-500"} ${isDuplicateId ? "mb-1" : "mb-4"}`}
           data-testid="element-id-input"
         />
         {isDuplicateId && (
-          <p className="mb-3 text-xs text-red-400" data-testid="duplicate-id-error">
+          <p className="mb-3 text-xs text-error-400" data-testid="duplicate-id-error">
             An element with ID "{trimmedId}" already exists
           </p>
         )}
@@ -268,7 +268,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
             <select
               value={parentId}
               onChange={(e) => setParentId(e.target.value)}
-              className="mb-3 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+              className="mb-3 w-full rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
               data-testid="element-parent-select"
             >
               <option value="">Top level</option>
@@ -314,7 +314,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                   <select
                     value={memberToAdd}
                     onChange={(e) => setMemberToAdd(e.target.value)}
-                    className="flex-1 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 focus:border-purple-500 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                    className="flex-1 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 focus:border-purple-500 focus:outline-none focus:ring-1 focus:ring-purple-500"
                     data-testid="member-add-select"
                   >
                     <option value="">Add element…</option>
@@ -404,7 +404,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                       }
                     }}
                     placeholder="Add input..."
-                    className="flex-1 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                    className="flex-1 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
                     data-testid="input-text"
                   />
                   <button
@@ -476,7 +476,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                       }
                     }}
                     placeholder="Add output..."
-                    className="flex-1 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+                    className="flex-1 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
                     data-testid="output-text"
                   />
                   <button
@@ -512,7 +512,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
                   ? "Choose an ID no other element uses"
                   : "Enter a name and an ID first"
             }
-            className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isEdit ? "Save" : "Add"}
           </button>

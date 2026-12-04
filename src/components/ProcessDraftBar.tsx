@@ -37,10 +37,10 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
                 <button
                   onClick={() => onRemoveStep(i)}
                   title="Remove step"
-                  className="group flex items-center gap-1 rounded-md bg-chrome-800 px-2 py-1 text-sm text-chrome-200 hover:bg-red-500/15 hover:text-red-300"
+                  className="group flex items-center gap-1 rounded-md bg-chrome-800 px-2 py-1 text-sm text-chrome-200 hover:bg-error-500/15 hover:text-error-300"
                   data-testid={`draft-step-${i}`}
                 >
-                  <span className="font-mono text-[10px] text-accent-400 group-hover:text-red-400">{i + 1}</span>
+                  <span className="font-mono text-[10px] text-accent-400 group-hover:text-error-400">{i + 1}</span>
                   {step.name}
                 </button>
               </span>
@@ -60,7 +60,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
             onClick={onCommit}
             disabled={steps.length < 2}
             title={steps.length < 2 ? "Add at least two steps first" : `Add this process to the diagram (${formatKey("enter")})`}
-            className="shrink-0 rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-40"
+            className="shrink-0 rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-40"
             data-testid="draft-commit-btn"
           >
             Add process {formatKey("Enter")}

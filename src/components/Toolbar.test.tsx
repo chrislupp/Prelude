@@ -85,7 +85,7 @@ describe("Toolbar problems button", () => {
       </MemoryRouter>,
     );
     expect(screen.getByTestId("problems-badge")).toHaveTextContent("4");
-    expect(screen.getByTestId("problems-badge").className).toContain("bg-error-500");
+    expect(screen.getByTestId("problems-badge").className).toContain("bg-error-solid");
   });
 
   it("shows as pressed while the panel is open", () => {

@@ -141,7 +141,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={groups.length > 0 ? "Search types and groups..." : "Search types..."}
-            className="w-full rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1.5 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+            className="w-full rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1.5 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
             data-testid="template-search"
           />
         </div>

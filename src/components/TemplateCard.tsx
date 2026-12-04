@@ -86,7 +86,7 @@ function ArrowRail({ arrow }: { arrow: CardArrow }) {
       data-testid={arrow.testId}
       className={`flex w-10 shrink-0 items-center justify-center self-stretch text-chrome-400 transition-colors ${
         pointsLeft
-          ? "border-r border-chrome-700 hover:bg-red-500/15 hover:text-red-400"
+          ? "border-r border-chrome-700 hover:bg-error-500/15 hover:text-error-400"
           : "border-l border-chrome-700 hover:bg-accent-500/15 hover:text-accent-300"
       }`}
     >

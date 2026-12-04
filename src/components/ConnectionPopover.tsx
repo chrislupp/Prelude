@@ -346,7 +346,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
             const d = `M ${from.x} ${from.y} C ${from.x + bend} ${from.y}, ${to.x - bend} ${to.y}, ${to.x} ${to.y}`;
             return (
               <g key={`${c.outputName}→${c.inputName}`} className="group">
-                <path d={d} fill="none" className="stroke-accent-400 group-hover:stroke-red-400" strokeWidth={1.5} />
+                <path d={d} fill="none" className="stroke-accent-400 group-hover:stroke-error-400" strokeWidth={1.5} />
                 <path
                   d={d}
                   fill="none"

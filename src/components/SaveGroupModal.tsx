@@ -120,13 +120,13 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
           onChange={(e) => setName(e.target.value)}
           className={`w-full rounded-md border bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${
             duplicate
-              ? "mb-1 border-red-500/70 focus:border-red-500 focus:ring-red-500"
-              : "mb-3 border-chrome-700 focus:border-accent-500 focus:ring-accent-500"
+              ? "mb-1 border-error-500/70 focus:border-error-500 focus:ring-error-500"
+              : "mb-3 border-chrome-500 focus:border-accent-500 focus:ring-accent-500"
           }`}
           data-testid="save-group-name-input"
         />
         {duplicate && (
-          <p className="mb-3 text-xs text-red-400" data-testid="duplicate-group-name-error">
+          <p className="mb-3 text-xs text-error-400" data-testid="duplicate-group-name-error">
             Your library already has a group called "{name.trim()}"
           </p>
         )}
@@ -140,7 +140,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="e.g. Aero and structures, coupled"
-          className="mb-4 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+          className="mb-4 w-full rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
           data-testid="save-group-description-input"
         />
 
@@ -149,14 +149,14 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
           {connectionCount === 1 ? "connection" : "connections"}
         </p>
         {droppedConnections > 0 && (
-          <p className="mb-1 text-xs text-amber-300/90" data-testid="dropped-connections-warning">
+          <p className="mb-1 text-xs text-warning-300/90" data-testid="dropped-connections-warning">
             {droppedConnections} {droppedConnections === 1 ? "connection" : "connections"} to elements
             outside this group {droppedConnections === 1 ? "is" : "are"} not saved — the variables stay,
             so you can rewire after placing it.
           </p>
         )}
         {error && (
-          <p className="mb-1 text-xs text-red-400" data-testid="save-group-error">
+          <p className="mb-1 text-xs text-error-400" data-testid="save-group-error">
             {error}
           </p>
         )}
@@ -174,7 +174,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
             onClick={() => void submit()}
             disabled={!canSave}
             title={`Save the group to your library (${formatKey("enter")})`}
-            className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
             data-testid="confirm-save-group-btn"
           >
             Save to Library

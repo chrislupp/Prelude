@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { describe, it, expect, beforeEach } from "vitest";
+import * as d3 from "d3";
+import { convert } from "mdo-n2";
+import type { N2Input } from "mdo-n2";
+import { DEFAULT_DIAGRAM_STYLE, legibleGroupLabel, recolorForDarkCanvas } from "./diagramStyle";
+import { contrastRatio, parseColor } from "../theme/oklch";
+
+const ratio = (a: string, b: string) => contrastRatio(parseColor(a), parseColor(b));
+
+describe("legibleGroupLabel", () => {
+  // The stock boundary is a pale hairline: 1.75:1 on the sheet, which is fine
+  // for a dashed line and not for the 12px label printed beside it.
+  it("deepens a pale boundary color until the label reads on the sheet", () => {
+    const label = legibleGroupLabel("#a9c7e8", false);
+    expect(ratio(label, "#ffffff")).toBeGreaterThanOrEqual(4.5);
+    // Same hue family — still recognizably the boundary's blue.
+    const hue = (c: string) => d3.hcl(c).h;
+    expect(Math.abs(hue(label) - hue("#a9c7e8"))).toBeLessThan(12);
+  });
+
+  it("leaves a color that already reads alone", () => {
+    expect(legibleGroupLabel("#a9c7e8", true)).toBe("#a9c7e8");
+    expect(legibleGroupLabel("#1f2933", false)).toBe("#1f2933");
+  });
+
+  it("lifts a dark boundary color on the dark canvas", () => {
+    const label = legibleGroupLabel("#1f2933", true);
+    expect(ratio(label, "#2a2e36")).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("passes through a value it cannot parse", () => {
+    expect(legibleGroupLabel("currentColor", false)).toBe("currentColor");
+  });
+});
+
+describe("recolorForDarkCanvas", () => {
+  const input: N2Input = {
+    disciplines: [
+      { id: "geom", name: "Geometry", type: "explicit", outputs: ["mesh"] },
+      { id: "aero", name: "Aerodynamics", type: "implicit", inputs: ["mesh"], outputs: ["CL"] },
+      { id: "perf", name: "Performance", type: "explicit", inputs: ["CL"] },
+    ],
+    connections: [
+      { source: "geom.mesh", sink: "aero.mesh" },
+      { source: "aero.CL", sink: "perf.CL" },
+    ],
+  };
+
+  let n2: d3.Selection<SVGGElement, unknown, null, undefined>;
+  beforeEach(() => {
+    document.body.innerHTML = "";
+    const { data } = convert(input);
+    data.isDarkMode = true;
+    n2 = d3.select(document.body).append("svg").append("g") as unknown as typeof n2;
+    data.createDiagram(0, 0, n2);
+    recolorForDarkCanvas(n2, data);
+  });
+
+  // On the sheet a coupling point is a paper-white hole ringed in ink; in the
+  // dark it is a canvas-colored hole ringed in light ink, not a white disc
+  // outshining everything around it.
+  it("draws coupling points as rings rather than white discs", () => {
+    const circles = n2.select("#coupling").selectAll<SVGCircleElement, unknown>("circle").nodes();
+    expect(circles.length).toBeGreaterThan(0);
+    for (const circle of circles) {
+      expect(circle.getAttribute("fill")).toBe(DEFAULT_DIAGRAM_STYLE.dark.coupling.fill);
+      expect(circle.getAttribute("stroke")).toBe(DEFAULT_DIAGRAM_STYLE.dark.coupling.stroke);
+    }
+  });
+
+  it("sinks the data bands just off the canvas", () => {
+    const strokes = n2
+      .select("#connections")
+      .selectAll<SVGElement, unknown>("polyline, path, line")
+      .nodes()
+      .map((el) => el.getAttribute("stroke"));
+    expect(strokes).toContain(DEFAULT_DIAGRAM_STYLE.dark.connection);
+    expect(strokes).not.toContain("#d1d3d4");
+  });
+
+  // On the sheet each label wears its type's color; flattening them all to one
+  // white left type to a 2px border.
+  it("colors each label with its type's tint", () => {
+    const fill = (name: string) =>
+      n2
+        .selectAll<SVGTextElement, unknown>("text")
+        .nodes()
+        .find((t) => t.textContent === name)?.style.fill;
+    const { typeTints } = DEFAULT_DIAGRAM_STYLE.dark;
+    expect(d3.color(fill("Geometry") ?? "")?.formatHex()).toBe(typeTints["#00274c"]);
+    expect(d3.color(fill("Aerodynamics") ?? "")?.formatHex()).toBe(typeTints["#2f65a7"]);
+  });
+});

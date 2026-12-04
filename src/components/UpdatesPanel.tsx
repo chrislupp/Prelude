@@ -81,7 +81,7 @@ export default function UpdatesPanel() {
                 onClick={() => void download()}
                 title={`Download Prelude ${state.availableVersion}`}
                 data-testid="update-panel-download-btn"
-                className="rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-400"
+                className="rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
               >
                 Download {state.availableVersion}
               </button>
@@ -91,7 +91,7 @@ export default function UpdatesPanel() {
                 onClick={() => void install()}
                 title="Restart Prelude to install the update"
                 data-testid="update-panel-restart-btn"
-                className="rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-400"
+                className="rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
               >
                 Restart Now
               </button>

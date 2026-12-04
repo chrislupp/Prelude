@@ -82,7 +82,9 @@ function RailAction({ label, hint, shortcutKey, primary, onClick, delay, icon }:
       </span>
       <span className="flex min-w-0 flex-col">
         <span className="text-sm font-semibold text-chrome-100">{label}</span>
-        <span className="text-xs leading-snug text-chrome-400">{hint}</span>
+        {/* On the accent tint the muted step drops to 4:1, so the primary row's
+            hint takes the secondary one. */}
+        <span className={`text-xs leading-snug ${primary ? "text-chrome-300" : "text-chrome-400"}`}>{hint}</span>
       </span>
     </button>
   );

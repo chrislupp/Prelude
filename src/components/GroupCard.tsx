@@ -41,7 +41,7 @@ export default function GroupCard({ group, onOpen, selected }: GroupCardProps) {
             {group.elementCount}
           </span>
         </span>
-        <span className="truncate text-xs text-chrome-400">
+        <span className={`truncate text-xs ${selected ? "text-chrome-300" : "text-chrome-400"}`}>
           {group.description || `${group.elementCount - 1} inside`}
         </span>
       </span>

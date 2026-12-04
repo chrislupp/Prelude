@@ -28,16 +28,25 @@
   --color-chrome-800: #1a2029;
   --color-chrome-700: #252d39;
   --color-chrome-600: #333d4d;
+  --color-chrome-500: #606b7b; /* field borders, 3:1 for WCAG 1.4.11 */
   --color-chrome-400: #738090;
   --color-chrome-300: #8b97a7;
   --color-chrome-200: #c2cad4;
   --color-chrome-100: #e8ecf0;
 
-  /* Accent: partition teal from the augmented-N2 palette */
-  --color-accent-600: #008f88;
-  --color-accent-500: #00b2a9;
-  --color-accent-400: #2cc8c0;
-  --color-accent-300: #7fdedb;
+  /* Accent: an ocean blue for selection, focus, and primary actions. Not the
+     paper's partition teal — that is a diagram color, and the UI borrowing it
+     made "partition", "selected", and "insert here" one color on the canvas. */
+  --color-accent-600: #5d99c4;
+  --color-accent-500: #70b9ee;
+  --color-accent-400: #81c9fd;
+  --color-accent-300: #a5dbff;
+
+  /* A filled accent surface and its ink — primary buttons and the canvas
+     discs. Held to 4.5:1 in every palette (src/theme/palette.ts). */
+  --color-accent-solid: #70b9ee;
+  --color-accent-solid-hover: #83ccff;
+  --color-accent-ink: #0b0e14;
 
   /* Severity — the Problems panel's errors and warnings. Fixed per appearance
      rather than per palette: red and amber mean the same thing under every
@@ -48,6 +57,11 @@
   --color-warning-500: #f59e0b;
   --color-warning-400: #fbbf24;
   --color-warning-300: #fcd34d;
+
+  /* A filled destructive surface under white: the same in both appearances,
+     because the dark ramp's 500 is a tint that carries white at only 3.8:1. */
+  --color-error-solid: #dc2626;
+  --color-error-solid-hover: #b91c1c;
 }
 
 /* Light theme: the chrome ramp inverts (950 stays "page background",
@@ -58,14 +72,20 @@ html.light {
   --color-chrome-800: #e6eaf0;
   --color-chrome-700: #d2d9e2;
   --color-chrome-600: #b3bdc9;
+  --color-chrome-500: #7b8797;
   --color-chrome-400: #5e6b7c;
   --color-chrome-300: #46535f;
   --color-chrome-200: #2b3542;
   --color-chrome-100: #131a22;
 
-  /* Pale accent tints don't read on white — darken the text-leaning steps */
-  --color-accent-400: #009a92;
-  --color-accent-300: #0a7d77;
+  /* Pale accent tints don't read on white — the light ramp runs darker */
+  --color-accent-600: #155586;
+  --color-accent-500: #2672af;
+  --color-accent-400: #17649f;
+  --color-accent-300: #1e537f;
+  --color-accent-solid: #2672af;
+  --color-accent-solid-hover: #0c609c;
+  --color-accent-ink: #ffffff;
 
   /* The same for severity: the dark steps are tints, on white they are text */
   --color-error-500: #dc2626;

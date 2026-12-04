@@ -95,7 +95,7 @@ export default function ExportControls({
             const v = parseFloat(e.target.value);
             if (!isNaN(v) && v > 0) onSizeChange(v, figureHeight);
           }}
-          className="w-16 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
+          className="w-16 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
           aria-label="Figure width"
         />
         <span className="text-sm text-chrome-400">&times;</span>
@@ -108,13 +108,13 @@ export default function ExportControls({
             const v = parseFloat(e.target.value);
             if (!isNaN(v) && v > 0) onSizeChange(figureWidth, v);
           }}
-          className="w-16 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
+          className="w-16 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
           aria-label="Figure height"
         />
         <select
           value={unit}
           onChange={(e) => handleUnitChange(e.target.value as "in" | "mm" | "cm")}
-          className="rounded-md border border-chrome-700 bg-chrome-950 px-1.5 py-1.5 text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
+          className="rounded-md border border-chrome-500 bg-chrome-950 px-1.5 py-1.5 text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
           aria-label="Unit"
         >
           <option value="in">in</option>
@@ -153,7 +153,7 @@ export default function ExportControls({
             const v = parseFloat(e.target.value);
             if (!isNaN(v) && v >= 1) onFontSizeChange(v);
           }}
-          className="w-16 rounded-md border border-chrome-700 bg-chrome-950 px-1.5 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
+          className="w-16 rounded-md border border-chrome-500 bg-chrome-950 px-1.5 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
           aria-label="Font size"
         />
         <span className="text-xs text-chrome-400">pt</span>
@@ -236,7 +236,7 @@ export default function ExportControls({
         <button
           onClick={onExport}
           title={`Save the figure as ${format.toUpperCase()}`}
-          className="rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-chrome-950 hover:bg-accent-400"
+          className="rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
           data-testid="export-btn"
         >
           Export

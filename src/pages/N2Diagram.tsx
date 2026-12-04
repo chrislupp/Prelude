@@ -27,6 +27,7 @@ import type { RevealDepth } from "../components/ProblemsPanel";
 import { analyzeDiagram, problemCounts, problemsFromOpenWarnings } from "../utils/diagnostics";
 import type { Problem, ProblemTarget } from "../utils/diagnostics";
 import { SEVERITY_COLORS } from "../theme/severity";
+import { canvasColor } from "../theme/palette";
 import type { SavedView, N2ElementWithTab } from "../utils/diagramFile";
 import { captureGeometry, morphDiagram, appleEase } from "../utils/diagramMorph";
 import type { DiagramGeometry } from "../utils/diagramMorph";
@@ -810,7 +811,7 @@ export default function N2Diagram() {
       .append("rect")
       .attr("width", "100%")
       .attr("height", "100%")
-      .attr("fill", tokens.chrome[950]);
+      .attr("fill", canvasColor(tokens, theme));
 
     // Group that receives pan/zoom transform
     const n2 = svgSelection.append("g").attr("id", "n2");
@@ -818,14 +819,16 @@ export default function N2Diagram() {
     // Render diagram into the group
     const data = n2Data ?? new N2Data();
     data.annotate = true;
-    data.isDarkMode = theme === "dark";
+    // Export mode shows the sheet, whatever the theme: what is on screen is what
+    // the figure will look like.
+    data.isDarkMode = theme === "dark" && toolModeRef.current !== "export";
     data.style = diagramStyleInput;
     data.createDiagram(0, 0, n2);
     // App-level diagram styling: container boundaries first, then (on the dark
     // canvas) lift the style's white-sheet colors to legible tints. Name tabs
     // are drawn after the morph below so they can ride the layout motion.
     styleContainerBoundaries(n2, data);
-    if (theme === "dark") recolorForDarkCanvas(n2, data);
+    if (data.isDarkMode) recolorForDarkCanvas(n2, data);
 
     // Morph the fresh render from the previous layout when a collapse toggle
     // or view load asked for it (theme changes and edits redraw instantly)
@@ -1041,7 +1044,7 @@ export default function N2Diagram() {
     if (!svg) return;
     const bgRect = d3.select(svg).select<SVGRectElement>(":scope > rect");
     if (!bgRect.empty()) {
-      bgRect.attr("fill", toolMode === "export" ? tokens.chrome[800] : tokens.chrome[950]);
+      bgRect.attr("fill", toolMode === "export" ? tokens.chrome[800] : canvasColor(tokens, theme));
     }
   }, [toolMode, tokens]);
 
@@ -1197,8 +1200,8 @@ export default function N2Diagram() {
     addBtnInner
       .append("circle")
       .attr("r", btnSize / 2)
-      .attr("fill", tokens.accent[500])
-      .attr("stroke", tokens.accentForeground)
+      .attr("fill", tokens.solid.fill)
+      .attr("stroke", tokens.solid.ink)
       .attr("stroke-width", 1.5);
 
     addBtnInner
@@ -1207,7 +1210,7 @@ export default function N2Diagram() {
       .attr("y1", -btnSize * 0.25)
       .attr("x2", 0)
       .attr("y2", btnSize * 0.25)
-      .attr("stroke", tokens.accentForeground)
+      .attr("stroke", tokens.solid.ink)
       .attr("stroke-width", 1.5)
       .attr("stroke-linecap", "round");
 
@@ -1217,16 +1220,16 @@ export default function N2Diagram() {
       .attr("y1", 0)
       .attr("x2", btnSize * 0.25)
       .attr("y2", 0)
-      .attr("stroke", tokens.accentForeground)
+      .attr("stroke", tokens.solid.ink)
       .attr("stroke-width", 1.5)
       .attr("stroke-linecap", "round");
 
     addBtn
       .on("mouseenter", function () {
-        d3.select(this).select("circle").attr("fill", tokens.accent[400]);
+        d3.select(this).select("circle").attr("fill", tokens.solid.hover);
       })
       .on("mouseleave", function () {
-        d3.select(this).select("circle").attr("fill", tokens.accent[500]);
+        d3.select(this).select("circle").attr("fill", tokens.solid.fill);
       });
 
     let activeGap = gaps[0];
@@ -1424,8 +1427,8 @@ export default function N2Diagram() {
         saveInner
           .append("circle")
           .attr("r", delSize / 2)
-          .attr("fill", tokens.accent[500])
-          .attr("stroke", tokens.accentForeground)
+          .attr("fill", tokens.solid.fill)
+          .attr("stroke", tokens.solid.ink)
           .attr("stroke-width", 1);
 
         // A bookmark: what the button does is put this group somewhere it can
@@ -1434,7 +1437,7 @@ export default function N2Diagram() {
           .append("path")
           .attr("d", "M -2.6 -3.4 L 2.6 -3.4 L 2.6 3.6 L 0 1.4 L -2.6 3.6 Z")
           .attr("fill", "none")
-          .attr("stroke", tokens.accentForeground)
+          .attr("stroke", tokens.solid.ink)
           .attr("stroke-width", 1.4)
           .attr("stroke-linejoin", "round");
 
@@ -1442,10 +1445,10 @@ export default function N2Diagram() {
 
         saveGroup
           .on("mouseenter", function () {
-            d3.select(this).select("circle").attr("fill", tokens.accent[400]);
+            d3.select(this).select("circle").attr("fill", tokens.solid.hover);
           })
           .on("mouseleave", function () {
-            d3.select(this).select("circle").attr("fill", tokens.accent[500]);
+            d3.select(this).select("circle").attr("fill", tokens.solid.fill);
           });
 
         // Keep a press on the button from starting a canvas pan or a selection.
@@ -1822,8 +1825,8 @@ export default function N2Diagram() {
       tglInner
         .append("circle")
         .attr("r", btnSize / 2)
-        .attr("fill", tokens.accent[500])
-        .attr("stroke", tokens.accentForeground)
+        .attr("fill", tokens.solid.fill)
+        .attr("stroke", tokens.solid.ink)
         .attr("stroke-width", 1);
 
       // Chevron points left when expanded (will fold in), right when collapsed
@@ -1831,17 +1834,17 @@ export default function N2Diagram() {
         .append("path")
         .attr("d", collapsed ? "M -1.5 -3 L 1.5 0 L -1.5 3" : "M 1.5 -3 L -1.5 0 L 1.5 3")
         .attr("fill", "none")
-        .attr("stroke", tokens.accentForeground)
+        .attr("stroke", tokens.solid.ink)
         .attr("stroke-width", 1.5)
         .attr("stroke-linecap", "round")
         .attr("stroke-linejoin", "round");
 
       tglGroup
         .on("mouseenter", function () {
-          d3.select(this).select("circle").attr("fill", tokens.accent[400]);
+          d3.select(this).select("circle").attr("fill", tokens.solid.hover);
         })
         .on("mouseleave", function () {
-          d3.select(this).select("circle").attr("fill", tokens.accent[500]);
+          d3.select(this).select("circle").attr("fill", tokens.solid.fill);
         });
 
       const reveal = makeHoverReveal(tglGroup, tglInner, btnSize);
@@ -2084,8 +2087,8 @@ export default function N2Diagram() {
         .attr("cx", cx)
         .attr("cy", cy)
         .attr("r", 9)
-        .attr("fill", tokens.accent[500])
-        .attr("stroke", tokens.accentForeground)
+        .attr("fill", tokens.solid.fill)
+        .attr("stroke", tokens.solid.ink)
         .attr("stroke-width", 1.5);
       overlay
         .append("text")
@@ -2093,7 +2096,7 @@ export default function N2Diagram() {
         .attr("y", cy)
         .attr("text-anchor", "middle")
         .attr("dominant-baseline", "central")
-        .attr("fill", tokens.accentForeground)
+        .attr("fill", tokens.solid.ink)
         .attr("font-size", 10)
         .attr("font-weight", 600)
         .text(i + 1);
@@ -2159,7 +2162,7 @@ export default function N2Diagram() {
   // boundaries and no name tabs. Any internal redraw (export exit, font
   // relayout) must re-apply the app's container styling so groups don't revert.
   const restyleAfterRedraw = (n2: d3.Selection<SVGGElement, unknown, null, undefined>) => {
-    applyDiagramStyle(n2, dataRef.current, theme === "dark");
+    applyDiagramStyle(n2, dataRef.current, dataRef.current.isDarkMode ?? false);
   };
 
   // Initialize export frame when entering export mode; restore style on exit
@@ -2168,6 +2171,16 @@ export default function N2Diagram() {
       // Save original style and read current font size
       const data = dataRef.current;
       originalStyleRef.current = { saved: true, style: data.style };
+      // The preview is the sheet: a dark theme's plates and tints would put a
+      // figure on screen that the file does not contain.
+      if (data.isDarkMode) {
+        data.isDarkMode = false;
+        const n2 = n2GroupRef.current;
+        if (n2) {
+          data.redraw(n2);
+          restyleAfterRedraw(n2);
+        }
+      }
       const resolved = data.getResolvedStyle();
       setExportFontPt(resolved.text.fontSize);
       setDiagramScale(1);
@@ -2194,6 +2207,7 @@ export default function N2Diagram() {
       if (originalStyleRef.current.saved) {
         const data = dataRef.current;
         data.style = originalStyleRef.current.style;
+        data.isDarkMode = theme === "dark";
         originalStyleRef.current = { saved: false, style: undefined };
         const n2 = n2GroupRef.current;
         if (n2) {
@@ -2225,7 +2239,9 @@ export default function N2Diagram() {
       const rep = vis.get(id);
       return rep ? data.findElement(rep) : null;
     };
-    const color = problem.severity === "note" ? tokens.accent[500] : SEVERITY_COLORS[theme][problem.severity][500];
+    // A note is advice, not a fault, and the accent on the canvas already means
+    // a selection — so it is drawn in the neutral secondary ink.
+    const color = problem.severity === "note" ? tokens.chrome[300] : SEVERITY_COLORS[theme][problem.severity][500];
     const layer = n2.append("g").attr("class", "problem-highlight").attr("pointer-events", "none");
 
     // Each outline sits in a group centered on its box, so it can grow from
@@ -2379,19 +2395,8 @@ export default function N2Diagram() {
       });
     }
 
-    // Dim overlay with cutout (pasteboard gray) — before scale group
-    n2.insert("path", ":first-child")
-      .attr("class", "export-overlay")
-      .attr(
-        "d",
-        `M-99999,-99999 H99999 V99999 H-99999 Z M${fx},${fy} V${fy + fh} H${fx + fw} V${fy} Z`,
-      )
-      .attr("fill", "rgba(0,0,0,0.12)")
-      .attr("fill-rule", "evenodd")
-      .attr("pointer-events", "none");
-
     // Shadow rect — dark offset rect behind the page
-    n2.insert("rect", ":nth-child(2)")
+    n2.insert("rect", ":first-child")
       .attr("class", "export-frame")
       .attr("x", fx + shadowOff)
       .attr("y", fy + shadowOff)
@@ -2402,7 +2407,7 @@ export default function N2Diagram() {
       .attr("pointer-events", "none");
 
     // Page — white rect with thin border, behind scale group
-    n2.insert("rect", ":nth-child(3)")
+    n2.insert("rect", ":nth-child(2)")
       .attr("class", "export-frame")
       .attr("x", fx)
       .attr("y", fy)
@@ -2412,6 +2417,20 @@ export default function N2Diagram() {
       .attr("stroke", "#d1d5db")
       .attr("stroke-width", 0.5)
       .attr("vector-effect", "non-scaling-stroke")
+      .attr("pointer-events", "none");
+
+    // Pasteboard veil with a cut-out for the page, over the diagram rather than
+    // under it: whatever falls outside the frame fades into the pasteboard, so
+    // the page shows exactly what the export will hold.
+    n2.append("path")
+      .attr("class", "export-overlay")
+      .attr(
+        "d",
+        `M-99999,-99999 H99999 V99999 H-99999 Z M${fx},${fy} V${fy + fh} H${fx + fw} V${fy} Z`,
+      )
+      .attr("fill", tokens.chrome[800])
+      .attr("fill-opacity", 0.72)
+      .attr("fill-rule", "evenodd")
       .attr("pointer-events", "none");
 
     // Invisible drag handle on top of everything — border-only hit area
@@ -2671,7 +2690,7 @@ export default function N2Diagram() {
       <svg
         ref={svgRef}
         className="touch-canvas h-full w-full select-none"
-        style={{ cursor, background: toolMode === "export" ? tokens.chrome[800] : tokens.chrome[950] }}
+        style={{ cursor, background: toolMode === "export" ? tokens.chrome[800] : canvasColor(tokens, theme) }}
       />
       <Toolbar
         activeMode={toolMode}
@@ -2884,11 +2903,11 @@ export default function N2Diagram() {
                 setPendingDelete(null);
               }}
               title={`Delete ${pendingDelete.name} and everything inside it`}
-              className="mb-1.5 w-full rounded-md bg-red-500/10 px-3 py-2 text-left text-sm text-red-300 hover:bg-red-500/20"
+              className="mb-1.5 w-full rounded-md bg-error-500/10 px-3 py-2 text-left text-sm text-error-300 hover:bg-error-500/20"
               data-testid="delete-all-btn"
             >
               Delete all
-              <span className="block text-xs text-red-400/70">Remove the wrapper and everything inside</span>
+              <span className="block text-xs text-error-400/70">Remove the wrapper and everything inside</span>
             </button>
             <button
               onClick={() => setPendingDelete(null)}

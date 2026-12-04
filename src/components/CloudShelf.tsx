@@ -124,7 +124,7 @@ export default function CloudShelf({ provider, onOpen, onDeleted }: CloudShelfPr
                   onClick={() => void signIn()}
                   disabled={signingIn}
                   title={`Sign in to ${store.label}`}
-                  className="shrink-0 rounded-md bg-accent-500 px-3 py-1.5 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:opacity-50"
+                  className="shrink-0 rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:opacity-50"
                   data-testid="cloud-shelf-sign-in"
                 >
                   {signingIn ? "Signing In…" : "Sign In"}

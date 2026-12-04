@@ -108,12 +108,12 @@ export default function SaveDiagramModal({
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className="mb-3 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+          className="mb-3 w-full rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
           data-testid="save-diagram-name"
         />
 
         {error && (
-          <p className="mb-1 text-xs text-red-400" data-testid="save-diagram-error">
+          <p className="mb-1 text-xs text-error-400" data-testid="save-diagram-error">
             {error}
           </p>
         )}
@@ -148,7 +148,7 @@ export default function SaveDiagramModal({
               }
               className={
                 index === 0
-                  ? "rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
+                  ? "rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
                   : "rounded-md border border-chrome-700 px-4 py-2 text-sm text-chrome-200 hover:border-chrome-600 hover:bg-chrome-800 disabled:cursor-not-allowed disabled:opacity-50"
               }
               data-testid={`save-diagram-cloud-${cloud.id}`}

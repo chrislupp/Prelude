@@ -29,6 +29,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- The dark diagram now keeps the hierarchy of the printed one. The data bands sit just off the canvas instead of as mid-grey stripes, so the process lines lead again; a coupling point is a ring rather than a bright white disc; and each element's name takes its type's color, as it does on paper. Explicit and implicit elements, which had become almost the same pale blue, are now near-neutral and blue.
+- Text on filled accent buttons is legible in every theme. Light mode wrote near-white on bright teal (2.3:1) and several buttons used white on teal in both modes (2.6:1); filled buttons and the canvas's "+" and collapse discs now use a dedicated fill and ink held to 4.5:1, with a deeper teal under white in light mode. Destructive buttons and the Problems badge use one red that carries white in both modes.
+- A group's name label stays legible on paper. The label follows its boundary's hue but is deepened until it reads, rather than printing the pale dashed-line color at 1.75:1.
+- The export preview shows the figure as it will be saved. Under the dark theme it used to draw dark element plates on the white page; it now draws the sheet's colors, and content outside the page is veiled instead of staying fully lit.
+- The light-mode canvas is white, the same sheet an export is printed on.
+- Field borders meet the 3:1 contrast asked of a control's boundary, through a new chrome step, and red error text and tints follow the theme instead of using fixed reds that washed out on white. Captions on a selected, teal-tinted card read at AA.
+- On-canvas notes in the Problems panel are outlined in a neutral ink rather than the teal that already means a partition and a selection.
+- The alternative themes are named Mauve, Grove, Ocean, Ember, and Iris, without reference to the product they were adapted from.
+- Prelude's highlight color is now an ocean blue instead of the paper's partition teal. Teal stays where it means something — the partition color in diagrams — so a partition, a selection, and the "+" insertion target no longer share one color on the canvas.
+
 - ⌘+, ⌘− and ⌘0 (Ctrl on Windows and Linux) now zoom the diagram in, out, and back to 100%. A check that keeps chords like ⌘C away from the single-key mode shortcuts was discarding them first. On the desktop the window's View menu still takes these chords to scale the whole window; Shift with + and − zooms the diagram there. (#39)
 - On a touchscreen, the controls that stand on their own are now at least 44 points square, with the gaps between them widened to match: the zoom bar, the selection and process bars, the export panel, the Problems panel's close button, the home screen's Settings row, the Library's header, and the buttons along the foot of each dialog. Rows in dense lists are left as they were, since a larger target there overlaps its neighbour. Mouse and trackpad sizes are unchanged.
 - Closing the window or quitting Prelude with unsaved changes now asks first — Save, Don't Save, or Cancel, as a sheet on the window — instead of discarding them. Save writes the diagram in place, or asks where for one never saved, and a save that is cancelled or fails keeps the window open; Cancel abandons the quit as well. On macOS the close button carries the dot that marks unsaved changes. Installing an update still asks in Prelude's own notice and is not asked twice. In the web build the browser's leave-page prompt does the same job.
@@ -52,6 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- Added `docs/design-review.md`, the December 2026 design review: scores, findings with fixes, and a status column tracking each one.
 - Release builds read a CloudKit Web Services API token from the `CLOUDKIT_API_TOKEN` repository secret and compile it into the desktop app. Without it the app builds as before and does not offer iCloud for saving; Settings › Cloud says the build was made without it, rather than leaving the section out. The iPadOS app gains the iCloud (CloudKit) entitlement for the `iCloud.com.clupp.prelude` container.
 - Pinned `source-map-js` to 1.2.2, clearing a high-severity denial-of-service advisory (GHSA-68fv-2mgg-jv7q) in the build and test toolchain. The dependency audit in CI now ignores GHSA-hp3w-g68c-fv3c in `sprintf-js`, which has no patched release and is reached only through Electron's dev-only download tooling, which never ships.
 - `bun run brand` regenerates every icon, favicon, launch image, and banner from two masters in `assets/brand/`: `mark.svg`, and `type.svg`, the wordmark lettering already converted to outlines so that no font has to be installed to render it. It needs `rsvg-convert` (`brew install librsvg`) and macOS's `iconutil`. The designer's variant sheet is kept beside them as `nested-corners.svg`.

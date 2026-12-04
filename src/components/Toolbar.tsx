@@ -176,7 +176,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
             // Colored by the worst thing counted, like the dirty dot on Save
             <span
               className={`absolute -right-0.5 -top-0.5 h-4 min-w-4 rounded-full px-1 text-center font-mono text-[9px] font-semibold leading-4 ${
-                errorCount > 0 ? "bg-error-500 text-white" : "bg-warning-500 text-black"
+                errorCount > 0 ? "bg-error-solid text-white" : "bg-warning-500 text-black"
               }`}
               data-testid="problems-badge"
             >

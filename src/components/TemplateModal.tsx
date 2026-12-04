@@ -96,7 +96,7 @@ export default function TemplateModal({
             onClick={handleSubmit}
             disabled={!canSubmit}
             title={`${isEdit ? "Save changes to this type" : "Add this type to the diagram"} (${formatKey("enter")})`}
-            className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isEdit ? "Save" : "Add"}
           </button>

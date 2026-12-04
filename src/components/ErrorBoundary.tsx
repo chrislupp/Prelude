@@ -67,7 +67,7 @@ function CrashFallback({ error }: FallbackProps) {
             <button
               onClick={saveCopy}
               title="Save the diagram to a new file"
-              className="rounded-md bg-accent-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-400"
+              className="rounded-md bg-accent-solid px-3 py-1.5 text-xs font-medium text-accent-ink hover:bg-accent-solid-hover"
             >
               Save a Copy…
             </button>

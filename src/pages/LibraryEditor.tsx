@@ -279,7 +279,7 @@ export default function LibraryEditor() {
               onClick={() => handleDuplicate(tmpl)}
               disabled={!editable}
               title={editable ? "Make an editable copy of this built-in type" : "Available in the desktop app"}
-              className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
               data-testid="duplicate-builtin-btn"
             >
               Duplicate to edit
@@ -293,7 +293,7 @@ export default function LibraryEditor() {
       <div data-testid="edit-pane">
         <TemplateFields values={draft} onChange={setDraft} duplicateName={duplicateName} />
         {error && (
-          <p className="mb-2 text-xs text-red-400" data-testid="library-error">
+          <p className="mb-2 text-xs text-error-400" data-testid="library-error">
             {error}
           </p>
         )}
@@ -304,7 +304,7 @@ export default function LibraryEditor() {
             title={
               !editable ? "Available in the desktop app" : selection.kind === "new" ? "Add this type to your library" : "Save the changes to this type"
             }
-            className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
             data-testid="save-library-type-btn"
           >
             {selection.kind === "new" ? "Create" : "Save"}
@@ -325,7 +325,7 @@ export default function LibraryEditor() {
             <button
               onClick={() => setConfirmDeleteId({ id: selection.id, name: baseline.name })}
               title="Delete this type from your library"
-              className="ml-auto rounded-md px-3 py-2 text-sm text-red-400 hover:bg-red-500/15"
+              className="ml-auto rounded-md px-3 py-2 text-sm text-error-400 hover:bg-error-500/15"
               data-testid="delete-library-type-btn"
             >
               Delete
@@ -395,7 +395,7 @@ export default function LibraryEditor() {
               onClick={startNew}
               disabled={!editable}
               title={editable ? "Define a new element type (N)" : "Available in the desktop app"}
-              className="touch-roomy h-7 shrink-0 rounded-md bg-accent-500 px-3 text-xs font-medium text-chrome-950 hover:bg-accent-400 disabled:cursor-not-allowed disabled:opacity-50"
+              className="touch-roomy h-7 shrink-0 rounded-md bg-accent-solid px-3 text-xs font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
               data-testid="new-library-type-btn"
             >
               New Type

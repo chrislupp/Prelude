@@ -126,7 +126,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
                           onKeyDown={handleNameKeyDown}
                           onBlur={confirmName}
                           aria-label="View name"
-                          className="w-full rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+                          className="w-full rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
                         />
                       </div>
                     ) : (
@@ -182,7 +182,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
                               e.stopPropagation();
                               onDelete(view.id);
                             }}
-                            className="rounded-md p-1 text-chrome-300 transition-colors hover:bg-red-500/15 hover:text-red-300"
+                            className="rounded-md p-1 text-chrome-300 transition-colors hover:bg-error-500/15 hover:text-error-300"
                           >
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5">
                               <line x1="18" y1="6" x2="6" y2="18" />

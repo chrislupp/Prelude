@@ -84,7 +84,7 @@ function PortEditor({ label, values, onChange, testIds, tone }: PortEditorProps)
             }
           }}
           placeholder={`Add ${label}...`}
-          className={`flex-1 rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${tone.focus}`}
+          className={`flex-1 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${tone.focus}`}
           data-testid={testIds.text}
         />
         <button
@@ -125,13 +125,13 @@ export default function TemplateFields({
         placeholder="e.g. Aero Solver"
         className={`w-full rounded-md border bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${
           duplicateName
-            ? "mb-1 border-red-500/70 focus:border-red-500 focus:ring-red-500"
-            : "mb-3 border-chrome-700 focus:border-accent-500 focus:ring-accent-500"
+            ? "mb-1 border-error-500/70 focus:border-error-500 focus:ring-error-500"
+            : "mb-3 border-chrome-500 focus:border-accent-500 focus:ring-accent-500"
         }`}
         data-testid="template-name-input"
       />
       {duplicateName && (
-        <p className="mb-3 text-xs text-red-400" data-testid="duplicate-name-error">
+        <p className="mb-3 text-xs text-error-400" data-testid="duplicate-name-error">
           A type with name "{values.name.trim()}" already exists
         </p>
       )}
@@ -140,7 +140,7 @@ export default function TemplateFields({
       <select
         value={values.type}
         onChange={(e) => set({ type: e.target.value })}
-        className="mb-3 w-full rounded-md border border-chrome-700 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+        className="mb-3 w-full rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
         data-testid="template-type-select"
       >
         {TEMPLATE_TYPES.map((t) => (

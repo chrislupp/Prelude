@@ -201,7 +201,7 @@ export default function TypeEditor() {
           handleDeleteClick(tmpl.id, tmpl.name);
         }}
         title="Remove this type from the diagram"
-        className={`${actionClass} text-red-400 hover:bg-red-500/15`}
+        className={`${actionClass} text-error-400 hover:bg-error-500/15`}
         data-testid="remove-from-diagram-detail-btn"
       >
         Remove from diagram
@@ -224,7 +224,7 @@ export default function TypeEditor() {
           <button
             onClick={() => setShowAddModal(true)}
             title="Define a new element type (N)"
-            className="rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400"
+            className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
             data-testid="add-type-btn"
           >
             Add Type
@@ -269,7 +269,7 @@ export default function TypeEditor() {
               <button
                 onClick={() => setShowAddModal(true)}
                 title="Define a new element type (N)"
-                className="mt-4 rounded-md bg-accent-500 px-4 py-2 text-sm font-medium text-chrome-950 hover:bg-accent-400"
+                className="mt-4 rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
               >
                 Add Type
               </button>

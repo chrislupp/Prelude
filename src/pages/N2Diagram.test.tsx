@@ -283,7 +283,7 @@ describe("N2Diagram", () => {
   // The on-canvas controls are drawn in D3, out of reach of a utility class,
   // so they read the palette directly. A control left on a literal would keep
   // Prelude's teal on every theme.
-  it("draws the '+' button in the active theme's accent", async () => {
+  it("draws the '+' button in the active theme's filled accent", async () => {
     localStorage.setItem("prelude-palette", "ember");
     const { container } = renderDiagram();
     await act(async () => {
@@ -291,8 +291,8 @@ describe("N2Diagram", () => {
     });
     const ember = findPalette("ember").modes.dark;
     const circle = container.querySelector(".add-element-btn circle") as SVGCircleElement;
-    expect(circle).toHaveAttribute("fill", ember.accent[500]);
-    expect(circle).toHaveAttribute("stroke", ember.accentForeground);
+    expect(circle).toHaveAttribute("fill", ember.solid.fill);
+    expect(circle).toHaveAttribute("stroke", ember.solid.ink);
     expect(container.querySelector(".add-target-outline")).toHaveAttribute("stroke", ember.accent[500]);
   });
 
@@ -1132,6 +1132,27 @@ describe("group name tabs", () => {
   it("defaults the tab to the top-left slot", () => {
     const { container } = renderDiagramWithData(makeGrouped());
     expect(container.querySelector('.group-name-tab[data-group-id="grp"]')).toHaveAttribute("data-anchor", "top-left");
+  });
+
+  // The export preview shows the sheet: under a dark theme it must not show
+  // dark plates and lifted tints the exported file will never contain.
+  it("previews an export in the sheet's colors under the dark theme, and restores them after", async () => {
+    const { container } = renderDiagramWithData(makeGrouped());
+    const tab = () => container.querySelector('.group-name-tab[data-group-id="grp"] text') as SVGTextElement;
+    const darkLabel = tab().style.fill;
+    await act(async () => {
+      await userEvent.keyboard("e");
+    });
+    // On the sheet the pale boundary's label is deepened to read on white.
+    expect(tab().style.fill).not.toBe(darkLabel);
+    const overlay = container.querySelector(".export-overlay");
+    expect(overlay).toBeInTheDocument();
+    // The veil sits over the diagram so out-of-frame content is dimmed too.
+    expect(overlay?.nextElementSibling === null || overlay?.nextElementSibling?.classList.contains("export-frame")).toBe(true);
+    await act(async () => {
+      await userEvent.keyboard("{Escape}");
+    });
+    expect(tab().style.fill).toBe(darkLabel);
   });
 
   it("keeps the dashed group styling and tab after an export round-trip", async () => {

@@ -8,6 +8,7 @@ import type { GroupTabAnchor, N2ElementWithTab } from "./diagramFile";
 import type { DiagramGeometry } from "./diagramMorph";
 import { appleEase } from "./diagramMorph";
 import { CONTAINER_TYPES, walkElements, walkVisibleElements } from "./elementTree";
+import { contrastRatio, parseColor } from "../theme/oklch";
 
 type N2Selection = d3.Selection<SVGGElement, unknown, null, undefined>;
 type Rect = { x: number; y: number; width: number; height: number };
@@ -40,13 +41,22 @@ export interface DiagramStyle {
   /**
    * Recolor rules for the dark canvas: mdo-n2's element colors are tuned for a
    * white sheet, so on the dark canvas each is lifted to a legible tint.
+   *
+   * The aim is the paper's hierarchy in the dark, not an inversion of it. On
+   * the sheet the process lines lead, the data bands recede to a pale grey, a
+   * coupling point is a paper-white hole ringed in ink, and each label wears
+   * its type's color. Each value here is that relationship restated for a
+   * dark ground.
    */
   dark: {
+    /** White-sheet type color → its dark-canvas tint, used for border and label alike. */
     typeTints: Record<string, string>;
-    label: string;
     process: string;
     connectionDefault: string;
+    /** The data band: just off the canvas, as the light band is just off the sheet. */
     connection: string;
+    /** A coupling point: a hole in the band the canvas color, ringed in light ink. */
+    coupling: { fill: string; stroke: string };
   };
 }
 
@@ -64,19 +74,52 @@ export const DEFAULT_DIAGRAM_STYLE: DiagramStyle = {
   },
   dark: {
     typeTints: {
-      "#00274c": "#a9c7e8", // explicit / group (navy)
-      "#2f65a7": "#8fb8e6", // implicit (blue)
+      // Explicit is the common case, so it is the quiet one: navy on the sheet,
+      // near-neutral here. Implicit keeps the blue — the two used to land 1.18:1
+      // apart, which on a dark plate read as one type.
+      "#00274c": "#c5cfdc", // explicit / group (navy)
+      "#2f65a7": "#6fa8f0", // implicit (blue)
       "#702082": "#d7a6e6", // driver (purple)
       "#575294": "#aba6e0", // solver (periwinkle)
       "#9a3324": "#e6a092", // datablock (rust)
       "#00b2a9": "#5fd6ce", // partition (teal)
     },
-    label: "#e8ecf0",
     process: "#eef1f5",
     connectionDefault: "#d1d3d4",
-    connection: "#7c828b",
+    // 1.74:1 on the canvas, as the sheet's band is 1.5:1 on white. The process
+    // lines it carries then sit at 9.8:1 against it — before, a mid-grey band
+    // at 5:1 out-shouted them at 3.4:1.
+    connection: "#353c47",
+    coupling: { fill: "#11151d", stroke: "#c2cad4" },
   },
 };
+
+/**
+ * The surface a group's name label is judged against: the export sheet in
+ * light mode, and in dark mode the lightest canvas any palette draws on.
+ */
+const LABEL_GROUND = { light: "#ffffff", dark: "#2a2e36" };
+const LABEL_CONTRAST_FLOOR = 4.5;
+
+/**
+ * A group's name label follows its boundary's color, but a boundary is a
+ * dashed hairline and can afford to be pale — the stock #a9c7e8 is 1.75:1 on
+ * the sheet — while the label is 12px italic text that ends up in printed
+ * figures. So the label keeps the boundary's hue and moves only in lightness,
+ * away from the ground, until it reads. Returned as hex, since this color is
+ * written into exported SVG.
+ */
+export function legibleGroupLabel(stroke: string, dark: boolean): string {
+  const start = d3.hcl(stroke);
+  if (isNaN(start.l)) return stroke;
+  const ground = parseColor(dark ? LABEL_GROUND.dark : LABEL_GROUND.light);
+  const reads = (hex: string) => contrastRatio(parseColor(hex), ground) >= LABEL_CONTRAST_FLOOR;
+  const original = d3.rgb(stroke).formatHex();
+  if (reads(original)) return original;
+  const color = d3.hcl(start.h, start.c, start.l);
+  for (let i = 0; i < 100 && !reads(color.formatHex()); i++) color.l += dark ? 1 : -1;
+  return color.formatHex();
+}
 
 let active: DiagramStyle = DEFAULT_DIAGRAM_STYLE;
 
@@ -168,15 +211,14 @@ function themeProcessLinesForDark(n2: N2Selection, resolved: N2Style) {
 }
 
 function lightenElementColors(n2: N2Selection, typeTints: Record<string, string>) {
-  const { label } = active.dark;
   n2.selectAll<SVGTextElement, unknown>("text").each(function () {
     if (this.closest("#processes")) return;
     const current = normalizeColor(this.style.fill || d3.select(this).attr("fill"));
     // Only recolor the dark, white-background type colors; leave anything
-    // already light (e.g. connection variable labels) untouched.
-    if (current && typeTints[current]) {
-      d3.select(this).style("fill", label).attr("fill", label);
-    }
+    // already light (e.g. connection variable labels) untouched. A label takes
+    // its type's tint, as it takes the type's color on the sheet.
+    const tint = current ? typeTints[current] : undefined;
+    if (tint) d3.select(this).style("fill", tint).attr("fill", tint);
   });
   n2.selectAll<SVGGraphicsElement, unknown>("rect, path, line, polyline, polygon, ellipse, circle").each(function () {
     if (this.closest("#processes")) return;
@@ -190,11 +232,25 @@ function lightenElementColors(n2: N2Selection, typeTints: Record<string, string>
   });
 }
 
+function themeCouplingPointsForDark(n2: N2Selection, resolved: N2Style) {
+  const stock = N2_DEFAULT_STYLE.couplingPoint;
+  const { fill, stroke } = active.dark.coupling;
+  // As with the bands, a coupling color the user chose stands.
+  const stockFill = normalizeColor(resolved.couplingPoint.fill) === normalizeColor(stock.fill);
+  const stockStroke = normalizeColor(resolved.couplingPoint.stroke) === normalizeColor(stock.stroke);
+  n2.select("#coupling").selectAll<SVGCircleElement, unknown>("circle").each(function () {
+    const el = d3.select(this);
+    if (stockFill) el.attr("fill", fill);
+    if (stockStroke) el.attr("stroke", stroke);
+  });
+}
+
 /** Lift the active style's white-sheet element colors to legible tints on the dark canvas. */
 export function recolorForDarkCanvas(n2: N2Selection, data: N2Data) {
   const resolved = data.getResolvedStyle();
   themeProcessLinesForDark(n2, resolved);
   themeConnectionLinesForDark(n2, resolved);
+  themeCouplingPointsForDark(n2, resolved);
   lightenElementColors(n2, buildDarkTints(resolved));
 }
 
@@ -311,7 +367,8 @@ function nearestVisibleAncestor(id: string, parents: Map<string, string | null>,
 
 /**
  * Appends one container name label docked to the given boundary slot: an italic
- * caption in the boundary-line color, sitting just outside the edge. The outer
+ * caption in the boundary's hue (see `legibleGroupLabel`), sitting just outside
+ * the edge. The outer
  * group is what morph transitions translate; the inner group carries the slot
  * placement, and a transparent padded rect gives it a comfortable drag target.
  */
@@ -392,7 +449,8 @@ export function drawContainerTabs(n2: N2Selection, data: N2Data, morph?: GroupTa
 
   for (const { el } of visible) {
     const anchor = (el as N2ElementWithTab).tabAnchor ?? "top-left";
-    const tab = appendGroupTab(n2, "group-name-tab", el.id, el.name, el, anchor, boundaryStroke(n2, el.id));
+    const color = legibleGroupLabel(boundaryStroke(n2, el.id), data.isDarkMode ?? false);
+    const tab = appendGroupTab(n2, "group-name-tab", el.id, el.name, el, anchor, color);
     if (!morph) continue;
     const prevRect = morph.prev.elements.get(el.id);
     const hadTab = prevRect && !morph.prev.visuals.get(el.id)?.label;
@@ -430,7 +488,8 @@ export function drawContainerTabs(n2: N2Selection, data: N2Data, morph?: GroupTa
     if (info === undefined || live.has(id)) continue;
     const prevVisual = morph.prev.visuals.get(id);
     if (prevVisual?.label) continue; // was collapsed: had no tab
-    const ghost = appendGroupTab(n2, "group-tab-ghost", id, info.name, prevRect, info.anchor, prevVisual?.stroke ?? active.container.groupStroke);
+    const ghostColor = legibleGroupLabel(prevVisual?.stroke ?? active.container.groupStroke, data.isDarkMode ?? false);
+    const ghost = appendGroupTab(n2, "group-tab-ghost", id, info.name, prevRect, info.anchor, ghostColor);
     const target = morph.next.elements.get(id) ?? nearestVisibleAncestor(id, morph.prev.parents, morph.next.elements);
     ghost
       .transition()
