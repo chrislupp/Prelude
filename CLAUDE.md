@@ -259,7 +259,10 @@ validation/conversion, layout, SVG rendering, and export helpers.
 
 - `website/` is a Docusaurus site: a hand-written landing page at `/` and the
   docs plugin at `/docs`. `.github/workflows/pages.yml` builds it on pull
-  requests and publishes it to GitHub Pages on pushes to `main`.
+  requests and publishes it to GitHub Pages on pushes to `main`. Pull requests
+  into `develop` that touch the site also run `bun audit` in `website/`, with
+  no exceptions: clear a finding by updating within range, or by pinning the
+  patched version under `overrides` in `website/package.json`.
 - `baseUrl` is `/Prelude/` because the site is served as a project page. It has
   to match the repository name; renaming the repository means changing it.
 - The landing page reads the app version from the root `package.json` at build
