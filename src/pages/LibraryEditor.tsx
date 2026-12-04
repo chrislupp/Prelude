@@ -19,10 +19,10 @@ import {
   deleteSavedTemplate,
   duplicateTemplateToLibrary,
 } from "../utils/savedTemplates";
-import { elementTypeLabel } from "../utils/elementTypeLabels";
 import { hasFileStorage } from "../utils/desktop";
 import { formatKey } from "../utils/shortcuts";
 import { N2Template } from "mdo-n2";
+import TypeBadge from "../components/TypeBadge";
 
 /** Which part of the library is open. */
 type LibraryTab = "diagram" | "types" | "groups";
@@ -262,9 +262,7 @@ export default function LibraryEditor() {
             <span className="shrink-0 rounded-full border border-chrome-700 px-1.5 py-0.5 label-badge text-chrome-400">
               Read-only
             </span>
-            <span className="shrink-0 rounded bg-chrome-800 px-1.5 py-0.5 label-badge text-chrome-300">
-              {elementTypeLabel(tmpl.type)}
-            </span>
+            <TypeBadge type={tmpl.type} />
           </div>
           <p className="mb-4 text-xs text-chrome-400">
             This type ships with Prelude. Duplicate it to get an editable copy in your library.
@@ -356,7 +354,7 @@ export default function LibraryEditor() {
 
   return (
     <div className="flex h-full flex-col bg-chrome-950">
-      <div className="touch-roomy flex shrink-0 items-center justify-between border-b border-chrome-700 bg-chrome-900 px-6 py-4">
+      <div className="ink touch-roomy flex shrink-0 items-center justify-between border-b border-chrome-700 bg-chrome-900 px-6 py-4">
         <div className="flex items-center gap-4">
           <h1 className="title-display text-xl text-chrome-100">Library</h1>
           <div role="tablist" aria-label="Library section" className="flex items-center gap-0.5 rounded-lg bg-chrome-950 p-0.5">

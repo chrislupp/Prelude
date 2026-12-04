@@ -250,7 +250,7 @@ components:
 
 Prelude is the editor for one notation, and its chrome is drawn in that notation's ink. The neutral ramp is not a gray: it is tinted with the navy the paper uses for an explicit element, so a toolbar or a column reads as the same material as the marks on the canvas. The diagram is always the most important thing on screen. Everything else is a small number of opaque plates that sit at the edges of the canvas, and two ink columns that carry navigation on the screens that have no canvas.
 
-The system has two materials and one rule for where each goes. The navigation columns of Home and Settings are ink navy in both appearances. Every plate on or beside the canvas (the toolbar, the view pill, the action bars, tooltips, panels, the inspector, the document chip) follows the theme: white with a hairline in the light appearance, ink in the dark one. In light mode the canvas is the white sheet an export is printed on, so the tools on it are white too and are held apart from the paper by a hairline alone.
+The system has two materials and one rule for where each goes. The navigation columns of Home and Settings, and the Library's header bar, are ink navy in both appearances. Every plate on or beside the canvas (the toolbar, the view pill, the action bars, tooltips, panels, the inspector, the document chip) follows the theme: white with a hairline in the light appearance, ink in the dark one. In light mode the canvas is the white sheet an export is printed on, so the tools on it are white too and are held apart from the paper by a hairline alone.
 
 Density is that of a working tool: 14px body text, 36px tool buttons, 6px corners on controls and 10px on plates. Motion marks a change of state and nothing else. There are no page entrances beyond a 150ms fade when Home appears. The user's stated rejections are neon or glowing dark styling, glassy gradient SaaS, playful or toy-like styling, and austere enterprise or terminal grayness.
 
@@ -296,11 +296,11 @@ The diagram is drawn by `mdo-n2` in the paper's colors: navy for explicit elemen
 ### Named Rules
 **The Paper-Faithful Rule.** The diagram's marks and default colors follow the paper. A redesign changes the app around the diagram (chrome, controls, panels, screens) and never the notation. The canvas and the export agree.
 
-**The Ink Column Rule.** The navigation columns of Home and Settings are ink in both appearances. Every plate on or beside the canvas follows the theme: white in light, ink in dark. A column is made by one class (`.ink`), which swaps the palette's dark ramp in under the ordinary token names, so nothing inside a column needs classes of its own. Do not apply it to a plate on the canvas.
+**The Ink Column Rule.** The navigation columns of Home and Settings, and the Library's header bar, are ink in both appearances. Every plate on or beside the canvas follows the theme: white in light, ink in dark. A column is made by one class (`.ink`), which swaps the palette's dark ramp in under the ordinary token names, so nothing inside a column needs classes of its own. Do not apply it to a plate on the canvas.
 
 **The One Key Rule.** Inside the editor a solid ocean-blue key means the current tool, and only that. A toggle whose panel is open (Problems, Views) is tinted, not solid: `accent-500` at 15% under `accent-400`. Two solid keys on the toolbar would say there are two current tools.
 
-**The Canvas Colors Stay On The Canvas Rule.** The accent is not the paper's partition teal, and no chrome element takes a notation color. When the accent was teal, a partition, a selection, and an insertion target were one color on the canvas.
+**The Type Color Names The Type Rule.** The accent is not the paper's partition teal, and no chrome *state* — selected, current, insert here — ever takes a notation color: when the accent was teal, a partition, a selection, and an insertion target were one color on the canvas. A notation color appears off the canvas in exactly one job: naming an element type. `TypeBadge` puts a small swatch of the type's own color (the paper's on a light surface, its dark-canvas tint on a dark one, from the diagram style in force) beside the type's label, in the Library, the type detail, the add menu, and a saved group's contents. The label always carries the meaning; the swatch is never the only cue.
 
 ## Typography
 

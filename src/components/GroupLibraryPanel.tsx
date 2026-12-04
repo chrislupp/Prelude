@@ -11,8 +11,8 @@ import { ColumnHeading } from "./TypeFilterHeader";
 import { useGroupLibrary, filterGroups } from "../hooks/useGroupLibrary";
 import { deleteSavedGroup, isDuplicateGroupName, updateSavedGroupMeta } from "../utils/savedGroups";
 import type { SavedGroup } from "../utils/savedGroups";
-import { elementTypeLabel } from "../utils/elementTypeLabels";
 import { hasFileStorage } from "../utils/desktop";
+import TypeBadge from "./TypeBadge";
 
 interface GroupLibraryPanelProps {
   /**
@@ -31,9 +31,7 @@ function MemberList({ discs, depth = 0 }: { discs: N2DisciplineInput[]; depth?: 
         <li key={disc.id} className="py-0.5">
           <div className="flex items-center gap-2">
             <span className="min-w-0 truncate text-sm text-chrome-200">{disc.name}</span>
-            <span className="shrink-0 rounded bg-chrome-800 px-1.5 py-0.5 font-mono text-[10px] text-chrome-300">
-              {elementTypeLabel(disc.type ?? "explicit")}
-            </span>
+            <TypeBadge type={disc.type ?? "explicit"} />
           </div>
           {disc.disciplines && disc.disciplines.length > 0 && (
             <MemberList discs={disc.disciplines} depth={depth + 1} />

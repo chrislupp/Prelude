@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import type { N2Template } from "mdo-n2";
-import { elementTypeLabel } from "../utils/elementTypeLabels";
+import TypeBadge from "./TypeBadge";
 
 /** The full-height action button on one edge of a card. */
 export interface CardArrow {
@@ -197,12 +197,7 @@ export default function TemplateCard({
               <span className="sr-only">{badge}</span>
             </span>
           )}
-          <span
-            className="shrink-0 rounded bg-chrome-800 px-1.5 py-0.5 label-badge text-chrome-300"
-            data-testid="template-card-type"
-          >
-            {elementTypeLabel(template.type)}
-          </span>
+          <TypeBadge type={template.type} testId="template-card-type" />
         </div>
 
         {hasPorts && (

@@ -3,9 +3,9 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { N2Template } from "mdo-n2";
-import { elementTypeLabel } from "../utils/elementTypeLabels";
 import type { ElementTypeChoice } from "../hooks/useTemplateLibrary";
 import type { SavedGroup } from "../utils/savedGroups";
+import TypeBadge from "./TypeBadge";
 
 interface AddElementMenuProps {
   open: boolean;
@@ -215,9 +215,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
                 data-testid="add-from-template"
               >
                 <span>{tmpl.name}</span>
-                <span className="ml-2 shrink-0 rounded bg-chrome-800 px-1.5 py-0.5 font-mono text-xs text-chrome-300">
-                  {elementTypeLabel(tmpl.type)}
-                </span>
+                <TypeBadge type={tmpl.type} className="ml-2" />
               </button>
             </div>
           );

@@ -3,8 +3,8 @@
 
 import { useEffect } from "react";
 import type { N2Template } from "mdo-n2";
-import { elementTypeLabel } from "../utils/elementTypeLabels";
 import { formatKey } from "../utils/shortcuts";
+import TypeBadge from "./TypeBadge";
 
 interface TemplateDetailModalProps {
   /** Null closes the modal. */
@@ -80,12 +80,7 @@ export default function TemplateDetailModal({
         </h3>
 
         <div className="mb-4 mt-1.5 flex flex-wrap items-center gap-1.5">
-          <span
-            className="rounded bg-chrome-800 px-1.5 py-0.5 font-mono text-[10px] text-chrome-300"
-            data-testid="template-detail-type"
-          >
-            {elementTypeLabel(template.type)}
-          </span>
+          <TypeBadge type={template.type} testId="template-detail-type" />
           {badge && (
             <span
               data-testid="template-detail-badge"
