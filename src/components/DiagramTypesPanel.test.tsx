@@ -8,6 +8,7 @@ import { MemoryRouter, Routes, Route } from "react-router";
 import LibraryEditor from "../pages/LibraryEditor";
 import { N2Data, N2Template, N2Element } from "mdo-n2";
 import { BUILTIN_ELEMENT_TEMPLATES } from "../utils/builtinTemplates";
+import { setTemplateMetadata } from "../utils/templateMetadata";
 
 // Mock the DiagramContext
 const mockAddTemplate = vi.fn(
@@ -189,8 +190,31 @@ describe("Library › This Diagram", () => {
         "solver",
         ["alpha", "mach", "altitude", "reynolds", "cfl"],
         ["CL"],
+        { origin: "", authors: [], license: "", versions: [], defaultVersion: "" },
       );
       expect(screen.queryByTestId("diagram-unsaved-indicator")).toBeNull();
+    });
+
+    it("edits where the type comes from, and saves it trimmed", async () => {
+      setTemplateMetadata(mockN2Data!.templates[0], { origin: "old/repo" });
+      renderPage();
+      await openRow();
+      const origin = screen.getByLabelText("Origin");
+      expect(origin).toHaveValue("old/repo");
+
+      await userEvent.clear(origin);
+      await userEvent.type(origin, " github.com/org/aero ");
+      expect(screen.getByTestId("diagram-unsaved-indicator")).toBeInTheDocument();
+      await userEvent.click(screen.getByTestId("save-diagram-type-btn"));
+
+      expect(mockUpdateTemplate).toHaveBeenCalledWith(
+        "t1",
+        "Aero Solver",
+        "solver",
+        ["alpha", "mach", "altitude", "reynolds"],
+        ["CL"],
+        { origin: "github.com/org/aero", authors: [], license: "", versions: [], defaultVersion: "" },
+      );
     });
 
     it("removes a port from its own row", async () => {
@@ -336,7 +360,7 @@ describe("Library › This Diagram", () => {
       await userEvent.type(screen.getByTestId("template-name-input"), "Second");
       await userEvent.click(screen.getByTestId("save-diagram-type-btn"));
 
-      expect(mockAddTemplate).toHaveBeenCalledWith("Second", "explicit", [], []);
+      expect(mockAddTemplate).toHaveBeenCalledWith("Second", "explicit", [], [], { origin: "", authors: [], license: "", versions: [], defaultVersion: "" });
       const rows = diagram().getAllByTestId("type-row");
       expect(rows).toHaveLength(2);
       expect(rows[rows.length - 1]).toHaveAttribute("data-template-id", "t2");

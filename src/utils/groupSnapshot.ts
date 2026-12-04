@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { convert, parseDottedPath, validateInput, N2Template } from "mdo-n2";
+import { convert, parseDottedPath, validateInput } from "mdo-n2";
 import type { N2Data, N2Element, N2ConnectionInput, N2DisciplineInput, N2TemplateInput } from "mdo-n2";
 import { serializeElement, applyExtraFields } from "./diagramFile";
 import type { DiagramJSON } from "./diagramFile";
 import { linkTemplate } from "./diagramTemplates";
+import { copyTemplate, serializeTemplate } from "./templateMetadata";
+import { pruneElementVersion } from "./elementVersion";
 import { CONTAINER_TYPES, walkElements } from "./elementTree";
 import { numberedElementId } from "./elementNaming";
 
@@ -72,7 +74,7 @@ export function snapshotGroup(data: N2Data, elementId: string): GroupSnapshot | 
   const inside = subtreeIds(el);
 
   const collected: N2ConnectionInput[] = [];
-  const discipline = serializeElement(el, collected);
+  const discipline = serializeElement(el, collected, data.templates);
 
   const kept: N2ConnectionInput[] = [];
   let dropped = 0;
@@ -101,13 +103,7 @@ export function snapshotGroup(data: N2Data, elementId: string): GroupSnapshot | 
   );
   const templates: N2TemplateInput[] = data.templates
     .filter((t) => usedTemplateIds.has(t.id))
-    .map((t) => ({
-      id: t.id,
-      name: t.name,
-      type: t.type,
-      ...(t.inputs.length > 0 ? { inputs: [...t.inputs] } : {}),
-      ...(t.outputs.length > 0 ? { outputs: [...t.outputs] } : {}),
-    }));
+    .map(serializeTemplate);
 
   const json: GroupFileJSON = {
     prelude: { kind: "group", version: GROUP_FILE_VERSION },
@@ -258,12 +254,13 @@ export function instantiateGroup(json: GroupFileJSON, data: N2Data): N2Element |
     const source = fileTemplates.get(el.templateId);
     if (!source) {
       el.templateId = undefined;
+      pruneElementVersion(el, undefined);
       continue;
     }
-    const copy = new N2Template(source.id, source.name, source.type);
-    copy.inputs = [...source.inputs];
-    copy.outputs = [...source.outputs];
-    el.templateId = linkTemplate(data, copy);
+    el.templateId = linkTemplate(data, copyTemplate(source, source.id));
+    // The diagram may already have this type, listing other versions than the
+    // group's copy did; a version it does not list falls back to its default.
+    pruneElementVersion(el, data.templates.find((t) => t.id === el.templateId));
   }
 
   return root;

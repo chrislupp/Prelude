@@ -5,6 +5,8 @@ import { useState, useEffect, useRef } from "react";
 import type { N2Template } from "mdo-n2";
 import { slugify } from "../utils/elementNaming";
 import { formatKey } from "../utils/shortcuts";
+import TemplateMetadataView from "./TemplateMetadataView";
+import { defaultVersionOf, templateMetadata } from "../utils/templateMetadata";
 import SelectField from "./SelectField";
 
 const ELEMENT_TYPES: { value: string; label: string }[] = [
@@ -19,8 +21,8 @@ const ELEMENT_TYPES: { value: string; label: string }[] = [
 
 const IO_SUPPORTED_TYPES = new Set(["explicit", "implicit", "solver", "driver", "datablock"]);
 
-function snapshotOf(v: { name: string; id: string; type: string; inputs: string[]; outputs: string[]; parentId: string }): string {
-  return JSON.stringify([v.name, v.id, v.type, v.inputs, v.outputs, v.parentId]);
+function snapshotOf(v: { name: string; id: string; type: string; inputs: string[]; outputs: string[]; parentId: string; version: string }): string {
+  return JSON.stringify([v.name, v.id, v.type, v.inputs, v.outputs, v.parentId, v.version]);
 }
 
 function uniqueId(base: string, existing: string[]): string {
@@ -38,12 +40,15 @@ export interface ElementValues {
   outputs?: string[];
   templateId?: string;
   parentId?: string | null;
+  /** The version of its type the element chose; "" or absent follows the type's default. */
+  version?: string;
 }
 
 interface AddElementModalProps {
   open: boolean;
   onClose: () => void;
-  onSubmit: (name: string, id: string, type: string, inputs: string[], outputs: string[], templateId?: string, parentId?: string | null) => void;
+  /** In edit mode `version` follows, "" meaning the type's default. */
+  onSubmit: (name: string, id: string, type: string, inputs: string[], outputs: string[], templateId?: string, parentId?: string | null, version?: string) => void;
   mode?: "add" | "edit";
   initialValues?: ElementValues;
   existingIds?: string[];
@@ -87,6 +92,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
   const [outputText, setOutputText] = useState("");
   const [isLinked, setIsLinked] = useState(false);
   const [parentId, setParentId] = useState<string>("");
+  const [version, setVersion] = useState("");
   const [memberToAdd, setMemberToAdd] = useState("");
   const nameInputRef = useRef<HTMLInputElement>(null);
   // What the fields held when the panel opened, for the dirty check. Set by
@@ -112,6 +118,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
           inputs: initialValues.inputs ? [...initialValues.inputs] : [],
           outputs: initialValues.outputs ? [...initialValues.outputs] : [],
           parentId: initialValues.parentId ?? "",
+          version: initialValues.version ?? "",
         };
         setName(start.name);
         setId(start.id);
@@ -121,6 +128,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         setOutputs(start.outputs);
         setIsLinked(!!initialValues.templateId);
         setParentId(start.parentId);
+        setVersion(start.version);
         baseline.current = snapshotOf(start);
       } else {
         setName("");
@@ -131,7 +139,8 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
         setOutputs([]);
         setIsLinked(false);
         setParentId(defaultParentId ?? "");
-        baseline.current = snapshotOf({ name: "", id: "", type: "explicit", inputs: [], outputs: [], parentId: defaultParentId ?? "" });
+        setVersion("");
+        baseline.current = snapshotOf({ name: "", id: "", type: "explicit", inputs: [], outputs: [], parentId: defaultParentId ?? "", version: "" });
       }
       setInputText("");
       setOutputText("");
@@ -140,7 +149,7 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
     }
   }, [open, mode, initialValues, defaultParentId]);
 
-  const snapshot = snapshotOf({ name, id, type, inputs, outputs, parentId });
+  const snapshot = snapshotOf({ name, id, type, inputs, outputs, parentId, version });
   const dirty = open && baseline.current !== "" && snapshot !== baseline.current;
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -210,7 +219,10 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
 
   const handleSubmit = () => {
     if (canSubmit) {
-      onSubmit(name.trim(), id.trim(), type, supportsIO ? inputs : [], supportsIO ? outputs : [], submitTemplateId, parentId || null);
+      const args = [name.trim(), id.trim(), type, supportsIO ? inputs : [], supportsIO ? outputs : [], submitTemplateId, parentId || null] as const;
+      // An unlinked element has no type, so no version of one.
+      if (isEdit) onSubmit(...args, isLinked ? version : "");
+      else onSubmit(...args);
     }
   };
 
@@ -224,10 +236,12 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
     }
   };
 
-  // Find the linked template name for display
-  const linkedTemplateName = isLinked && initialValues?.templateId
-    ? templates.find((t) => t.id === initialValues.templateId)?.name
-    : null;
+  // Find the linked template for display
+  const linkedTemplate = isLinked && initialValues?.templateId
+    ? templates.find((t) => t.id === initialValues.templateId)
+    : undefined;
+  const linkedTemplateName = linkedTemplate?.name ?? null;
+  const linkedVersions = linkedTemplate ? templateMetadata(linkedTemplate).versions : [];
 
   return (
     <aside
@@ -326,6 +340,38 @@ export default function AddElementModal({ open, onClose, onSubmit, mode = "add",
             An element with ID "{trimmedId}" already exists
           </p>
         )}
+
+        {linkedTemplate && (
+          <>
+            <label htmlFor="element-version" className="mb-1.5 block label-section text-chrome-400">Version</label>
+            {linkedVersions.length > 0 ? (
+              <SelectField
+                id="element-version"
+                wrapperClassName="mb-4"
+                value={linkedVersions.includes(version) ? version : ""}
+                onChange={(e) => setVersion(e.target.value)}
+                className="rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 font-mono text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+                data-testid="element-version-select"
+              >
+                <option value="">Type default ({defaultVersionOf(linkedTemplate)})</option>
+                {linkedVersions.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </SelectField>
+            ) : (
+              // The type lists no versions, so there is nothing to choose.
+              <p className="mb-4 text-sm text-chrome-400" data-testid="element-version-unspecified">
+                Unspecified
+              </p>
+            )}
+          </>
+        )}
+
+        {/* Where the element comes from is a fact about its type, so it is
+            shown here but edited only with the type, in the Library. */}
+        {linkedTemplate && <TemplateMetadataView template={linkedTemplate} testIdPrefix="element" />}
 
         {containers.length > 0 && (
           <>

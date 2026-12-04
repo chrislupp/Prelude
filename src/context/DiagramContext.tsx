@@ -6,6 +6,9 @@ import type { ReactNode } from "react";
 import { N2Data, N2Element, N2Template, convert } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { serializeN2Data, applyExtraFields } from "../utils/diagramFile";
+import { setTemplateMetadata } from "../utils/templateMetadata";
+import { pruneElementVersion, setElementVersion } from "../utils/elementVersion";
+import type { TemplateMetadata } from "../utils/templateMetadata";
 import type { DiagramJSON, SavedView, N2DataWithViews, N2ElementWithTab, GroupTabAnchor } from "../utils/diagramFile";
 import { generateTemplateId, linkTemplate } from "../utils/diagramTemplates";
 import { instantiateGroup } from "../utils/groupSnapshot";
@@ -50,12 +53,18 @@ interface DiagramContextValue {
   /**
    * `template` is the type to link to, given as the type itself rather than an
    * id: it may come from the library and not yet exist in this diagram, in
-   * which case it is copied in as part of the same commit.
+   * which case it is copied in as part of the same commit. `version` is the
+   * version of that type chosen for the element; omitted, it follows the
+   * type's default.
    */
-  addElement: (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], template?: N2Template, parentId?: string) => void;
+  addElement: (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], template?: N2Template, parentId?: string, version?: string) => void;
   removeElementById: (elementId: string) => void;
-  /** Updates an element anywhere in the tree; newParentId moves it (null = top level, undefined = keep). */
-  updateElementById: (elementId: string, name: string, id: string, type: string, inputs?: string[], outputs?: string[], newParentId?: string | null) => void;
+  /**
+   * Updates an element anywhere in the tree; newParentId moves it (null = top
+   * level, undefined = keep), and version sets the version of its type it uses
+   * ("" follows the type's default, undefined = keep).
+   */
+  updateElementById: (elementId: string, name: string, id: string, type: string, inputs?: string[], outputs?: string[], newParentId?: string | null, version?: string) => void;
   /** Moves an element into a container (null = top level). Rejects moves into the element's own subtree. */
   moveElement: (elementId: string, newParentId: string | null) => void;
   /** Wraps sibling elements in a new group/partition placed where the first one was. */
@@ -131,8 +140,10 @@ interface DiagramContextValue {
   removeProcess: (index: number) => void;
   updateProcess: (index: number, steps: string[], arrow?: boolean) => void;
   /** Returns the generated template id so callers can reveal the new row. */
-  addTemplate: (name: string, type: string, inputs: string[], outputs: string[]) => string;
-  updateTemplate: (templateId: string, name: string, type: string, inputs: string[], outputs: string[]) => void;
+  /** `metadata` is where the type comes from (origin, authors, license); every field is optional. */
+  addTemplate: (name: string, type: string, inputs: string[], outputs: string[], metadata?: Partial<TemplateMetadata>) => string;
+  /** Each field of `metadata` replaces the type's own ("" or [] clears it); a field left out is kept. */
+  updateTemplate: (templateId: string, name: string, type: string, inputs: string[], outputs: string[], metadata?: Partial<TemplateMetadata>) => void;
   removeTemplate: (templateId: string) => void;
   unlinkElement: (elementId: string) => void;
   undo: () => void;
@@ -330,10 +341,13 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   const canRedo = futureRef.current.length > 0;
 
   const addElement = useCallback(
-    (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], template?: N2Template, parentId?: string) => {
+    (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], template?: N2Template, parentId?: string, version?: string) => {
       const current = n2Data ?? new N2Data();
       const elem = new N2Element(name, id, type);
       if (template) elem.templateId = linkTemplate(current, template);
+      // Checked against the diagram's own copy of the type, which is the one
+      // the element links to and may list other versions than the library's.
+      if (version) setElementVersion(elem, version, current.templates.find((t) => t.id === elem.templateId));
       if (inputs) inputs.forEach((v) => elem.addInput(v));
       if (outputs) outputs.forEach((v) => elem.addOutput(v));
       const parent = parentId ? findAllElements(current.disciplines).find((e) => e.id === parentId) : undefined;
@@ -361,7 +375,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   const updateElementById = useCallback(
-    (elementId: string, name: string, id: string, type: string, inputs?: string[], outputs?: string[], newParentId?: string | null) => {
+    (elementId: string, name: string, id: string, type: string, inputs?: string[], outputs?: string[], newParentId?: string | null, version?: string) => {
       if (!n2Data) return;
       const elem = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
       if (!elem) return;
@@ -372,6 +386,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       elem.name = name;
       elem.id = id;
       elem.type = type;
+      if (version !== undefined) setElementVersion(elem, version, n2Data.templates.find((t) => t.id === elem.templateId));
       // The editor shows no variables for a group or partition and submits
       // empty lists for one, which can't mean "remove them all"
       if ((inputs || outputs) && !CONTAINER_TYPES.has(type)) {
@@ -781,12 +796,13 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   const addTemplate = useCallback(
-    (name: string, type: string, inputs: string[], outputs: string[]) => {
+    (name: string, type: string, inputs: string[], outputs: string[], metadata?: Partial<TemplateMetadata>) => {
       const current = n2Data ?? new N2Data();
       const id = generateTemplateId(name, current.templates);
       const tmpl = new N2Template(id, name, type);
       tmpl.inputs = [...inputs];
       tmpl.outputs = [...outputs];
+      if (metadata) setTemplateMetadata(tmpl, metadata);
       current.templates.push(tmpl);
       commit(current);
       return id;
@@ -795,7 +811,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   const updateTemplate = useCallback(
-    (templateId: string, name: string, type: string, inputs: string[], outputs: string[]) => {
+    (templateId: string, name: string, type: string, inputs: string[], outputs: string[], metadata?: Partial<TemplateMetadata>) => {
       if (!n2Data) return;
       const tmpl = n2Data.templates.find((t) => t.id === templateId);
       if (!tmpl) return;
@@ -803,6 +819,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       tmpl.type = type;
       tmpl.inputs = [...inputs];
       tmpl.outputs = [...outputs];
+      if (metadata) setTemplateMetadata(tmpl, metadata);
       // Propagate to all linked elements, keeping the connections of every
       // variable the type still has
       const allElems = findAllElements(n2Data.disciplines);
@@ -810,6 +827,8 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
         if (el.templateId === templateId) {
           el.type = type;
           setVariables(n2Data, el, inputs, outputs);
+          // A version the type no longer lists falls back to its default.
+          pruneElementVersion(el, tmpl);
         }
       }
       commit(n2Data);
@@ -825,6 +844,8 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       for (const el of allElems) {
         if (el.templateId === templateId) {
           el.templateId = undefined;
+          // A version is a version of a type; with no type there is none.
+          pruneElementVersion(el, undefined);
         }
       }
       n2Data.templates = n2Data.templates.filter((t) => t.id !== templateId);
@@ -840,6 +861,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       const el = allElems.find((e) => e.id === elementId);
       if (el) {
         el.templateId = undefined;
+        pruneElementVersion(el, undefined);
         commit(n2Data);
       }
     },

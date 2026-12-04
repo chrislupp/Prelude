@@ -7,6 +7,9 @@ import type { ReactNode } from "react";
 import { N2Data, N2Element, N2Template } from "mdo-n2";
 import { DiagramProvider, useDiagram } from "./DiagramContext";
 import type { GroupFileJSON } from "../utils/groupSnapshot";
+import { setTemplateMetadata, templateMetadata } from "../utils/templateMetadata";
+import { elementVersion, resolveElementVersion } from "../utils/elementVersion";
+import { serializeN2Data } from "../utils/diagramFile";
 
 const wrapper = ({ children }: { children: ReactNode }) => <DiagramProvider>{children}</DiagramProvider>;
 
@@ -394,6 +397,79 @@ describe("element types", () => {
   const addFrom = (result: { current: ReturnType<typeof useDiagram> }, tmpl: N2Template, id = "opt") =>
     act(() => result.current.addElement(id, id, tmpl.type, undefined, [...tmpl.inputs], [...tmpl.outputs], tmpl));
 
+  it("brings a library type's origin, authors, license, and versions into the diagram, and into its saved file", () => {
+    const { result } = setup();
+    const tmpl = libraryType();
+    const meta = { origin: "github.com/org/snopt", authors: ["Philip Gill", "Walter Murray"], license: "Proprietary", versions: ["7.6", "7.7"], defaultVersion: "7.6" };
+    setTemplateMetadata(tmpl, meta);
+
+    addFrom(result, tmpl);
+
+    const copy = result.current.n2Data!.templates[0]!;
+    expect(templateMetadata(copy)).toEqual(meta);
+    expect(serializeN2Data(result.current.n2Data!).templates![0]).toMatchObject(meta);
+  });
+
+  describe("versions", () => {
+    const versionedType = () => {
+      const tmpl = libraryType();
+      setTemplateMetadata(tmpl, { versions: ["7.6", "7.7"] });
+      return tmpl;
+    };
+    const el = (result: { current: ReturnType<typeof useDiagram> }, i = 0) => result.current.n2Data!.disciplines[i]!;
+    const typeOf = (result: { current: ReturnType<typeof useDiagram> }) => result.current.n2Data!.templates[0]!;
+
+    it("records the version chosen when the element is placed", () => {
+      const { result } = setup();
+      const tmpl = versionedType();
+      act(() => result.current.addElement("opt", "opt", tmpl.type, undefined, [], [], tmpl, undefined, "7.6"));
+      expect(elementVersion(el(result))).toBe("7.6");
+    });
+
+    it("leaves an element placed without a choice on the type's default, wherever that moves", () => {
+      const { result } = setup();
+      addFrom(result, versionedType());
+      expect(elementVersion(el(result))).toBe("");
+      expect(resolveElementVersion(el(result), typeOf(result)).version).toBe("7.7");
+
+      act(() => result.current.updateTemplate(typeOf(result).id, "SNOPT", "driver", ["obj"], ["x"], { defaultVersion: "7.6" }));
+      expect(resolveElementVersion(el(result), typeOf(result))).toEqual({ version: "7.6", source: "default" });
+    });
+
+    it("ignores a version the type does not list", () => {
+      const { result } = setup();
+      const tmpl = versionedType();
+      act(() => result.current.addElement("opt", "opt", tmpl.type, undefined, [], [], tmpl, undefined, "9.9"));
+      expect(elementVersion(el(result))).toBe("");
+    });
+
+    it("changes the chosen version from the inspector, and undoes it", () => {
+      const { result } = setup();
+      addFrom(result, versionedType());
+      act(() => result.current.updateElementById("opt", "opt", "opt", "driver", undefined, undefined, undefined, "7.6"));
+      expect(elementVersion(el(result))).toBe("7.6");
+      act(() => result.current.undo());
+      expect(elementVersion(el(result))).toBe("");
+    });
+
+    it("falls back to the default when the type drops the chosen version", () => {
+      const { result } = setup();
+      const tmpl = versionedType();
+      act(() => result.current.addElement("opt", "opt", tmpl.type, undefined, [], [], tmpl, undefined, "7.6"));
+      act(() => result.current.updateTemplate(typeOf(result).id, "SNOPT", "driver", ["obj"], ["x"], { versions: ["7.7", "8.0"] }));
+      expect(elementVersion(el(result))).toBe("");
+      expect(resolveElementVersion(el(result), typeOf(result)).version).toBe("8.0");
+    });
+
+    it("forgets the version when the element is unlinked from its type", () => {
+      const { result } = setup();
+      const tmpl = versionedType();
+      act(() => result.current.addElement("opt", "opt", tmpl.type, undefined, [], [], tmpl, undefined, "7.6"));
+      act(() => result.current.unlinkElement("opt"));
+      expect(elementVersion(el(result))).toBe("");
+    });
+  });
+
   it("copies a library type into the diagram when an element uses it", () => {
     const { result } = setup();
     const tmpl = libraryType();
@@ -490,6 +566,25 @@ describe("element types", () => {
       expect(el.inputs).toEqual(["a"]);
       expect(el.outputs).toEqual(["b"]);
     }
+  });
+
+  it("records where a type comes from, keeps it across edits that leave it out, and undoes a change to it", () => {
+    const { result } = setup();
+    let id = "";
+    act(() => {
+      id = result.current.addTemplate("Aero", "explicit", [], [], { origin: " github.com/org/aero ", authors: ["Ada Lovelace"], license: "MIT" });
+    });
+    const meta = () => templateMetadata(result.current.n2Data!.templates[0]!);
+    const recorded = { origin: "github.com/org/aero", authors: ["Ada Lovelace"], license: "MIT", versions: [], defaultVersion: "" };
+    expect(meta()).toEqual(recorded);
+
+    act(() => result.current.updateTemplate(id, "Aero 2", "explicit", [], []));
+    expect(meta()).toEqual(recorded);
+
+    act(() => result.current.updateTemplate(id, "Aero 2", "explicit", [], [], { origin: "", authors: ["Alan Turing"] }));
+    expect(meta()).toEqual({ origin: "", authors: ["Alan Turing"], license: "MIT", versions: [], defaultVersion: "" });
+    act(() => result.current.undo());
+    expect(meta()).toEqual(recorded);
   });
 
   it("unlinks rather than deletes the elements when a type is removed", () => {

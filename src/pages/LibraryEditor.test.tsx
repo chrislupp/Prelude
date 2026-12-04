@@ -7,6 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router";
 import LibraryEditor from "./LibraryEditor";
 import { N2Template } from "mdo-n2";
+import { setTemplateMetadata, templateMetadata } from "../utils/templateMetadata";
 import { BUILTIN_ELEMENT_TEMPLATES } from "../utils/builtinTemplates";
 
 // The library is filesystem-backed; stub it so tests drive only the UI.
@@ -196,6 +197,80 @@ describe("LibraryEditor", () => {
       expect(written.name).toBe("Aerodynamics");
       // The list is reloaded so the row reflects the new name.
       expect(mockLoadSavedTemplates).toHaveBeenCalledTimes(2);
+    });
+
+    it("writes the authors and license typed for a saved type", async () => {
+      renderPage();
+      await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
+      await selectRow("Aero");
+      await userEvent.type(screen.getByTestId("template-author-text"), "Ada Lovelace{Enter}");
+      await userEvent.type(screen.getByTestId("template-author-text"), "Alan Turing{Enter}");
+      expect(screen.getAllByTestId("template-author-row").map((r) => r.textContent)).toEqual(["Ada Lovelace", "Alan Turing"]);
+      await userEvent.type(screen.getByLabelText("License"), " MIT ");
+      expect(screen.getByTestId("unsaved-indicator")).toBeInTheDocument();
+      await userEvent.click(screen.getByTestId("save-library-type-btn"));
+
+      const written = mockUpdateSavedTemplate.mock.calls[0]![0];
+      expect(templateMetadata(written)).toEqual({ origin: "", authors: ["Ada Lovelace", "Alan Turing"], license: "MIT", versions: [], defaultVersion: "" });
+    });
+
+    it("removes an author from its own row", async () => {
+      const aero = makeSaved("aero", "Aero");
+      setTemplateMetadata(aero, { authors: ["Ada Lovelace", "Alan Turing"] });
+      saved = [aero];
+      renderPage();
+      await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
+      await selectRow("Aero");
+      await userEvent.click(screen.getByRole("button", { name: "Remove author Ada Lovelace" }));
+      await userEvent.click(screen.getByTestId("save-library-type-btn"));
+
+      expect(templateMetadata(mockUpdateSavedTemplate.mock.calls[0]![0]).authors).toEqual(["Alan Turing"]);
+    });
+
+    it("writes the versions and the default version chosen for a saved type", async () => {
+      renderPage();
+      await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
+      await selectRow("Aero");
+      // No versions, so no default to choose.
+      expect(screen.queryByLabelText("Default version")).toBeNull();
+
+      for (const v of ["1.0", "1.1", "2.0"]) {
+        await userEvent.type(screen.getByTestId("template-version-text"), `${v}{Enter}`);
+      }
+      const select = screen.getByLabelText("Default version");
+      expect([...select.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["Latest (2.0)", "1.0", "1.1", "2.0"]);
+      await userEvent.selectOptions(select, "1.1");
+      await userEvent.click(screen.getByTestId("save-library-type-btn"));
+
+      expect(templateMetadata(mockUpdateSavedTemplate.mock.calls[0]![0])).toMatchObject({
+        versions: ["1.0", "1.1", "2.0"],
+        defaultVersion: "1.1",
+      });
+    });
+
+    it("puts the type back on its latest when the default version is removed", async () => {
+      const aero = makeSaved("aero", "Aero");
+      setTemplateMetadata(aero, { versions: ["1.0", "2.0"], defaultVersion: "1.0" });
+      saved = [aero];
+      renderPage();
+      await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
+      await selectRow("Aero");
+      expect(screen.getByLabelText("Default version")).toHaveValue("1.0");
+
+      await userEvent.click(screen.getByRole("button", { name: "Remove version 1.0" }));
+      expect(screen.getByLabelText("Default version")).toHaveValue("");
+      expect(screen.getByRole("option", { name: "Latest (2.0)" })).toBeInTheDocument();
+    });
+
+    it("writes the origin typed for a saved type", async () => {
+      renderPage();
+      await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
+      await selectRow("Aero");
+      await userEvent.type(screen.getByLabelText("Origin"), " github.com/org/aero ");
+      await userEvent.click(screen.getByTestId("save-library-type-btn"));
+
+      const written = mockUpdateSavedTemplate.mock.calls[0]![0];
+      expect(templateMetadata(written).origin).toBe("github.com/org/aero");
     });
 
     it("clears the unsaved marker after saving", async () => {

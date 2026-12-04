@@ -2,7 +2,10 @@
 // Copyright 2026 Christopher Lupp
 
 import { useState } from "react";
+import type { N2Template } from "mdo-n2";
 import { formatKey } from "../utils/shortcuts";
+import { EMPTY_TEMPLATE_METADATA, templateMetadata } from "../utils/templateMetadata";
+import type { TemplateMetadata } from "../utils/templateMetadata";
 import SelectField from "./SelectField";
 import { FieldLabel, inspectorField, inspectorFieldBad, inspectorFieldOk } from "./LibraryParts";
 
@@ -14,11 +17,64 @@ export const TEMPLATE_TYPES = [
   { value: "datablock", label: "Datablock" },
 ];
 
-export interface TemplateValues {
+/** The form's values: the type itself, its versions, and where it comes from — all of the latter optional. */
+export interface TemplateValues extends TemplateMetadata {
   name: string;
   type: string;
   inputs: string[];
   outputs: string[];
+}
+
+export const EMPTY_TEMPLATE_VALUES: TemplateValues = {
+  name: "",
+  type: "explicit",
+  inputs: [],
+  outputs: [],
+  ...EMPTY_TEMPLATE_METADATA,
+};
+
+/** The form's values for an existing type. */
+export function templateValues(t: N2Template): TemplateValues {
+  return {
+    name: t.name,
+    type: t.type,
+    inputs: [...t.inputs],
+    outputs: [...t.outputs],
+    ...templateMetadata(t),
+  };
+}
+
+/** The values as they are saved: text fields trimmed. Lists are trimmed as each entry is added. */
+export function trimTemplateValues(v: TemplateValues): TemplateValues {
+  return { ...v, name: v.name.trim(), origin: v.origin.trim(), license: v.license.trim() };
+}
+
+/** The part of the values that says where the type comes from. */
+export function templateValuesMetadata(v: TemplateValues): TemplateMetadata {
+  return {
+    origin: v.origin,
+    authors: [...v.authors],
+    license: v.license,
+    versions: [...v.versions],
+    defaultVersion: v.defaultVersion,
+  };
+}
+
+const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+/** True when two sets of form values say the same thing, which is what "unsaved" is measured against. */
+export function sameTemplateValues(a: TemplateValues, b: TemplateValues): boolean {
+  return (
+    a.name === b.name &&
+    a.type === b.type &&
+    a.origin.trim() === b.origin.trim() &&
+    a.license.trim() === b.license.trim() &&
+    sameList(a.authors, b.authors) &&
+    sameList(a.versions, b.versions) &&
+    a.defaultVersion === b.defaultVersion &&
+    sameList(a.inputs, b.inputs) &&
+    sameList(a.outputs, b.outputs)
+  );
 }
 
 interface TemplateFieldsProps {
@@ -34,15 +90,19 @@ interface PortEditorProps {
   values: string[];
   onChange: (values: string[]) => void;
   testIds: { section: string; row: string; text: string; add: string };
+  /** Set the names in mono, as code. Off for names that are not code, such as people's. */
+  mono?: boolean;
 }
 
 /**
- * A list of variable names as ruled rows, the last of which is where the next
- * one is typed. A name is code, so it is set in mono and left alone on its
- * line: no pill around it, nothing to tell an input from an output but the
- * label over the list.
+ * A list of names as ruled rows, the last of which is where the next one is
+ * typed: a type's variables, its versions, its authors. The newest entry goes
+ * at the end, which is what makes the last version the latest. A variable or
+ * version is code, so it is set in mono (`mono`) and left alone on its line:
+ * no pill around it, nothing to tell an input from an output but the label
+ * over the list.
  */
-function PortEditor({ label, values, onChange, testIds }: PortEditorProps) {
+function PortEditor({ label, values, onChange, testIds, mono = true }: PortEditorProps) {
   const [draft, setDraft] = useState("");
 
   const add = () => {
@@ -57,7 +117,7 @@ function PortEditor({ label, values, onChange, testIds }: PortEditorProps) {
       {values.map((val) => (
         <div
           key={val}
-          className="flex h-[30px] items-center gap-2 border-b border-chrome-700 font-mono text-xs text-chrome-200"
+          className={`flex h-[30px] items-center gap-2 border-b border-chrome-700 text-chrome-200 ${mono ? "font-mono text-xs" : "text-[13px]"}`}
           data-testid={testIds.row}
         >
           <span className="min-w-0 flex-1 truncate">{val}</span>
@@ -97,7 +157,7 @@ function PortEditor({ label, values, onChange, testIds }: PortEditorProps) {
           }}
           placeholder={`Add ${label}`}
           aria-label={`Add ${label}`}
-          className="h-full min-w-0 flex-1 bg-transparent font-mono text-xs text-chrome-100 placeholder:font-sans placeholder:text-[13px] placeholder:text-chrome-400 focus:outline-none"
+          className={`h-full min-w-0 flex-1 bg-transparent text-chrome-100 placeholder:font-sans placeholder:text-[13px] placeholder:text-chrome-400 focus:outline-none ${mono ? "font-mono text-xs" : "text-[13px]"}`}
           data-testid={testIds.text}
         />
       </div>
@@ -106,7 +166,7 @@ function PortEditor({ label, values, onChange, testIds }: PortEditorProps) {
 }
 
 /**
- * The name / type / inputs / outputs form for one element type, with no chrome
+ * The name / kind / inputs / outputs / origin / authors / license form for one element type, with no chrome
  * of its own. Shared by both type tabs of the Library so the two cannot drift
  * apart; the caller owns the values and the buttons.
  */
@@ -117,6 +177,10 @@ export default function TemplateFields({
   nameInputRef,
 }: TemplateFieldsProps) {
   const set = (patch: Partial<TemplateValues>) => onChange({ ...values, ...patch });
+  const latest = values.versions[values.versions.length - 1];
+  // Removing the default version leaves the type on its latest.
+  const setVersions = (versions: string[]) =>
+    set({ versions, defaultVersion: versions.includes(values.defaultVersion) ? values.defaultVersion : "" });
 
   return (
     <>
@@ -176,6 +240,81 @@ export default function TemplateFields({
           text: "template-output-text",
           add: "template-add-output-btn",
         }}
+      />
+
+      <FieldLabel count={values.versions.length}>Versions</FieldLabel>
+      <PortEditor
+        label="version"
+        values={values.versions}
+        onChange={setVersions}
+        testIds={{
+          section: "template-versions-section",
+          row: "template-version-row",
+          text: "template-version-text",
+          add: "template-add-version-btn",
+        }}
+      />
+
+      {latest && (
+        <>
+          <FieldLabel htmlFor="template-default-version">Default version</FieldLabel>
+          <SelectField
+            id="template-default-version"
+            value={values.defaultVersion}
+            onChange={(e) => set({ defaultVersion: e.target.value })}
+            className={`${inspectorField} ${inspectorFieldOk}`}
+            data-testid="template-default-version-select"
+          >
+            <option value="">Latest ({latest})</option>
+            {values.versions.map((v) => (
+              <option key={v} value={v}>
+                {v}
+              </option>
+            ))}
+          </SelectField>
+        </>
+      )}
+
+      <FieldLabel htmlFor="template-origin">Origin</FieldLabel>
+      <input
+        id="template-origin"
+        type="text"
+        value={values.origin}
+        onChange={(e) => set({ origin: e.target.value })}
+        placeholder="e.g. github.com/org/aero-model"
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        className={`${inspectorField} ${inspectorFieldOk} font-mono placeholder:font-sans`}
+        data-testid="template-origin-input"
+      />
+
+      <FieldLabel count={values.authors.length}>Authors</FieldLabel>
+      <PortEditor
+        label="author"
+        mono={false}
+        values={values.authors}
+        onChange={(authors) => set({ authors })}
+        testIds={{
+          section: "template-authors-section",
+          row: "template-author-row",
+          text: "template-author-text",
+          add: "template-add-author-btn",
+        }}
+      />
+
+      <FieldLabel htmlFor="template-license">License</FieldLabel>
+      <input
+        id="template-license"
+        type="text"
+        value={values.license}
+        onChange={(e) => set({ license: e.target.value })}
+        placeholder="e.g. Apache-2.0"
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        className={`${inspectorField} ${inspectorFieldOk}`}
+        data-testid="template-license-input"
       />
     </>
   );

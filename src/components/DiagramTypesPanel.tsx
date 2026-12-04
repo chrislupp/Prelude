@@ -4,7 +4,15 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import type { N2Template } from "mdo-n2";
 import { useDiagram } from "../context/DiagramContext";
-import TemplateFields, { isDuplicateTemplateName, templateTypeLabel } from "./TemplateFields";
+import TemplateFields, {
+  EMPTY_TEMPLATE_VALUES,
+  isDuplicateTemplateName,
+  sameTemplateValues,
+  templateTypeLabel,
+  templateValues,
+  templateValuesMetadata,
+  trimTemplateValues,
+} from "./TemplateFields";
 import type { TemplateValues } from "./TemplateFields";
 import ConfirmDialog from "./ConfirmDialog";
 import { saveTemplate } from "../utils/savedTemplates";
@@ -32,25 +40,6 @@ import { useTemplateLibrary } from "../hooks/useTemplateLibrary";
 /** How long a freshly added row keeps its highlight. */
 const FLASH_MS = 1800;
 
-const EMPTY: TemplateValues = { name: "", type: "explicit", inputs: [], outputs: [] };
-
-const toValues = (t: N2Template): TemplateValues => ({
-  name: t.name,
-  type: t.type,
-  inputs: [...t.inputs],
-  outputs: [...t.outputs],
-});
-
-function sameValues(a: TemplateValues, b: TemplateValues): boolean {
-  return (
-    a.name === b.name &&
-    a.type === b.type &&
-    a.inputs.length === b.inputs.length &&
-    a.outputs.length === b.outputs.length &&
-    a.inputs.every((v, i) => v === b.inputs[i]) &&
-    a.outputs.every((v, i) => v === b.outputs[i])
-  );
-}
 
 /** One walk of the element tree yields every type's instance count. */
 function countInstances(disciplines: { templateId?: string; children: any[] }[]): Map<string, number> {
@@ -105,8 +94,8 @@ export default function DiagramTypesPanel({
   const [typeTab, setTypeTab] = useState<TypeTab>("all");
   const [search, setSearch] = useState("");
   const [selection, setSelection] = useState<Selection>(null);
-  const [draft, setDraft] = useState<TemplateValues>(EMPTY);
-  const [baseline, setBaseline] = useState<TemplateValues>(EMPTY);
+  const [draft, setDraft] = useState<TemplateValues>(EMPTY_TEMPLATE_VALUES);
+  const [baseline, setBaseline] = useState<TemplateValues>(EMPTY_TEMPLATE_VALUES);
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string; instanceCount: number } | null>(null);
   const [newTemplateId, setNewTemplateId] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -123,11 +112,11 @@ export default function DiagramTypesPanel({
   useEffect(() => {
     if (!vanished) return;
     setSelection(null);
-    setDraft(EMPTY);
-    setBaseline(EMPTY);
+    setDraft(EMPTY_TEMPLATE_VALUES);
+    setBaseline(EMPTY_TEMPLATE_VALUES);
   }, [vanished]);
 
-  const dirty = selection !== null && !vanished && !sameValues(draft, baseline);
+  const dirty = selection !== null && !vanished && !sameTemplateValues(draft, baseline);
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
@@ -158,10 +147,10 @@ export default function DiagramTypesPanel({
     setBaseline(values);
   };
 
-  const open = (template: N2Template) => guard(() => show({ kind: "type", id: template.id }, toValues(template)));
+  const open = (template: N2Template) => guard(() => show({ kind: "type", id: template.id }, templateValues(template)));
   const startNew = () =>
     guard(() => {
-      show({ kind: "new" }, EMPTY);
+      show({ kind: "new" }, EMPTY_TEMPLATE_VALUES);
       // The form is already on screen when a second N arrives, so focus is
       // what says the key did something.
       requestAnimationFrame(() => nameRef.current?.focus());
@@ -197,24 +186,24 @@ export default function DiagramTypesPanel({
 
   const handleSave = () => {
     if (!canSave || !selection) return;
-    const values = { ...draft, name: draft.name.trim() };
+    const values = trimTemplateValues(draft);
     if (selection.kind === "new") {
-      const id = addTemplate(values.name, values.type, values.inputs, values.outputs);
+      const id = addTemplate(values.name, values.type, values.inputs, values.outputs, templateValuesMetadata(values));
       if (id) {
         setNewTemplateId(id);
         show({ kind: "type", id }, values);
       } else {
-        show(null, EMPTY);
+        show(null, EMPTY_TEMPLATE_VALUES);
       }
     } else {
-      updateTemplate(selection.id, values.name, values.type, values.inputs, values.outputs);
+      updateTemplate(selection.id, values.name, values.type, values.inputs, values.outputs, templateValuesMetadata(values));
       show(selection, values);
     }
   };
 
   const remove = (id: string) => {
     removeTemplate(id);
-    if (selection?.kind === "type" && selection.id === id) show(null, EMPTY);
+    if (selection?.kind === "type" && selection.id === id) show(null, EMPTY_TEMPLATE_VALUES);
   };
 
   const handleRemoveClick = (id: string, name: string) => {

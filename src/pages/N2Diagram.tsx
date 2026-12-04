@@ -32,6 +32,7 @@ import type { Problem, ProblemTarget } from "../utils/diagnostics";
 import { SEVERITY_COLORS } from "../theme/severity";
 import { canvasColor } from "../theme/palette";
 import type { SavedView, N2ElementWithTab } from "../utils/diagramFile";
+import { elementVersion } from "../utils/elementVersion";
 import { captureGeometry, morphDiagram, appleEase } from "../utils/diagramMorph";
 import type { DiagramGeometry } from "../utils/diagramMorph";
 import { useTheme } from "../context/ThemeContext";
@@ -1238,7 +1239,7 @@ export default function N2Diagram() {
           }
           requestEditRef.current({
             id: elem.id,
-            values: { name: elem.name, id: elem.id, type: elem.type, inputs: [...elem.inputs], outputs: [...elem.outputs], templateId: elem.templateId, parentId },
+            values: { name: elem.name, id: elem.id, type: elem.type, inputs: [...elem.inputs], outputs: [...elem.outputs], templateId: elem.templateId, parentId, version: elementVersion(elem) },
           });
         });
     }
@@ -2728,7 +2729,8 @@ export default function N2Diagram() {
    * to confirm what the type already said. Renaming is a click on the element
    * away, and costs nothing when the default was what you wanted.
    */
-  const handleMenuSelectTemplate = (tmpl: N2Template) => {
+  /** `version` is one the user picked from the menu; without one the element follows the type's default. */
+  const handleMenuSelectTemplate = (tmpl: N2Template, version?: string) => {
     // Every element of a type carries that type's name; only the id has to be
     // unique, so that is the one that gets numbered.
     addElement(
@@ -2740,6 +2742,7 @@ export default function N2Diagram() {
       [...tmpl.outputs],
       tmpl,
       insertParentId ?? undefined,
+      version,
     );
     setMenuAnchor(null);
     setInsertIndex(null);
@@ -2752,9 +2755,9 @@ export default function N2Diagram() {
     setInsertParentId(null);
   };
 
-  const handleEditElement = (name: string, id: string, type: string, inputs: string[], outputs: string[], _templateId?: string, parentId?: string | null) => {
+  const handleEditElement = (name: string, id: string, type: string, inputs: string[], outputs: string[], _templateId?: string, parentId?: string | null, version?: string) => {
     if (editingElement) {
-      updateElementById(editingElement.id, name, id, type, inputs, outputs, parentId);
+      updateElementById(editingElement.id, name, id, type, inputs, outputs, parentId, version);
       setEditingElement(null);
     }
   };

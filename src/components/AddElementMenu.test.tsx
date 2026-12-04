@@ -6,6 +6,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { N2Template } from "mdo-n2";
 import AddElementMenu from "./AddElementMenu";
+import { setTemplateMetadata } from "../utils/templateMetadata";
 import type { ElementTypeChoice } from "../hooks/useTemplateLibrary";
 import type { SavedGroup } from "../utils/savedGroups";
 
@@ -147,6 +148,53 @@ describe("AddElementMenu", () => {
 
     await userEvent.type(search, "{ArrowUp}{ArrowUp}{ArrowUp}{ArrowUp}{Enter}");
     expect(onSelectCustom).toHaveBeenCalled();
+  });
+
+  describe("versions", () => {
+    const versioned = () => {
+      const c = choice("t1", "Aero", "diagram");
+      setTemplateMetadata(c.template, { versions: ["1.0", "2.0", "3.0"], defaultVersion: "2.0" });
+      return [c, choice("t2", "Plain", "diagram")];
+    };
+
+    it("places a type at its default version in one click", async () => {
+      const choices = versioned();
+      const { onSelectTemplate } = renderMenu(choices);
+      await userEvent.click(screen.getAllByTestId("add-from-template")[0]!);
+      expect(onSelectTemplate).toHaveBeenCalledWith(choices[0]!.template);
+      expect(onSelectTemplate.mock.calls[0]).toHaveLength(1);
+    });
+
+    it("lists a type's versions on request and places the one picked", async () => {
+      const choices = versioned();
+      const { onSelectTemplate } = renderMenu(choices);
+      // Only a type that has versions offers them.
+      expect(screen.getAllByTestId("template-versions-toggle")).toHaveLength(1);
+      expect(screen.queryByTestId("add-from-template-version")).toBeNull();
+
+      await userEvent.click(screen.getByRole("button", { name: "Versions of Aero" }));
+      const rows = screen.getAllByTestId("add-from-template-version");
+      expect(rows.map((r) => r.textContent)).toEqual(["1.0", "2.0default", "3.0"]);
+
+      await userEvent.click(rows[0]!);
+      expect(onSelectTemplate).toHaveBeenCalledWith(choices[0]!.template, "1.0");
+    });
+
+    it("opens the versions with the right arrow and closes them with the left", async () => {
+      const choices = versioned();
+      const { onSelectTemplate } = renderMenu(choices);
+      const search = screen.getByTestId("template-search");
+
+      await userEvent.type(search, "{ArrowDown}{ArrowRight}");
+      expect(screen.getAllByTestId("add-from-template-version")).toHaveLength(3);
+      await userEvent.type(search, "{ArrowDown}{ArrowDown}{ArrowDown}{Enter}");
+      expect(onSelectTemplate).toHaveBeenLastCalledWith(choices[0]!.template, "3.0");
+
+      await userEvent.type(search, "{ArrowLeft}");
+      expect(screen.queryByTestId("add-from-template-version")).toBeNull();
+      await userEvent.type(search, "{Enter}");
+      expect(onSelectTemplate).toHaveBeenLastCalledWith(choices[0]!.template);
+    });
   });
 
   it("closes on Escape", async () => {
