@@ -1548,7 +1548,10 @@ function EditorCanvas() {
             longPressed = false;
             return;
           }
-          const byTouch = touchDown;
+          // A finger that lands on an element's edge presses the canvas beside it, and WebKit
+          // then hands the click to the element as the nearest thing to tap: this handle saw no
+          // press of its own, so the last pointer anywhere answers for it.
+          const byTouch = touchDown || lastPointerIsTouch();
           touchDown = false;
           // Cmd/Ctrl+click builds a multi-selection for wrapping in a group/partition
           if (event.metaKey || event.ctrlKey) {
@@ -3363,13 +3366,48 @@ function EditorCanvas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formSubjectKey, formSheet]);
 
+  // Natively the selection bar and the process bar stand over the canvas's foot, and come up
+  // only once something is selected or a first step is taken: over that very element, if it
+  // was tapped where the bar stands. The camera then moves just far enough to show it again,
+  // at the same zoom. Only the bar's arrival does this, here and when it reports what it
+  // covers; later taps cannot land under a bar that is already up.
+  const barSubjectId = !nativeEditor.active || formSubjectKey ? null
+    : toolMode === "select" ? selectedElements[selectedElements.length - 1]?.id ?? null
+    : toolMode === "processes" ? draftSteps[draftSteps.length - 1] ?? null
+    : null;
+  const barShown = barSubjectId !== null;
+  const barArrivalRef = useRef<{ id: string; at: number } | null>(null);
+  const barShownRef = useRef(false);
+  const { top: nativeTop, bottom: nativeBottom, left: nativeLeft, right: nativeRight } = nativeEditor.insets;
+  useEffect(() => {
+    if (barSubjectId !== null && !barShownRef.current) barArrivalRef.current = { id: barSubjectId, at: performance.now() };
+    if (barSubjectId === null) barArrivalRef.current = null;
+    barShownRef.current = barShown;
+    const arrival = barArrivalRef.current;
+    const svg = svgRef.current;
+    const zoomBehavior = zoomBehaviorRef.current;
+    if (!arrival || performance.now() - arrival.at > 1500 || !svg || !zoomBehavior) return;
+    const box = problemBox(dataRef.current, { kind: "elements", ids: [arrival.id] });
+    if (!box) return;
+    const camera = d3.zoomTransform(svg);
+    // A container larger than the part left cannot be lost under a bar; leave the camera be
+    if (box.width * camera.k > svg.clientWidth - nativeLeft - nativeRight - 32 || box.height * camera.k > svg.clientHeight - nativeTop - nativeBottom - 32) return;
+    const insets = { top: nativeTop, bottom: nativeBottom, left: nativeLeft, right: nativeRight };
+    const next = panIntoViewAtZoom(box, camera, { width: svg.clientWidth, height: svg.clientHeight }, { ...cameraInsets(insets), padding: 16 });
+    if (!next) return;
+    const selection = d3.select(svg);
+    selection.interrupt();
+    selection.transition().duration(400).ease(appleEase).call(zoomBehavior.transform, toZoomTransform(next));
+    // The bar's arrival and what it covers decide; the element's box is read when they change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [barShown, nativeTop, nativeBottom, nativeLeft, nativeRight]);
+
   // Natively the export panel stands over the canvas's foot. Once it has said
   // how much it covers, bring the page frame into the part it leaves, so what
   // is being exported stays in sight while it is set up.
   const exportFrameRef = useRef(exportFrame);
   exportFrameRef.current = exportFrame;
   const exportFramed = toolMode === "export" && exportFrame !== null;
-  const { top: nativeTop, bottom: nativeBottom, left: nativeLeft, right: nativeRight } = nativeEditor.insets;
   useEffect(() => {
     const svg = svgRef.current;
     const zoomBehavior = zoomBehaviorRef.current;

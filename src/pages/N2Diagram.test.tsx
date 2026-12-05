@@ -695,6 +695,18 @@ describe("N2Diagram", () => {
       expect(screen.getByTestId("selection-delete-btn")).toBeInTheDocument();
     });
 
+    it("a tap on an element's edge, pressed on the canvas beside it, still only selects", async () => {
+      const container = await renderTwoElements();
+      const svg = container.querySelector("svg")!;
+      await act(async () => {
+        svg.dispatchEvent(pointer("pointerdown", "touch"));
+        svg.dispatchEvent(pointer("pointerup", "touch"));
+        firstHandle(container).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      expect(selected(container)).toBe(1);
+      expect(screen.queryByTestId("element-name-input")).not.toBeInTheDocument();
+    });
+
     it("a tap on the selected element opens it", async () => {
       const container = await renderTwoElements();
       await tap(firstHandle(container));

@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- On an iPhone, selecting an element or starting a process no longer puts the action bar across the top of the screen, over the element just tapped. The bar stands at the foot, above the zoom bar, or beside it with the phone on its side, and an element it would cover glides clear of it.
+- On an iPhone turned on its side, Export frames the page beside its panel instead of squeezing it into the strip above the panel, where its top ran off the screen.
+- On iPhone and iPhone Duo, a tap that lands on an element's edge selects it, as any other tap does, instead of opening its form.
+- On iPhone and iPhone Duo, Library and Element Types stand on the theme's page color rather than the system's black, Export's size and font fields and the Library's name field are no longer solid black boxes in the dark theme, and a new type no longer says "Name is required" before anything is typed.
 - Exporting a figure as SVG or PDF works on iPadOS. It asked for a save location the way the desktop does, which iPadOS cannot do before the file exists, and so failed without a word; it now makes the figure first and hands it to the system's export sheet, as saving a diagram already did.
 
 ### Documentation & Infrastructure

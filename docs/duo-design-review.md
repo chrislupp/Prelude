@@ -75,8 +75,13 @@ IDs are those of the review of `feature/iphone-duo` (N1–N68). **Status** is
 | N44–N47 | P2 | Home's headings, recovery row, and file extensions. | **Fixed.** Seen on the simulator. |
 | N48, N49 | P1 | Five ways back; Library's and Types' own top bars were cut by the display's corner. | **Fixed.** Back is the first control in the bar on Settings, Library, and Element Types. Seen on the simulator. |
 | N50 | P1 | Native chrome followed the system's appearance, not the app's. | **Fixed.** Applied at the window. All four combinations seen on the simulator. |
-| N58 | P2 | Validation shown before typing. | **Fixed** in the editing forms. |
+| N58 | P2 | Validation shown before typing. | **Fixed** in the editing forms, and in both new-type forms: a draft says what is wrong once it has been edited. Seen on the iPhone simulator. |
 | N61–N64, N66 | P2 | Library and Types rows and empty states. | **Fixed.** Seen on the simulator. |
+| N65 | P2 | Library and Element Types used the system's background, not the theme's page color. | **Fixed.** The page color behind, the surface color on rows, as Settings has. Seen on the iPhone simulator, dark theme only. |
+| N69 | P0 | iPhone without a strip, upright: the zoom bar fills the foot, so the selection and process bars went across the top, over the first element a diagram opens on, hiding what was just selected. | **Fixed.** The bar stands at the foot: centered where that clears the zoom bar, beside it where there is room (a phone on its side, where the row keeps to that room), otherwise on top of it. An element the arriving bar would cover glides clear at the same zoom. Seen on the iPhone simulator upright and on its side; tested in Swift and in the page's tests. On the Duo the bar was already at the foot; the glide applies there too but was not seen. |
+| N70 | P1 | iPhone on its side: Export fitted the page into the 88 pt above its panel, cut by the screen's top, with the canvas beside the panel empty. | **Fixed.** Where more room is left beside the panel than above it, the panel counts against its side. Seen on the iPhone simulator; tested in Swift. |
+| N71 | P1 | A tap on an element's edge opened its form: the press landed on the canvas and WebKit gave the click to the element, which then read as a mouse's. | **Fixed.** The last pointer anywhere answers for a handle that saw no press. Seen on the iPhone simulator; tested. |
+| N72 | P2 | Export's size and font fields, and the Library form's name field, drew as solid black boxes in the dark theme. | **Fixed.** A fill, as the neighbouring fields have. Seen on the iPhone simulator. |
 
 ### Not a defect on this device
 
@@ -100,7 +105,6 @@ rules, which do not apply to it.
 | N41, N42 | P2 | In Problems the "Fix:" sentence reads as a link but the target is a small wrench. |
 | N52–N57, N59 | P2 | Settings: repeated headings, a long Diagram Style scroll, sheets that run under the bar. Partly: Settings now has one large title. |
 | N60 | P1 | A type has three different forms (element form, new type, Library type). The element form is rebuilt; the other two are not. |
-| N65 | P2 | Library and Element Types use the system's background, not the theme's page color. |
 | N67, N68 | P2 | No help reachable by touch; shortcuts are never shown on native controls. |
 
 Also open, from the merge:
@@ -109,7 +113,16 @@ Also open, from the merge:
   recovery only. A cloud diagram already in Recent opens.
 - **Provenance and versions on the phone.** The native type and element forms
   neither show nor edit them; an edit there keeps what it cannot see.
-- **A process draft's last step** can sit partly under the process bar.
+- **A process draft's last step** can sit partly under the process bar. The first
+  step is moved clear when the bar arrives (N69); a later step tapped beside the
+  bar, in its row, is not.
+- **The insertion panel** (the list a canvas "+" opens) is still a dark table
+  with Cancel as a row and "builtin · driver" as its subtitles. Seen on the
+  iPhone simulator; not rebuilt.
+- **A regular iPhone** (no strip) was walked through on the simulator in
+  December 2026, upright and on its side. Fit there shows the specimen at 35%
+  (N2), and in Export the rail changes to Home, Undo, Redo, Save, More over the
+  tools.
 
 ## Questions left open
 
