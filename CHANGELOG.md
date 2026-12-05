@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation & Infrastructure
+
+- The release workflow merges `main` back into `develop` after a release again. GitHub skips a job when any job upstream of it was skipped, unless the job says otherwise, and the rebuild of an existing tag is skipped on every merged release PR, so the merge-back never ran: after 0.8.0, `develop` still listed that release's changes under Unreleased until it was merged by hand.
+
 ## [0.8.0] - 2026-12-05
 
 ### Features
