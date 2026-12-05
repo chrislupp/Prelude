@@ -53,6 +53,7 @@ bun run build:web                     # Renderer-only build to dist/ (web and iP
 bun run dev:web                       # Vite dev server for the web target
 bun run sync:ios                      # build:web, then copy the bundle into ios/
 bun run open:ios                      # Open the Xcode project
+bun run testflight [tag]              # Upload a release tag to TestFlight and its Beta group
 ```
 
 There are two build targets over one `src/`: `electron.vite.config.ts` for the
@@ -74,6 +75,27 @@ bun run typecheck
 Building and running the iPadOS app requires a full **Xcode** install, not just
 the Command Line Tools. Capacitor 8 resolves native dependencies with Swift
 Package Manager, so CocoaPods is not needed.
+
+iOS builds reach TestFlight from this Mac only; no workflow publishes them.
+`bun run testflight` checks the newest release tag (or the one named) out into a
+temporary worktree, archives it with build number `git rev-list --count <tag>`,
+and uploads it with an App Store Connect API key (Admin role, so xcodebuild can
+create the cloud-managed distribution certificate). It then waits for App Store
+Connect to process the build, sets TestFlight's "What to Test" to the tag's
+`CHANGELOG.md` section, adds the build to the external **Beta** group (testers
+join through its public link), and submits it for Beta App Review. Internal
+testers get every build without review. The key lives outside the repository:
+`~/.appstoreconnect/private_keys/AuthKey_<KEY_ID>.p8` and
+`~/.appstoreconnect/prelude.json` (`{"keyId": "…", "issuerId": "…"}`), or
+`ASC_KEY_ID`, `ASC_ISSUER_ID`, and `ASC_KEY_PATH`.
+
+- `--dry-run` signs an IPA without uploading it.
+- `--no-beta` uploads without handing the build to the Beta group.
+- `--group=<name>` hands it to another external group.
+- `--distribute-only` builds nothing: it hands the tag's newest upload to the
+  group. Use it when the upload went through but processing or distribution
+  did not finish. It is safe to re-run; a build already under review is left
+  alone.
 
 `bun run package` requires valid code-signing configuration for signed macOS
 artifacts. Do not modify generated `out/` or `release/` files by hand.
@@ -505,6 +527,14 @@ the corresponding release and comparison links at the end of the file.
   back into `develop` (or opens a conflict-resolution PR). Publishing the PR's
   build is sound because the app bundles only `out/**`: the dated changelog in
   the release commit is not in the binaries.
+- **Every release goes to the TestFlight beta from the local Mac.** No workflow
+  can do it (iOS publishing is local-only), so once a release's `Release` run
+  has succeeded and its tag is on `origin`, run `bun run testflight <tag>` on
+  this machine. When you merged the release PR, or were asked to watch one, do
+  this without being asked again, and report the build number, the Beta App
+  Review state, and the group's public link. A prerelease tag goes the same way.
+  If the script stops after the upload, fix the cause and finish with
+  `bun run testflight <tag> --distribute-only`; do not upload the tag again.
 - `release.yml` computes the version from `main`'s package.json *before* the
   merge (the merge commit's first parent), never from `main` as it is — that
   already holds the new version, and bumping it would skip one — and refuses to
