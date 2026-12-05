@@ -381,6 +381,23 @@ validation/conversion, layout, SVG rendering, and export helpers.
   `electron/cloudSignInPolicy.ts`. Apple redirects to the callback registered
   on the API token; that request is cancelled and the token read off its URL.
   Do not load it in the main window or give this window a preload.
+- A cloud is connected in Settings › Cloud (`CloudPanel`) and nowhere else.
+  `src/utils/cloudAccounts.ts` holds where each account stands, and everything
+  else only reads it, through `useCloudAccounts`: Home's cloud shelf, the cloud
+  diagrams in Recent, and the save sheet show a cloud while it is `signedIn`
+  and nothing of it otherwise. No operation signs in. One that finds the
+  session lapsed goes through `withCloudAccount`, which records the account as
+  signed out and rejects with `signedOut`, naming Settings. Do not add a
+  sign-in control, or a call to `signIn`, outside `CloudPanel`.
+- The sign-in button is an ordinary primary button that says "Sign In". Do
+  not dress it as a Sign in with Apple button or port Apple's CloudKit JS one:
+  both were tried and rejected. Where the system holds the account (iPadOS)
+  the row offers neither sign-in nor sign-out and points to the Settings app.
+- A sign-in can always be left without quitting. The sign-in window is an
+  ordinary, non-modal child window: a modal child is a sheet on macOS, with no
+  title bar or close button. It closes from its close button and on Escape.
+  Do not make it modal again, and do not add a cancel control to the main
+  window: the sign-in is the sign-in window's to leave.
 - Failures cross IPC as `CloudResult` values, not thrown errors, because
   Electron flattens a thrown error to its message and the renderer branches on
   the code (`signedOut` offers sign-in, `conflict` refuses to overwrite).

@@ -2,14 +2,12 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CloudError } from "../platform/types";
 
 const fake = vi.hoisted(() => ({
   label: "iCloud",
-  accountManagement: "app" as "app" | "system",
-  account: vi.fn(),
   signIn: vi.fn(),
   list: vi.fn(),
   remove: vi.fn(),
@@ -60,12 +58,10 @@ import CloudShelf from "./CloudShelf";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  fake.accountManagement = "app";
 });
 
 describe("CloudShelf", () => {
   it("lists the diagrams in the cloud and opens the one picked", async () => {
-    fake.account.mockResolvedValue({ status: "signedIn" });
     fake.list.mockResolvedValue(["cloud:icloud:Wing:a"]);
     const onOpen = vi.fn();
     render(<CloudShelf provider="icloud" onOpen={onOpen} />);
@@ -74,38 +70,21 @@ describe("CloudShelf", () => {
   });
 
   it("says so when the cloud holds nothing yet", async () => {
-    fake.account.mockResolvedValue({ status: "signedIn" });
     fake.list.mockResolvedValue([]);
     render(<CloudShelf provider="icloud" onOpen={vi.fn()} />);
     expect(await screen.findByTestId("cloud-shelf-empty")).toBeInTheDocument();
   });
 
-  it("offers sign-in where the app owns the account, then lists", async () => {
-    fake.account.mockResolvedValueOnce({ status: "signedOut" }).mockResolvedValue({ status: "signedIn" });
-    fake.signIn.mockResolvedValue({ status: "signedIn" });
-    fake.list.mockResolvedValue(["cloud:icloud:Wing:a"]);
-    render(<CloudShelf provider="icloud" onOpen={vi.fn()} />);
-    await userEvent.click(await screen.findByTestId("cloud-shelf-sign-in"));
-    expect(await screen.findByTestId("tiles")).toBeInTheDocument();
-  });
-
-  it("points to Settings where the system owns the account", async () => {
-    fake.accountManagement = "system";
-    fake.account.mockResolvedValue({ status: "signedOut" });
-    render(<CloudShelf provider="icloud" onOpen={vi.fn()} />);
-    expect(await screen.findByTestId("cloud-shelf-system-signed-out")).toBeInTheDocument();
-    expect(screen.queryByTestId("cloud-shelf-sign-in")).toBeNull();
-  });
-
-  it("treats a lapsed session found while listing as signed out", async () => {
-    fake.account.mockResolvedValue({ status: "signedIn" });
+  // Home draws the shelf only for a connected cloud, and connecting is
+  // Settings' to do: the shelf has no sign-in of its own.
+  it("draws nothing, and offers no sign-in, when the session turns out to have lapsed", async () => {
     fake.list.mockRejectedValue(new CloudError("signedOut", "Signed out"));
-    render(<CloudShelf provider="icloud" onOpen={vi.fn()} />);
-    expect(await screen.findByTestId("cloud-shelf-sign-in")).toBeInTheDocument();
+    const { container } = render(<CloudShelf provider="icloud" onOpen={vi.fn()} />);
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+    expect(fake.signIn).not.toHaveBeenCalled();
   });
 
   it("shows any other failure with a retry", async () => {
-    fake.account.mockResolvedValue({ status: "signedIn" });
     fake.list.mockRejectedValueOnce(new CloudError("failed", "iCloud could not be reached")).mockResolvedValue([]);
     render(<CloudShelf provider="icloud" onOpen={vi.fn()} />);
     expect(await screen.findByTestId("cloud-shelf-error")).toHaveTextContent("could not be reached");
@@ -118,7 +97,6 @@ describe("CloudShelf", () => {
     const tail = "cloud:icloud:Tail:b";
 
     beforeEach(() => {
-      fake.account.mockResolvedValue({ status: "signedIn" });
       fake.list.mockResolvedValue([wing, tail]);
     });
 

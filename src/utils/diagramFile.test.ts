@@ -37,7 +37,7 @@ vi.mock("./desktop", () => ({
   },
 }));
 
-import { serializeN2Data, applyExtraFields, addRecentFile, loadRecentFiles, removeRecentFile } from "./diagramFile";
+import { serializeN2Data, applyExtraFields, addRecentFile, forgetCloudRecents, loadRecentFiles, removeRecentFile } from "./diagramFile";
 import type { N2DataWithViews, N2ElementWithTab } from "./diagramFile";
 import { setTemplateMetadata, templateMetadata } from "./templateMetadata";
 import { elementVersion, setElementVersion } from "./elementVersion";
@@ -326,5 +326,24 @@ describe("recent files", () => {
     store.fileStorage = false;
     await removeRecentFile("/d/one.json");
     expect(store.files.has(RECENT_FILE)).toBe(false);
+  });
+
+  // Signing out of a cloud takes its diagrams off Recent, and only those.
+  it("forgets one cloud's diagrams and keeps the files", async () => {
+    await addRecentFile("/d/one.json");
+    await addRecentFile("cloud:icloud:Wing:rec-1");
+    await addRecentFile("/d/two.json");
+    await addRecentFile("cloud:icloud:Tail:rec-2");
+
+    await forgetCloudRecents("icloud");
+
+    expect(await loadRecentFiles()).toEqual(["/d/two.json", "/d/one.json"]);
+  });
+
+  it("leaves the list untouched when the cloud has nothing in it", async () => {
+    await addRecentFile("/d/one.json");
+    const before = store.files.get(RECENT_FILE);
+    await forgetCloudRecents("icloud");
+    expect(store.files.get(RECENT_FILE)).toBe(before);
   });
 });

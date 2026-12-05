@@ -11,7 +11,6 @@ type ShelfState =
   | { status: "loading" }
   | { status: "ready"; paths: string[] }
   | { status: "signedOut" }
-  | { status: "unavailable"; detail?: string }
   | { status: "error"; message: string };
 
 interface CloudShelfProps {
@@ -25,44 +24,29 @@ interface CloudShelfProps {
  * The diagrams saved in one cloud, drawn as the same tiles as Recent so a
  * diagram looks the same wherever it is listed.
  *
- * Every state the account can be in has its own face here, because each one
- * asks something different of the user: nothing (loading), a sign-in, a trip
- * to Settings, or a retry.
+ * Home draws a shelf only for a cloud that is connected, so there is no face
+ * here for an account that is signed out: connecting happens in Settings. A
+ * session that turns out to have lapsed while listing draws nothing, and by
+ * then the account is recorded as signed out and Home takes the shelf away.
  */
 export default function CloudShelf({ provider, onOpen, onDeleted }: CloudShelfProps) {
   const store = cloudStore(provider);
   const [state, setState] = useState<ShelfState>({ status: "loading" });
-  const [signingIn, setSigningIn] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setState({ status: "loading" });
     try {
-      const account = await store.account();
-      if (account.status === "signedOut") return setState({ status: "signedOut" });
-      if (account.status === "unavailable") return setState({ status: "unavailable", detail: account.detail });
       setState({ status: "ready", paths: await listCloudDiagrams(provider) });
     } catch (error) {
       if (error instanceof CloudError && error.code === "signedOut") return setState({ status: "signedOut" });
       setState({ status: "error", message: (error as Error).message });
     }
-  }, [provider, store]);
+  }, [provider]);
 
   useEffect(() => {
     void load();
   }, [load]);
-
-  const signIn = async () => {
-    setSigningIn(true);
-    try {
-      const account = await store.signIn();
-      if (account.status === "signedIn") await load();
-    } catch (error) {
-      setState({ status: "error", message: (error as Error).message });
-    } finally {
-      setSigningIn(false);
-    }
-  };
 
   /**
    * Deleting from a cloud reaches every device signed in to it, and there is
@@ -94,6 +78,8 @@ export default function CloudShelf({ provider, onOpen, onDeleted }: CloudShelfPr
     </div>
   );
 
+  if (state.status === "signedOut") return null;
+
   return (
     <section className="rise-in mt-10" data-testid={`cloud-shelf-${provider}`}>
       <h2 className="mb-4 title-display text-xl text-chrome-100">{store.label}</h2>
@@ -114,27 +100,6 @@ export default function CloudShelf({ provider, onOpen, onDeleted }: CloudShelfPr
         ) : (
           note(<p data-testid="cloud-shelf-empty">No diagrams in {store.label} yet.</p>)
         ))}
-
-      {state.status === "signedOut" &&
-        (store.accountManagement === "app"
-          ? note(
-              <>
-                <p className="flex-1">Sign in to see the diagrams you keep in {store.label}.</p>
-                <button
-                  onClick={() => void signIn()}
-                  disabled={signingIn}
-                  title={`Sign in to ${store.label}`}
-                  className="shrink-0 rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:opacity-50"
-                  data-testid="cloud-shelf-sign-in"
-                >
-                  {signingIn ? "Signing In…" : "Sign In"}
-                </button>
-              </>,
-            )
-          : note(<p data-testid="cloud-shelf-system-signed-out">Sign in to {store.label} in Settings to keep diagrams there.</p>))}
-
-      {state.status === "unavailable" &&
-        note(<p data-testid="cloud-shelf-unavailable">{state.detail ?? `${store.label} is not available right now.`}</p>)}
 
       {state.status === "error" &&
         note(

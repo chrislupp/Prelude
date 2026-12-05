@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { validateInput, convert, N2Data } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import type { NavigationRoute } from "../application/navigation";
@@ -20,7 +20,7 @@ import {
 import { discardRecovery, listRecoveries, writeRecovery } from "../utils/recovery";
 import type { RecoveryEntry } from "../utils/recovery";
 import { droppedConnections } from "../utils/diagnostics";
-import { askNativeDialog, canAskNativeDialog, CloudError, cloudProviders, hasFileStorage, type HomeControlCommand } from "../utils/desktop";
+import { askNativeDialog, canAskNativeDialog, CloudError, hasFileStorage, type HomeControlCommand } from "../utils/desktop";
 import { ariaKeyShortcut, formatActionShortcut, isActionChord } from "../utils/shortcuts";
 import { useNativeHomeControls } from "../hooks/useNativeHomeControls";
 import { useHomeShelf } from "../hooks/useHomeShelf";
@@ -30,7 +30,9 @@ import ErrorDialog from "../components/ErrorDialog";
 import RecentFiles from "../components/RecentFiles";
 import RecoveredDiagrams, { recoveryName } from "../components/RecoveredDiagrams";
 import CloudShelf from "../components/CloudShelf";
-import { documentIdentity } from "../utils/cloudDocuments";
+import { decodeCloudPath, documentIdentity, isCloudPath } from "../utils/cloudDocuments";
+import { connectedCloudProviders } from "../utils/cloudAccounts";
+import { useCloudAccounts } from "../hooks/useCloudAccounts";
 
 const HOME_COMMANDS: HomeControlCommand[] = ["new", "open", "library", "settings"];
 
@@ -214,6 +216,21 @@ export default function Home() {
   const { appearanceMode } = useTheme();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [recentFiles, setRecentFiles] = useState<string[]>([]);
+  // A cloud's diagrams are shown only while that cloud is connected, in
+  // Recent as on its own shelf. One kept in Recent stays in the stored list
+  // while the cloud is not, and comes back with it; this page never offers to
+  // connect one, which is Settings' to do.
+  const cloudAccounts = useCloudAccounts();
+  const connectedClouds = useMemo(() => connectedCloudProviders(cloudAccounts), [cloudAccounts]);
+  const visibleRecents = useMemo(
+    () =>
+      recentFiles.filter((path) => {
+        if (!isCloudPath(path)) return true;
+        const cloud = decodeCloudPath(path);
+        return cloud !== null && connectedClouds.includes(cloud.provider);
+      }),
+    [recentFiles, connectedClouds],
+  );
   const [recoveries, setRecoveries] = useState<RecoveryEntry[]>([]);
   // The native shelf says "loading" until both lists have answered; the page
   // itself draws the same either way.
@@ -634,7 +651,7 @@ export default function Home() {
   // unsaved changes, and opening errors, answered by the same handlers.
   const shelf = useHomeShelf(
     native.active,
-    recentFiles,
+    visibleRecents,
     recoveries,
     {
       busy,
@@ -814,8 +831,8 @@ export default function Home() {
               <RecoveredDiagrams entries={recoveries} onRestore={handleRestore} onDiscard={handleDiscardRecovery} />
               <h2 className="rise-in mb-4 title-display text-xl text-chrome-100">Recent</h2>
 
-              {recentFiles.length > 0 ? (
-                <RecentFiles paths={recentFiles} onOpen={handleOpenRecent} />
+              {visibleRecents.length > 0 ? (
+                <RecentFiles paths={visibleRecents} onOpen={handleOpenRecent} />
               ) : (
                 // An empty shelf is drawn as the thing that would fill it: a
                 // matrix with its diagonal laid out and nothing connected yet.
@@ -853,7 +870,7 @@ export default function Home() {
                 </div>
               )}
 
-              {cloudProviders().map((provider) => (
+              {connectedClouds.map((provider) => (
                 <CloudShelf key={provider} provider={provider} onOpen={handleOpenRecent} onDeleted={handleCloudDeleted} />
               ))}
             </div>
