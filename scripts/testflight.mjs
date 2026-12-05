@@ -6,6 +6,7 @@
 //   bun run testflight            # the newest release tag
 //   bun run testflight 0.8.0      # a given tag
 //   bun run testflight 0.8.0 --dry-run   # archive and sign, do not upload
+//   bun run testflight 0.8.0 --keep      # leave the temporary worktree behind
 //
 // The tag is checked out into a temporary worktree, so the working copy you
 // run this from is never touched. Signing and upload use an App Store Connect
@@ -153,11 +154,13 @@ try {
   console.error(`\ntestflight: ${error.message}`);
   process.exitCode = 1;
 } finally {
-  if (keepWorktree || dryRun) {
+  if (keepWorktree) {
     console.log(`Worktree kept at ${tree}`);
   } else {
     spawnSync("git", ["worktree", "remove", "--force", tree], { cwd: REPO, stdio: "inherit" });
-    rmSync(work, { recursive: true, force: true });
+    // A dry run's only product is the signed IPA in export/.
+    if (dryRun) rmSync(join(work, "DerivedData"), { recursive: true, force: true });
+    else rmSync(work, { recursive: true, force: true });
   }
   console.log(`Archive: ${archive}`);
 }
