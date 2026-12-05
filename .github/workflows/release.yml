@@ -296,6 +296,13 @@ jobs:
     needs:
       - prepare-release
       - publish-release
+    # A job that does not say otherwise runs only when everything upstream
+    # succeeded, and publish-release's `rebuild` is skipped on every merged
+    # PR, so without this the merge-back never ran after a normal release.
+    if: >-
+      always() &&
+      needs.prepare-release.result == 'success' &&
+      needs.publish-release.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Check out main
