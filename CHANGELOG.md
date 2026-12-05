@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On iPhone and iPhone Duo, Library and Element Types stand on the theme's page color rather than the system's black, Export's size and font fields and the Library's name field are no longer solid black boxes in the dark theme, and a new type no longer says "Name is required" before anything is typed.
 - Signing in to iCloud on the desktop can be abandoned. Apple's sign-in page opened as a sheet attached to the Prelude window, which on macOS has no close button, so the only way out of a sign-in you had thought better of was to quit the app. It is now a window of its own with a close button, and Escape closes it.
 - Exporting a figure as SVG or PDF works on iPadOS. It asked for a save location the way the desktop does, which iPadOS cannot do before the file exists, and so failed without a word; it now makes the figure first and hands it to the system's export sheet, as saving a diagram already did.
+- Settings lists Updates only on the desktop, where Prelude updates itself. On iPadOS and on the web the section showed the desktop updater with its controls switched off and a line saying automatic updates were not available; the App Store updates the iPad, so there is nothing to list. iPhone already left it out.
 
 ### Documentation & Infrastructure
 

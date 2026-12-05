@@ -33,9 +33,18 @@ const ALL_SECTIONS: { id: SettingsSection; label: string }[] = [
   { id: "updates", label: "Updates" },
 ];
 
-/** Cloud is listed wherever there is a cloud to manage, or one to explain the absence of. */
+/**
+ * Cloud is listed wherever there is a cloud to manage, or one to explain the
+ * absence of. Updates is listed only where the app updates itself: on iPadOS
+ * the App Store does that, and the web has nothing installed to update, so a
+ * section there could only say that it has nothing to offer.
+ */
 const visibleSections = () =>
-  ALL_SECTIONS.filter((s) => s.id !== "cloud" || cloudProviders().length + unconfiguredCloudProviders().length > 0);
+  ALL_SECTIONS.filter((s) => {
+    if (s.id === "cloud") return cloudProviders().length + unconfiguredCloudProviders().length > 0;
+    if (s.id === "updates") return canAutoUpdate();
+    return true;
+  });
 
 const PANELS: Record<SettingsSection, ReactElement> = {
   appearance: <AppearancePanel />,
@@ -78,14 +87,12 @@ function SettingsContent() {
   const nativeActive = useNativeSettingsActive();
   const controller = useSettingsController();
   const snapshot = useSettingsSnapshot();
-  // Sections the service does not hold for this host stay the page's own:
-  // Cloud everywhere, and Updates where the app does not update itself. The
-  // service refuses that one there, but this page lists it all the same, and
-  // its panel says why nothing can be done.
+  // Cloud is the one section the service does not hold, so which of the two
+  // is showing is kept here.
   const [localSection, setLocalSection] = useState<SettingsSection | null>(null);
   const section: SettingsSection = localSection ?? snapshot.section;
   const setSection = (next: SettingsSection) => {
-    const local = next === "cloud" || (next === "updates" && !canAutoUpdate());
+    const local = next === "cloud";
     setLocalSection(local ? next : null);
     if (!local) void controller.dispatch({ kind: "select-section", section: next });
   };
