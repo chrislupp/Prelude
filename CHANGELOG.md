@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation & Infrastructure
+
+- `bun run testflight [tag]` uploads a release tag's iOS build to TestFlight from a local Mac. It builds the tag in a temporary worktree, so the working copy is left alone, and signs and uploads with an App Store Connect API key kept outside the repository, so Xcode needs no signed-in Apple Account. The app declares in its Info.plist that it uses no non-exempt encryption, so a build needs no export-compliance answer before testers can install it.
+
 ## [0.8.0] - 2026-12-05
 
 ### Features

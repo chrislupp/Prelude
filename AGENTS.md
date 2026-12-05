@@ -53,6 +53,7 @@ bun run build:web                     # Renderer-only build to dist/ (web and iP
 bun run dev:web                       # Vite dev server for the web target
 bun run sync:ios                      # build:web, then copy the bundle into ios/
 bun run open:ios                      # Open the Xcode project
+bun run testflight [tag]              # Archive a release tag and upload it to TestFlight
 ```
 
 There are two build targets over one `src/`: `electron.vite.config.ts` for the
@@ -74,6 +75,16 @@ bun run typecheck
 Building and running the iPadOS app requires a full **Xcode** install, not just
 the Command Line Tools. Capacitor 8 resolves native dependencies with Swift
 Package Manager, so CocoaPods is not needed.
+
+iOS builds reach TestFlight from this Mac only; no workflow publishes them.
+`bun run testflight` checks the newest release tag (or the one named) out into a
+temporary worktree, archives it with build number `git rev-list --count <tag>`,
+and uploads it with an App Store Connect API key (Admin role, so xcodebuild can
+create the cloud-managed distribution certificate). The key lives outside the
+repository: `~/.appstoreconnect/private_keys/AuthKey_<KEY_ID>.p8` and
+`~/.appstoreconnect/prelude.json` (`{"keyId": "…", "issuerId": "…"}`), or
+`ASC_KEY_ID`, `ASC_ISSUER_ID`, and `ASC_KEY_PATH`. `--dry-run` signs an IPA
+without uploading it.
 
 `bun run package` requires valid code-signing configuration for signed macOS
 artifacts. Do not modify generated `out/` or `release/` files by hand.

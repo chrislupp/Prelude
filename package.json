@@ -21,6 +21,7 @@
     "preview:web": "vite preview",
     "sync:ios": "bun run build:web && cap sync ios",
     "open:ios": "cap open ios",
+    "testflight": "node scripts/testflight.mjs",
     "brand": "node scripts/brand.mjs"
   },
   "dependencies": {
