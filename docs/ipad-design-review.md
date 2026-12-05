@@ -100,6 +100,10 @@ or 40px under a finger). That also closed F15 (the kind tabs give way to a
 picker instead of wrapping) and the Library's part of F32 (the filter's text
 is 16px under a finger).
 
+Fixed afterwards (2026-12-05): F17. Settings lists Updates only where the app
+updates itself, so iPadOS and the web have no such section — the App Store
+updates the iPad. Covered by a unit test; not seen on a device.
+
 ### Open
 
 | ID | P | What |
@@ -109,7 +113,6 @@ is 16px under a finger).
 | F11 | P2 | Connection popover rows are 24pt; a tap on a wire deletes the connection at once; "Click its wire". |
 | F12 | P2 | The inspector's chip crosses are 12px and its "+" buttons 35×30pt. |
 | F14 | P2 | On an 11-inch iPad the diagram opens at 100% with its first element under the toolbar. |
-| F17 | P2 | Settings › Updates shows the desktop updater on iPadOS. |
 | F18 | P2 | Leaving with unsaved changes uses `window.confirm`. |
 | F19 | P2 | The recovery snapshot survives "Leave anyway". |
 | F20 | P2 | Previewing a problem expands a collapsed group for good, with an undo entry and no dirty mark. |

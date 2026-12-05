@@ -161,17 +161,20 @@ describe("Settings", () => {
     expect(screen.getByTestId("update-current-version")).toBeInTheDocument();
   });
 
-  // An iPad cannot update itself either, and its Settings lists Updates all
-  // the same: the panel there says so. Nothing is dropped from the rail.
-  it("keeps the Updates section where the app does not update itself", async () => {
+  // iPadOS is updated by the App Store and the web has nothing installed, so
+  // neither has an updater to show. The rail leaves the section out rather
+  // than listing one whose panel can only say so.
+  it("lists no Updates section where the app does not update itself", () => {
     host.canAutoUpdate = false;
     try {
       renderSettings();
-      await userEvent.click(screen.getByTestId("settings-section-updates"));
-      expect(screen.getByTestId("settings-section-updates")).toHaveAttribute("aria-pressed", "true");
-      expect(screen.getByTestId("update-current-version")).toBeInTheDocument();
-      await userEvent.click(screen.getByTestId("settings-section-appearance"));
-      expect(screen.getByTestId("settings-section-appearance")).toHaveAttribute("aria-pressed", "true");
+      expect(screen.queryByTestId("settings-section-updates")).toBeNull();
+      expect(screen.queryByTestId("update-current-version")).toBeNull();
+      expect(
+        screen
+          .getAllByRole("button", { name: /^(Appearance|Diagram Style|Updates)$/ })
+          .map((button) => button.textContent),
+      ).toEqual(["Appearance", "Diagram Style"]);
     } finally {
       host.canAutoUpdate = true;
     }
