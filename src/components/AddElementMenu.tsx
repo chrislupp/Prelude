@@ -8,7 +8,8 @@ import type { SavedGroup } from "../utils/savedGroups";
 import TypeBadge from "./TypeBadge";
 import { defaultVersionOf, templateMetadata } from "../utils/templateMetadata";
 import { lastPointerIsTouch } from "../utils/inputKind";
-import { placeAtPoint } from "../utils/viewportPlacement";
+import { placeAtPoint, visibleArea, type ViewportArea } from "../utils/viewportPlacement";
+import { uncoveredBounds } from "../utils/uncovered";
 
 interface AddElementMenuProps {
   open: boolean;
@@ -51,6 +52,20 @@ function groupOf(item: Item): keyof typeof GROUPS | null {
   if (item.type === "custom") return null;
   if (item.type === "group") return "groups";
   return item.choice.source === "diagram" ? "diagram" : "library";
+}
+
+/**
+ * The part of the window the menu may open in: what is showing, less the
+ * toolbar's strip where it stands in one along an edge (iPhone Duo). With no
+ * strip this is the showing part of the window and nothing else.
+ */
+function menuArea(): ViewportArea {
+  const area = visibleArea();
+  const clear = uncoveredBounds(0);
+  if (clear.left === 0 && clear.right === window.innerWidth) return area;
+  const left = Math.max(area.left, clear.left);
+  const right = Math.min(area.left + area.width, clear.right);
+  return { ...area, left, width: right - left };
 }
 
 /** A type's versions, oldest first; empty when it lists none. */
@@ -115,7 +130,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
       setPosition(null);
       return;
     }
-    const place = () => setPosition(placeAtPoint({ x: anchorX, y: anchorY }, { width: menu.offsetWidth, height: menu.offsetHeight }));
+    const place = () => setPosition(placeAtPoint({ x: anchorX, y: anchorY }, { width: menu.offsetWidth, height: menu.offsetHeight }, menuArea()));
     place();
     // The list grows and shrinks with the search, and the on-screen keyboard
     // takes the bottom of the window when the search is tapped.

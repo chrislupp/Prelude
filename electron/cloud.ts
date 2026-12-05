@@ -56,6 +56,11 @@ function sessionStore(): SessionStore {
 /**
  * Shows Apple's sign-in page and resolves to the token it hands back, or null
  * if the window is closed first.
+ *
+ * The window is an ordinary one, with a title bar and a close button, and it
+ * is not modal. A modal child is attached to its parent as a sheet on macOS,
+ * which has neither, so a user who thought better of signing in could leave
+ * only by quitting the app. It is left by its close button or by Escape.
  */
 function runSignInWindow(signInURL: string, callbackURL: string, parent: BrowserWindow | null): Promise<string | null> {
   if (!isAllowedSignInURL(signInURL)) return Promise.reject(new Error("iCloud offered an unexpected sign-in page."));
@@ -70,8 +75,12 @@ function runSignInWindow(signInURL: string, callbackURL: string, parent: Browser
     title: "Sign in to iCloud",
     width: 520,
     height: 680,
+    // A child, so it stays in front of the window that asked for it.
     parent: parent ?? undefined,
-    modal: parent !== null,
+    modal: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
     autoHideMenuBar: true,
     webPreferences: {
       session: signInSession,
@@ -113,6 +122,12 @@ function runSignInWindow(signInURL: string, callbackURL: string, parent: Browser
     win.webContents.on("will-navigate", guard);
     win.webContents.on("will-redirect", guard);
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    // Escape leaves, as it does any dialog.
+    win.webContents.on("before-input-event", (event, input) => {
+      if (input.type !== "keyDown" || input.key !== "Escape") return;
+      event.preventDefault();
+      finish(null);
+    });
     win.on("closed", () => finish(null));
 
     void win.loadURL(signInURL);

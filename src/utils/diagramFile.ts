@@ -357,3 +357,20 @@ export async function removeRecentFile(path: string): Promise<void> {
     console.warn("Failed to update recent files:", e);
   }
 }
+
+/**
+ * Drops every diagram of one cloud from the recent list. Used on signing out
+ * of it: the next account to sign in is not shown the last one's diagrams by
+ * name, and none of them could be opened anyway.
+ */
+export async function forgetCloudRecents(provider: CloudProviderId): Promise<void> {
+  if (!hasFileStorage()) return;
+  try {
+    const current = await loadRecentFiles();
+    const updated = current.filter((p) => decodeCloudPath(p)?.provider !== provider);
+    if (updated.length === current.length) return;
+    await writeTextFile(await recentFilePath(), JSON.stringify(updated, null, 2));
+  } catch (e) {
+    console.warn("Failed to update recent files:", e);
+  }
+}

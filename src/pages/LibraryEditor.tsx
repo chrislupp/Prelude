@@ -2,16 +2,8 @@
 // Copyright 2026 Christopher Lupp
 
 import { useState, useEffect, useMemo } from "react";
-import { useLocation, useNavigate } from "react-router";
-import TemplateFields, {
-  EMPTY_TEMPLATE_VALUES,
-  isDuplicateTemplateName,
-  sameTemplateValues,
-  templateTypeLabel,
-  templateValues,
-  templateValuesMetadata,
-  trimTemplateValues,
-} from "../components/TemplateFields";
+import { useLocation } from "react-router";
+import TemplateFields, { templateTypeLabel } from "../components/TemplateFields";
 import type { TemplateValues } from "../components/TemplateFields";
 import ConfirmDialog from "../components/ConfirmDialog";
 import KindFilter, { countKinds } from "../components/KindFilter";
@@ -38,23 +30,22 @@ import {
 import { useGroupByKind } from "../hooks/useGroupByKind";
 import GroupLibraryPanel from "../components/GroupLibraryPanel";
 import DiagramTypesPanel from "../components/DiagramTypesPanel";
-import { useTemplateLibrary, filterLibrary } from "../hooks/useTemplateLibrary";
-import type { LibraryEntry } from "../hooks/useTemplateLibrary";
-import {
-  updateSavedTemplate,
-  createSavedTemplate,
-  deleteSavedTemplate,
-  duplicateTemplateToLibrary,
-} from "../utils/savedTemplates";
-import { hasFileStorage } from "../utils/desktop";
+import NativeDiagramTypes from "./TypeEditor";
+import { useNativeLibraryActive } from "../hooks/useNativeLibrary";
+import { useNavigation } from "../context/NavigationContext";
+import { useLibraryController } from "../application/libraryReact";
+import { libraryTargetRevision } from "../application/library";
+import type { LibrarySection, LibraryTransition } from "../application/library";
+import { templateFromDTO } from "../application/catalog";
+import type { LibrarySource, TemplateDTO } from "../application/catalog";
+import { EMPTY_TEMPLATE_VALUES } from "../application/templateValues";
+import { canMountTypes } from "../utils/desktop";
 import { formatKey } from "../utils/shortcuts";
-import { N2Template } from "mdo-n2";
-import { setTemplateMetadata } from "../utils/templateMetadata";
 import TemplateMetadataView from "../components/TemplateMetadataView";
 import { TypeName } from "../components/TypeBadge";
 
 /** Which part of the library is open. */
-type LibraryTab = "diagram" | "types" | "groups";
+type LibraryTab = "diagram" | LibrarySection;
 
 const DIAGRAM_TAB = { id: "diagram" as const, label: "This Diagram", title: "Show the element types this diagram defines" };
 const TABS: { id: LibraryTab; label: string; title: string }[] = [
@@ -67,13 +58,8 @@ export interface LibraryLocationState {
   from?: "/diagram";
 }
 
-/** What the right pane is showing. */
-type Selection =
-  | { kind: "saved"; id: string }
-  | { kind: "builtin"; id: string }
-  | { kind: "new" }
-  | null;
-
+type CatalogEntry = { source: LibrarySource; template: TemplateDTO };
+const entryKey = (entry: CatalogEntry) => `${entry.source}:${entry.template.id}`;
 
 /**
  * Everything about types and groups in one place: the element types the open
@@ -82,167 +68,140 @@ type Selection =
  *
  * Opened from a diagram it starts on that diagram's types and leads back to
  * it; opened from Home it has no diagram to show and leads back there.
+ *
+ * The saved halves are the root Library controller's: it holds the selection
+ * and the draft, asks before unsaved edits are lost, and puts every write
+ * through the one queue the native Library shares. The diagram half keeps its
+ * own draft, and this screen asks about it.
  */
 export default function LibraryEditor() {
-  const navigate = useNavigate();
+  const nativeActive = useNativeLibraryActive();
+  const navigation = useNavigation();
   const location = useLocation();
+  const { service, state } = useLibraryController(undefined, navigation);
   const cameFromDiagram = (location.state as LibraryLocationState | null)?.from === "/diagram";
-  const backTo = cameFromDiagram ? "/diagram" : "/";
   const backLabel = cameFromDiagram ? "Back to Diagram" : "Back to Home";
   const tabs = cameFromDiagram ? [DIAGRAM_TAB, ...TABS] : TABS;
+  // On the phone the diagram's types have a native screen of their own.
+  const [nativeTypes] = useState(() => cameFromDiagram && canMountTypes());
+  const [nativeTypesActive, setNativeTypesActive] = useState(false);
   const [diagramDialogOpen, setDiagramDialogOpen] = useState(false);
-  const { savedTemplates, library, refresh } = useTemplateLibrary();
-  const [typeTab, setTypeTab] = useState<TypeTab>("all");
-  const [search, setSearch] = useState("");
-  const [selection, setSelection] = useState<Selection>(null);
-  const [draft, setDraft] = useState<TemplateValues>(EMPTY_TEMPLATE_VALUES);
-  const [baseline, setBaseline] = useState<TemplateValues>(EMPTY_TEMPLATE_VALUES);
-  const [tab, setTab] = useState<LibraryTab>(cameFromDiagram ? "diagram" : "types");
-  const [groupsDirty, setGroupsDirty] = useState(false);
+  const [onDiagram, setOnDiagram] = useState(cameFromDiagram);
   const [diagramDirty, setDiagramDirty] = useState(false);
   const [grouped, toggleGrouped] = useGroupByKind();
-  const [confirmDeleteId, setConfirmDeleteId] = useState<{ id: string; name: string } | null>(null);
   const [pending, setPending] = useState<(() => void) | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const editable = hasFileStorage();
 
-  const visible = useMemo(() => filterLibrary(library, typeTab, search), [library, typeTab, search]);
+  const tab: LibraryTab = onDiagram ? "diagram" : state.section;
+  const { selection, typeFilter: typeTab, typeSearch: search, visibleTypes: visible, writable: editable, error } = state;
+  const typeDraft = state.typeDraft;
+  const draft: TemplateValues = typeDraft?.values ?? EMPTY_TEMPLATE_VALUES;
+  const typesDirty = !!typeDraft?.dirty;
+  const sectionDirty = state.section === "types" ? typesDirty : !!state.groupDraft?.dirty;
+  const dirty = onDiagram ? diagramDirty : sectionDirty;
+  const duplicateName = !!typeDraft?.duplicateName;
+  const canSave = state.canSaveType;
+  const discardDecision = state.decision?.kind === "discard" ? state.decision : null;
+  const confirmDelete = state.decision?.kind === "delete" && state.decision.section === "types" ? state.decision : null;
+
   // Counted under the name filter alone, so each tab says what choosing it
   // would show.
-  const counts = useMemo(
-    () => countKinds(filterLibrary(library, "all", search).map((e) => e.template)),
-    [library, search],
-  );
+  const counts = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return countKinds(
+      state.types.data.library.filter((e) => !query || e.template.name.toLowerCase().includes(query)).map((e) => e.template),
+    );
+  }, [state.types, search]);
   const rows = useMemo<TypeRow[]>(
     () =>
       visible.map((entry) => ({
-        key: `${entry.source}:${entry.template.id}`,
-        template: entry.template,
+        key: entryKey(entry),
+        template: templateFromDTO(entry.template),
         locked: entry.source === "builtin" ? "Read-only" : undefined,
       })),
     [visible],
   );
 
-  const selected = useMemo<LibraryEntry | null>(() => {
+  const selected = useMemo(() => {
     if (!selection || selection.kind === "new") return null;
-    return library.find((e) => e.source === selection.kind && e.template.id === selection.id) ?? null;
-  }, [selection, library]);
+    const entry = state.types.data.library.find((e) => e.source === selection.kind && e.template.id === selection.id);
+    return entry ? templateFromDTO(entry.template) : null;
+  }, [selection, state.types]);
 
-  // A saved entry that vanished (deleted elsewhere) must not strand the pane.
-  useEffect(() => {
-    if (selection && selection.kind !== "new" && !selected) setSelection(null);
-  }, [selection, selected]);
-
-  const typesDirty = selection !== null && !sameTemplateValues(draft, baseline);
-  const dirty = tab === "types" ? typesDirty : tab === "groups" ? groupsDirty : diagramDirty;
-
-  const otherNames = useMemo(
-    () =>
-      savedTemplates
-        .filter((t) => !(selection?.kind === "saved" && t.id === selection.id))
-        .map((t) => t.name),
-    [savedTemplates, selection],
-  );
-  const duplicateName = isDuplicateTemplateName(draft.name, otherNames);
-  const canSave = editable && draft.name.trim() !== "" && !duplicateName && typesDirty;
-
-  /** Selection changes are gated so a dirty draft is never silently dropped. */
-  const guard = (change: () => void) => {
-    if (dirty) setPending(() => change);
-    else change();
+  const change = (intent: LibraryTransition) =>
+    service.command({ kind: "transition", expectedRevision: service.getSnapshot().intentRevision, intent });
+  const setSearch = (next: string) =>
+    service.command({ kind: "filterTypes", filter: service.getSnapshot().typeFilter, search: next });
+  const setTypeTab = (filter: TypeTab) =>
+    service.command({ kind: "filterTypes", filter, search: service.getSnapshot().typeSearch });
+  const setDraft = (values: TemplateValues) => {
+    const d = service.getSnapshot().typeDraft;
+    if (d) service.command({ kind: "editType", draftId: d.id, expectedRevision: d.revision, values });
+  };
+  const actOnDraft = (kind: "save" | "delete" | "duplicate" | "revert") => {
+    const d = service.getSnapshot().typeDraft;
+    if (d) void service.command({ kind, section: "types", draftId: d.id, expectedRevision: d.revision });
+  };
+  const resolve = (approve: boolean) => {
+    const decision = service.getSnapshot().decision;
+    if (decision) void service.command({ kind: "resolveDecision", decisionId: decision.id, approve });
   };
 
-  const openEntry = (entry: LibraryEntry) =>
-    guard(() => {
-      const values = templateValues(entry.template);
-      setSelection({ kind: entry.source, id: entry.template.id });
-      setDraft(values);
-      setBaseline(values);
-      setError(null);
-    });
-
-  const startNew = () =>
-    guard(() => {
-      setSelection({ kind: "new" });
-      setDraft(EMPTY_TEMPLATE_VALUES);
-      setBaseline(EMPTY_TEMPLATE_VALUES);
-      setError(null);
-    });
-
-  const closePane = () =>
-    guard(() => {
-      setSelection(null);
-      setDraft(EMPTY_TEMPLATE_VALUES);
-      setBaseline(EMPTY_TEMPLATE_VALUES);
-      setError(null);
-    });
-
-  const handleSave = async () => {
-    if (!canSave || !selection) return;
-    const values = trimTemplateValues(draft);
-    try {
-      if (selection.kind === "saved") {
-        const tmpl = new N2Template(selection.id, values.name, values.type);
-        tmpl.inputs = [...values.inputs];
-        tmpl.outputs = [...values.outputs];
-        setTemplateMetadata(tmpl, templateValuesMetadata(values));
-        await updateSavedTemplate(tmpl);
-        setDraft(values);
-        setBaseline(values);
-      } else {
-        const created = await createSavedTemplate(values, savedTemplates);
-        setSelection({ kind: "saved", id: created.id });
-        setDraft(values);
-        setBaseline(values);
-      }
-      setError(null);
-      await refresh();
-    } catch (e) {
-      console.error("Failed to save the type:", e);
-      setError("Could not write the type to your library.");
+  /**
+   * Gates a change that leaves the tab's draft behind. Within the saved halves
+   * the controller asks for itself; this is for crossing to or from the
+   * diagram's types, which the controller does not hold.
+   */
+  const guard = (next: () => void) => {
+    if (dirty) setPending(() => next);
+    else next();
+  };
+  const discardPending = () => {
+    const next = pending;
+    setPending(null);
+    // Clear the draft first, so whatever runs next sees a clean form.
+    if (!onDiagram) {
+      const snapshot = service.getSnapshot();
+      const d = snapshot.section === "types" ? snapshot.typeDraft : snapshot.groupDraft;
+      if (d?.dirty) service.command({ kind: "revert", section: snapshot.section, draftId: d.id, expectedRevision: d.revision });
     }
+    setDiagramDirty(false);
+    next?.();
   };
 
-  const handleDelete = async () => {
-    if (!confirmDeleteId) return;
-    try {
-      await deleteSavedTemplate(confirmDeleteId.id);
-      setSelection(null);
-      setDraft(EMPTY_TEMPLATE_VALUES);
-      setBaseline(EMPTY_TEMPLATE_VALUES);
-      await refresh();
-    } catch (e) {
-      console.error("Failed to delete the type:", e);
-      setError("Could not remove the type from your library.");
-    }
-    setConfirmDeleteId(null);
+  const selectTab = (id: LibraryTab) => {
+    if (id === tab) return;
+    if (id === "diagram") guard(() => setOnDiagram(true));
+    else if (onDiagram) {
+      guard(() => {
+        setOnDiagram(false);
+        change({ kind: "section", section: id });
+      });
+    } else change({ kind: "section", section: id });
+  };
+  // The controller's route guard asks about the saved halves on the way out.
+  const goBack = () => {
+    const leave = () => void navigation.request({ kind: "back" });
+    if (onDiagram) guard(leave);
+    else leave();
   };
 
-  const handleDuplicate = async (template: N2Template) => {
-    try {
-      const copy = await duplicateTemplateToLibrary(template, savedTemplates);
-      await refresh();
-      if (copy) {
-        const values = templateValues(copy);
-        setSelection({ kind: "saved", id: copy.id });
-        setDraft(values);
-        setBaseline(values);
-      }
-    } catch (e) {
-      console.error("Failed to duplicate the type:", e);
-      setError("Could not copy the type into your library.");
-    }
-  };
+  const openEntry = (entry: CatalogEntry) =>
+    change({ kind: "selectType", target: { source: entry.source, id: entry.template.id, revision: libraryTargetRevision(entry.template) } });
+  const startNew = () => change({ kind: "newType" });
+  const closePane = () => change({ kind: "closeType" });
+
+  const blockingDialog = !!(state.decision || pending || diagramDialogOpen);
 
   // Escape leaves for Home, unless a dialog is open or there are edits to lose.
   useEffect(() => {
+    if (nativeActive || nativeTypesActive) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement ||
         e.target instanceof HTMLSelectElement
       ) return;
-      if (confirmDeleteId || pending || diagramDialogOpen) return;
+      if (blockingDialog) return;
       // A modifier combo is somebody else's chord — ⌘N from Home must not also
       // land here as the bare "new type" key.
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -251,7 +210,7 @@ export default function LibraryEditor() {
         // group half has no such step, so it goes straight for the door —
         // through the same guard, which is what asks about unsaved edits.
         if (dirty && tab === "types") closePane();
-        else guard(() => navigate(backTo));
+        else goBack();
       }
       if (e.key === "n" && editable && tab === "types") startNew();
       if (e.key === "g" && tab !== "groups") toggleGrouped();
@@ -259,6 +218,11 @@ export default function LibraryEditor() {
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   });
+
+  // Mounted in one place whether or not the DOM below is, so presenting does
+  // not remount it and drop the native screen it just raised.
+  const nativeTypesController = nativeTypes ? <NativeDiagramTypes onActiveChange={setNativeTypesActive} /> : null;
+  if (nativeActive || nativeTypesActive) return <>{nativeTypesController}</>;
 
   const renderPane = () => {
     if (!selection) {
@@ -275,7 +239,7 @@ export default function LibraryEditor() {
     }
 
     if (selection.kind === "builtin" && selected) {
-      const tmpl = selected.template;
+      const tmpl = selected;
       return (
         <>
           <InspectorHeader title={tmpl.name}>
@@ -303,7 +267,7 @@ export default function LibraryEditor() {
           </InspectorBody>
           <InspectorFooter>
             <button
-              onClick={() => handleDuplicate(tmpl)}
+              onClick={() => actOnDraft("duplicate")}
               disabled={!editable}
               title={editable ? "Make an editable copy of this built-in type" : "Available in the desktop app"}
               className={primaryButton}
@@ -319,8 +283,8 @@ export default function LibraryEditor() {
     return (
       <>
         <InspectorHeader
-          title={selection.kind === "new" ? "New Type" : baseline.name}
-          unsaved={dirty}
+          title={selection.kind === "new" ? "New Type" : typeDraft?.baseline.name ?? ""}
+          unsaved={typesDirty}
           unsavedTestId="unsaved-indicator"
         >
           <TypeName type={draft.type} label={templateTypeLabel(draft.type)} />
@@ -335,7 +299,7 @@ export default function LibraryEditor() {
         </InspectorBody>
         <InspectorFooter>
           <button
-            onClick={handleSave}
+            onClick={() => actOnDraft("save")}
             disabled={!canSave}
             title={
               !editable ? "Available in the desktop app" : selection.kind === "new" ? "Add this type to your library" : "Save the changes to this type"
@@ -346,11 +310,8 @@ export default function LibraryEditor() {
             {selection.kind === "new" ? "Create" : "Save"}
           </button>
           <button
-            onClick={() => {
-              setDraft(baseline);
-              setError(null);
-            }}
-            disabled={!dirty}
+            onClick={() => actOnDraft("revert")}
+            disabled={!typesDirty}
             title="Discard unsaved changes to this type"
             className={ghostButton}
             data-testid="revert-library-type-btn"
@@ -359,7 +320,7 @@ export default function LibraryEditor() {
           </button>
           {selection.kind === "saved" && (
             <button
-              onClick={() => setConfirmDeleteId({ id: selection.id, name: baseline.name })}
+              onClick={() => actOnDraft("delete")}
               title="Delete this type from your library"
               className={`ml-auto ${dangerButton}`}
               data-testid="delete-library-type-btn"
@@ -373,6 +334,8 @@ export default function LibraryEditor() {
   };
 
   return (
+    <>
+    {nativeTypesController}
     <div className="flex h-full flex-col bg-chrome-950">
       {/* The ink runs up under the status bar; the bar itself starts below
           it. The inset is padding on a wrapper of its own, because a safe-p*
@@ -388,7 +351,7 @@ export default function LibraryEditor() {
               key={t.id}
               role="tab"
               aria-selected={tab === t.id}
-              onClick={() => guard(() => setTab(t.id))}
+              onClick={() => selectTab(t.id)}
               title={t.title}
               className={`-mb-px flex items-center border-y-2 border-t-transparent text-sm font-[550] transition-colors ${
                 tab === t.id
@@ -402,7 +365,7 @@ export default function LibraryEditor() {
           ))}
         </div>
         <button
-          onClick={() => guard(() => navigate(backTo))}
+          onClick={goBack}
           title={`${cameFromDiagram ? "Return to the diagram" : "Return to Home"}${dirty && tab === "types" ? "" : ` (${formatKey("escape")})`}`}
           className="ml-auto flex items-center gap-2 self-center rounded-md px-3 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
         >
@@ -425,7 +388,7 @@ export default function LibraryEditor() {
         />
       )}
 
-      {tab === "groups" && <GroupLibraryPanel guard={guard} onDirtyChange={setGroupsDirty} />}
+      {tab === "groups" && <GroupLibraryPanel service={service} sharedDecisions />}
 
       {tab === "types" && (
         <div className="flex min-h-0 flex-1">
@@ -447,10 +410,7 @@ export default function LibraryEditor() {
             {visible.length === 0 ? (
               <TableMessage title="No types match this filter" testId="no-matches">
                 <button
-                  onClick={() => {
-                    setSearch("");
-                    setTypeTab("all");
-                  }}
+                  onClick={() => service.command({ kind: "filterTypes", filter: "all", search: "" })}
                   title="Clear the search and kind filter"
                   className={`mt-3 h-7 ${ghostButton} text-accent-300`}
                 >
@@ -461,7 +421,10 @@ export default function LibraryEditor() {
               <TypeTable
                 rows={rows}
                 selectedKey={selection && selection.kind !== "new" ? `${selection.kind}:${selection.id}` : null}
-                onOpen={(row) => openEntry(visible.find((e) => `${e.source}:${e.template.id}` === row.key)!)}
+                onOpen={(row) => {
+                  const entry = visible.find((e) => entryKey(e) === row.key);
+                  if (entry) openEntry(entry);
+                }}
                 openLabel={(row) => `Edit ${row.template.name}`}
                 grouped={grouped}
               />
@@ -490,39 +453,30 @@ export default function LibraryEditor() {
         </div>
       )}
 
-      {confirmDeleteId && (
+      {confirmDelete && (
         <ConfirmDialog
           title="Delete Saved Type"
-          message={`This will permanently remove "${confirmDeleteId.name}" from your library.`}
+          message={`This will permanently remove "${confirmDelete.name}" from your library.`}
           confirmLabel="Delete"
-          onCancel={() => setConfirmDeleteId(null)}
-          onConfirm={handleDelete}
+          onCancel={() => resolve(false)}
+          onConfirm={() => resolve(true)}
           backdropTestId="delete-library-confirm-backdrop"
           confirmTestId="confirm-delete-library-btn"
         />
       )}
 
-      {pending && (
+      {(pending || discardDecision) && (
         <ConfirmDialog
           title="Discard changes?"
-          message={`This ${tab === "groups" ? "group" : "type"} has edits that have not been saved. Leaving now loses them.`}
+          message={`This ${(discardDecision ? discardDecision.section : tab) === "groups" ? "group" : "type"} has edits that have not been saved. Leaving now loses them.`}
           confirmLabel="Discard"
-          onCancel={() => setPending(null)}
-          onConfirm={() => {
-            const change = pending;
-            setPending(null);
-            // Clear the draft first so `guard` sees a clean form and runs. The
-            // other panels keep their own drafts: whatever runs next replaces
-            // the draft or unmounts the panel.
-            setBaseline(draft);
-            setGroupsDirty(false);
-            setDiagramDirty(false);
-            change();
-          }}
+          onCancel={() => (pending ? setPending(null) : resolve(false))}
+          onConfirm={() => (pending ? discardPending() : resolve(true))}
           backdropTestId="discard-changes-backdrop"
           confirmTestId="confirm-discard-btn"
         />
       )}
     </div>
+    </>
   );
 }

@@ -365,7 +365,7 @@ Corners are tight and come in two sizes that say what a thing is: a control is 6
 
 Borders are single 1px hairlines in `chrome-700`; a field's is the stronger `chrome-500`. An empty shelf is outlined with a dashed hairline. Nothing is outlined on one side only as decoration; a rule appears where one region ends and another begins.
 
-Icons are drawn inline as 24-unit outlines in the current text color with round caps and joins: 1.75 stroke at 20px on the toolbar, 1.5 at 18px on the view pill, 2 at 16px and smaller. Where a tool edits a part of the notation, its icon is drawn from that part: Connections is a data band turning down through a coupling ring, Processes a stepped process line ending in an arrow.
+Icons are drawn inline as 24-unit outlines in the current text color with round caps and joins: 1.75 stroke at 20px on the toolbar, 1.5 at 18px on the view pill, 2 at 16px and smaller. Where a tool edits a part of the notation, its icon is drawn from that part: Connections is a data band turning down through a coupling ring, Processes a stepped process line ending in an arrow. Home is a closed house whose door is that same coupling ring, the open head the mark has; it is the one Home glyph on every device.
 
 Inside the diagram, shape belongs to the notation: drivers and solvers are pills, other elements take the diagram style's corner radius, group boundaries are dashed.
 
@@ -428,6 +428,7 @@ How a diagram is shown on Home and on a cloud shelf.
 - **Ink column:** 256px, the plate step of the ink ramp, a hairline on its inner edge. Rows are 6px-cornered, padded 10px by 12px, with a 20px icon and 12px gap on one axis down the column. Hover is the raised step under primary text.
 - **Home rows:** a name (600) over a one-line description in caption, muted. New is the page's one primary action and is the solid key. Settings sits alone at the foot of the column in muted text, with empty column as the only separation.
 - **Settings rows:** the selected section is `accent-500` at 10% under `accent-300` at weight 500. The way out sits above the screen's title.
+- **Account row (Settings › Cloud):** one line between two hairlines, 56px high: a 20px cloud glyph, the service's name (600) over where the account stands in caption, muted, and at the right the one thing that can be done about it — the solid key, reading Sign In, a raised ghost to sign out, nothing where the system holds the account. Under the lower rule, a caption of at most 36rem says what signing in is for, or what being signed in means. It is a row, not a card: no border of its own, no radius. This row is the only place an account is connected; Home and the save sheet show a cloud only once it is.
 - **Section tabs (Library):** text on the bar at weight 550 with a 2px rule under the current one, on the bar's bottom edge: `accent-500` on the ink header, primary text on a tab's own bar. Every tab keeps one weight, so choosing one moves nothing. A kind tab carries the kind's swatch before its name and its count after, in mono; a kind with nothing in it is dimmed, not removed. Where the table's bar is narrower than 44rem the kind tabs give way to a picker in the bar's control height, each kind with its count; the bar never wraps.
 - **Small screens:** below 768px Home's column stacks on top.
 

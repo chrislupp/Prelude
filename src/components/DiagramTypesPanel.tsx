@@ -15,7 +15,8 @@ import TemplateFields, {
 } from "./TemplateFields";
 import type { TemplateValues } from "./TemplateFields";
 import ConfirmDialog from "./ConfirmDialog";
-import { saveTemplate } from "../utils/savedTemplates";
+import { libraryMutations } from "../application/libraryMutations";
+import { templateDTO } from "../application/catalog";
 import KindFilter, { countKinds } from "./KindFilter";
 import type { TypeTab } from "./KindFilter";
 import TypeTable from "./TypeTable";
@@ -91,7 +92,7 @@ export default function DiagramTypesPanel({
   onDialogChange,
 }: DiagramTypesPanelProps) {
   const { n2Data, addTemplate, updateTemplate, removeTemplate } = useDiagram();
-  const { savedIds, refresh: refreshSaved } = useTemplateLibrary();
+  const { savedIds } = useTemplateLibrary();
   const [typeTab, setTypeTab] = useState<TypeTab>("all");
   const [search, setSearch] = useState("");
   const [selection, setSelection] = useState<Selection>(null);
@@ -213,9 +214,12 @@ export default function DiagramTypesPanel({
     else remove(id);
   };
 
+  // Through the queue every other library write takes, which also refreshes
+  // the catalog so the button can switch to "In library". A write that does
+  // not happen still rejects, as the direct save did.
   const handleSaveToLibrary = async (template: N2Template) => {
-    await saveTemplate(template);
-    refreshSaved();
+    const outcome = await libraryMutations.execute({ kind: "storeDiagramType", template: templateDTO(template) });
+    if (outcome.status !== "written" && outcome.status !== "written-refresh-failed") throw new Error(outcome.error ?? undefined);
   };
 
   const clearFilters = () => {

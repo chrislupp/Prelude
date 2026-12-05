@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { useLayoutEffect } from "react";
+import { act, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { N2Data } from "mdo-n2";
+import { DiagramProvider, useDiagram } from "./DiagramContext";
+import type { DiagramContextValue } from "./DiagramContext";
+import { NavigationDocumentGuard, NavigationProvider, useNavigation } from "./NavigationContext";
+import type { NavigationService } from "../application/navigation";
+import { askNativeDialog, canAskNativeDialog } from "../utils/desktop";
+import { saveDocumentSnapshot } from "../application/documentFiles";
+
+vi.mock("../utils/desktop", async (original) => ({
+  ...(await original<typeof import("../utils/desktop")>()),
+  canAskNativeDialog: vi.fn(() => false),
+  askNativeDialog: vi.fn(async () => null),
+}));
+vi.mock("../application/documentFiles", async (original) => ({
+  ...(await original<typeof import("../application/documentFiles")>()),
+  saveDocumentSnapshot: vi.fn(async () => "Specimen.json"),
+}));
+
+let navigation: NavigationService;
+let document: DiagramContextValue;
+let legacyNavigate: ReturnType<typeof useNavigate>;
+function Probe() {
+  navigation = useNavigation();
+  document = useDiagram();
+  legacyNavigate = useNavigate();
+  useLayoutEffect(() => { document.setN2Data(new N2Data()); }, []);
+  return null;
+}
+function mount(route = "/diagram") {
+  return render(<MemoryRouter initialEntries={[route]}>
+    <DiagramProvider><NavigationProvider>
+      <NavigationDocumentGuard /><Probe />
+      <Routes>
+        <Route path="/diagram" element={<p>diagram</p>} />
+        <Route path="/settings" element={<p>settings</p>} />
+        <Route path="/types" element={<p>types</p>} />
+        <Route path="/" element={<p>home</p>} />
+      </Routes>
+    </NavigationProvider></DiagramProvider>
+  </MemoryRouter>);
+}
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.mocked(canAskNativeDialog).mockReset().mockReturnValue(false);
+  vi.mocked(askNativeDialog).mockReset().mockResolvedValue(null);
+  vi.mocked(saveDocumentSnapshot).mockReset().mockResolvedValue("Specimen.json");
+});
+
+describe("root navigation adapter", () => {
+  it("guards a dirty document without diagram DOM, using synchronous document metadata", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    mount();
+    await act(async () => {
+      document.markUnsaved();
+      expect(await navigation.request({ kind: "back" })).toBe("cancelled");
+    });
+    expect(confirm).toHaveBeenCalledExactlyOnceWith("You have unsaved changes. Leave anyway?");
+    expect(screen.getByText("diagram")).toBeInTheDocument();
+    expect(document.getDocumentState()?.dirty).toBe(true);
+    confirm.mockReturnValue(true);
+    await act(async () => { await navigation.request({ kind: "back" }); });
+    expect(screen.getByText("home")).toBeInTheDocument();
+  });
+
+  it("preserves explicit Settings origin and Types return through legacy and typed callers", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    mount();
+    act(() => document.markUnsaved());
+    await act(async () => { await legacyNavigate("/settings"); });
+    expect(navigation.getSnapshot()).toMatchObject({ route: "/settings", settingsOrigin: "/diagram", returnRoute: "/diagram", busy: false });
+    await act(async () => { await navigation.request({ kind: "back" }); });
+    expect(screen.getByText("diagram")).toBeInTheDocument();
+    await act(async () => { await legacyNavigate("/types"); });
+    expect(screen.getByText("types")).toBeInTheDocument();
+    await act(async () => { await navigation.request({ kind: "back" }); });
+    expect(screen.getByText("diagram")).toBeInTheDocument();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("a document replacement invalidates an outstanding feature confirmation before React renders", async () => {
+    mount();
+    let resolve!: (allowed: boolean) => void;
+    navigation.registerGuard("feature", { revision: () => 1, decide: () => new Promise<boolean>((done) => { resolve = done; }) });
+    let result;
+    await act(async () => {
+      result = navigation.request({ kind: "back" });
+      document.setN2Data(new N2Data());
+      resolve(true);
+      expect(await result).toBe("stale");
+    });
+    expect(screen.getByText("diagram")).toBeInTheDocument();
+  });
+
+  it("reports an unsupported router path explicitly instead of claiming Home is active", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    mount("/unknown");
+    expect(navigation.getSnapshot()).toMatchObject({ route: null, settingsOrigin: null, returnRoute: "/" });
+    await act(async () => { await navigation.request({ kind: "back" }); });
+    expect(screen.getByText("home")).toBeInTheDocument();
+  });
+});
+
+describe("leaving unsaved changes on a shell with native alerts", () => {
+  const native = (choice: "save" | "discard" | "cancel" | null) => {
+    vi.mocked(canAskNativeDialog).mockReturnValue(true);
+    vi.mocked(askNativeDialog).mockResolvedValue(choice);
+  };
+
+  it("never asks the native shell while it reports no alerts, and keeps the synchronous confirm", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    mount();
+    act(() => document.markUnsaved());
+    await act(async () => { expect(await navigation.request({ kind: "back" })).toBe("committed"); });
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(askNativeDialog).not.toHaveBeenCalled();
+  });
+
+  it("asks Save / Discard / Cancel with the diagram's name, and Cancel stays", async () => {
+    const confirm = vi.spyOn(window, "confirm");
+    native("cancel");
+    mount();
+    act(() => { document.setFilePath("Documents/Aero Specimen.json"); document.markUnsaved(); });
+    await act(async () => { expect(await navigation.request({ kind: "back" })).toBe("cancelled"); });
+    expect(askNativeDialog).toHaveBeenCalledExactlyOnceWith({ kind: "unsavedChanges", name: "Aero Specimen" });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.getByText("diagram")).toBeInTheDocument();
+    expect(document.getDocumentState()?.dirty).toBe(true);
+  });
+
+  it("Discard Changes leaves without saving", async () => {
+    native("discard");
+    mount();
+    act(() => document.markUnsaved());
+    await act(async () => { expect(await navigation.request({ kind: "back" })).toBe("committed"); });
+    expect(screen.getByText("home")).toBeInTheDocument();
+    expect(saveDocumentSnapshot).not.toHaveBeenCalled();
+  });
+
+  it("Save writes through the save queue, then leaves once the save has landed", async () => {
+    native("save");
+    mount();
+    act(() => { document.setFilePath("Specimen.json"); document.markUnsaved(); });
+    await act(async () => {
+      await navigation.request({ kind: "back" });
+      await new Promise((done) => setTimeout(done, 20));
+    });
+    expect(saveDocumentSnapshot).toHaveBeenCalledOnce();
+    expect(document.getDocumentState()?.dirty).toBe(false);
+    expect(screen.getByText("home")).toBeInTheDocument();
+  });
+
+  it("stays when the save is cancelled or fails", async () => {
+    native("save");
+    vi.mocked(saveDocumentSnapshot).mockResolvedValueOnce(null);
+    mount();
+    act(() => { document.setFilePath("Specimen.json"); document.markUnsaved(); });
+    await act(async () => {
+      await navigation.request({ kind: "back" });
+      await new Promise((done) => setTimeout(done, 20));
+    });
+    expect(screen.getByText("diagram")).toBeInTheDocument();
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    vi.mocked(saveDocumentSnapshot).mockRejectedValueOnce(new Error("disk full"));
+    await act(async () => {
+      await navigation.request({ kind: "back" });
+      await new Promise((done) => setTimeout(done, 20));
+    });
+    expect(alert).toHaveBeenCalledWith("Failed to save: disk full");
+    expect(screen.getByText("diagram")).toBeInTheDocument();
+    expect(document.getDocumentState()?.dirty).toBe(true);
+  });
+
+  it("falls back to the confirm when the shell could not present its alert", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    native(null);
+    mount();
+    act(() => document.markUnsaved());
+    await act(async () => { expect(await navigation.request({ kind: "back" })).toBe("cancelled"); });
+    expect(confirm).toHaveBeenCalledExactlyOnceWith("You have unsaved changes. Leave anyway?");
+  });
+});

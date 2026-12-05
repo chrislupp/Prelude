@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useNativeTypes } from "./useNativeTypes";
+import fixture from "../../docs/plans/fixtures/native-types.json";
+import type { NativeTypesState, NativeTypesSession, MountNativeTypes, TypesCommand } from "../platform/preludeTypesContract";
+const native = vi.hoisted(() => ({ capable: vi.fn(), mount: vi.fn() }));
+vi.mock("../utils/desktop", () => ({ canMountTypes: native.capable, mountTypes: native.mount }));
+const state = fixture as NativeTypesState;
+const execute = vi.fn(async (_command: TypesCommand) => ({ status: "applied" as const, error: null }));
+const ack = (s: NativeTypesState, active = true) => ({ ownerId: "11111111-1111-4111-8111-111111111111", revision: 1, surfaceId: s.surfaceId, active, insets: { top: 88, right: 0, bottom: 50, left: 0 } });
+function session(s: NativeTypesState): NativeTypesSession { return { presentation: ack(s), update: vi.fn(async s => ack(s)), dispose: vi.fn(async () => {}) }; }
+const callbacks = (): Parameters<MountNativeTypes>[1] => native.mount.mock.calls.slice(-1)[0]![1];
+function Fixture({ state: s = state }: { state?: NativeTypesState }) {
+  const result = useNativeTypes(s, execute);
+  return <output>{result.active ? `native:${result.insets.top}` : "fallback"}</output>;
+}
+const command = (revision = 1): TypesCommand => ({ surfaceId: state.surfaceId, revision, document: { documentId: "doc-1", revision: 1 }, action: { kind: "add" } });
+beforeEach(() => { native.capable.mockReset().mockReturnValue(true); native.mount.mockReset().mockImplementation(async s => session(s)); execute.mockClear(); });
+describe("native types acquisition", () => {
+  it("keeps fallback until acknowledged and returns it on presentation loss", async () => {
+    let resolve!: (s: NativeTypesSession) => void;
+    native.mount.mockReturnValue(new Promise<NativeTypesSession>(r => { resolve = r; }));
+    const view = render(<Fixture />); expect(screen.getByText("fallback")).toBeInTheDocument();
+    await act(async () => resolve(session(state))); expect(screen.getByText("native:88")).toBeInTheDocument();
+    act(() => callbacks().onPresentation(ack(state, false))); expect(screen.getByText("fallback")).toBeInTheDocument(); view.unmount();
+  });
+  it("rejects old surface revisions and releases late acquisitions", async () => {
+    const view = render(<Fixture />); await waitFor(() => expect(screen.getByText("native:88")).toBeInTheDocument());
+    const old = callbacks();
+    await act(async () => { expect((await old.onCommand(command())).status).toBe("applied"); });
+    view.rerender(<Fixture state={{ ...state, templates: [] }} />);
+    await act(async () => { expect((await old.onCommand(command())).status).toBe("stale"); });
+    expect(execute).toHaveBeenCalledTimes(1);
+    view.unmount(); expect((await old.onCommand(command(2))).status).toBe("stale");
+    let resolve!: (s: NativeTypesSession) => void;
+    native.mount.mockReturnValue(new Promise<NativeTypesSession>(r => { resolve = r; }));
+    const late = render(<Fixture />), acquired = session(state); late.unmount();
+    await act(async () => resolve(acquired)); expect(acquired.dispose).toHaveBeenCalledTimes(1);
+  });
+  it("blocks overlapping command delivery even before React renders", async () => {
+    let resolve!: (r: { status: "applied"; error: null }) => void;
+    execute.mockImplementationOnce(() => new Promise(r => { resolve = r; }));
+    const view = render(<Fixture />); await waitFor(() => expect(screen.getByText("native:88")).toBeInTheDocument());
+    const first = callbacks().onCommand(command()); expect((await callbacks().onCommand(command())).status).toBe("stale");
+    resolve({ status: "applied", error: null }); await first; expect(execute).toHaveBeenCalledTimes(1); view.unmount();
+  });
+});

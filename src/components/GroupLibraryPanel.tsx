@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect } from "react";
 import type { N2DisciplineInput } from "mdo-n2";
 import GroupPreview from "./GroupPreview";
 import ConfirmDialog from "./ConfirmDialog";
@@ -23,23 +23,30 @@ import {
   inspectorFieldOk,
   primaryButton,
 } from "./LibraryParts";
-import { useGroupLibrary, filterGroups } from "../hooks/useGroupLibrary";
-import { deleteSavedGroup, isDuplicateGroupName, updateSavedGroupMeta } from "../utils/savedGroups";
+import { useLibraryController } from "../application/libraryReact";
+import { libraryTargetRevision } from "../application/library";
+import type { LibraryService, GroupValues } from "../application/library";
 import type { SavedGroup } from "../utils/savedGroups";
-import { hasFileStorage } from "../utils/desktop";
 import { TypeName } from "./TypeBadge";
 
 interface GroupLibraryPanelProps {
   /**
-   * Runs a change that would drop the form's contents, asking first when it
-   * holds unsaved edits. Without one the change simply runs.
+   * The Library's controller, when the screen around this panel has one. It
+   * holds the selection, the draft, and the questions about unsaved edits, and
+   * every write goes through its queue, so this panel and the native Library
+   * cannot write over each other. Without one the panel uses the root's, or
+   * its own where there is none.
+   */
+  service?: LibraryService;
+  /** True when the screen around this panel shows the controller's "discard changes?" question itself. */
+  sharedDecisions?: boolean;
+  /**
+   * Runs the opening of another row. The controller already asks before a
+   * dirty form is replaced; this is for a screen that has a question of its
+   * own to put first. Without one the change simply runs.
    */
   guard?: (change: () => void) => void;
-  /**
-   * Reports unsaved edits upward, so the screen around this panel can gate
-   * leaving it. The panel is unmounted when the user leaves, which is what
-   * discards the draft — there is nothing to reset here.
-   */
+  /** Reports unsaved edits upward. Notification only: the controller is what guards them. */
   onDirtyChange?: (dirty: boolean) => void;
 }
 
@@ -80,73 +87,67 @@ const heading = "label-section text-chrome-400";
  * placing it in a diagram and saving it again — a structural editor here would
  * be a second, weaker N2 canvas, and the real one is one click away.
  */
-export default function GroupLibraryPanel({ guard = (change) => change(), onDirtyChange }: GroupLibraryPanelProps) {
-  const { groups, refresh } = useGroupLibrary();
-  const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [draft, setDraft] = useState({ name: "", description: "" });
-  const [baseline, setBaseline] = useState({ name: "", description: "" });
-  const [confirmDelete, setConfirmDelete] = useState<SavedGroup | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const editable = hasFileStorage();
-
-  const visible = useMemo(() => filterGroups(groups, search), [groups, search]);
-  const selected = useMemo(
-    () => groups.find((g) => g.id === selectedId) ?? null,
-    [groups, selectedId],
-  );
-
-  // An entry that vanished (deleted elsewhere) must not strand the pane.
-  useEffect(() => {
-    if (selectedId && !selected) setSelectedId(null);
-  }, [selectedId, selected]);
-
-  const dirty =
-    selected !== null && (draft.name !== baseline.name || draft.description !== baseline.description);
+export default function GroupLibraryPanel({
+  service: injected,
+  sharedDecisions = false,
+  guard = (change) => change(),
+  onDirtyChange,
+}: GroupLibraryPanelProps) {
+  const { service, state } = useLibraryController(injected);
+  const { groupSearch: search, groupSelection: selectedId, visibleGroups: visible, writable: editable, error } = state;
+  const groups = state.groups.data.groups;
+  const selected = state.selectedGroup;
+  const draft = state.groupDraft?.values ?? { name: "", description: "" };
+  const baseline = state.groupDraft?.baseline ?? draft;
+  const dirty = !!state.groupDraft?.dirty;
+  const duplicateName = !!state.groupDraft?.duplicateName;
+  const canSave = state.canSaveGroup;
+  const confirmDelete = state.decision?.kind === "delete" && state.decision.section === "groups" ? state.decision : null;
+  const confirmDiscard = !sharedDecisions && state.decision?.kind === "discard" && state.decision.section === "groups";
 
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
 
-  const duplicateName = isDuplicateGroupName(draft.name, groups, selectedId ?? undefined);
-  const canSave = editable && draft.name.trim() !== "" && !duplicateName && dirty;
+  // On its own, with no screen around it to choose the section, the panel is
+  // the group section.
+  useEffect(() => {
+    if (!injected && state.section !== "groups") {
+      service.command({
+        kind: "transition",
+        expectedRevision: service.getSnapshot().intentRevision,
+        intent: { kind: "section", section: "groups" },
+      });
+    }
+  }, [service, injected, state.section]);
 
+  const setSearch = (next: string) => service.command({ kind: "searchGroups", search: next });
+  const setDraft = (values: GroupValues) => {
+    const d = service.getSnapshot().groupDraft;
+    if (d) service.command({ kind: "editGroup", draftId: d.id, expectedRevision: d.revision, values });
+  };
+  const actOnDraft = (kind: "save" | "delete" | "revert") => {
+    const d = service.getSnapshot().groupDraft;
+    if (d) void service.command({ kind, section: "groups", draftId: d.id, expectedRevision: d.revision });
+  };
+  const resolve = (approve: boolean) => {
+    const decision = service.getSnapshot().decision;
+    if (decision) void service.command({ kind: "resolveDecision", decisionId: decision.id, approve });
+  };
+
+  // The controller asks before a dirty form is replaced, and lets the change
+  // through once the answer is to discard.
   const open = (group: SavedGroup) =>
     guard(() => {
-      const values = { name: group.name, description: group.description };
-      setSelectedId(group.id);
-      setDraft(values);
-      setBaseline(values);
-      setError(null);
+      service.command({
+        kind: "transition",
+        expectedRevision: service.getSnapshot().intentRevision,
+        intent: { kind: "selectGroup", target: { id: group.id, source: "saved", revision: libraryTargetRevision(group) } },
+      });
     });
 
-  const handleSave = async () => {
-    if (!canSave || !selected) return;
-    const values = { name: draft.name.trim(), description: draft.description.trim() };
-    try {
-      await updateSavedGroupMeta(selected, values.name, values.description);
-      setDraft(values);
-      setBaseline(values);
-      setError(null);
-      await refresh();
-    } catch (e) {
-      console.error("Failed to save the group:", e);
-      setError("Could not write the group to your library.");
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!confirmDelete) return;
-    try {
-      await deleteSavedGroup(confirmDelete.id);
-      setSelectedId(null);
-      await refresh();
-    } catch (e) {
-      console.error("Failed to delete the group:", e);
-      setError("Could not remove the group from your library.");
-    }
-    setConfirmDelete(null);
-  };
+  const handleSave = () => actOnDraft("save");
+  const handleDelete = () => resolve(true);
 
   const renderPane = () => {
     if (!selected) {
@@ -191,7 +192,7 @@ export default function GroupLibraryPanel({ guard = (change) => change(), onDirt
             id="group-name"
             type="text"
             value={draft.name}
-            onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+            onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             disabled={!editable}
             className={`${inspectorField} ${duplicateName ? inspectorFieldBad : inspectorFieldOk}`}
             data-testid="group-name-input"
@@ -207,7 +208,7 @@ export default function GroupLibraryPanel({ guard = (change) => change(), onDirt
             id="group-description"
             type="text"
             value={draft.description}
-            onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
+            onChange={(e) => setDraft({ ...draft, description: e.target.value })}
             disabled={!editable}
             placeholder="e.g. Aero and structures, coupled"
             className={`${inspectorField} ${inspectorFieldOk}`}
@@ -242,10 +243,7 @@ export default function GroupLibraryPanel({ guard = (change) => change(), onDirt
             Save
           </button>
           <button
-            onClick={() => {
-              setDraft(baseline);
-              setError(null);
-            }}
+            onClick={() => actOnDraft("revert")}
             disabled={!dirty}
             title="Discard unsaved changes to this group"
             className={ghostButton}
@@ -254,7 +252,7 @@ export default function GroupLibraryPanel({ guard = (change) => change(), onDirt
             Revert
           </button>
           <button
-            onClick={() => setConfirmDelete(selected)}
+            onClick={() => actOnDraft("delete")}
             disabled={!editable}
             title={editable ? "Delete this group from your library" : "Available in the desktop app"}
             className={`ml-auto ${dangerButton}`}
@@ -360,12 +358,24 @@ export default function GroupLibraryPanel({ guard = (change) => change(), onDirt
         </Inspector>
       </div>
 
+      {confirmDiscard && (
+        <ConfirmDialog
+          title="Discard changes?"
+          message="This group has edits that have not been saved. Leaving now loses them."
+          confirmLabel="Discard"
+          onCancel={() => resolve(false)}
+          onConfirm={() => resolve(true)}
+          backdropTestId="discard-group-back-backdrop"
+          confirmTestId="confirm-discard-group-back-btn"
+        />
+      )}
+
       {confirmDelete && (
         <ConfirmDialog
           title="Delete Saved Group"
           message={`This will permanently remove "${confirmDelete.name}" from your library. Diagrams it was placed in keep their copy.`}
           confirmLabel="Delete"
-          onCancel={() => setConfirmDelete(null)}
+          onCancel={() => resolve(false)}
           onConfirm={handleDelete}
           backdropTestId="delete-group-confirm-backdrop"
           confirmTestId="confirm-delete-group-btn"

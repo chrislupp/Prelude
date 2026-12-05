@@ -1,0 +1,102 @@
+{
+  "surfaceId": "doc-1",
+  "revision": 1,
+  "appearance": "system",
+  "editor": {
+    "schemaVersion": 1,
+    "document": {
+      "documentId": "doc-1",
+      "revision": 1,
+      "label": "Example.json",
+      "dirty": false,
+      "savedRevision": 1
+    },
+    "mode": "pan",
+    "enabled": true,
+    "canvasAttached": true,
+    "modal": false,
+    "busy": false,
+    "error": null,
+    "canSave": true,
+    "canSaveAs": true,
+    "canUndo": false,
+    "canRedo": false,
+    "canSetMode": true,
+    "canNavigate": true,
+    "selection": [],
+    "canWrapGroup": false,
+    "canWrapPartition": false,
+    "savableGroupId": null,
+    "canSaveGroup": false,
+    "processDraft": {
+      "steps": [],
+      "arrowheads": true,
+      "canCommit": false
+    },
+    "problems": {
+      "open": false,
+      "counts": {
+        "error": 1,
+        "warning": 2,
+        "note": 3
+      },
+      "canToggle": true
+    },
+    "views": {
+      "open": false,
+      "canToggle": true
+    },
+    "canvas": {
+      "zoom": 1,
+      "activeViewId": null
+    },
+    "stateRevision": 2
+  },
+  "views": [
+    {
+      "id": "view-1",
+      "name": "Overview"
+    }
+  ],
+  "problems": [
+    {
+      "key": "example",
+      "severity": "warning",
+      "text": "Undeclared variable",
+      "detail": "x",
+      "fix": "Declare variable",
+      "open": true,
+      "source": "model",
+      "removal": false
+    }
+  ],
+  "activeProblem": null,
+  "exporting": {
+    "width": 6.5,
+    "height": 4.5,
+    "unit": "in",
+    "format": "svg",
+    "scale": 1,
+    "font": 14,
+    "linked": true,
+    "busy": false,
+    "error": null,
+    "available": true
+  },
+  "tools": {
+    "elements": [],
+    "insertion": null,
+    "deletion": null,
+    "group": null,
+    "inspections": []
+  },
+  "canvas": {
+    "width": 1024,
+    "height": 768,
+    "strip": null,
+    "anchors": [],
+    "inspections": [],
+    "connection": null,
+    "popup": null
+  }
+}

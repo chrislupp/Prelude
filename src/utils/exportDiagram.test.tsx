@@ -16,7 +16,11 @@ vi.mock("mdo-n2", async () => {
 const mockSaveDialog = vi.fn();
 const mockWriteTextFile = vi.fn();
 const mockWriteBinaryFile = vi.fn();
+const mockCanExport = vi.fn(() => false);
+const mockExportDocument = vi.fn();
 vi.mock("./desktop", () => ({
+  canExportDocuments: () => mockCanExport(),
+  exportDocument: (...args: unknown[]) => mockExportDocument(...args),
   saveDialog: (...args: unknown[]) => mockSaveDialog(...args),
   writeTextFile: (...args: unknown[]) => mockWriteTextFile(...args),
   writeBinaryFile: (...args: unknown[]) => mockWriteBinaryFile(...args),
@@ -29,6 +33,26 @@ vi.mock("./svgToPdf", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockCanExport.mockReturnValue(false);
+});
+
+// iPadOS and iOS cannot name a location before the file exists
+describe("on a host that exports instead of saving", () => {
+  it("hands the SVG to the export picker without a save dialog", async () => {
+    mockCanExport.mockReturnValue(true);
+    await downloadSVG(new N2Data());
+    expect(mockSaveDialog).not.toHaveBeenCalled();
+    expect(mockExportDocument).toHaveBeenCalledWith("n2-diagram.svg", expect.stringContaining("<svg"));
+  });
+
+  it("hands the PDF over as bytes", async () => {
+    mockCanExport.mockReturnValue(true);
+    const bytes = new Uint8Array([37, 80, 68, 70]);
+    mockSvgToPdfBytes.mockResolvedValue(bytes);
+    await downloadPDF(new N2Data());
+    expect(mockSaveDialog).not.toHaveBeenCalled();
+    expect(mockExportDocument).toHaveBeenCalledWith("n2-diagram.pdf", bytes);
+  });
 });
 
 describe("downloadSVG", () => {

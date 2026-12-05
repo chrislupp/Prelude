@@ -1,7 +1,7 @@
 {
   "name": "prelude",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "An augmented N2 diagram editor for multidisciplinary design optimization",
   "author": {
     "name": "Christopher Lupp",
@@ -50,7 +50,7 @@
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^4.6.0",
     "electron": "^43.8.13",
-    "electron-builder": "^26.15.3",
+    "electron-builder": "26.18.0",
     "electron-vite": "^5.0.0",
     "jsdom": "^27.4.0",
     "tailwindcss": "^4",

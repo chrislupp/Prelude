@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { CloudError } from "../platform/types";
+
+const fake = vi.hoisted(() => ({
+  label: "iCloud",
+  accountManagement: "app" as "app" | "system",
+  account: vi.fn(),
+  signIn: vi.fn(),
+  signOut: vi.fn(),
+}));
+
+vi.mock("./desktop", async () => {
+  const { CloudError } = await import("../platform/types");
+  return { CloudError, cloudProviders: () => ["icloud"], cloudStore: () => fake };
+});
+
+import {
+  cloudAccounts,
+  connectedCloudProviders,
+  isCloudConnected,
+  refreshCloudAccount,
+  resetCloudAccounts,
+  signInToCloud,
+  signOutOfCloud,
+  subscribeCloudAccounts,
+  withCloudAccount,
+} from "./cloudAccounts";
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  resetCloudAccounts();
+  fake.accountManagement = "app";
+});
+
+describe("cloud accounts", () => {
+  it("treats a cloud that has not answered as not connected", () => {
+    expect(isCloudConnected("icloud")).toBe(false);
+    expect(connectedCloudProviders()).toEqual([]);
+  });
+
+  it("is connected once the host says the account is signed in", async () => {
+    fake.account.mockResolvedValue({ status: "signedIn" });
+    await refreshCloudAccount("icloud");
+    expect(isCloudConnected("icloud")).toBe(true);
+    expect(connectedCloudProviders()).toEqual(["icloud"]);
+  });
+
+  it("calls an account it cannot ask about unavailable, with the reason", async () => {
+    fake.account.mockRejectedValue(new Error("The main process did not answer."));
+    await expect(refreshCloudAccount("icloud")).resolves.toEqual({
+      status: "unavailable",
+      detail: "The main process did not answer.",
+    });
+    expect(isCloudConnected("icloud")).toBe(false);
+  });
+
+  it("tells subscribers when the answer changes, and only then", async () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeCloudAccounts(listener);
+    fake.account.mockResolvedValue({ status: "signedOut" });
+    await refreshCloudAccount("icloud");
+    await refreshCloudAccount("icloud");
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    fake.signIn.mockResolvedValue({ status: "signedIn" });
+    await signInToCloud("icloud");
+    expect(listener).toHaveBeenCalledTimes(2);
+
+    unsubscribe();
+    await signOutOfCloud("icloud");
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(cloudAccounts().icloud).toEqual({ status: "signedOut" });
+  });
+
+  it("stays signed out when the sign-in window is closed", async () => {
+    fake.signIn.mockResolvedValue({ status: "signedOut" });
+    await expect(signInToCloud("icloud")).resolves.toEqual({ status: "signedOut" });
+    expect(isCloudConnected("icloud")).toBe(false);
+  });
+
+  it("stays signed in when signing out fails", async () => {
+    fake.account.mockResolvedValue({ status: "signedIn" });
+    await refreshCloudAccount("icloud");
+    fake.signOut.mockRejectedValue(new CloudError("failed", "The session could not be removed."));
+    await expect(signOutOfCloud("icloud")).rejects.toThrow("could not be removed");
+    expect(isCloudConnected("icloud")).toBe(true);
+  });
+});
+
+describe("withCloudAccount", () => {
+  it("records a session that an operation finds lapsed, and never signs in", async () => {
+    fake.account.mockResolvedValue({ status: "signedIn" });
+    await refreshCloudAccount("icloud");
+
+    const work = vi.fn().mockRejectedValue(new CloudError("signedOut", "You are signed out of iCloud."));
+    await expect(withCloudAccount("icloud", work)).rejects.toMatchObject({
+      code: "signedOut",
+      message: "You’re signed out of iCloud. Sign in again under Settings › Cloud.",
+    });
+    expect(work).toHaveBeenCalledTimes(1);
+    expect(fake.signIn).not.toHaveBeenCalled();
+    expect(isCloudConnected("icloud")).toBe(false);
+  });
+
+  it("leaves the account alone for any other failure", async () => {
+    fake.account.mockResolvedValue({ status: "signedIn" });
+    await refreshCloudAccount("icloud");
+    await expect(
+      withCloudAccount("icloud", () => Promise.reject(new CloudError("failed", "The network is unreachable."))),
+    ).rejects.toMatchObject({ code: "failed" });
+    expect(isCloudConnected("icloud")).toBe(true);
+  });
+});

@@ -2,11 +2,14 @@
 // Copyright 2026 Christopher Lupp
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ReactNode, Ref } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
 import { useNavigate } from "react-router";
+import type { BarStrip } from "../hooks/useBarStrip";
 import { ariaKeyShortcut, formatActionShortcut } from "../utils/shortcuts";
 
-export type ToolMode = "pan" | "select" | "connections" | "processes" | "export";
+// One union for the toolbar and the shared editor service that drives it
+export type { EditorMode as ToolMode } from "../application/editor";
+import type { EditorMode as ToolMode } from "../application/editor";
 
 interface ToolbarProps {
   activeMode?: ToolMode;
@@ -24,8 +27,25 @@ interface ToolbarProps {
   problemsOpen?: boolean;
   /** Errors and warnings only — notes never light the badge. */
   problemCounts?: { error: number; warning: number };
-  /** The toolbar column itself, for chrome that lines up with it. */
+  /**
+   * The toolbar column itself, for chrome that lines up with it. In a strip,
+   * the upper of its two groups.
+   */
   rootRef?: Ref<HTMLDivElement>;
+  /**
+   * Opens the element types. Without it Types goes to the Library's types
+   * itself; the editor hands it in so the shared navigation service decides.
+   */
+  onTypes?: () => void;
+  /** False while the editor cannot take a command, as during a save. */
+  enabled?: boolean;
+  canSave?: boolean;
+  /**
+   * The tools go in a strip along one edge instead, in two groups, where the
+   * device keeps its own bars there (iPhone Duo). Only a phone without its
+   * native bars is handed one; without it the toolbar is the column.
+   */
+  strip?: BarStrip | null;
 }
 
 const btn = "rounded-md p-2 text-chrome-300 transition-colors hover:bg-chrome-800 hover:text-chrome-100 active:bg-chrome-700";
@@ -55,6 +75,24 @@ const GROUPS: ItemId[][] = [
  */
 const OVERFLOW_ORDER: ItemId[] = ["settings", "types", "home", "save", "redo", "undo"];
 
+/** The disabled look, added to a button only while it is disabled. */
+const disabledLook = "disabled:pointer-events-none disabled:opacity-30";
+
+/**
+ * In a strip (iPhone Duo), the two groups after the system's vertical bar:
+ * what a navigation bar would hold at the top — Home first, as Back would be,
+ * then Save — and the tools at the bottom, by the thumb. Problems stays out
+ * of More because its badge is status worth seeing at a glance.
+ */
+const STRIP_TOP: ItemId[] = ["home", "save"];
+const STRIP_BOTTOM: ItemId[] = ["pan", "select", "connections", "processes", "problems"];
+/** What a strip always keeps in More, after whatever has spilled into it. */
+const STRIP_MORE: ItemId[] = ["undo", "redo", "export", "types", "settings"];
+/** What moves from the strip into More when it is too short, first to go first. */
+const STRIP_OVERFLOW: ItemId[] = ["processes", "connections"];
+/** The least space kept between the strip's groups. */
+const GROUP_GAP = 16;
+
 interface Item {
   id: ItemId;
   /** The accessible name, and the row's label in the More menu. */
@@ -70,7 +108,7 @@ interface Item {
   keyshortcuts?: string;
 }
 
-export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirty = false, onHome, onUndo, onRedo, canUndo = false, canRedo = false, onSettings, onProblems, problemsOpen = false, problemCounts, rootRef }: ToolbarProps) {
+export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirty = false, onHome, onUndo, onRedo, canUndo = false, canRedo = false, onSettings, onProblems, problemsOpen = false, problemCounts, rootRef, onTypes, enabled = true, canSave = true, strip = null }: ToolbarProps) {
   const errorCount = problemCounts?.error ?? 0;
   const badgeCount = errorCount + (problemCounts?.warning ?? 0);
   const navigate = useNavigate();
@@ -85,8 +123,10 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       className: btn,
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-          <path d="M3 12L12 3l9 9" />
-          <path d="M9 21V12h6v9" />
+          {/* A house whose door is the notation's coupling ring, the open head the mark has */}
+          <path d="M3.5 11L12 3.5l8.5 7.5" />
+          <path d="M5.5 9.3V19a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5V9.3" />
+          <circle cx="12" cy="14.4" r="2.6" />
         </svg>
       ),
     },
@@ -94,7 +134,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       id: "types",
       label: "Types",
       title: "Element types in the Library (T)",
-      onClick: () => navigate("/library", { state: { from: "/diagram" } }),
+      onClick: () => (onTypes ? onTypes() : navigate("/library", { state: { from: "/diagram" } })),
       className: btn,
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
@@ -197,6 +237,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       label: "Save",
       title: `Save (${formatActionShortcut("s")})`,
       onClick: onSave,
+      disabled: !canSave,
       className: `relative ${btn}`,
       mark: dirty ? <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent-400" data-testid="dirty-indicator" /> : null,
       icon: (
@@ -265,6 +306,10 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       ),
     },
   };
+  // Off while the editor cannot take a command; the disabled look is added
+  // only then, so an enabled button's classes are the plain ones
+  const off = (item: Item) => !enabled || item.disabled === true;
+  const look = (item: Item) => lookOf(item, off(item));
 
   // How many of OVERFLOW_ORDER the window is too short to show. The strip is
   // centered in a band that stops short of the document chip above it and the
@@ -275,6 +320,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
   const plateRef = useRef<HTMLDivElement | null>(null);
   const [overflowCount, setOverflowCount] = useState(0);
   const hasProblems = items.problems !== null;
+  const inStrip = strip !== null;
   useLayoutEffect(() => {
     const band = bandRef.current;
     const plate = plateRef.current;
@@ -313,7 +359,8 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       observer?.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [hasProblems]);
+    // The column is not drawn in a strip; coming back to it measures again
+  }, [hasProblems, inStrip]);
 
   const overflowed = new Set(OVERFLOW_ORDER.slice(0, overflowCount));
   const [moreOpen, setMoreOpen] = useState(false);
@@ -344,6 +391,8 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
     .map((id) => items[id])
     .filter((item): item is Item => item !== null);
 
+  if (strip) return <StripToolbar strip={strip} rootRef={rootRef} items={items} off={off} active={(id) => id === activeMode} />;
+
   return (
     <div ref={bandRef} className="safe-t safe-b safe-l pointer-events-none absolute bottom-[5.75rem] left-4 top-[5.75rem] flex flex-col justify-center">
       <div
@@ -354,6 +403,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
         }}
         data-tooltip-side="right"
         className="touch-roomy pointer-events-auto flex flex-col gap-0.5 rounded-xl bg-chrome-900 p-1 shadow-float"
+        data-testid="toolbar"
       >
         {shown.flatMap((group, g) => [
           ...(g > 0 ? [<hr key={`rule-${group[0].id}`} className="mx-1.5 my-1 border-chrome-700" />] : []),
@@ -365,8 +415,8 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
               aria-pressed={item.pressed}
               aria-keyshortcuts={item.keyshortcuts}
               title={item.title}
-              disabled={item.disabled}
-              className={item.className}
+              disabled={off(item)}
+              className={look(item)}
             >
               {item.mark}
               {item.icon}
@@ -408,8 +458,8 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
                     }}
                     aria-label={item.label}
                     title={item.title}
-                    disabled={item.disabled}
-                    className={`${menuRow} disabled:pointer-events-none disabled:opacity-30`}
+                    disabled={off(item)}
+                    className={`${menuRow} ${disabledLook}`}
                   >
                     <span className="relative flex shrink-0">
                       {item.mark}
@@ -424,5 +474,201 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
         )}
       </div>
     </div>
+  );
+}
+
+/** A button's classes, with the disabled look added only while it is disabled. */
+function lookOf(item: Item, disabled: boolean): string {
+  return disabled && !item.className.includes("disabled:") ? `${item.className} ${disabledLook}` : item.className;
+}
+
+interface StripToolbarProps {
+  strip: BarStrip;
+  rootRef?: Ref<HTMLDivElement>;
+  items: Record<ItemId, Item | null>;
+  off: (item: Item) => boolean;
+  /** Whether a tool is the current mode, which lights More when it is inside. */
+  active: (id: ItemId) => boolean;
+}
+
+const menuRowActive = "flex w-full items-center gap-2.5 rounded-none px-3 py-2 text-left text-sm bg-accent-500/15 text-accent-300";
+
+/**
+ * The toolbar in a strip along one edge: the one an iPhone Duo keeps for its
+ * bars. It is the React fallback for a phone whose native bars did not mount,
+ * and nothing else draws it: the desktop and the iPad keep the column.
+ *
+ * Where the system is showing the strip, the groups stand in it, centered
+ * across its width and beneath its status items. Elsewhere the app draws it
+ * on the same edge, so turning the device moves nothing.
+ *
+ * Tools the strip has no room for move into More, in `STRIP_OVERFLOW` order,
+ * as the system overflows its own bars. Never a second column.
+ */
+function StripToolbar({ strip, rootRef, items, off, active }: StripToolbarProps) {
+  const topRef = useRef<HTMLDivElement | null>(null);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const moreRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [overflowed, setOverflowed] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuStyle, setMenuStyle] = useState<CSSProperties | undefined>(undefined);
+  const [resizes, setResizes] = useState(0);
+
+  const present = (id: ItemId) => items[id] !== null;
+  const spillable = STRIP_OVERFLOW.filter(present);
+  const spilled = new Set(spillable.slice(0, overflowed));
+  const pick = (ids: ItemId[]) => ids.map((id) => items[id]).filter((item): item is Item => item !== null);
+  const top = pick(STRIP_TOP);
+  const bottom = pick(STRIP_BOTTOM.filter((id) => !spilled.has(id)));
+  // The strip's order, top to bottom, then what More always holds
+  const more = pick([...STRIP_BOTTOM.filter((id) => spilled.has(id)), ...STRIP_MORE]);
+
+  useEffect(() => {
+    const onResize = () => setResizes((n) => n + 1);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  // A resize, or the status items growing, may have made room: start over
+  useLayoutEffect(() => setOverflowed(0), [resizes, strip.systemTop, strip.systemBottom, strip.side]);
+  useLayoutEffect(() => {
+    const a = topRef.current?.getBoundingClientRect();
+    const b = bottomRef.current?.getBoundingClientRect();
+    // jsdom lays nothing out
+    if (!a || !b || a.height === 0 || b.height === 0) return;
+    if (a.bottom + GROUP_GAP > b.top && overflowed < spillable.length) setOverflowed((n) => n + 1);
+  });
+
+  // More opens beside the strip, level with its button, and closes on a tap
+  // anywhere else, Escape, or a choice
+  useLayoutEffect(() => {
+    if (!menuOpen) return;
+    const button = moreRef.current?.getBoundingClientRect();
+    if (!button) return;
+    const beside = strip.side === "right" ? { right: window.innerWidth - button.left + 8 } : { left: button.right + 8 };
+    setMenuStyle({ ...beside, top: button.top });
+  }, [menuOpen, strip.side]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (moreRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setMenuOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [menuOpen]);
+
+  const system = strip.systemTop !== null;
+  const edge = strip.side;
+  // In the system's strip: on the axis of its status items, which sits 6pt
+  // inward from the strip's midpoint. Drawn by the app: inset from the edge
+  // like any other chrome.
+  const column: CSSProperties = system
+    ? { [edge]: 12, width: `calc(var(--safe-${edge}) - 12px)` }
+    : { [edge]: `calc(var(--safe-${edge}) + 1rem)` };
+  // Clear of the system's items at whichever end of the strip holds them
+  const topStyle: CSSProperties = { ...column, top: system ? strip.systemTop! + 8 : "calc(var(--safe-top) + 1rem)" };
+  const bottomStyle: CSSProperties = { ...column, bottom: system ? (strip.systemBottom ?? 0) + 12 : "calc(var(--safe-bottom) + 1rem)" };
+  const plate = "flex flex-col gap-0.5 rounded-xl bg-chrome-900 p-1 shadow-float";
+  const tipSide = edge === "right" ? "left" : "right";
+  // A mode chosen from More would otherwise show nowhere in the strip, so
+  // More takes its solid key; an open menu alone is only tinted
+  const holdsMode = more.some((item) => active(item.id));
+
+  const button = (item: Item) => (
+    <button
+      key={item.id}
+      onClick={item.onClick}
+      aria-label={item.label}
+      aria-pressed={item.pressed}
+      aria-keyshortcuts={item.keyshortcuts}
+      title={item.title}
+      disabled={off(item)}
+      className={lookOf(item, off(item))}
+    >
+      {item.mark}
+      {item.icon}
+    </button>
+  );
+
+  return (
+    <>
+      <div className="touch-roomy absolute flex justify-center" style={topStyle} data-tooltip-side={tipSide}>
+        <div
+          ref={(node) => {
+            topRef.current = node;
+            if (typeof rootRef === "function") rootRef(node);
+            else if (rootRef) rootRef.current = node;
+          }}
+          className={plate}
+          data-testid="toolbar-strip-top"
+        >
+          {top.map(button)}
+          <button
+            ref={moreRef}
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-label="More"
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            title="More"
+            className={holdsMode ? btnActive : menuOpen ? btnOpen : btn}
+            data-testid="toolbar-more"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none" className="h-5 w-5">
+              <circle cx="5" cy="12" r="1.75" />
+              <circle cx="12" cy="12" r="1.75" />
+              <circle cx="19" cy="12" r="1.75" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div className="touch-roomy absolute flex justify-center" style={bottomStyle} data-tooltip-side={tipSide}>
+        <div ref={bottomRef} className={plate} data-testid="toolbar-strip-bottom">
+          {bottom.map(button)}
+        </div>
+      </div>
+      {menuOpen && (
+        <div
+          ref={menuRef}
+          role="menu"
+          aria-label="More"
+          data-tooltip-side="below"
+          style={menuStyle}
+          className="flyout-in fixed z-50 w-52 overflow-hidden rounded-xl bg-chrome-900 py-1 shadow-float"
+          data-testid="toolbar-more-menu"
+        >
+          {more.map((item) => (
+            <button
+              key={item.id}
+              role="menuitem"
+              onClick={() => {
+                setMenuOpen(false);
+                item.onClick?.();
+              }}
+              aria-label={item.label}
+              title={item.title}
+              disabled={off(item)}
+              className={`${active(item.id) ? menuRowActive : menuRow} ${disabledLook}`}
+            >
+              <span className="relative flex shrink-0">
+                {item.mark}
+                {item.icon}
+              </span>
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
   );
 }

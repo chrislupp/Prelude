@@ -5,6 +5,7 @@ import { describe, it, expect, vi } from "vitest";
 import { useLayoutEffect } from "react";
 import { render, screen, act, fireEvent, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { NavigationProvider, NavigationDocumentGuard } from "../context/NavigationContext";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router";
 import { N2Data, N2Element } from "mdo-n2";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
@@ -18,15 +19,15 @@ import { BUILTIN_ELEMENT_TEMPLATES } from "../utils/builtinTemplates";
 
 function renderDiagram() {
   return render(
-    <MemoryRouter>
+    <MemoryRouter><NavigationProvider>
       <ThemeProvider>
         <DiagramStyleProvider>
-          <DiagramProvider>
+          <DiagramProvider><NavigationDocumentGuard />
             <N2Diagram />
           </DiagramProvider>
         </DiagramStyleProvider>
       </ThemeProvider>
-    </MemoryRouter>,
+    </NavigationProvider></MemoryRouter>,
   );
 }
 
@@ -38,16 +39,16 @@ function LoadDiagram({ data }: { data: N2Data }) {
 
 function renderDiagramWithData(data: N2Data) {
   return render(
-    <MemoryRouter>
+    <MemoryRouter><NavigationProvider>
       <ThemeProvider>
         <DiagramStyleProvider>
-          <DiagramProvider>
+          <DiagramProvider><NavigationDocumentGuard />
             <LoadDiagram data={data} />
             <N2Diagram />
           </DiagramProvider>
         </DiagramStyleProvider>
       </ThemeProvider>
-    </MemoryRouter>,
+    </NavigationProvider></MemoryRouter>,
   );
 }
 
@@ -228,10 +229,10 @@ describe("N2Diagram", () => {
       return <div data-testid="settings-page" />;
     }
     render(
-      <MemoryRouter initialEntries={["/diagram"]}>
+      <MemoryRouter initialEntries={["/diagram"]}><NavigationProvider>
         <ThemeProvider>
           <DiagramStyleProvider>
-            <DiagramProvider>
+            <DiagramProvider><NavigationDocumentGuard />
               <Routes>
                 <Route path="/diagram" element={<N2Diagram />} />
                 <Route path="/settings" element={<SettingsSpy />} />
@@ -239,7 +240,7 @@ describe("N2Diagram", () => {
             </DiagramProvider>
           </DiagramStyleProvider>
         </ThemeProvider>
-      </MemoryRouter>,
+      </NavigationProvider></MemoryRouter>,
     );
     fireEvent.keyDown(document, { key: ",", metaKey: true });
     expect(screen.getByTestId("settings-page")).toBeInTheDocument();
@@ -362,17 +363,17 @@ describe("N2Diagram", () => {
 
     async function openMenu() {
       const { container } = render(
-        <MemoryRouter>
+        <MemoryRouter><NavigationProvider>
           <ThemeProvider>
             <DiagramStyleProvider>
-              <DiagramProvider>
+              <DiagramProvider><NavigationDocumentGuard />
                 <LoadDiagram data={new N2Data()} />
                 <N2Diagram />
                 <Probe />
               </DiagramProvider>
             </DiagramStyleProvider>
           </ThemeProvider>
-        </MemoryRouter>,
+        </NavigationProvider></MemoryRouter>,
       );
       await act(async () => {
         await userEvent.keyboard("a");
@@ -692,6 +693,18 @@ describe("N2Diagram", () => {
       expect(screen.queryByTestId("element-name-input")).not.toBeInTheDocument();
       expect(screen.getByTestId("selection-edit-btn")).toBeInTheDocument();
       expect(screen.getByTestId("selection-delete-btn")).toBeInTheDocument();
+    });
+
+    it("a tap on an element's edge, pressed on the canvas beside it, still only selects", async () => {
+      const container = await renderTwoElements();
+      const svg = container.querySelector("svg")!;
+      await act(async () => {
+        svg.dispatchEvent(pointer("pointerdown", "touch"));
+        svg.dispatchEvent(pointer("pointerup", "touch"));
+        firstHandle(container).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      expect(selected(container)).toBe(1);
+      expect(screen.queryByTestId("element-name-input")).not.toBeInTheDocument();
     });
 
     it("a tap on the selected element opens it", async () => {
@@ -1533,16 +1546,16 @@ describe("home view", () => {
 
   function renderOpened(data: N2Data) {
     return render(
-      <MemoryRouter>
+      <MemoryRouter><NavigationProvider>
         <ThemeProvider>
           <DiagramStyleProvider>
-            <DiagramProvider>
+            <DiagramProvider><NavigationDocumentGuard />
               <LoadDiagram data={data} />
               <OnceLoaded />
             </DiagramProvider>
           </DiagramStyleProvider>
         </ThemeProvider>
-      </MemoryRouter>,
+      </NavigationProvider></MemoryRouter>,
     );
   }
 
@@ -1584,6 +1597,29 @@ describe("home view", () => {
       expect(svg.__zoom.k).toBeCloseTo(opened.k);
       expect(svg.__zoom.x).toBeCloseTo(opened.x);
       expect(svg.__zoom.y).toBeCloseTo(opened.y);
+    } finally {
+      restore();
+    }
+  });
+
+  // The phone opens on the diagram's first element instead (N2Diagram.nativeEditor.test.tsx);
+  // without native controls or a device strip, the camera is the one it has always been.
+  it("opens a desktop or iPad diagram at 100%, centered on the canvas", async () => {
+    const restore = withCanvasSize();
+    try {
+      const { container } = renderOpened(makeGrouped());
+      const svg = container.querySelector("svg") as ZoomedSvg;
+      const box = ["grp", "c"].map((id) => {
+        const r = container.querySelector(`rect#${id}`)!;
+        const n = (a: string) => Number(r.getAttribute(a));
+        return { x: n("x"), y: n("y"), right: n("x") + n("width"), bottom: n("y") + n("height") };
+      });
+      const minX = Math.min(...box.map((b) => b.x)), maxX = Math.max(...box.map((b) => b.right));
+      const minY = Math.min(...box.map((b) => b.y)), maxY = Math.max(...box.map((b) => b.bottom));
+      expect(maxX - minX).toBeGreaterThan(0);
+      expect(svg.__zoom.k).toBe(1);
+      expect(svg.__zoom.x).toBeCloseTo((800 - (maxX - minX)) / 2 - minX);
+      expect(svg.__zoom.y).toBeCloseTo((600 - (maxY - minY)) / 2 - minY);
     } finally {
       restore();
     }
@@ -1698,10 +1734,10 @@ describe("morph end state", () => {
 describe("N2Diagram leaving for Home", () => {
   function renderRouted() {
     return render(
-      <MemoryRouter initialEntries={["/diagram"]}>
+      <MemoryRouter initialEntries={["/diagram"]}><NavigationProvider>
         <ThemeProvider>
           <DiagramStyleProvider>
-            <DiagramProvider>
+            <DiagramProvider><NavigationDocumentGuard />
               <Routes>
                 <Route path="/diagram" element={<N2Diagram />} />
                 <Route path="/" element={<div data-testid="home-page" />} />
@@ -1709,7 +1745,7 @@ describe("N2Diagram leaving for Home", () => {
             </DiagramProvider>
           </DiagramStyleProvider>
         </ThemeProvider>
-      </MemoryRouter>,
+      </NavigationProvider></MemoryRouter>,
     );
   }
 
@@ -1843,17 +1879,17 @@ describe("the element editor", () => {
       return <output data-testid="conns">{n2Data?.findElement("a")?.conn.length ?? -1}</output>;
     }
     const { container } = render(
-      <MemoryRouter>
+      <MemoryRouter><NavigationProvider>
         <ThemeProvider>
           <DiagramStyleProvider>
-            <DiagramProvider>
+            <DiagramProvider><NavigationDocumentGuard />
               <LoadDiagram data={data} />
               <Probe />
               <N2Diagram />
             </DiagramProvider>
           </DiagramStyleProvider>
         </ThemeProvider>
-      </MemoryRouter>,
+      </NavigationProvider></MemoryRouter>,
     );
     await act(async () => {
       await userEvent.keyboard("a");
@@ -1868,5 +1904,27 @@ describe("the element editor", () => {
     await userEvent.click(within(screen.getByTestId("element-inspector")).getByRole("button", { name: "Save" }));
     expect(screen.queryByText("Edit Element")).toBeNull();
     expect(screen.getByTestId("conns")).toHaveTextContent("1");
+  });
+});
+
+describe("shared editor process dispatcher", () => {
+  it("makes toolbar Undo trim a draft just like keyboard Undo, and commits on Enter", () => {
+    const data = new N2Data();
+    data.disciplines.push(new N2Element("A", "a", "explicit"), new N2Element("B", "b", "explicit"));
+    const { container } = renderDiagramWithData(data);
+    fireEvent.keyDown(document, { key: "x" });
+    const hit = (id: string) => container.querySelector(`.process-step-target[data-element-id="${id}"]`)!;
+    fireEvent.click(hit("a")); fireEvent.click(hit("b")); fireEvent.click(hit("a"));
+    expect(screen.getAllByTestId(/^draft-step-\d+$/)).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getAllByTestId(/^draft-step-\d+$/)).toHaveLength(2);
+    fireEvent.keyDown(document, { key: "z", ctrlKey: true });
+    expect(screen.getAllByTestId(/^draft-step-\d+$/)).toHaveLength(1);
+    fireEvent.click(hit("b"));
+    fireEvent.keyDown(document, { key: "Enter" });
+    expect(screen.queryByTestId("draft-step-0")).not.toBeInTheDocument();
+    expect(container.querySelector(".process-hit-area")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(container.querySelector(".process-hit-area")).not.toBeInTheDocument();
   });
 });

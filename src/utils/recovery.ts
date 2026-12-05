@@ -2,6 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { appDataPath } from "./appData";
+import { createIdentity } from "./identity";
 import { exists, hasFileStorage, mkdir, readDir, readTextFile, remove, writeTextFile } from "./desktop";
 import type { DiagramJSON } from "./diagramFile";
 
@@ -37,12 +38,7 @@ export interface RecoveryEntry extends RecoverySnapshot {
   id: string;
 }
 
-function newSessionId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-}
-
-const sessionId = newSessionId();
+const sessionId = createIdentity();
 
 const recoveryFile = (id: string) => appDataPath(RECOVERY_DIR, `${id}.json`);
 

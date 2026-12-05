@@ -1,0 +1,490 @@
+{
+  "schemaVersion": 1,
+  "snapshots": {
+    "element": {
+      "schemaVersion": 1,
+      "draftId": "element-fixture",
+      "draftRevision": 3,
+      "document": {
+        "documentId": "document-fixture",
+        "revision": 1
+      },
+      "open": true,
+      "stale": false,
+      "mode": "add",
+      "elementId": null,
+      "values": {
+        "name": "New Element",
+        "id": "new_element",
+        "type": "explicit",
+        "inputs": [
+          "temperature"
+        ],
+        "outputs": [],
+        "parentId": null
+      },
+      "idManuallyEdited": false,
+      "inputText": "",
+      "outputText": "",
+      "memberToAdd": "",
+      "linkedType": null,
+      "legalKinds": [
+        "explicit",
+        "implicit",
+        "solver",
+        "driver",
+        "datablock",
+        "group",
+        "partition"
+      ],
+      "parents": [
+        {
+          "id": "g",
+          "name": "Group"
+        }
+      ],
+      "members": [],
+      "addableMembers": [
+        {
+          "id": "a",
+          "name": "A"
+        },
+        {
+          "id": "b",
+          "name": "B"
+        },
+        {
+          "id": "g",
+          "name": "Group"
+        },
+        {
+          "id": "c",
+          "name": "C"
+        }
+      ],
+      "supportsIO": true,
+      "isContainer": false,
+      "fieldErrors": {},
+      "canCommit": true
+    },
+    "connection": {
+      "schemaVersion": 1,
+      "draftId": "connection-fixture",
+      "draftRevision": 2,
+      "document": {
+        "documentId": "document-fixture",
+        "revision": 1
+      },
+      "open": true,
+      "stale": false,
+      "source": {
+        "id": "a",
+        "name": "A",
+        "type": "explicit"
+      },
+      "target": {
+        "id": "b",
+        "name": "B",
+        "type": "implicit"
+      },
+      "driverSide": null,
+      "outputs": [
+        {
+          "name": "x",
+          "undeclared": false,
+          "wireCount": 0,
+          "armed": true
+        },
+        {
+          "name": "y",
+          "undeclared": false,
+          "wireCount": 0,
+          "armed": false
+        }
+      ],
+      "inputs": [
+        {
+          "name": "p",
+          "undeclared": false,
+          "wireCount": 0,
+          "armed": false
+        },
+        {
+          "name": "q",
+          "undeclared": false,
+          "wireCount": 0,
+          "armed": false
+        }
+      ],
+      "connections": [],
+      "selected": {
+        "side": "out",
+        "name": "x"
+      },
+      "fieldErrors": {}
+    },
+    "process": {
+      "schemaVersion": 1,
+      "draftId": "process-fixture",
+      "draftRevision": 1,
+      "document": {
+        "documentId": "document-fixture",
+        "revision": 1
+      },
+      "open": true,
+      "stale": false,
+      "processId": "document-fixture:1:process:0",
+      "steps": [
+        "a",
+        "b"
+      ],
+      "arrow": true,
+      "choices": [
+        {
+          "id": "a",
+          "name": "A"
+        },
+        {
+          "id": "b",
+          "name": "B"
+        },
+        {
+          "id": "c",
+          "name": "C"
+        }
+      ],
+      "rows": [
+        {
+          "id": "a",
+          "container": null,
+          "issue": null
+        },
+        {
+          "id": "b",
+          "container": null,
+          "issue": null
+        }
+      ],
+      "fieldErrors": {},
+      "canCommit": true
+    }
+  },
+  "intents": {
+    "element": [
+      {
+        "draftId": "element-fixture",
+        "draftRevision": 3,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "setName",
+          "value": "New Element"
+        }
+      },
+      {
+        "draftId": "element-fixture",
+        "draftRevision": 3,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "setId",
+          "value": "new_element"
+        }
+      },
+      {
+        "draftId": "element-fixture",
+        "draftRevision": 3,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "setKind",
+          "value": "implicit"
+        }
+      },
+      {
+        "draftId": "element-fixture",
+        "draftRevision": 3,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "setParent",
+          "parentId": "g"
+        }
+      },
+      {
+        "draftId": "element-fixture",
+        "draftRevision": 3,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "setInputText",
+          "value": "temperature"
+        }
+      },
+      {
+        "draftId": "element-fixture",
+        "draftRevision": 3,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "setOutputText",
+          "value": "pressure"
+        }
+      },
+      {
+        "draftId": "element-fixture",
+        "draftRevision": 3,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "setMemberToAdd",
+          "value": "a"
+        }
+      },
+      {
+        "draftId": "element-fixture",
+        "draftRevision": 3,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "addPort",
+          "side": "input",
+          "name": " temperature "
+        }
+      },
+      {
+        "draftId": "element-fixture",
+        "draftRevision": 3,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "removePort",
+          "side": "output",
+          "name": "pressure"
+        }
+      },
+      {
+        "draftId": "element-fixture",
+        "draftRevision": 3,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "moveMember",
+          "memberId": "a",
+          "intoContainer": true
+        }
+      },
+      {
+        "draftId": "element-fixture",
+        "draftRevision": 3,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "unlink"
+        }
+      },
+      {
+        "draftId": "element-fixture",
+        "draftRevision": 3,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "commit"
+        }
+      },
+      {
+        "draftId": "element-fixture",
+        "draftRevision": 3,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "cancel"
+        }
+      }
+    ],
+    "connection": [
+      {
+        "draftId": "connection-fixture",
+        "draftRevision": 2,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "selectPort",
+          "side": "out",
+          "name": "x"
+        }
+      },
+      {
+        "draftId": "connection-fixture",
+        "draftRevision": 2,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "removePair",
+          "outputName": "x",
+          "inputName": "p"
+        }
+      },
+      {
+        "draftId": "connection-fixture",
+        "draftRevision": 2,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "escape"
+        }
+      },
+      {
+        "draftId": "connection-fixture",
+        "draftRevision": 2,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "cancel"
+        }
+      }
+    ],
+    "process": [
+      {
+        "draftId": "process-fixture",
+        "draftRevision": 1,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "setStep",
+          "occurrence": 0,
+          "elementId": "b"
+        }
+      },
+      {
+        "draftId": "process-fixture",
+        "draftRevision": 1,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "removeStep",
+          "occurrence": 2
+        }
+      },
+      {
+        "draftId": "process-fixture",
+        "draftRevision": 1,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "expandStep",
+          "occurrence": 1
+        }
+      },
+      {
+        "draftId": "process-fixture",
+        "draftRevision": 1,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "setArrow",
+          "value": false
+        }
+      },
+      {
+        "draftId": "process-fixture",
+        "draftRevision": 1,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "addStep"
+        }
+      },
+      {
+        "draftId": "process-fixture",
+        "draftRevision": 1,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "commit"
+        }
+      },
+      {
+        "draftId": "process-fixture",
+        "draftRevision": 1,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "delete"
+        }
+      },
+      {
+        "draftId": "process-fixture",
+        "draftRevision": 1,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "cancel"
+        }
+      },
+      {
+        "draftId": "process-fixture",
+        "draftRevision": 1,
+        "document": {
+          "documentId": "document-fixture",
+          "revision": 1
+        },
+        "command": {
+          "kind": "moveStep",
+          "occurrence": 0,
+          "to": 1
+        }
+      }
+    ]
+  }
+}

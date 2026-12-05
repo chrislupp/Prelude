@@ -4,6 +4,8 @@
 import { formatActionShortcut, formatKey } from "../utils/shortcuts";
 import { useHardwareKeyboard } from "../hooks/useInputKind";
 import ActionBar from "./ActionBar";
+import StripActionBar from "./StripActionBar";
+import type { BarLanes } from "../hooks/useClearance";
 
 export interface SelectedElement {
   id: string;
@@ -28,6 +30,14 @@ interface SelectionBarProps {
    * needs — a group's wrapper, or everything in it — can be asked beside it.
    */
   onDelete?: (button: HTMLElement) => void;
+  /**
+   * Set only while the toolbar stands in a strip along one edge (iPhone Duo):
+   * where the bar may go beside it. Without it the bar is placed as everywhere
+   * else, centered and clear of the view pill.
+   */
+  lanes?: BarLanes;
+  /** Holds every action while the editor cannot take one, as during a save. */
+  disabled?: boolean;
 }
 
 /**
@@ -40,15 +50,16 @@ interface SelectionBarProps {
  * is printed after its label once a hardware keyboard has been used — on a
  * bare tablet it would be a key nobody can press, taking up room.
  */
-export default function SelectionBar({ selected, onWrap, onRemoveSelection, onClear, onSaveGroup, onEdit, onDelete }: SelectionBarProps) {
+export default function SelectionBar({ selected, onWrap, onRemoveSelection, onClear, onSaveGroup, onEdit, onDelete, lanes, disabled = false }: SelectionBarProps) {
   const keys = useHardwareKeyboard();
   if (selected.length === 0) return null;
   const keycap = (label: string) => (keys ? ` ${label}` : "");
-  return (
-    <ActionBar testId="selection-bar">
+  const actions = (
+    <>
       <div className="touch-dense flex min-w-0 max-w-[45vw] items-center gap-1.5 overflow-x-auto" data-testid="selection-chips">
         {selected.map((el) => (
           <button
+            disabled={disabled}
             key={el.id}
             onClick={() => onRemoveSelection(el.id)}
             title="Remove from selection"
@@ -60,6 +71,7 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
         ))}
       </div>
       <button
+        disabled={disabled}
         onClick={() => onWrap("group")}
         title={`Wrap the selection in a group (${formatActionShortcut("g")})`}
         className="shrink-0 rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
@@ -68,6 +80,7 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
         Group{keycap(formatActionShortcut("g"))}
       </button>
       <button
+        disabled={disabled}
         onClick={() => onWrap("partition")}
         title={`Wrap the selection in a partition (${formatActionShortcut("g", { shift: true })})`}
         className="shrink-0 rounded-md bg-accent-500/20 px-3 py-1.5 text-sm font-medium text-accent-300 hover:bg-accent-500/30"
@@ -77,6 +90,7 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
       </button>
       {onSaveGroup && (
         <button
+          disabled={disabled}
           onClick={onSaveGroup}
           title={`Save this group to your library (${formatActionShortcut("g", { alt: true })})`}
           className="shrink-0 rounded-md px-3 py-1.5 text-sm text-accent-300 hover:bg-accent-500/15"
@@ -87,6 +101,7 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
       )}
       {onEdit && (
         <button
+          disabled={disabled}
           onClick={onEdit}
           title={`Open ${selected[0].name} in the inspector (${formatKey("enter")})`}
           className="shrink-0 rounded-md px-3 py-1.5 text-sm text-accent-300 hover:bg-accent-500/15"
@@ -97,6 +112,7 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
       )}
       {onDelete && (
         <button
+          disabled={disabled}
           onClick={(e) => onDelete(e.currentTarget)}
           title={`Delete ${selected.length === 1 ? selected[0].name : `the ${selected.length} selected elements`} (${formatKey("backspace")})`}
           className="shrink-0 rounded-md px-3 py-1.5 text-sm text-error-400 hover:bg-error-500/15"
@@ -106,6 +122,7 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
         </button>
       )}
       <button
+        disabled={disabled}
         onClick={onClear}
         title={`Deselect everything (${formatKey("escape")})`}
         className="shrink-0 rounded-md px-2 py-1.5 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
@@ -113,6 +130,8 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
       >
         Clear
       </button>
-    </ActionBar>
+    </>
   );
+  if (lanes) return <StripActionBar testId="selection-bar" lanes={lanes}>{actions}</StripActionBar>;
+  return <ActionBar testId="selection-bar">{actions}</ActionBar>;
 }

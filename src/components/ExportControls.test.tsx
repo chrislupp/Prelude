@@ -75,3 +75,19 @@ describe("ExportControls font/scale chain", () => {
     expect(handlers.onFontSizeChange).toHaveBeenCalledWith(28);
   });
 });
+
+
+describe("export completion and unit ownership", () => {
+  it("changes units through one atomic parent callback", () => {
+    const handlers = renderControls();
+    fireEvent.change(screen.getByLabelText("Unit"), { target: { value: "mm" } });
+    expect(handlers.onUnitChange).toHaveBeenCalledExactlyOnceWith("mm");
+    expect(handlers.onSizeChange).not.toHaveBeenCalled();
+  });
+  it("disables all export controls while writing and displays errors", () => {
+    renderControls({ busy: true, error: "Could not export" });
+    expect(screen.getByLabelText("Figure width")).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent("Exporting");
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not export");
+  });
+});

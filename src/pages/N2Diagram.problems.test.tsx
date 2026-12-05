@@ -5,6 +5,7 @@ import { describe, it, expect } from "vitest";
 import { useLayoutEffect } from "react";
 import { render, screen, act, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { NavigationProvider, NavigationDocumentGuard } from "../context/NavigationContext";
 import { MemoryRouter } from "react-router";
 import { convert, N2Data, N2Element } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
@@ -15,7 +16,7 @@ import { applyExtraFields } from "../utils/diagramFile";
 import N2Diagram from "./N2Diagram";
 
 // Real timers throughout: fake ones corrupt d3-timer's cached clock (see
-// N2Diagram.test.tsx and CLAUDE.md).
+// N2Diagram.test.tsx and AGENTS.md).
 
 /**
  * Aero and Struct feed each other inside a collapsed group with no solver,
@@ -80,17 +81,17 @@ const probe = () => JSON.parse(screen.getByTestId("probe").textContent ?? "{}");
 
 function renderEditor(data: N2Data, warnings?: string[]) {
   return render(
-    <MemoryRouter>
+    <MemoryRouter><NavigationProvider>
       <ThemeProvider>
         <DiagramStyleProvider>
-          <DiagramProvider>
+          <DiagramProvider><NavigationDocumentGuard />
             <LoadDiagram data={data} warnings={warnings} />
             <Probe />
             <N2Diagram />
           </DiagramProvider>
         </DiagramStyleProvider>
       </ThemeProvider>
-    </MemoryRouter>,
+    </NavigationProvider></MemoryRouter>,
   );
 }
 

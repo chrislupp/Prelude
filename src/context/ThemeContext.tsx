@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { applyNativeTheme } from "../utils/desktop";
+import { nativeTheme } from "../platform/preludeTheme";
 import {
   BUILT_IN_PALETTES,
   DEFAULT_PALETTE_ID,
@@ -29,7 +31,8 @@ const PALETTE_STORAGE_KEY = "prelude-palette";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
-interface ThemeContextValue {
+export interface ThemeContextValue {
+  getCurrent: () => { appearanceMode: AppearanceMode; theme: Theme; paletteId: string };
   /** The appearance in force right now, with "system" already resolved. */
   theme: Theme;
   /** Pins an appearance. Equivalent to `setAppearanceMode` with a non-system value. */
@@ -145,15 +148,34 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     writeStored(PALETTE_STORAGE_KEY, paletteId);
   }, [paletteId]);
 
-  const setAppearanceMode = useCallback((mode: AppearanceMode) => setAppearanceModeState(mode), []);
-  const setTheme = useCallback((next: Theme) => setAppearanceModeState(next), []);
+  // A native shell draws its own controls; they take the theme from here, both
+  // appearances at once so a light/dark switch needs no second message.
+  useEffect(() => {
+    void applyNativeTheme(nativeTheme(palette)).catch(() => {});
+  }, [palette]);
+
+  const current = useRef({ appearanceMode, theme, paletteId });
+  current.current = { appearanceMode, theme, paletteId };
+  const getCurrent = useCallback(() => current.current, []);
+  const setAppearanceMode = useCallback((mode: AppearanceMode) => {
+    const prefersDark = prefersDarkAppearance();
+    current.current = { ...current.current, appearanceMode: mode, theme: resolveAppearance(mode, prefersDark) };
+    if (mode === "system") setSystemPrefersDark(prefersDark);
+    setAppearanceModeState(mode);
+  }, []);
+  const setTheme = setAppearanceMode;
   const setPaletteId = useCallback(
-    (id: string) => setPaletteIdState(findPalette(id).id),
+    (id: string) => {
+      const next = findPalette(id).id;
+      current.current = { ...current.current, paletteId: next };
+      setPaletteIdState(next);
+    },
     [],
   );
 
   const value = useMemo(
     () => ({
+      getCurrent,
       theme,
       setTheme,
       appearanceMode,

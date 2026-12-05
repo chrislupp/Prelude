@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ThemeProvider } from "../context/ThemeContext";
+import { SettingsTestProviders } from "../context/settingsTestUtils";
 import AppearancePanel from "./AppearancePanel";
 
 const desktop = vi.hoisted(() => ({
@@ -13,7 +13,8 @@ const desktop = vi.hoisted(() => ({
   setAppIcon: vi.fn(),
 }));
 
-vi.mock("../utils/desktop", () => ({
+vi.mock("../utils/desktop", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../utils/desktop")>(),
   appIconScope: () => desktop.scope,
   getAppIcon: desktop.getAppIcon,
   setAppIcon: desktop.setAppIcon,
@@ -21,9 +22,9 @@ vi.mock("../utils/desktop", () => ({
 
 function renderPanel() {
   render(
-    <ThemeProvider>
+    <SettingsTestProviders>
       <AppearancePanel />
-    </ThemeProvider>,
+    </SettingsTestProviders>,
   );
 }
 

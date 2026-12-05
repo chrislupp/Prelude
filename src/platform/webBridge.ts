@@ -67,5 +67,6 @@ export function createWebBridge(): PlatformBridge {
     onAppMenuCommand: () => () => {},
 
     selectionFeedback: () => {},
+    onVerticalBar: () => () => {},
   };
 }

@@ -63,8 +63,19 @@ describe("SaveDiagramModal", () => {
     expect(props.onCancel).toHaveBeenCalled();
   });
 
-  it("draws nothing with no cloud to offer", () => {
-    setup({ clouds: [] });
+  // The cloud was found signed out mid-save: the sheet stays to say so, and
+  // the file is what is left to offer.
+  it("offers only the file once no cloud is left, and Enter saves there", async () => {
+    const props = setup({ clouds: [], error: "You’re signed out of iCloud." });
+    expect(screen.getByTestId("save-diagram-error")).toHaveTextContent("signed out");
+    expect(screen.queryByTestId("save-diagram-cloud-icloud")).toBeNull();
+    await userEvent.keyboard("{Enter}");
+    expect(props.onSaveToFile).toHaveBeenCalledWith("Wing Sizing");
+    expect(props.onSaveToCloud).not.toHaveBeenCalled();
+  });
+
+  it("draws nothing while closed", () => {
+    setup({ open: false });
     expect(screen.queryByTestId("save-diagram-backdrop")).toBeNull();
   });
 });

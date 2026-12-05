@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+const host = vi.hoisted(() => ({
+  providers: ["icloud"] as string[],
+  unconfigured: [] as string[],
+  forgetCloudRecents: vi.fn(),
+  store: {
+    label: "iCloud",
+    accountManagement: "app" as "app" | "system",
+    account: vi.fn(),
+    signIn: vi.fn(),
+    signOut: vi.fn(),
+  },
+}));
+
+vi.mock("../utils/desktop", async () => {
+  const { CloudError } = await import("../platform/types");
+  return {
+    CloudError,
+    cloudProviders: () => host.providers,
+    unconfiguredCloudProviders: () => host.unconfigured,
+    cloudStore: () => host.store,
+  };
+});
+
+vi.mock("../utils/diagramFile", () => ({ forgetCloudRecents: host.forgetCloudRecents }));
+
+import CloudPanel from "./CloudPanel";
+import { isCloudConnected, resetCloudAccounts } from "../utils/cloudAccounts";
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  resetCloudAccounts();
+  host.providers = ["icloud"];
+  host.unconfigured = [];
+  host.store.accountManagement = "app";
+  host.forgetCloudRecents.mockResolvedValue(undefined);
+});
+
+const status = () => screen.getByTestId("cloud-account-status-icloud");
+
+describe("CloudPanel, where Prelude signs in itself", () => {
+  it("offers a Sign In button, and says what signing in is for", async () => {
+    host.store.account.mockResolvedValue({ status: "signedOut" });
+    render(<CloudPanel />);
+
+    const button = await screen.findByTestId("cloud-sign-in-icloud");
+    expect(button).toHaveTextContent(/^Sign In$/);
+    expect(status()).toHaveTextContent("Not signed in");
+    expect(screen.getByTestId("cloud-account-note-icloud")).toHaveTextContent(/open them on your other devices/);
+    expect(screen.queryByTestId("cloud-sign-out-icloud")).toBeNull();
+  });
+
+  it("connects the cloud on signing in", async () => {
+    host.store.account.mockResolvedValue({ status: "signedOut" });
+    let finish!: (account: { status: "signedIn" }) => void;
+    host.store.signIn.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    render(<CloudPanel />);
+
+    await userEvent.click(await screen.findByTestId("cloud-sign-in-icloud"));
+    // While Apple's window is up, the row says what it is waiting for.
+    expect(screen.getByTestId("cloud-sign-in-icloud")).toBeDisabled();
+    expect(status()).toHaveTextContent("Waiting for you to sign in");
+
+    finish({ status: "signedIn" });
+    expect(await screen.findByTestId("cloud-sign-out-icloud")).toHaveTextContent("Sign Out");
+    expect(status()).toHaveTextContent("Signed in");
+    expect(isCloudConnected("icloud")).toBe(true);
+  });
+
+  it("stays as it was when the sign-in window is closed", async () => {
+    host.store.account.mockResolvedValue({ status: "signedOut" });
+    host.store.signIn.mockResolvedValue({ status: "signedOut" });
+    render(<CloudPanel />);
+
+    await userEvent.click(await screen.findByTestId("cloud-sign-in-icloud"));
+    await waitFor(() => expect(screen.getByTestId("cloud-sign-in-icloud")).toBeEnabled());
+    expect(status()).toHaveTextContent("Not signed in");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says why when signing in fails", async () => {
+    host.store.account.mockResolvedValue({ status: "signedOut" });
+    host.store.signIn.mockRejectedValue(new Error("iCloud could not be reached."));
+    render(<CloudPanel />);
+
+    await userEvent.click(await screen.findByTestId("cloud-sign-in-icloud"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("iCloud could not be reached.");
+    expect(screen.getByTestId("cloud-sign-in-icloud")).toBeEnabled();
+  });
+
+  it("signs out, and takes the cloud's diagrams off Recent", async () => {
+    host.store.account.mockResolvedValue({ status: "signedIn" });
+    host.store.signOut.mockResolvedValue(undefined);
+    render(<CloudPanel />);
+
+    await userEvent.click(await screen.findByTestId("cloud-sign-out-icloud"));
+    expect(await screen.findByTestId("cloud-sign-in-icloud")).toBeInTheDocument();
+    expect(host.store.signOut).toHaveBeenCalledOnce();
+    expect(host.forgetCloudRecents).toHaveBeenCalledWith("icloud");
+    expect(isCloudConnected("icloud")).toBe(false);
+  });
+
+  it("shows why the cloud cannot be used when signing in would not help", async () => {
+    host.store.account.mockResolvedValue({ status: "unavailable", detail: "iCloud is restricted on this device." });
+    render(<CloudPanel />);
+    await waitFor(() => expect(status()).toHaveTextContent("iCloud is restricted on this device."));
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("CloudPanel, where the system holds the account", () => {
+  beforeEach(() => {
+    host.store.accountManagement = "system";
+  });
+
+  it("points to the Settings app when signed out, with nothing to press", async () => {
+    host.store.account.mockResolvedValue({ status: "signedOut" });
+    render(<CloudPanel />);
+    await waitFor(() => expect(status()).toHaveTextContent("Not signed in"));
+    expect(screen.getByTestId("cloud-account-note-icloud")).toHaveTextContent(/Apple Account in the Settings app/);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("offers no sign-out for an account the device is signed in to", async () => {
+    host.store.account.mockResolvedValue({ status: "signedIn" });
+    render(<CloudPanel />);
+    await waitFor(() => expect(status()).toHaveTextContent("On"));
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(host.store.signOut).not.toHaveBeenCalled();
+  });
+});
+
+describe("CloudPanel in a build without credentials", () => {
+  it("says the cloud is not set up, and offers nothing", () => {
+    host.providers = [];
+    host.unconfigured = ["icloud"];
+    render(<CloudPanel />);
+    expect(screen.getByTestId("cloud-unconfigured-icloud")).toHaveTextContent("Not set up");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});

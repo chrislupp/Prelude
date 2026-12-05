@@ -74,6 +74,17 @@ describe("savedGroups", () => {
     fileStorage = true;
   });
 
+  it("reports skipped files without dropping valid saved groups", async () => {
+    dirs.add(DIR);
+    fs.set(`${DIR}/good.json`, JSON.stringify(groupFile()));
+    fs.set(`${DIR}/broken.json`, "{}");
+    const issues: string[] = [];
+    const loaded = await loadSavedGroups((issue) => issues.push(issue));
+    expect(loaded).toHaveLength(1);
+    expect(loaded[0]!.id).toBe("good");
+    expect(issues).toEqual(["Skipped invalid saved group broken.json"]);
+  });
+
   describe("createSavedGroup", () => {
     it("writes the group under a slugged id and reads back its summary", async () => {
       const saved = await createSavedGroup(groupFile(), "Aerostructural Loop", "", []);

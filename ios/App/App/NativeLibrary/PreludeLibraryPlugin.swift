@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+import Capacitor
+import UIKit
+import WebKit
+
+@objc(PreludeLibraryPlugin)
+public final class PreludeLibraryPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "PreludeLibraryPlugin"
+    public let jsName = "PreludeLibrary"
+    public let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "activate", returnType: CAPPluginReturnPromise), CAPPluginMethod(name: "update", returnType: CAPPluginReturnPromise), CAPPluginMethod(name: "deactivate", returnType: CAPPluginReturnPromise), CAPPluginMethod(name: "complete", returnType: CAPPluginReturnPromise)]
+    let model = PreludeLibraryModel()
+    private weak var content: PreludeViewController?
+    private(set) var controller: PreludeLibraryController?
+    private var loading: NSKeyValueObservation?
+    private let lock = NSLock()
+    private var generation: UInt64 = 0
+    private var tornDown = false
+    private func token() -> UInt64 { lock.lock(); defer { lock.unlock() }; return generation }
+    func attach(to content: PreludeViewController) {
+        self.content = content
+        loading = content.webView?.observe(\.isLoading, options: [.old, .new]) { [weak self] _, change in
+            if change.newValue == true && change.oldValue != true { self?.rendererWillReload() }
+        }
+    }
+    /// Phone idiom only: see `PreludePresentationGate`. Off it nothing is acquired.
+    @objc func activate(_ call: CAPPluginCall) {
+        guard PreludePresentationGate.admits(call) else { return }
+        mutate(call, activation: true)
+    }
+    @objc func update(_ call: CAPPluginCall) { mutate(call, activation: false) }
+    private func mutate(_ call: CAPPluginCall, activation: Bool) {
+        let mutation: LibraryMutation
+        do { mutation = try LibraryMutation(call.options as? [String: Any] ?? [:]) }
+        catch { call.reject("Invalid Library payload", LibraryError.invalid.rawValue); return }
+        let lifecycle = token()
+        DispatchQueue.main.async { [self] in
+            guard lifecycle == token(), !tornDown, let content else { call.reject("Library controller or renderer replaced", LibraryError.owner.rawValue); return }
+            do {
+                // Unsupported presentation acquires no overlay, and explicitly keeps fallback.
+                guard content.navigationController is PreludeNavigationController, content.viewIfLoaded?.window != nil, content.webView?.isLoading == false else {
+                    if activation { try model.apply(mutation, activation: true) }
+                    else { try model.apply(mutation, activation: false) }
+                    removeOverlay()
+                    call.resolve(["ownerId": mutation.ownerId, "revision": mutation.revision, "active": false]); return
+                }
+                // The app's appearance at the window, before the screen is built, so its first
+                // layout already resolves colors for it (see PreludeAppearance)
+                PreludeAppearance.apply(mutation.state.appearance, to: content.view)
+                if activation {
+                    try model.apply(mutation, activation: true)
+                    removeOverlay()
+                    let screen = PreludeLibraryController(state: mutation.state)
+                    controller = screen
+                    screen.send = { [weak self, weak screen] command in
+                        guard let self, self.controller === screen, self.model.ownerId == mutation.ownerId,
+                              let request = self.model.request(command) else { return nil }
+                        self.notifyListeners("command", data: request)
+                        return request["requestId"] as? String
+                    }
+                    content.addChild(screen); content.view.addSubview(screen.view); screen.view.translatesAutoresizingMaskIntoConstraints = false
+                    NSLayoutConstraint.activate([screen.view.leadingAnchor.constraint(equalTo: content.view.leadingAnchor), screen.view.trailingAnchor.constraint(equalTo: content.view.trailingAnchor), screen.view.topAnchor.constraint(equalTo: content.view.topAnchor), screen.view.bottomAnchor.constraint(equalTo: content.view.bottomAnchor)])
+                    screen.didMove(toParent: content)
+                } else {
+                    try model.apply(mutation, activation: false)
+                    controller?.apply(mutation.state)
+                }
+                controller?.overrideUserInterfaceStyle = mutation.state.appearance == "dark" ? .dark : mutation.state.appearance == "light" ? .light : .unspecified
+                content.view.layoutIfNeeded()
+                let active = controller?.view.window != nil
+                call.resolve(["ownerId": mutation.ownerId, "revision": mutation.revision, "active": active])
+            } catch let error as LibraryError { call.reject("Obsolete Library request", error.rawValue) }
+            catch { call.reject("Invalid Library request", LibraryError.invalid.rawValue) }
+        }
+    }
+    @objc func deactivate(_ call: CAPPluginCall) {
+        let raw = call.options as? [String: Any] ?? [:]
+        guard LibraryWire.shape(["ownerId": LibraryWire.uuid])(raw), let owner = raw["ownerId"] as? String else { call.reject("Invalid Library owner", LibraryError.invalid.rawValue); return }
+        DispatchQueue.main.async { [self] in
+            if model.deactivate(owner) { removeOverlay() }
+            call.resolve()
+        }
+    }
+    @objc func complete(_ call: CAPPluginCall) {
+        let raw = call.options as? [String: Any] ?? [:]
+        // Validation and PNG limits are checked before any controller changes.
+        let lifecycle = token()
+        DispatchQueue.main.async { [self] in
+            guard lifecycle == token(), !tornDown else { call.reject("Library renderer replaced", LibraryError.owner.rawValue); return }
+            do { if let (id, result) = try model.complete(raw) { controller?.complete(id, result) }; call.resolve() }
+            catch let error as LibraryError { call.reject("Invalid Library result", error.rawValue) }
+            catch { call.reject("Invalid Library result", LibraryError.invalid.rawValue) }
+        }
+    }
+    public override func shouldOverrideLoad(_ navigationAction: WKNavigationAction) -> NSNumber? {
+        if navigationAction.targetFrame?.isMainFrame == true {
+            let target = navigationAction.request.url, current = webView?.url
+            var a = target.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
+            var b = current.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
+            a?.fragment = nil; b?.fragment = nil
+            if target == nil || current == nil || target?.fragment == current?.fragment || a != b || navigationAction.navigationType == .reload { rendererWillReload() }
+        }
+        return nil // Keep Capacitor's delegate and navigation policy.
+    }
+    func rendererWillReload() {
+        precondition(Thread.isMainThread)
+        lock.lock(); generation &+= 1; lock.unlock()
+        if var reply = model.acknowledgement { reply["active"] = false; notifyListeners("presentation", data: reply) }
+        model.invalidate(); removeOverlay()
+    }
+    func controllerDidTearDown() { tornDown = true; rendererWillReload(); loading = nil; content = nil }
+    private func removeOverlay() {
+        guard let controller else { return }
+        controller.invalidate(); controller.overrideUserInterfaceStyle = .unspecified
+        controller.willMove(toParent: nil); controller.view.removeFromSuperview(); controller.removeFromParent()
+        self.controller = nil
+    }
+}

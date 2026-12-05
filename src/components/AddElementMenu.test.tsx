@@ -8,6 +8,7 @@ import { N2Template } from "mdo-n2";
 import AddElementMenu from "./AddElementMenu";
 import { setTemplateMetadata } from "../utils/templateMetadata";
 import { resetInputKind } from "../utils/inputKind";
+import { clearStripInsets, setStripInsets } from "../utils/uncovered";
 import type { ElementTypeChoice } from "../hooks/useTemplateLibrary";
 import type { SavedGroup } from "../utils/savedGroups";
 
@@ -309,6 +310,30 @@ describe("AddElementMenu placement", () => {
     const menu = screen.getByTestId("add-element-menu");
     expect(menu.style.left).toBe("566px");
     expect(menu.style.top).toBe("700px");
+    width.mockRestore();
+    height.mockRestore();
+    Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 768, configurable: true });
+  });
+
+  // The toolbar's strip on an iPhone Duo covers one edge: the menu flips and
+  // is held clear of it, as it is of the window's own edge.
+  it("keeps clear of a toolbar strip along the right edge", () => {
+    Object.defineProperty(window, "innerWidth", { value: 874, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 402, configurable: true });
+    const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(224);
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(240);
+    setStripInsets(0, 74);
+    const props = { onClose: vi.fn(), onSelectCustom: vi.fn(), onSelectTemplate: vi.fn(), onSelectGroup: vi.fn(), choices: CHOICES, groups: [] };
+    const { unmount } = render(<AddElementMenu open {...props} anchorX={620} anchorY={40} />);
+    // 800 is where the strip starts: 620 + 224 would run under it, so it flips
+    expect(screen.getByTestId("add-element-menu").style.left).toBe("396px");
+    unmount();
+
+    clearStripInsets();
+    render(<AddElementMenu open {...props} anchorX={620} anchorY={40} />);
+    // With no strip the same menu has the whole window, and opens where asked
+    expect(screen.getByTestId("add-element-menu").style.left).toBe("620px");
     width.mockRestore();
     height.mockRestore();
     Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true });
