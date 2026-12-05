@@ -22,6 +22,8 @@ const native = vi.hoisted(() => ({
   insets: { top: 0, right: 0, bottom: 0, left: 0 },
   /** How far up a presented form sheet reaches; 0 for none. */
   sheet: 0,
+  /** How long the next update takes to answer, as a slow round trip to UIKit does. */
+  latency: 0,
 }));
 vi.mock("../hooks/useNativeEditorForms", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../hooks/useNativeEditorForms")>()),
@@ -34,7 +36,13 @@ vi.mock("../utils/desktop", async (importOriginal) => ({
     native.state = state; native.onCommand = callbacks.onCommand;
     const presentation = { ownerId: "owner", revision: 1, surfaceId: state.surfaceId, active: true, insets: native.insets };
     // Each update answers with what the controls cover by then, as a bar that has come up does
-    return { presentation, update: async (next: NativeEditorState) => { native.state = next; return { ...presentation, insets: native.insets }; }, dispose: async () => {} };
+    return { presentation, update: async (next: NativeEditorState) => {
+      native.state = next;
+      const latency = native.latency;
+      native.latency = 0;
+      if (latency) await new Promise((r) => setTimeout(r, latency));
+      return { ...presentation, insets: native.insets };
+    }, dispose: async () => {} };
   },
 }));
 
@@ -189,7 +197,7 @@ describe("a form sheet over the phone's canvas", () => {
 });
 
 describe("a selection bar coming up over the phone's canvas", () => {
-  afterEach(() => { native.insets = { top: 0, right: 0, bottom: 0, left: 0 }; vi.restoreAllMocks(); });
+  afterEach(() => { native.insets = { top: 0, right: 0, bottom: 0, left: 0 }; native.latency = 0; vi.restoreAllMocks(); });
 
   const mount = async () => {
     // An iPhone upright: the rail's 70 on the left, the zoom bar's 106 at the foot
@@ -218,7 +226,7 @@ describe("a selection bar coming up over the phone's canvas", () => {
       await act(async () => { await editor.dispatch(editor.intent({ kind: "toggleSelection", elementId: id })); });
       await act(async () => { await new Promise((r) => setTimeout(r, 600)); });
     };
-    return { svg, rect, select };
+    return { svg, rect, select, editor: () => editor };
   };
 
   it("moves the element it would cover clear of it, at the same zoom", async () => {
@@ -231,6 +239,22 @@ describe("a selection bar coming up over the phone's canvas", () => {
     await select("j");
     expect(svg.__zoom.k).toBe(before.k);
     expect(foot("j") + svg.__zoom.y - before.y).toBeCloseTo(874 - bottom - 16);
+  });
+
+  it("keeps the zoom when what the bar covers arrives with the glide already moving", async () => {
+    const { svg, rect, editor } = await mount();
+    const before = { ...svg.__zoom };
+    const r = rect("j");
+    const foot = before.y + (r.y + r.height) * before.k;
+    // The bar's report reaches the page 100ms into the glide its arrival started,
+    // when a zoom transition between equal scales has pulled back for its pan
+    native.latency = 50;
+    native.insets = { top: 62, right: 0, bottom: 874 - foot + 40, left: 70 };
+    await act(async () => { await editor().dispatch(editor().intent({ kind: "toggleSelection", elementId: "j" })); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 700)); });
+    expect(svg.__zoom.k).toBe(before.k);
+    expect(foot + svg.__zoom.y - before.y).toBeCloseTo(874 - (874 - foot + 40) - 16);
   });
 
   it("leaves the camera alone for an element the bar does not reach", async () => {

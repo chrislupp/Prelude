@@ -3383,6 +3383,8 @@ function EditorCanvas() {
   const barShown = barSubjectId !== null;
   const barArrivalRef = useRef<{ id: string; at: number } | null>(null);
   const barShownRef = useRef(false);
+  // Where a glide this effect started is headed, while it is under way.
+  const barGlideRef = useRef<d3.ZoomTransform | null>(null);
   const { top: nativeTop, bottom: nativeBottom, left: nativeLeft, right: nativeRight } = nativeEditor.insets;
   useEffect(() => {
     if (barSubjectId !== null && !barShownRef.current) barArrivalRef.current = { id: barSubjectId, at: performance.now() };
@@ -3394,7 +3396,10 @@ function EditorCanvas() {
     if (!arrival || performance.now() - arrival.at > 1500 || !svg || !zoomBehavior) return;
     const box = problemBox(dataRef.current, { kind: "elements", ids: [arrival.id] });
     if (!box) return;
-    const camera = d3.zoomTransform(svg);
+    // The bar reports what it covers a moment after it comes up, often with the first glide
+    // already moving. Mid-flight a zoom transition pulls back even between equal scales, so
+    // start from where that glide is going, never from where it is.
+    const camera = barGlideRef.current ?? d3.zoomTransform(svg);
     // A container larger than the part left cannot be lost under a bar; leave the camera be
     if (box.width * camera.k > svg.clientWidth - nativeLeft - nativeRight - 32 || box.height * camera.k > svg.clientHeight - nativeTop - nativeBottom - 32) return;
     const insets = { top: nativeTop, bottom: nativeBottom, left: nativeLeft, right: nativeRight };
@@ -3402,7 +3407,10 @@ function EditorCanvas() {
     if (!next) return;
     const selection = d3.select(svg);
     selection.interrupt();
-    selection.transition().duration(400).ease(appleEase).call(zoomBehavior.transform, toZoomTransform(next));
+    const target = toZoomTransform(next);
+    barGlideRef.current = target;
+    selection.transition().duration(400).ease(appleEase).call(zoomBehavior.transform, target)
+      .on("end interrupt", () => { if (barGlideRef.current === target) barGlideRef.current = null; });
     // The bar's arrival and what it covers decide; the element's box is read when they change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [barShown, nativeTop, nativeBottom, nativeLeft, nativeRight]);
