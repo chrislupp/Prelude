@@ -14,7 +14,11 @@ interface SaveDiagramModalProps {
   open: boolean;
   /** The name to start from: the open document's, or a placeholder for a new one. */
   initialName: string;
-  /** Clouds to offer, first one the default. Never empty — without one there is nothing to choose. */
+  /**
+   * The connected clouds, first one the default. The sheet is opened only
+   * with one to offer; it is left empty when the cloud turns out to be signed
+   * out mid-save, and the sheet then stays to say so and offers the file.
+   */
   clouds: readonly CloudDestination[];
   onSaveToCloud: (provider: CloudProviderId, name: string) => Promise<void>;
   onSaveToFile: (name: string) => Promise<void>;
@@ -32,7 +36,8 @@ interface SaveDiagramModalProps {
  * suggested file name, so it is never typed twice.
  *
  * Enter saves to the first cloud: offered at all, it is the destination that
- * follows the diagram to every device.
+ * follows the diagram to every device. With no cloud left, Enter saves to a
+ * file.
  */
 export default function SaveDiagramModal({
   open,
@@ -56,7 +61,7 @@ export default function SaveDiagramModal({
     nameRef.current?.select();
   }, [open, initialName]);
 
-  if (!open || clouds.length === 0) return null;
+  if (!open) return null;
 
   const trimmed = name.trim();
   const canSave = trimmed !== "" && saving === null;
@@ -71,7 +76,8 @@ export default function SaveDiagramModal({
     }
   };
 
-  const [primary] = clouds;
+  const primary = clouds[0] as CloudDestination | undefined;
+  const saveToFile = () => void run("file", () => onSaveToFile(trimmed));
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
@@ -79,7 +85,8 @@ export default function SaveDiagramModal({
       onCancel();
     } else if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      void run(primary.id, () => onSaveToCloud(primary.id, trimmed));
+      if (primary) void run(primary.id, () => onSaveToCloud(primary.id, trimmed));
+      else saveToFile();
     }
   };
 
@@ -128,10 +135,14 @@ export default function SaveDiagramModal({
             Cancel
           </button>
           <button
-            onClick={() => void run("file", () => onSaveToFile(trimmed))}
+            onClick={saveToFile}
             disabled={!canSave}
-            title="Choose a file to save the diagram to"
-            className="rounded-md border border-chrome-700 px-4 py-2 text-sm text-chrome-200 hover:border-chrome-600 hover:bg-chrome-800 disabled:cursor-not-allowed disabled:opacity-50"
+            title={primary ? "Choose a file to save the diagram to" : `Choose a file to save the diagram to (${formatKey("enter")})`}
+            className={
+              primary
+                ? "rounded-md border border-chrome-700 px-4 py-2 text-sm text-chrome-200 hover:border-chrome-600 hover:bg-chrome-800 disabled:cursor-not-allowed disabled:opacity-50"
+                : "rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
+            }
             data-testid="save-diagram-file"
           >
             Save to File…

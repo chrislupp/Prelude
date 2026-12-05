@@ -2,8 +2,9 @@
 // Copyright 2026 Christopher Lupp
 
 import { isCloudProviderId } from "../../electron/cloudTypes";
+import { withCloudAccount } from "./cloudAccounts";
 import { CloudError, cloudStore } from "./desktop";
-import type { CloudDocumentInfo, CloudProviderId, CloudStore } from "./desktop";
+import type { CloudDocumentInfo, CloudProviderId } from "./desktop";
 
 /**
  * Diagrams kept in a cloud, addressed the way the rest of the app addresses a
@@ -14,6 +15,9 @@ import type { CloudDocumentInfo, CloudProviderId, CloudStore } from "./desktop";
  * `cloud:<provider>:<name>:<id>`. The name rides along, URI-encoded, because
  * the recent list draws it without asking the network. The id alone is the
  * identity — two paths differing only in name are the same document.
+ *
+ * Nothing here signs in. An operation that finds the account signed out says
+ * so, records it (`withCloudAccount`), and leaves signing in to Settings.
  */
 
 const PREFIX = "cloud:";
@@ -57,27 +61,11 @@ function remember(provider: CloudProviderId, info: CloudDocumentInfo): string {
   return encodeCloudPath(provider, info.id, info.name);
 }
 
-/**
- * Runs `work`, and if the session has lapsed, signs in once and runs it again.
- * Only where the app owns the account: a system account cannot be signed into
- * from here, so its `signedOut` goes straight back to the caller.
- */
-async function withSession<T>(store: CloudStore, work: () => Promise<T>): Promise<T> {
-  try {
-    return await work();
-  } catch (error) {
-    if (!(error instanceof CloudError) || error.code !== "signedOut" || store.accountManagement !== "app") throw error;
-    const account = await store.signIn();
-    if (account.status !== "signedIn") throw error;
-    return work();
-  }
-}
-
 /** Resolves to null when the document is gone. */
 export async function readCloudDiagram(path: string): Promise<{ path: string; content: string } | null> {
   const target = decodeCloudPath(path);
   if (!target) return null;
-  const document = await cloudStore(target.provider).read(target.id);
+  const document = await withCloudAccount(target.provider, () => cloudStore(target.provider).read(target.id));
   if (!document) return null;
   // Re-encoded: the name may have changed on another device.
   return { path: remember(target.provider, document), content: document.content };
@@ -88,7 +76,7 @@ export async function saveCloudDiagram(path: string, content: string): Promise<s
   const target = decodeCloudPath(path);
   if (!target) throw new CloudError("failed", "Not a cloud document.");
   const store = cloudStore(target.provider);
-  const info = await withSession(store, () =>
+  const info = await withCloudAccount(target.provider, () =>
     store.write({
       id: target.id,
       name: target.name,
@@ -102,7 +90,7 @@ export async function saveCloudDiagram(path: string, content: string): Promise<s
 /** Saves a new document. Resolves to its path. */
 export async function createCloudDiagram(provider: CloudProviderId, name: string, content: string): Promise<string> {
   const store = cloudStore(provider);
-  const info = await withSession(store, () => store.write({ name, content }));
+  const info = await withCloudAccount(provider, () => store.write({ name, content }));
   return remember(provider, info);
 }
 
@@ -116,7 +104,7 @@ const listedTags = new Map<string, string>();
 
 /** Every diagram in the cloud, newest first, as paths. */
 export async function listCloudDiagrams(provider: CloudProviderId): Promise<string[]> {
-  const documents = await cloudStore(provider).list();
+  const documents = await withCloudAccount(provider, () => cloudStore(provider).list());
   for (const info of documents) listedTags.set(`${provider}:${info.id}`, info.changeTag);
   return documents.map((info) => encodeCloudPath(provider, info.id, info.name));
 }
@@ -132,7 +120,7 @@ export async function deleteCloudDiagram(path: string): Promise<void> {
   const key = `${target.provider}:${target.id}`;
   const store = cloudStore(target.provider);
   try {
-    await withSession(store, () => store.remove(target.id, changeTags.get(key) ?? listedTags.get(key)));
+    await withCloudAccount(target.provider, () => store.remove(target.id, changeTags.get(key) ?? listedTags.get(key)));
   } catch (error) {
     if (error instanceof CloudError && error.code === "conflict") {
       throw new CloudError(

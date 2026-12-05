@@ -63,22 +63,13 @@ describe("saving a cloud document", () => {
     expect(host.addRecentFile).not.toHaveBeenCalled();
   });
 
-  it("signs in once when signed out, and rejects with signedOut when that does not help", async () => {
+  // Saving never opens a sign-in: the account is connected in Settings.
+  it("rejects with signedOut, without signing in, when the session has lapsed", async () => {
     const signedOut = vi.fn(async () => { throw new CloudError("signedOut", "Sign in"); });
     const s = store({ write: signedOut });
     await expect(saveDocumentSnapshot(snapshot)).rejects.toMatchObject({ code: "signedOut" });
-    expect(s.signIn).toHaveBeenCalledOnce();
+    expect(signedOut).toHaveBeenCalledOnce();
+    expect(s.signIn).not.toHaveBeenCalled();
     expect(host.addRecentFile).not.toHaveBeenCalled();
-  });
-
-  it("retries the write after a successful sign-in", async () => {
-    const write = vi.fn()
-      .mockRejectedValueOnce(new CloudError("signedOut", "Sign in"))
-      .mockResolvedValueOnce({ id: "rec-1", name: "Wing sizing", changeTag: "t3", modified: 0 });
-    const s = store({ write, signIn: vi.fn(async () => ({ status: "signedIn" as const })) });
-    expect(await saveDocumentSnapshot(snapshot)).toBe(path);
-    expect(s.signIn).toHaveBeenCalledOnce();
-    expect(write).toHaveBeenCalledTimes(2);
-    expect(host.addRecentFile).toHaveBeenCalledWith(path);
   });
 });

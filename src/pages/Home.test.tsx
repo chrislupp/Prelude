@@ -49,7 +49,13 @@ vi.mock("../utils/diagramFile", async (importOriginal) => {
 
 // No host here reaches a cloud, so a test that needs a shelf names one, and the
 // shelf itself is stood in for by a button that reports a deletion.
-const cloud = vi.hoisted(() => ({ providers: [] as string[], deleted: "" }));
+const cloud = vi.hoisted(() => ({
+  providers: [] as string[],
+  deleted: "",
+  // Where each account stands, as Settings left it. Empty: not answered yet.
+  accounts: {} as Record<string, { status: "signedIn" | "signedOut" | "unavailable" }>,
+}));
+vi.mock("../hooks/useCloudAccounts", () => ({ useCloudAccounts: () => cloud.accounts }));
 
 // The side strip an iPhone Duo keeps for its bars; null on every other host.
 const bars = vi.hoisted(() => ({
@@ -132,6 +138,7 @@ beforeEach(() => {
   bars.strip = null;
   cloud.providers = [];
   cloud.deleted = "";
+  cloud.accounts = {};
   localStorage.clear();
   recent.list = [];
   recovery.list = [];
@@ -572,6 +579,8 @@ describe("Home recent files", () => {
   // A cloud that could not be reached says nothing about the diagram itself.
   it("keeps a cloud entry whose cloud could not be reached", async () => {
     const CLOUD = "cloud:icloud:Wing:rec-1";
+    cloud.providers = ["icloud"];
+    cloud.accounts = { icloud: { status: "signedIn" } };
     recent.list = [CLOUD];
     recent.read.mockRejectedValue(new CloudError("failed", "The network is unreachable."));
 
@@ -709,7 +718,43 @@ describe("Home shortcuts", () => {
 describe("Home cloud shelf", () => {
   beforeEach(() => {
     cloud.providers = ["icloud"];
+    cloud.accounts = { icloud: { status: "signedIn" } };
     recent.remove.mockClear();
+  });
+
+  // A cloud is connected in Settings. Until it is, Home shows nothing of it:
+  // no shelf, no sign-in, and none of its diagrams in Recent.
+  it.each([
+    ["signed out", { icloud: { status: "signedOut" as const } }],
+    ["unavailable", { icloud: { status: "unavailable" as const } }],
+    ["not answered yet", {}],
+  ])("shows nothing of a cloud that is %s", async (_state, accounts) => {
+    cloud.accounts = accounts;
+    recent.list = ["cloud:icloud:Wing:rec-1", "/Users/ada/tail.json"];
+    recent.peek.mockResolvedValue(null);
+    renderHome();
+
+    expect(await screen.findByRole("button", { name: /tail\.json/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Wing/ })).toBeNull();
+    expect(screen.queryByTestId("cloud-shelf-stub")).toBeNull();
+    expect(screen.queryByRole("button", { name: /sign in/i })).toBeNull();
+    // Hidden, not forgotten: it comes back when the cloud does.
+    expect(recent.remove).not.toHaveBeenCalled();
+  });
+
+  it("shows the empty invitation when a signed-out cloud's diagrams are all Recent holds", async () => {
+    cloud.accounts = { icloud: { status: "signedOut" } };
+    recent.list = ["cloud:icloud:Wing:rec-1"];
+    renderHome();
+    expect(await screen.findByTestId("recent-empty")).toBeInTheDocument();
+  });
+
+  it("shows the shelf and the cloud's recent diagrams once it is connected", async () => {
+    recent.list = ["cloud:icloud:Wing:rec-1"];
+    recent.peek.mockResolvedValue(null);
+    renderHome();
+    expect(await screen.findByRole("button", { name: /Wing/ })).toBeInTheDocument();
+    expect(screen.getByTestId("cloud-shelf-stub")).toBeInTheDocument();
   });
 
   it("drops a deleted cloud diagram from Recent, under whatever name Recent knew it by", async () => {

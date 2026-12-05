@@ -32,11 +32,13 @@ import {
   readCloudDiagram,
   saveCloudDiagram,
 } from "./cloudDocuments";
+import { cloudAccounts, isCloudConnected, resetCloudAccounts } from "./cloudAccounts";
 
 const info = (overrides = {}) => ({ id: "rec-1", name: "Wing: v2", modified: 1, changeTag: "tag-1", ...overrides });
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
+  resetCloudAccounts();
   fake.accountManagement = "app";
 });
 
@@ -82,26 +84,34 @@ describe("reading and saving", () => {
     await expect(readCloudDiagram(encodeCloudPath("icloud", "x", "X"))).resolves.toBeNull();
   });
 
-  it("signs in once and retries when the app's session has lapsed", async () => {
-    fake.write.mockRejectedValueOnce(new CloudError("signedOut", "Signed out")).mockResolvedValueOnce(info());
-    fake.signIn.mockResolvedValue({ status: "signedIn" });
-    await expect(createCloudDiagram("icloud", "Wing", "{}")).resolves.toBe(encodeCloudPath("icloud", "rec-1", "Wing: v2"));
-    expect(fake.signIn).toHaveBeenCalledTimes(1);
-    expect(fake.write).toHaveBeenCalledTimes(2);
-  });
-
-  it("gives up when sign-in is cancelled", async () => {
+  // Connecting is Settings' to do: an operation that finds the account signed
+  // out says so and records it, and never opens a sign-in of its own.
+  it("never signs in when the session has lapsed, and says where to", async () => {
     fake.write.mockRejectedValue(new CloudError("signedOut", "Signed out"));
-    fake.signIn.mockResolvedValue({ status: "signedOut" });
-    await expect(createCloudDiagram("icloud", "Wing", "{}")).rejects.toMatchObject({ code: "signedOut" });
-    expect(fake.write).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not try to sign in to an account the system owns", async () => {
-    fake.accountManagement = "system";
-    fake.write.mockRejectedValue(new CloudError("signedOut", "Signed out"));
-    await expect(createCloudDiagram("icloud", "Wing", "{}")).rejects.toMatchObject({ code: "signedOut" });
+    await expect(createCloudDiagram("icloud", "Wing", "{}")).rejects.toMatchObject({
+      code: "signedOut",
+      message: expect.stringContaining("Settings › Cloud"),
+    });
     expect(fake.signIn).not.toHaveBeenCalled();
+    expect(fake.write).toHaveBeenCalledTimes(1);
+    expect(isCloudConnected("icloud")).toBe(false);
+    expect(cloudAccounts().icloud).toEqual({ status: "signedOut" });
+  });
+
+  it("keeps a system account's own message, which names the Settings app", async () => {
+    fake.accountManagement = "system";
+    fake.write.mockRejectedValue(new CloudError("signedOut", "Sign in to iCloud in Settings to keep diagrams there."));
+    await expect(createCloudDiagram("icloud", "Wing", "{}")).rejects.toMatchObject({
+      code: "signedOut",
+      message: "Sign in to iCloud in Settings to keep diagrams there.",
+    });
+    expect(fake.signIn).not.toHaveBeenCalled();
+  });
+
+  it("records a lapsed session found while listing", async () => {
+    fake.list.mockRejectedValue(new CloudError("signedOut", "Signed out"));
+    await expect(listCloudDiagrams("icloud")).rejects.toMatchObject({ code: "signedOut" });
+    expect(cloudAccounts().icloud).toEqual({ status: "signedOut" });
   });
 
   it("passes a conflict through rather than overwriting", async () => {
@@ -153,11 +163,11 @@ describe("deleting", () => {
     });
   });
 
-  it("signs in once and retries when the app's session has lapsed", async () => {
-    fake.remove.mockRejectedValueOnce(new CloudError("signedOut", "Signed out")).mockResolvedValueOnce(undefined);
-    fake.signIn.mockResolvedValue({ status: "signedIn" });
-    await deleteCloudDiagram(encodeCloudPath("icloud", "rec-9", "Wing"));
-    expect(fake.remove).toHaveBeenCalledTimes(2);
+  it("never signs in to delete when the session has lapsed", async () => {
+    fake.remove.mockRejectedValue(new CloudError("signedOut", "Signed out"));
+    await expect(deleteCloudDiagram(encodeCloudPath("icloud", "rec-9", "Wing"))).rejects.toMatchObject({ code: "signedOut" });
+    expect(fake.signIn).not.toHaveBeenCalled();
+    expect(fake.remove).toHaveBeenCalledTimes(1);
   });
 
   it("refuses a path that is not a cloud document", async () => {

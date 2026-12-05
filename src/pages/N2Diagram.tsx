@@ -58,7 +58,9 @@ import { useTemplateLibrary, elementTypeChoices } from "../hooks/useTemplateLibr
 import { useGroupLibrary } from "../hooks/useGroupLibrary";
 import type { GroupSnapshot } from "../utils/groupSnapshot";
 import type { SavedGroup } from "../utils/savedGroups";
-import { canMountEditor, cloudProviders, cloudStore, hasFileStorage, selectionFeedback } from "../utils/desktop";
+import { canMountEditor, cloudStore, hasFileStorage, selectionFeedback } from "../utils/desktop";
+import { connectedCloudProviders } from "../utils/cloudAccounts";
+import { useCloudAccounts } from "../hooks/useCloudAccounts";
 import type { CloudProviderId } from "../utils/desktop";
 import { diagramFileLabel, saveDiagramFile, saveDiagramToCloud } from "../utils/diagramFile";
 import { setMenuChecked } from "../utils/appMenu";
@@ -590,15 +592,18 @@ function EditorCanvas() {
     setBarLanes({ top: { left, right }, bottom: { left: Math.max(left, pillEnd), right } });
   }, [strip, stripInset, toolMode, resizes]);
 
+  // Only a connected cloud is somewhere to save. One that is not is never
+  // offered here, with a sign-in or without: connecting is Settings' to do.
+  const cloudAccounts = useCloudAccounts();
   const clouds = useMemo(
-    () => cloudProviders().map((id) => ({ id, label: cloudStore(id).label })),
-    [],
+    () => connectedCloudProviders(cloudAccounts).map((id) => ({ id, label: cloudStore(id).label })),
+    [cloudAccounts],
   );
 
   const handleSave = async (saveAs = false) => {
     if (!n2Data) return;
-    // A new diagram, or Save As, has to be told where to go. With a cloud to
-    // offer, the save sheet asks; otherwise the file dialog does, as before.
+    // A new diagram, or Save As, has to be told where to go. With a connected
+    // cloud to offer, the save sheet asks; otherwise the file dialog does.
     if ((saveAs || !diagram.getDocumentState()?.filePath) && clouds.length > 0) {
       setSaveTargetError(null);
       setChoosingSaveTarget(true);
