@@ -1,34 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useEffect, useState } from "react";
-import { useUpdates } from "../context/UpdateContext";
+import { useSettingsController, useSettingsSnapshot } from "../context/SettingsContext";
 import { formatBytes } from "../utils/formatBytes";
-import * as desktop from "../utils/desktop";
 
 export default function UpdatesPanel() {
-  const { state, settings, supported, check, download, install, updateSettings, openReleasePage } = useUpdates();
-  const [version, setVersion] = useState<string>(state.currentVersion);
-
-  useEffect(() => {
-    // Version reporting is not an update capability; every host answers, even
-    // if only with "". Fall back to whatever the update state carried.
-    let alive = true;
-    void desktop
-      .getAppVersion()
-      .then((value) => {
-        if (alive) setVersion(value);
-      })
-      .catch(() => {
-        // Fall back to whatever the update state reported.
-      });
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  const busy = state.status === "checking" || state.status === "downloading";
-
+  const controller = useSettingsController();
+  const { state, preferences: settings, supported, version, busy, error } = useSettingsSnapshot().updates;
+  const check = () => controller.dispatch({ kind: "check-updates" });
+  const download = () => controller.dispatch({ kind: "download-update" });
+  const install = () => controller.dispatch({ kind: "install-update" });
+  const openReleasePage = () => controller.dispatch({ kind: "open-releases" });
   return (
     <div className="max-w-2xl">
       <p className="mb-3 label-section text-chrome-400">Updates</p>
@@ -42,8 +24,8 @@ export default function UpdatesPanel() {
           <input
             type="checkbox"
             checked={settings.autoCheck}
-            disabled={!supported}
-            onChange={(e) => void updateSettings({ autoCheck: e.target.checked })}
+            disabled={!supported || busy}
+            onChange={(e) => void controller.dispatch({ kind: "set-update-preference", preference: "autoCheck", value: e.target.checked })}
             data-testid="update-auto-check"
             className="h-3.5 w-3.5 shrink-0 accent-accent-solid"
           />
@@ -54,8 +36,8 @@ export default function UpdatesPanel() {
           <input
             type="checkbox"
             checked={settings.allowPrerelease}
-            disabled={!supported}
-            onChange={(e) => void updateSettings({ allowPrerelease: e.target.checked })}
+            disabled={!supported || busy}
+            onChange={(e) => void controller.dispatch({ kind: "set-update-preference", preference: "allowPrerelease", value: e.target.checked })}
             data-testid="update-allow-prerelease"
             className="h-3.5 w-3.5 shrink-0 accent-accent-solid"
           />
@@ -64,6 +46,7 @@ export default function UpdatesPanel() {
         <p className="ml-5.5 text-xs text-chrome-400">Prereleases are early builds and may be unstable.</p>
       </div>
 
+      {error && <p role="alert" className="mt-3 text-xs text-error-400">{error.message}</p>}
       {supported ? (
         <>
           <div className="mt-5 flex gap-2">

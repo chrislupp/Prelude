@@ -203,3 +203,37 @@ describe("camera shortcuts in the pill's tooltips", () => {
     Object.defineProperty(navigator, "platform", { value: "", configurable: true });
   });
 });
+
+// Where the toolbar stands in a strip on the left edge (iPhone Duo), the pill
+// starts past it; everywhere else it keeps its corner.
+describe("ViewControls beside a toolbar strip", () => {
+  const handlers = () => ({
+    onSave: vi.fn(),
+    onLoad: vi.fn(),
+    onUpdate: vi.fn(),
+    onRename: vi.fn(),
+    onDelete: vi.fn(),
+  });
+
+  it("keeps its corner where there is no strip", async () => {
+    renderControls();
+    expect(screen.getByTestId("view-controls").getAttribute("style")).toBeNull();
+    await openPanel();
+    expect(screen.getByTestId("views-panel").getAttribute("style")).toBeNull();
+  });
+
+  it("starts past the strip, with its flyout over the pill", async () => {
+    render(<ViewControls views={twoViews} activeViewId={null} pillLeft={74} {...handlers()} />);
+    const root = screen.getByTestId("view-controls");
+    expect(root.style.left).toBe("74px");
+    expect(root.style.marginLeft).toBe("0px");
+    await openPanel();
+    expect(screen.getByTestId("views-panel").style.left).toBe("0px");
+  });
+
+  it("hands its root to whoever lays chrome out around it", () => {
+    const ref = { current: null as HTMLDivElement | null };
+    render(<ViewControls views={twoViews} activeViewId={null} rootRef={ref} {...handlers()} />);
+    expect(ref.current).toBe(screen.getByTestId("view-controls"));
+  });
+});

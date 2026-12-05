@@ -55,7 +55,7 @@ export default function ErrorDialog({
         role="alertdialog"
         aria-modal="true"
         aria-label={title ?? message}
-        className="w-80 max-w-[90vw] rounded-xl bg-chrome-900 p-5 shadow-float"
+        className="modal-fit w-80 rounded-xl bg-chrome-900 p-5 shadow-float"
         onClick={(e) => e.stopPropagation()}
         data-testid="error-dialog"
       >

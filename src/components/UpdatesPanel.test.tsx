@@ -6,6 +6,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UpdateContextValue } from "../context/UpdateContext";
 import type { UpdateSettings, UpdateState } from "../utils/desktop";
+import { SettingsTestProviders } from "../context/settingsTestUtils";
 import UpdatesPanel from "./UpdatesPanel";
 
 const updates = vi.hoisted(() => ({ value: null as unknown as UpdateContextValue }));
@@ -13,8 +14,8 @@ let canAutoUpdateValue = true;
 
 const desktopMocks = vi.hoisted(() => ({ getAppVersion: vi.fn(async () => "0.2.0") }));
 
-vi.mock("../context/UpdateContext", () => ({ useUpdates: () => updates.value }));
-vi.mock("../utils/desktop", () => ({ canAutoUpdate: () => canAutoUpdateValue, ...desktopMocks }));
+vi.mock("../context/UpdateContext", async (importOriginal) => ({ ...await importOriginal<typeof import("../context/UpdateContext")>(), useUpdates: () => updates.value }));
+vi.mock("../utils/desktop", async (importOriginal) => ({ ...await importOriginal<typeof import("../utils/desktop")>(), canAutoUpdate: () => canAutoUpdateValue, ...desktopMocks }));
 
 function stateFixture(patch: Partial<UpdateState> = {}): UpdateState {
   return {
@@ -45,8 +46,8 @@ const actions = {
 };
 
 function renderPanel(state: Partial<UpdateState> = {}, settings: UpdateSettings = { autoCheck: true, allowPrerelease: false }, supported = true) {
-  updates.value = { state: stateFixture(state), settings, supported, visible: false, ...actions };
-  return render(<UpdatesPanel />);
+  updates.value = { getCurrent: () => ({ state: stateFixture(state), settings, supported }), state: stateFixture(state), settings, supported, visible: false, ...actions };
+  return render(<SettingsTestProviders><UpdatesPanel /></SettingsTestProviders>);
 }
 
 describe("UpdatesPanel", () => {

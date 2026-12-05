@@ -4,8 +4,8 @@
 import { useMemo } from "react";
 import type { N2StyleInput } from "mdo-n2";
 import { useTheme } from "../context/ThemeContext";
-import { previewDataUrl, renderDiagramPreview } from "../utils/diagramPreview";
-import { STYLE_SAMPLE_DIAGRAM } from "../utils/styleSample";
+import { previewDataUrl } from "../utils/diagramPreview";
+import { renderStyleSpecimen } from "../utils/styleSpecimen";
 import type { BoundaryStyle } from "../utils/styleTemplates";
 
 /**
@@ -50,13 +50,7 @@ export default function StylePreview({ style, boundary, className = "", testId }
 
   const svg = useMemo(
     () =>
-      renderDiagramPreview(STYLE_SAMPLE_DIAGRAM, {
-        style,
-        container: boundary,
-        background: sheet,
-        dark,
-        minExtent: { width: 0, height: 0 },
-      }),
+      renderStyleSpecimen(style, boundary, dark, sheet),
     [style, boundary, sheet, dark],
   );
 

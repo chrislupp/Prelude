@@ -384,23 +384,26 @@ textarea {
 /* viewport-fit=cover lets the canvas run edge to edge; the chrome still has to
    clear the status bar, camera housing, and home indicator.
 
+   Declared as utilities, not plain classes, so they take variants: a pane that
+   meets a different edge once a layout stacks can say `max-md:safe-pr`.
+
    These are margins, not overrides, so they add to whatever `top-4`/`bottom-6`
    an element already carries instead of replacing it. Apply the ones matching
    the edges an element is anchored to. On the desktop every inset is 0px, so
    they cost nothing there and need no counterpart rule. */
-.safe-t {
+@utility safe-t {
   margin-top: var(--safe-top);
 }
 
-.safe-r {
+@utility safe-r {
   margin-right: var(--safe-right);
 }
 
-.safe-b {
+@utility safe-b {
   margin-bottom: var(--safe-bottom);
 }
 
-.safe-l {
+@utility safe-l {
   margin-left: var(--safe-left);
 }
 
@@ -409,20 +412,36 @@ textarea {
    bare shell beside it; padding keeps the pane's background running all the way
    out and insets only what is inside. Apply to a wrapper, not to the element
    carrying `px-*`/`py-*` — these set the whole property, so they do not add. */
-.safe-pt {
+@utility safe-pt {
   padding-top: var(--safe-top);
 }
 
-.safe-pr {
+@utility safe-pr {
   padding-right: var(--safe-right);
 }
 
-.safe-pb {
+@utility safe-pb {
   padding-bottom: var(--safe-bottom);
 }
 
-.safe-pl {
+@utility safe-pl {
   padding-left: var(--safe-left);
+}
+
+/* A dialog centered over the page: never taller or wider than the screen
+   leaves it, safe areas included, and scrolled inside where it would be. The
+   outer display of an iPhone Duo in landscape is 466 points tall, shorter
+   than the element editor. The margins center it in what the safe areas and
+   the toolbar's strip leave, so its corner never sits under the status items
+   an iPhone Duo draws along one side. */
+@utility modal-fit {
+  --modal-left: max(var(--safe-left), var(--strip-left, 0px));
+  --modal-right: max(var(--safe-right), var(--strip-right, 0px));
+  max-height: calc(100dvh - 2rem - var(--safe-top) - var(--safe-bottom));
+  max-width: calc(100vw - 2rem - var(--modal-left) - var(--modal-right));
+  margin-left: var(--modal-left);
+  margin-right: var(--modal-right);
+  overflow-y: auto;
 }
 
 /* The document itself never scrolls: every screen is a viewport-sized shell
@@ -498,4 +517,11 @@ body,
     min-height: 44px;
     min-width: 44px;
   }
+}
+
+/* Native editor controls replace these affordances; invisible D3 hit targets stay. */
+[data-native-editor] :is(.add-element-btn, .delete-element-btn, .save-group-btn, .collapse-toggle-btn),
+[data-native-editor] .connection-inspect:not(.connection-inspect-target) {
+  visibility: hidden !important;
+  pointer-events: none !important;
 }

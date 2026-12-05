@@ -2,18 +2,50 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { N2Template } from "mdo-n2";
+import { N2Template, N2Data, N2Element } from "mdo-n2";
 import AddElementModal from "./AddElementModal";
 import { setTemplateMetadata } from "../utils/templateMetadata";
 import { resetInputKind } from "../utils/inputKind";
+import { createElementDraft } from "../application/elementDraft";
+import type { ElementValues } from "./AddElementModal";
+import { renderDraft } from "./editorDraftTestHarness";
 
 const noop = () => {};
 
-function renderModal(props: Partial<React.ComponentProps<typeof AddElementModal>> = {}) {
-  const defaultProps = { open: true, onClose: noop, onSubmit: noop, ...props };
-  return render(<AddElementModal {...defaultProps} />);
+interface FixtureProps {
+  open?: boolean; onClose?: () => void;
+  /** In edit mode `version` follows, "" meaning the type's default. */
+  onSubmit?: (name: string, id: string, type: string, inputs: string[], outputs: string[], templateId?: string, parentId?: string | null, version?: string) => void;
+  mode?: "add" | "edit"; initialValues?: ElementValues; existingIds?: string[]; templates?: N2Template[];
+  onUnlink?: (id: string) => void; containers?: { id: string; name: string }[]; defaultParentId?: string;
+  memberEditing?: { members: { id: string; name: string }[]; addable: { id: string; name: string }[]; onAdd: (id: string) => void; onRemove: (id: string) => void };
+  onDirtyChange?: (dirty: boolean) => void;
+}
+function renderModal(props: FixtureProps = {}) {
+  const model = new N2Data();
+  const initial = props.initialValues;
+  const self = initial ? new N2Element(initial.name, initial.id, initial.type) : null;
+  if (self && initial) { self.inputs = [...initial.inputs ?? []]; self.outputs = [...initial.outputs ?? []]; self.templateId = initial.templateId; if (initial.version) (self as N2Element & { version?: string }).version = initial.version; model.disciplines.push(self); }
+  for (const id of props.existingIds ?? []) if (id !== self?.id) model.disciplines.push(new N2Element(id, id, "explicit"));
+  for (const c of props.containers ?? []) if (c.id !== self?.id) model.disciplines.push(new N2Element(c.name, c.id, "group"));
+  if (props.memberEditing && self) {
+    self.children = props.memberEditing.members.map(m => new N2Element(m.name, m.id, "explicit"));
+    model.disciplines.push(...props.memberEditing.addable.map(m => new N2Element(m.name, m.id, "explicit")));
+  }
+  model.templates = props.templates ?? [];
+  return renderDraft(model, deps => {
+    const submit = props.onSubmit ?? noop;
+    const controller = createElementDraft({ ...deps,
+      addElement: (name, id, type, index, inputs = [], outputs = [], template, parent) => { deps.addElement(name, id, type, index, inputs, outputs, template, parent); submit(name, id, type, inputs, outputs, undefined, parent ?? null); },
+      updateElementById: (target, name, id, type, inputs = [], outputs = [], parent, version) => { const templateId = deps.getCurrentModel()?.findElement(target)?.templateId; deps.updateElementById(target, name, id, type, inputs, outputs, parent, version); submit(name, id, type, inputs, outputs, templateId, parent, version); },
+      unlinkElement: id => { deps.unlinkElement(id); props.onUnlink?.(id); },
+      moveElement: (id, parent) => { deps.moveElement(id, parent); if (parent === self?.id) props.memberEditing?.onAdd(id); else props.memberEditing?.onRemove(id); },
+    });
+    if (props.open !== false) controller.begin(props.mode === "edit" && self ? { elementId: self.id } : { parentId: props.defaultParentId });
+    return <AddElementModal controller={controller} onClose={props.onClose ?? noop} templates={props.templates} onDirtyChange={props.onDirtyChange} />;
+  });
 }
 
 describe("AddElementModal", () => {
@@ -175,7 +207,7 @@ describe("AddElementModal", () => {
       setTemplateMetadata(t, { versions, defaultVersion });
       return t;
     };
-    const editLinked = (template: N2Template, props: Partial<React.ComponentProps<typeof AddElementModal>> = {}, version?: string) =>
+    const editLinked = (template: N2Template, props: Partial<FixtureProps> = {}, version?: string) =>
       renderModal({
         mode: "edit",
         initialValues: { name: "Opt", id: "opt", type: "driver", templateId: "t1", version },
@@ -642,7 +674,7 @@ describe("AddElementModal", () => {
       expect(addBtn).toBeEnabled();
       await userEvent.click(addBtn);
       expect(onAdd).toHaveBeenCalledWith("prop");
-      expect((screen.getByTestId("member-add-select") as HTMLSelectElement).value).toBe("");
+      expect(screen.queryByTestId("member-add-select")).not.toBeInTheDocument();
     });
 
     it("shows the empty hint when the container has no members", () => {

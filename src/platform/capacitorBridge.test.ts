@@ -5,6 +5,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Directory } from "@capacitor/filesystem";
 import { createCapacitorBridge, normalizePath, resolvePath } from "./capacitorBridge";
 import { PlatformUnsupportedError } from "./types";
+import settingsSnapshot from "../../docs/plans/fixtures/native-settings-snapshot.json";
+import type { SettingsSnapshot } from "../application/settings";
 
 const fs = vi.hoisted(() => ({
   stat: vi.fn(),
@@ -29,6 +31,10 @@ const native = vi.hoisted(() => ({
   write: vi.fn(),
   remove: vi.fn(),
   selectionChanged: vi.fn(),
+  addListener: vi.fn(),
+  activate: vi.fn(),
+  update: vi.fn(),
+  deactivate: vi.fn(),
 }));
 
 vi.mock("@capacitor/core", () => ({ registerPlugin: () => native }));
@@ -67,6 +73,50 @@ describe("normalizePath", () => {
 });
 
 describe("capacitor bridge", () => {
+  it("wires native Home acquisition to the session transport", async () => {
+    const remove = vi.fn(async () => {});
+    native.addListener.mockResolvedValue({ remove });
+    native.activate.mockImplementation(async ({ ownerId, revision }) => ({
+      ownerId, revision, active: false, insets: { top: 0, right: 0, bottom: 0, left: 0 },
+    }));
+    native.deactivate.mockResolvedValue(undefined);
+    const session = await createCapacitorBridge().mountHomeControls?.(
+      { enabled: [], appearance: "system" }, { onCommand: vi.fn(), onPresentation: vi.fn() },
+    );
+    expect(session?.presentation.active).toBe(false);
+    expect(native.addListener.mock.calls.map(([event]) => event)).toEqual(["command", "presentation"]);
+    await session?.dispose();
+    expect(remove).toHaveBeenCalledTimes(2);
+    expect(native.deactivate).toHaveBeenCalledExactlyOnceWith({ ownerId: native.activate.mock.calls[0][0].ownerId });
+  });
+
+  it("falls back on a shell without the Home controls plugin", async () => {
+    native.addListener.mockRejectedValue({ code: "UNIMPLEMENTED" });
+    await expect(createCapacitorBridge().mountHomeControls?.(
+      { enabled: [], appearance: "system" }, { onCommand: vi.fn(), onPresentation: vi.fn() },
+    )).resolves.toBeNull();
+    expect(native.activate).not.toHaveBeenCalled();
+  });
+
+  // The shell presents natively on the phone idiom only; an iPad's activate is
+  // refused as UNAVAILABLE (`PreludePresentationGate`). That must leave no
+  // session, so the page keeps its React controls, and no error behind.
+  it("keeps the React presentation where the shell refuses native presentation", async () => {
+    const remove = vi.fn(async () => {});
+    native.addListener.mockResolvedValue({ remove });
+    native.activate.mockRejectedValue({ code: "UNAVAILABLE", message: "Native presentation is for iPhone" });
+    // As the shell answers for an owner it never admitted: nothing to release.
+    native.deactivate.mockResolvedValue(undefined);
+    const bridge = createCapacitorBridge();
+    const home = { onCommand: vi.fn(), onPresentation: vi.fn() };
+    await expect(bridge.mountHomeControls?.({ enabled: [], appearance: "system" }, home)).resolves.toBeNull();
+    const settings = { onCommand: vi.fn(), onPresentation: vi.fn() };
+    await expect(bridge.mountSettings?.(settingsSnapshot as SettingsSnapshot, settings)).resolves.toBeNull();
+    expect(native.activate).toHaveBeenCalledTimes(2);
+    expect(remove).toHaveBeenCalledTimes(native.addListener.mock.calls.length);
+    for (const callback of [home.onCommand, home.onPresentation, settings.onCommand]) expect(callback).not.toHaveBeenCalled();
+  });
+
   it("has storage, a document picker, and an installed app icon, but no updates", () => {
     expect(createCapacitorBridge().capabilities).toEqual({
       fileStorage: true,
@@ -168,6 +218,13 @@ describe("capacitor bridge", () => {
         "bookmark:wing.json:Ym9vaw==",
       );
       expect(native.saveDocument).toHaveBeenCalledWith({ name: "wing.json", contents: "{}" });
+    });
+
+    // A PDF is bytes, which the bridge can only pass as text once encoded
+    it("exports bytes base64-encoded", async () => {
+      native.saveDocument.mockResolvedValue({ cancelled: false, name: "n2.pdf", bookmark: "Ym9vaw==" });
+      await createCapacitorBridge().exportDocument?.("n2.pdf", new Uint8Array([37, 80, 68, 70]));
+      expect(native.saveDocument).toHaveBeenCalledWith({ name: "n2.pdf", contents: "JVBERg==", encoding: "base64" });
     });
   });
 

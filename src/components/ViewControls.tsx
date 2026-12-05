@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, type Ref } from "react";
 import type { SavedView } from "../utils/diagramFile";
 import { formatShiftKey } from "../utils/shortcuts";
 import { commandShortcut } from "../utils/appMenu";
@@ -30,6 +30,14 @@ interface ViewControlsProps {
    */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** The pill and its flyout, for chrome that keeps clear of them. */
+  rootRef?: Ref<HTMLDivElement>;
+  /**
+   * Where the pill starts, in pixels from the window's left edge, when the
+   * toolbar stands in a strip on that edge (iPhone Duo) and `left-4` would sit
+   * on it. Unset everywhere else, where the pill keeps its corner.
+   */
+  pillLeft?: number;
 }
 
 /**
@@ -54,7 +62,7 @@ const pillBtn = "rounded-md p-[7px] text-chrome-300 transition-colors hover:bg-c
  * views. Click a row to glide there, "+" captures the current view instantly,
  * the hover actions recapture/rename/delete, double-click renames.
  */
-export default function ViewControls({ views, activeViewId, onSave, onLoad, onUpdate, onRename, onDelete, zoomLevel = 1, onZoomChange, onResetView, onFitToScreen, open: openProp, onOpenChange }: ViewControlsProps) {
+export default function ViewControls({ views, activeViewId, onSave, onLoad, onUpdate, onRename, onDelete, zoomLevel = 1, onZoomChange, onResetView, onFitToScreen, open: openProp, onOpenChange, rootRef, pillLeft }: ViewControlsProps) {
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
   const setOpen = (next: boolean | ((o: boolean) => boolean)) => {
@@ -106,10 +114,17 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
   };
 
   return (
-    <div className="safe-b safe-l fixed bottom-6 left-4 z-40" data-testid="view-controls">
-      {/* left-14 keeps the flyout clear of the vertical toolbar column */}
+    <div
+      ref={rootRef}
+      // Measured from the strip, so the safe-area inset is already in it
+      style={pillLeft !== undefined ? { left: pillLeft, marginLeft: 0 } : undefined}
+      className="safe-b safe-l fixed bottom-6 left-4 z-40"
+      data-testid="view-controls"
+    >
+      {/* left-14 keeps the flyout clear of the vertical toolbar column; beside a strip the pill already is */}
       {open && (
         <div
+          style={pillLeft !== undefined ? { left: 0 } : undefined}
           className="flyout-in absolute bottom-full left-14 mb-2 w-64 origin-bottom-left rounded-xl bg-chrome-900 shadow-float"
           data-testid="views-panel"
         >

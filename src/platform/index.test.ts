@@ -3,6 +3,22 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { getPlatform, resetPlatform, PlatformUnsupportedError } from "./index";
+import {
+  canMountEditor,
+  canMountEditorForms,
+  canMountHomeControls,
+  canMountHomeShelf,
+  canMountLibrary,
+  canMountSettings,
+  canMountTypes,
+  mountEditor,
+  mountEditorForms,
+  mountHomeControls,
+  mountHomeShelf,
+  mountLibrary,
+  mountSettings,
+  mountTypes,
+} from "../utils/desktop";
 
 /** The subset of the preload API these tests exercise. */
 function fakeElectronAPI() {
@@ -42,6 +58,28 @@ afterEach(() => {
 });
 
 describe("platform detection", () => {
+  it.each([false, true])("keeps native Home controls optional on the web and Electron (preload=%s)", async (preload) => {
+    if (preload) installElectronAPI(fakeElectronAPI());
+    expect(canMountHomeControls()).toBe(false);
+    const callbacks = { onCommand: vi.fn(), onPresentation: vi.fn() };
+    await expect(mountHomeControls({ enabled: [], appearance: "system" }, callbacks)).resolves.toBeNull();
+    expect(callbacks.onCommand).not.toHaveBeenCalled();
+    expect(callbacks.onPresentation).not.toHaveBeenCalled();
+  });
+
+  // The desktop and the browser draw every control in React. A native mount
+  // there is neither offered nor attempted, whatever the page passes it.
+  it.each([false, true])("offers no native presentation on the web and Electron (preload=%s)", async (preload) => {
+    if (preload) installElectronAPI(fakeElectronAPI());
+    const guards = [canMountHomeShelf, canMountEditor, canMountEditorForms, canMountLibrary, canMountTypes, canMountSettings];
+    expect(guards.map((guard) => guard())).toEqual(guards.map(() => false));
+    const mounts = [mountHomeShelf, mountEditor, mountEditorForms, mountLibrary, mountTypes, mountSettings] as unknown as ((
+      state: unknown,
+      callbacks: unknown,
+    ) => Promise<unknown>)[];
+    for (const mount of mounts) await expect(mount({}, {})).resolves.toBeNull();
+  });
+
   it("resolves the web bridge when no native bridge is present", () => {
     expect(getPlatform().name).toBe("web");
   });

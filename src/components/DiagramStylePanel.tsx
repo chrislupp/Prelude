@@ -2,6 +2,8 @@
 // Copyright 2026 Christopher Lupp
 
 import { useEffect, useState } from "react";
+import { useSettingsController, useSettingsSnapshot } from "../context/SettingsContext";
+import type { SettingsColorField } from "../application/settings";
 import { useDiagramStyle } from "../context/DiagramStyleContext";
 import { parseColorInput, toHexColor } from "../utils/color";
 import { formatKey } from "../utils/shortcuts";
@@ -189,34 +191,35 @@ function templateCardClasses(selected: boolean): string {
 }
 
 export default function DiagramStylePanel() {
-  const {
-    styleInput,
-    resolved,
-    boundary,
-    templates,
-    baseTemplateId,
-    isCustom,
-    applyTemplate,
-    updateStyle,
-    updateBoundary,
-    saveAsTemplate,
-    deleteTemplate,
-    resetToBase,
-  } = useDiagramStyle();
-
-  const [saving, setSaving] = useState(false);
-  const [saveName, setSaveName] = useState("");
-  /** Which row's picker is open, by id — never the row's value. */
-  const [pickingId, setPickingId] = useState<string | null>(null);
-
+  const styleSource = useDiagramStyle(); // D3 render inputs only
+  const controller = useSettingsController();
+  const snapshot = useSettingsSnapshot();
+  const { active: { style: styleInput, boundary }, templates } = styleSource.getCurrent();
+  const { basePresetId: baseTemplateId, custom: isCustom, colors, numbers, fontFamily, presets } = snapshot.style;
+  const draft = snapshot.presetDraft;
+  const picking = snapshot.modal?.kind === "color" ? snapshot.modal : null;
+  const saving = draft !== null;
+  const saveName = draft?.name ?? "";
   const trimmedName = saveName.trim();
-  const isDuplicateName = templates.some((t) => t.name.toLowerCase() === trimmedName.toLowerCase());
-
-  const handleSave = async () => {
-    if (!trimmedName || isDuplicateName) return;
-    await saveAsTemplate(trimmedName);
-    setSaving(false);
-    setSaveName("");
+  const isDuplicateName = draft?.validation === "duplicate";
+  const busy = snapshot.operation !== null;
+  const presetCommand = (kind: "save-preset" | "cancel-preset") => {
+    const current = controller.getSnapshot().modal;
+    if (current?.kind === "preset" && current.id === draft?.id) return controller.dispatch({ kind, draftId: current.id, revision: current.revision });
+  };
+  const setSaving = (open: boolean) => { if (open) void controller.dispatch({ kind: "begin-preset" }); else void presetCommand("cancel-preset"); };
+  const setSaveName = (name: string) => {
+    const current = controller.getSnapshot().modal;
+    if (current?.kind === "preset" && current.id === draft?.id) void controller.dispatch({ kind: "set-preset-name", draftId: current.id, revision: current.revision, name });
+  };
+  const handleSave = () => presetCommand("save-preset");
+  const applyTemplate = (presetId: string) => { void controller.dispatch({ kind: "apply-preset", presetId }); };
+  const deleteTemplate = (presetId: string) => { void controller.dispatch({ kind: "delete-preset", presetId }); };
+  const resetToBase = () => { void controller.dispatch({ kind: "reset-style" }); };
+  const setColor = (field: SettingsColorField, value: string) => { void controller.dispatch({ kind: "set-color", field, value }); };
+  const colorCommand = (kind: "commit-color" | "cancel-color") => {
+    const current = controller.getSnapshot().modal;
+    if (current?.kind === "color" && current.id === picking?.id) void controller.dispatch({ kind, draftId: current.id, revision: current.revision });
   };
 
   // Rebuilt every render off the live style, so a row — and the picker reading
@@ -225,38 +228,36 @@ export default function DiagramStylePanel() {
   const elementRows: ColorRowSpec[] = ELEMENT_TYPES.map(({ key, label }) => ({
     id: key,
     label,
-    value: resolved.elements[key].strokeColor,
-    onChange: (c) => updateStyle({ elements: { [key]: { strokeColor: c } } }),
+    value: colors[key],
+    onChange: (c) => setColor(key, c),
   }));
 
   const markRows: ColorRowSpec[] = [
     {
       id: "boundary",
       label: "Container boundary",
-      value: boundary.groupStroke,
-      onChange: (c) => updateBoundary({ groupStroke: c }),
+      value: colors.boundary,
+      onChange: (c) => setColor("boundary", c),
     },
     {
       id: "connection",
       label: "Connection line",
-      value: resolved.connection.lineColor,
-      onChange: (c) => updateStyle({ connection: { lineColor: c } }),
+      value: colors.connection,
+      onChange: (c) => setColor("connection", c),
     },
     {
       id: "coupling",
       label: "Coupling point",
-      value: resolved.couplingPoint.stroke,
-      onChange: (c) => updateStyle({ couplingPoint: { stroke: c } }),
+      value: colors.coupling,
+      onChange: (c) => setColor("coupling", c),
     },
     {
       id: "process",
       label: "Process line",
-      value: resolved.process.lineColor,
-      onChange: (c) => updateStyle({ process: { lineColor: c } }),
+      value: colors.process,
+      onChange: (c) => setColor("process", c),
     },
   ];
-
-  const picking = [...elementRows, ...markRows].find((r) => r.id === pickingId) ?? null;
 
   const renderRows = (rows: ColorRowSpec[]) =>
     rows.map((row) => (
@@ -265,7 +266,7 @@ export default function DiagramStylePanel() {
         label={row.label}
         value={row.value}
         onChange={row.onChange}
-        onPick={() => setPickingId(row.id)}
+        onPick={() => { void controller.dispatch({ kind: "begin-color", field: row.id as SettingsColorField }); }}
         testId={`style-color-${row.id}`}
       />
     ));
@@ -274,10 +275,20 @@ export default function DiagramStylePanel() {
     <div className="flex flex-col gap-12">
       {picking && (
         <ColorPickerModal
+          key={picking.id}
           label={picking.label}
-          value={picking.value}
-          onChange={picking.onChange}
-          onClose={() => setPickingId(null)}
+          value={picking.current}
+          session={picking}
+          onColorChange={(color) => {
+            const current = controller.getSnapshot().modal;
+            if (current?.kind === "color" && current.id === picking?.id) void controller.dispatch({ kind: "preview-color", draftId: current.id, revision: current.revision, color });
+          }}
+          onChange={(value) => {
+            const current = controller.getSnapshot().modal;
+            if (current?.kind === "color" && current.id === picking?.id) void controller.dispatch({ kind: "preview-color", draftId: current.id, revision: current.revision, color: { space: "hex", value } });
+          }}
+          onCancel={() => colorCommand("cancel-color")}
+          onClose={() => colorCommand("commit-color")}
         />
       )}
       {/* The preview leads and then stays: every control below it changes what
@@ -302,10 +313,13 @@ export default function DiagramStylePanel() {
         />
       </div>
 
+      {(draft?.error || snapshot.error) && <p role="alert" className={`text-xs text-error-400 ${MEASURE}`}>{(draft?.error ?? snapshot.error)?.message}</p>}
       <section className={MEASURE}>
         <SectionLabel>Style</SectionLabel>
+        {snapshot.style.presetsLoading && <p role="status" className="mb-3 text-xs text-chrome-400">Loading saved styles…</p>}
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {templates.map((template) => {
+          {presets.map((template) => {
+            const renderInput = templates.find((t) => t.id === template.id)!;
             const selected = template.id === baseTemplateId;
             return (
               <div key={template.id} className="relative">
@@ -317,8 +331,8 @@ export default function DiagramStylePanel() {
                   className={templateCardClasses(selected)}
                 >
                   <StylePreview
-                    style={template.style}
-                    boundary={template.boundary}
+                    style={renderInput.style}
+                    boundary={renderInput.boundary}
                     className="aspect-video w-full rounded-md border border-chrome-800"
                   />
                   <span className="flex min-w-0 items-center gap-2 px-0.5 pb-0.5">
@@ -338,6 +352,7 @@ export default function DiagramStylePanel() {
                   // action here that cannot be undone by clicking another card.
                   <button
                     onClick={() => deleteTemplate(template.id)}
+                    disabled={busy || snapshot.style.presetsLoading}
                     data-testid={`style-template-${template.id}-delete-btn`}
                     aria-label={`Delete ${template.name}`}
                     title={`Delete ${template.name}`}
@@ -351,6 +366,7 @@ export default function DiagramStylePanel() {
           })}
         </div>
 
+        {draft?.validation === "too-long" && <p role="alert" className="mt-3 text-xs text-error-400">Use a template name of at most 120 characters.</p>}
         <div className="mt-5 flex items-center gap-2">
           {saving ? (
             <>
@@ -376,7 +392,7 @@ export default function DiagramStylePanel() {
               />
               <button
                 onClick={handleSave}
-                disabled={!trimmedName || isDuplicateName}
+                disabled={busy || !trimmedName || draft?.validation !== null}
                 title={
                   isDuplicateName
                     ? "A template with this name already exists"
@@ -399,6 +415,7 @@ export default function DiagramStylePanel() {
             <>
               <button
                 onClick={() => setSaving(true)}
+                disabled={busy || snapshot.style.presetsLoading}
                 title="Save the current style as a new template"
                 data-testid="style-template-save-btn"
                 className="rounded-md bg-chrome-800 px-3 py-1.5 text-xs text-chrome-200 hover:bg-chrome-700 hover:text-chrome-100"
@@ -442,50 +459,50 @@ export default function DiagramStylePanel() {
                 contradiction the layout has to resolve on its own. */}
             <NumberField
               label="Minimum width"
-              value={resolved.dimensions.minWidth}
-              onChange={(n) => updateStyle({ dimensions: { minWidth: n } })}
+              value={numbers.minWidth}
+              onChange={(value) => { void controller.dispatch({ kind: "set-number", field: "minWidth", value }); }}
               min={20}
-              max={resolved.dimensions.maxWidth}
+              max={numbers.maxWidth}
               step={5}
               testId="style-min-width"
             />
             <NumberField
               label="Maximum width"
-              value={resolved.dimensions.maxWidth}
-              onChange={(n) => updateStyle({ dimensions: { maxWidth: n } })}
-              min={resolved.dimensions.minWidth}
+              value={numbers.maxWidth}
+              onChange={(value) => { void controller.dispatch({ kind: "set-number", field: "maxWidth", value }); }}
+              min={numbers.minWidth}
               max={600}
               step={5}
               testId="style-max-width"
             />
             <NumberField
               label="Horizontal padding"
-              value={resolved.dimensions.paddingHorizontal}
-              onChange={(n) => updateStyle({ dimensions: { paddingHorizontal: n } })}
+              value={numbers.paddingHorizontal}
+              onChange={(value) => { void controller.dispatch({ kind: "set-number", field: "paddingHorizontal", value }); }}
               min={0}
               max={60}
               testId="style-padding-horizontal"
             />
             <NumberField
               label="Vertical padding"
-              value={resolved.dimensions.paddingVertical}
-              onChange={(n) => updateStyle({ dimensions: { paddingVertical: n } })}
+              value={numbers.paddingVertical}
+              onChange={(value) => { void controller.dispatch({ kind: "set-number", field: "paddingVertical", value }); }}
               min={0}
               max={80}
               testId="style-padding-vertical"
             />
             <NumberField
               label="Corner radius"
-              value={resolved.dimensions.cornerRadius}
-              onChange={(n) => updateStyle({ dimensions: { cornerRadius: n } })}
+              value={numbers.cornerRadius}
+              onChange={(value) => { void controller.dispatch({ kind: "set-number", field: "cornerRadius", value }); }}
               min={0}
               max={40}
               testId="style-corner-radius"
             />
             <NumberField
               label="Stroke width"
-              value={resolved.dimensions.strokeWidth}
-              onChange={(n) => updateStyle({ dimensions: { strokeWidth: n } })}
+              value={numbers.strokeWidth}
+              onChange={(value) => { void controller.dispatch({ kind: "set-number", field: "strokeWidth", value }); }}
               min={0.5}
               max={8}
               step={0.5}
@@ -505,16 +522,16 @@ export default function DiagramStylePanel() {
             <div className="flex flex-col gap-3">
               <NumberField
                 label="Connection width"
-                value={resolved.connection.lineWidth}
-                onChange={(n) => updateStyle({ connection: { lineWidth: n } })}
+                value={numbers.connectionWidth}
+                onChange={(value) => { void controller.dispatch({ kind: "set-number", field: "connectionWidth", value }); }}
                 min={1}
                 max={30}
                 testId="style-connection-width"
               />
               <NumberField
                 label="Point radius"
-                value={resolved.couplingPoint.radius}
-                onChange={(n) => updateStyle({ couplingPoint: { radius: n } })}
+                value={numbers.pointRadius}
+                onChange={(value) => { void controller.dispatch({ kind: "set-number", field: "pointRadius", value }); }}
                 min={2}
                 max={20}
                 step={0.5}
@@ -522,8 +539,8 @@ export default function DiagramStylePanel() {
               />
               <NumberField
                 label="Process width"
-                value={resolved.process.lineWidth}
-                onChange={(n) => updateStyle({ process: { lineWidth: n } })}
+                value={numbers.processWidth}
+                onChange={(value) => { void controller.dispatch({ kind: "set-number", field: "processWidth", value }); }}
                 min={0.5}
                 max={10}
                 step={0.5}
@@ -531,8 +548,8 @@ export default function DiagramStylePanel() {
               />
               <NumberField
                 label="Arrowhead size"
-                value={resolved.process.arrowScale}
-                onChange={(n) => updateStyle({ process: { arrowScale: n } })}
+                value={numbers.arrowScale}
+                onChange={(value) => { void controller.dispatch({ kind: "set-number", field: "arrowScale", value }); }}
                 min={0}
                 max={1}
                 step={0.1}
@@ -548,16 +565,16 @@ export default function DiagramStylePanel() {
                 <span className="text-xs text-chrome-300">Font family</span>
                 <input
                   type="text"
-                  value={resolved.text.fontFamily}
-                  onChange={(e) => updateStyle({ text: { fontFamily: e.target.value } })}
+                  value={fontFamily}
+                  onChange={(e) => { void controller.dispatch({ kind: "set-font-family", value: e.target.value }); }}
                   data-testid="style-font-family"
                   className="w-28 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-xs text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
                 />
               </label>
               <NumberField
                 label="Font size"
-                value={resolved.text.fontSize}
-                onChange={(n) => updateStyle({ text: { fontSize: n } })}
+                value={numbers.fontSize}
+                onChange={(value) => { void controller.dispatch({ kind: "set-number", field: "fontSize", value }); }}
                 min={6}
                 max={36}
                 testId="style-font-size"

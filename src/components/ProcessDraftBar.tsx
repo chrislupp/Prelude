@@ -5,6 +5,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { formatActionShortcut, formatKey } from "../utils/shortcuts";
 import { useHardwareKeyboard } from "../hooks/useInputKind";
 import ActionBar from "./ActionBar";
+import StripActionBar from "./StripActionBar";
+import type { BarLanes } from "../hooks/useClearance";
 
 export interface DraftStep {
   id: string;
@@ -18,6 +20,14 @@ interface ProcessDraftBarProps {
   onRemoveStep: (index: number) => void;
   onCommit: () => void;
   onCancel: () => void;
+  /**
+   * Set only while the toolbar stands in a strip along one edge (iPhone Duo):
+   * where the bar may go beside it. Without it the bar is placed as everywhere
+   * else, centered and clear of the view pill.
+   */
+  lanes?: BarLanes;
+  /** Holds every action while the editor cannot take one, as during a save. */
+  disabled?: boolean;
 }
 
 /**
@@ -27,7 +37,7 @@ interface ProcessDraftBarProps {
  * The step list scrolls to its newest step, and whatever has scrolled off the
  * left fades out instead of being cut through mid-word.
  */
-export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveStep, onCommit, onCancel }: ProcessDraftBarProps) {
+export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveStep, onCommit, onCancel, lanes, disabled = false }: ProcessDraftBarProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const [clipped, setClipped] = useState(false);
   // A keycap is printed once a hardware keyboard has been used; see SelectionBar.
@@ -41,8 +51,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
   }, [steps.length]);
 
   if (steps.length === 0) return null;
-  return (
-    <ActionBar testId="process-draft-bar">
+  const actions = (
       <>
           <div
             ref={listRef}
@@ -56,6 +65,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
               <span key={`${step.id}-${i}`} className="flex shrink-0 items-center gap-1.5">
                 {i > 0 && <span className="text-accent-400">→</span>}
                 <button
+                  disabled={disabled}
                   onClick={() => onRemoveStep(i)}
                   title={`Remove this step (${formatKey("Backspace")} or ${formatActionShortcut("z")} removes the last)`}
                   className="group flex items-center gap-1 rounded-md bg-chrome-800 px-2 py-1 text-sm text-chrome-200 hover:bg-error-500/15 hover:text-error-300"
@@ -70,6 +80,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
           <label className="flex shrink-0 items-center gap-1.5 text-xs text-chrome-300">
             <input
               type="checkbox"
+              disabled={disabled}
               checked={arrow}
               onChange={(e) => onArrowChange(e.target.checked)}
               className="rounded accent-accent-solid"
@@ -79,7 +90,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
           </label>
           <button
             onClick={onCommit}
-            disabled={steps.length < 2}
+            disabled={disabled || steps.length < 2}
             title={steps.length < 2 ? "Add at least two steps first" : `Add this process to the diagram (${formatKey("enter")})`}
             className="shrink-0 rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-40"
             data-testid="draft-commit-btn"
@@ -87,6 +98,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
             Add process{keys ? ` ${formatKey("Enter")}` : ""}
           </button>
           <button
+            disabled={disabled}
             onClick={onCancel}
             title={`Discard this process (${formatKey("escape")})`}
             className="shrink-0 rounded-md px-2 py-1.5 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
@@ -95,6 +107,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
             Cancel
           </button>
       </>
-    </ActionBar>
   );
+  if (lanes) return <StripActionBar testId="process-draft-bar" lanes={lanes}>{actions}</StripActionBar>;
+  return <ActionBar testId="process-draft-bar">{actions}</ActionBar>;
 }

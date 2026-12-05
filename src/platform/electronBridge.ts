@@ -93,5 +93,6 @@ export function createElectronBridge(api: ElectronAPI): PlatformBridge {
     onAppMenuCommand: () => () => {},
 
     selectionFeedback: () => {},
+    onVerticalBar: () => () => {},
   };
 }

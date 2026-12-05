@@ -94,7 +94,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
       data-testid="save-group-backdrop"
     >
       <div
-        className="w-96 rounded-xl bg-chrome-900 p-6 shadow-float"
+        className="modal-fit w-96 rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="mb-1 title-display text-lg text-chrome-100">Save Group</h2>

@@ -303,6 +303,28 @@ validation/conversion, layout, SVG rendering, and export helpers.
   `Main.storyboard`. Native subclasses must be named there; editing the
   storyboard alone compiles and ships but never runs.
 
+### iPhone and iPhone Duo
+
+- Phone-idiom devices (iPhone and iPhone Duo) use a native presentation layer:
+  UIKit screens under `ios/App/App/Native*` (and `PreludeHomeControlsPlugin`),
+  reached through typed transports in `src/platform/prelude*.ts`, acting on
+  shared controllers in `src/application/*`. iPad, the desktop, and the web use
+  the React presentation. `docs/plans/native-ui-completion.md` describes the
+  layer.
+- The decision is made in one place, `ios/App/App/PreludePresentationGate.swift`:
+  every presentation plugin's `activate` asks it first and rejects as
+  `UNAVAILABLE` off the phone idiom. The transports read that as "no native
+  presentation", and a page hides its own controls only once a native surface
+  has acknowledged that it is showing. Never check the device in a component.
+  The menu bar, files, cloud, app icon, bars, and theme plugins are not
+  presentation and stay available on every device.
+- `DESIGN.md`'s material rules describe the desktop and iPad. The phone follows
+  Apple's "Designing for iPhone Duo" guidance instead: content edge to edge,
+  system-style controls in the Duo's side strip.
+- A change to a shared controller in `src/application/` must keep both
+  presentations working: run the React page's tests and the transport's, and
+  the Swift tests in the `HomeControlsTests` scheme when a wire shape changes.
+
 ### Website
 
 - `website/` is a Docusaurus site: a hand-written landing page at `/` and the

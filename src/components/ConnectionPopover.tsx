@@ -2,32 +2,25 @@
 // Copyright 2026 Christopher Lupp
 
 import { useState, useEffect, useRef, useLayoutEffect } from "react";
-import type { N2Element } from "mdo-n2";
+import type { ConnectionDraftController, ConnectionDraftCommand, ConnectionSide as Side } from "../application/connectionDraft";
+import { DRIVER_PORT } from "../application/connectionDraft";
+import { useDraftSnapshot } from "../context/EditorDraftContext";
+import { useNativeEditorForm } from "../hooks/useNativeEditorForms";
 import { isDriverLike } from "../utils/elementTree";
 import { formatKey } from "../utils/shortcuts";
+import { placeInView } from "../utils/uncovered";
 
 export { isDriverLike };
-
-export interface PairConnection {
-  outputName: string;
-  inputName: string;
-}
-
-/**
- * Row key for the driver's side of the patch bay, which is one port rather than
- * a variable list. The NUL puts it beyond the reach of any variable name, and
- * stays written as an escape: a raw one would make this file binary to git.
- */
-const DRIVER_PORT = "\u0000driver";
+export type { PairConnection } from "../application/connectionDraft";
 
 interface ConnectionPopoverProps {
-  open: boolean;
+  /**
+   * The connection draft this popover presents. The same controller drives
+   * the native patch bay on a phone, so both wire through one authority; while
+   * the native one is showing, this renders nothing.
+   */
+  controller: ConnectionDraftController;
   onClose: () => void;
-  source: N2Element | null;
-  target: N2Element | null;
-  connections: PairConnection[];
-  onAdd: (outputName: string, inputName: string) => void;
-  onRemove: (outputName: string, inputName: string) => void;
   anchorX: number;
   anchorY: number;
   /**
@@ -45,8 +38,6 @@ export type PopoverPlacement = "below-right" | "above-right" | "below-left";
 /** Gap between the anchor and the popover's nearest corner. */
 const PLACEMENT_OFFSET = 12;
 
-type Side = "out" | "in";
-
 interface PortGeom {
   x: number;
   y: number;
@@ -62,39 +53,36 @@ interface PortGeom {
  * with, so its column collapses to a single port and only the other element's
  * candidates are listed. One click on a candidate couples it by name.
  */
-export default function ConnectionPopover({ open, onClose, source, target, connections, onAdd, onRemove, anchorX, anchorY, placement = "below-right" }: ConnectionPopoverProps) {
+export default function ConnectionPopover({ controller, onClose, anchorX, anchorY, placement = "below-right" }: ConnectionPopoverProps) {
+  const state = useDraftSnapshot(controller);
+  const nativeActive = useNativeEditorForm("connection", state, onClose);
+  const { open, source, target, connections, selected, driverSide } = state;
+  const send = (command: ConnectionDraftCommand) => controller.dispatch(controller.intent(command));
+  const close = () => { send({ kind: "cancel" }); onClose(); };
+  const onRemove = (outputName: string, inputName: string) => send({ kind: "removePair", outputName, inputName });
   const popoverRef = useRef<HTMLDivElement>(null);
   const bayRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLElement>());
   const [pos, setPos] = useState({ x: anchorX, y: anchorY });
-  const [selected, setSelected] = useState<{ side: Side; name: string } | null>(null);
   const [ports, setPorts] = useState<Record<string, PortGeom>>({});
-
-  // Reset per editing session — keyed on ids, not object identity, because
-  // every wiring commit clones the diagram and re-creates the elements
-  useEffect(() => {
-    if (!open) return;
-    setSelected(null);
-  }, [open, source?.id, target?.id]);
 
   // Keep the popover inside the viewport
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open || nativeActive) return;
     const el = popoverRef.current;
     if (!el) {
       setPos({ x: anchorX, y: anchorY });
       return;
     }
-    const margin = 8;
     const rect = el.getBoundingClientRect();
     const preferredX =
       placement === "below-left" ? anchorX - rect.width - PLACEMENT_OFFSET : placement === "above-right" ? anchorX + PLACEMENT_OFFSET : anchorX;
     const preferredY =
       placement === "above-right" ? anchorY - rect.height - PLACEMENT_OFFSET : placement === "below-left" ? anchorY + PLACEMENT_OFFSET : anchorY;
-    const x = Math.min(preferredX, window.innerWidth - rect.width - margin);
-    const y = Math.min(preferredY, window.innerHeight - rect.height - margin);
-    setPos({ x: Math.max(margin, x), y: Math.max(margin, y) });
-  }, [open, anchorX, anchorY, placement, connections.length]);
+    // Held 8px inside the window, and clear of the toolbar's strip where it
+    // stands in one along an edge (iPhone Duo)
+    setPos(placeInView(preferredX, preferredY, rect.width, rect.height));
+  }, [open, nativeActive, anchorX, anchorY, placement, connections.length]);
 
   // Wires attach to the row ports, so their endpoints come from the DOM.
   // Runs every render; the equality guard keeps it from looping.
@@ -123,38 +111,27 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
 
   // Close on outside click
   useEffect(() => {
-    if (!open) return;
+    if (!open || nativeActive) return;
     const handleClick = (e: PointerEvent) => {
       const target = e.target as Node;
       // Ignore clicks on nodes React already unmounted — they'd misreport as
       // "outside" the popover
       if (!target.isConnected) return;
       if (popoverRef.current && !popoverRef.current.contains(target)) {
-        onClose();
+        close();
       }
     };
     document.addEventListener("pointerdown", handleClick);
     return () => document.removeEventListener("pointerdown", handleClick);
-  }, [open, onClose]);
+  }, [open, nativeActive, onClose, controller]);
 
-  if (!open || !source || !target) return null;
+  if (nativeActive || !open || !source || !target) return null;
 
-  // Which column, if either, belongs to a driver. Two of them have nothing to
-  // couple by name, and the matrix opens no cell for that pair, so it simply
-  // falls through to pair mode.
-  const driverSide: Side | null =
-    isDriverLike(source) === isDriverLike(target) ? null : isDriverLike(source) ? "out" : "in";
-
-  // Wired legacy names may not exist on the element's lists — union them in
-  // so every connection has visible endpoints.
-  const outputs = driverSide === "out" ? [] : [...new Set([...source.outputs, ...connections.map((c) => c.outputName)])];
-  const inputs = driverSide === "in" ? [] : [...new Set([...target.inputs, ...connections.map((c) => c.inputName)])];
-
-  // Those unioned-in names are the ones the element doesn't declare. They are
-  // marked, so whoever came here from the Problems panel sees what it meant.
-  const undeclaredOut = outputs.filter((n) => !source.outputs.includes(n));
-  const undeclaredIn = inputs.filter((n) => !target.inputs.includes(n));
-  const isUndeclared = (side: Side, name: string) => (side === "out" ? undeclaredOut : undeclaredIn).includes(name);
+  const outputs = state.outputs.map(p => p.name);
+  const inputs = state.inputs.map(p => p.name);
+  const undeclaredOut = state.outputs.filter(p => p.undeclared).map(p => p.name);
+  const undeclaredIn = state.inputs.filter(p => p.undeclared).map(p => p.name);
+  const isUndeclared = (side: Side, name: string) => (side === "out" ? state.outputs : state.inputs).some(p => p.name === name && p.undeclared);
   const undeclaredNote = [
     undeclaredOut.length > 0 &&
       `${undeclaredOut.join(", ")} ${undeclaredOut.length === 1 ? "isn't declared as an output" : "aren't declared as outputs"} of ${source.name}`,
@@ -162,13 +139,8 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
       `${undeclaredIn.join(", ")} ${undeclaredIn.length === 1 ? "isn't declared as an input" : "aren't declared as inputs"} of ${target.name}`,
   ].filter(Boolean);
 
-  const isWired = (out: string, inp: string) => connections.some((c) => c.outputName === out && c.inputName === inp);
-  // In driver mode the element side is whichever column the driver isn't, and
-  // this same expression already reads that side's name off the connection.
-  const wireCount = (side: Side, name: string) =>
-    name === DRIVER_PORT
-      ? connections.length
-      : connections.filter((c) => (side === "out" ? c.outputName === name : c.inputName === name)).length;
+  const wireCount = (side: Side, name: string) => name === DRIVER_PORT ? connections.length :
+    (side === "out" ? state.outputs : state.inputs).find(p => p.name === name)?.wireCount ?? 0;
 
   // What clicking a variable will do. An undeclared one says so instead,
   // since that is what the Problems panel sent you here to see.
@@ -181,40 +153,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
     return side === "out" ? `Wire ${name} to an input of ${target.name}` : `Wire an output of ${source.name} to ${name}`;
   };
 
-  // One click couples the variable to the driver by name. An existing coupling
-  // is removed with the names it was stored under, so a legacy mismatched pair
-  // still clears instead of leaving a stale wire behind.
-  const handleDriverVarClick = (name: string) => {
-    const wired = connections.filter((c) => (driverSide === "out" ? c.inputName : c.outputName) === name);
-    if (wired.length > 0) {
-      for (const c of wired) onRemove(c.outputName, c.inputName);
-      return;
-    }
-    onAdd(name, name);
-  };
-
-  const handleRowClick = (side: Side, name: string) => {
-    if (driverSide) {
-      handleDriverVarClick(name);
-      return;
-    }
-    if (!selected) {
-      setSelected({ side, name });
-      return;
-    }
-    if (selected.side === side) {
-      // Same column: move (or clear) the armed row
-      setSelected(selected.name === name ? null : { side, name });
-      return;
-    }
-    const out = side === "out" ? name : selected.name;
-    const inp = side === "in" ? name : selected.name;
-    if (isWired(out, inp)) {
-      onRemove(out, inp);
-    } else {
-      onAdd(out, inp);
-    }
-  };
+  const handleRowClick = (side: Side, name: string) => send({ kind: "selectPort", side, name });
 
   const rowClass = (side: Side, name: string) => {
     const armed = selected?.side === side && selected.name === name;
@@ -275,12 +214,12 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
   return (
     <div
       ref={popoverRef}
-      className="fixed z-50 w-[26rem] rounded-xl bg-chrome-900 p-3 shadow-float"
+      className="fixed z-50 w-[26rem] max-w-[calc(100vw-var(--strip-left,0px)-var(--strip-right,0px)-1rem)] rounded-xl bg-chrome-900 p-3 shadow-float"
       style={{ left: pos.x, top: pos.y }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
-          if (selected) setSelected(null);
-          else onClose();
+          const result = send({ kind: "escape" });
+          if (!result.state.open) onClose();
         }
       }}
       data-testid="connection-popover"
@@ -292,7 +231,7 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
           {target.name}
         </p>
         <button
-          onClick={onClose}
+          onClick={close}
           aria-label="Close"
           title={`Close the connection editor (${formatKey("escape")})`}
           className="rounded p-0.5 text-chrome-400 hover:bg-chrome-800 hover:text-chrome-200"
@@ -381,6 +320,13 @@ export default function ConnectionPopover({ open, onClose, source, target, conne
         </svg>
       </div>
 
+      {/* Only once the diagram has changed under an open editor: the draft
+          no longer speaks for it, and says so instead of wiring into it. */}
+      {state.fieldErrors.document && (
+        <p role="alert" className="mt-2 text-[11px] text-error-400" data-testid="connection-stale">
+          {state.fieldErrors.document}
+        </p>
+      )}
       {undeclaredNote.length > 0 && (
         <p className="mt-2 text-[11px] text-error-400" data-testid="undeclared-note">
           {undeclaredNote.join("; ")}. Click its wire to remove it, or add it on the element.

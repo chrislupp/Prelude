@@ -1,0 +1,20 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "mona sans",
+        "createdAt": "2026-12-04T23:19:39.749Z",
+        "reason": "DESIGN.md names Mona Sans Variable as the system's one family (Ink & Paper, chosen 2026-12-03); not a default pick"
+      },
+      {
+        "rule": "overused-font",
+        "value": "geist mono",
+        "createdAt": "2026-12-04T23:19:39.769Z",
+        "reason": "DESIGN.md reserves Geist Mono Variable for code and data values (The Code Is Mono Rule)"
+      }
+    ]
+  }
+}

@@ -2,10 +2,14 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ProcessModal from "./ProcessModal";
-import { N2Element } from "mdo-n2";
+import { N2Data, N2Element } from "mdo-n2";
+
+import { createProcessDraft } from "../application/processDraft";
+interface ProcessValues { index: number; steps: string[]; arrow: boolean }
+import { renderDraft } from "./editorDraftTestHarness";
 
 const noop = () => {};
 
@@ -19,7 +23,7 @@ const propulsion = makeElement("Propulsion", "propulsion");
 
 const elements = [aero, structures, propulsion];
 
-function renderModal(props: Partial<React.ComponentProps<typeof ProcessModal>> = {}) {
+function renderModal(props: Partial<{ open: boolean; onClose: () => void; onUpdate: (index: number, steps: string[], arrow?: boolean) => void; onDelete: (index: number) => void; initialValues: ProcessValues; elements: N2Element[] }> = {}) {
   const defaultProps = {
     open: true,
     onClose: noop,
@@ -29,7 +33,17 @@ function renderModal(props: Partial<React.ComponentProps<typeof ProcessModal>> =
     elements,
     ...props,
   };
-  return render(<ProcessModal {...defaultProps} />);
+  const model = new N2Data(); model.disciplines = defaultProps.elements;
+  const initial = defaultProps.initialValues;
+  model.processes = Array.from({ length: initial.index + 1 }, () => ({ steps: [...initial.steps], arrow: initial.arrow }));
+  return renderDraft(model, deps => {
+    const controller = createProcessDraft({ ...deps,
+      updateProcess: (index, steps, arrow) => { deps.updateProcess(index, steps, arrow); defaultProps.onUpdate(index, steps, arrow); },
+      removeProcess: index => { deps.removeProcess(index); defaultProps.onDelete(index); },
+    });
+    if (defaultProps.open) controller.begin({ document: { documentId: deps.getDocumentState()!.documentId, revision: deps.getDocumentState()!.revision }, index: initial.index });
+    return <ProcessModal controller={controller} onClose={defaultProps.onClose} />;
+  });
 }
 
 describe("ProcessModal", () => {
@@ -148,7 +162,7 @@ describe("ProcessModal and containers", () => {
     const a = makeElement("Aero", "aero2");
     const s = makeElement("Struct", "struct2");
     group.children.push(a, s);
-    return [aero, group, a, s];
+    return [aero, group];
   }
 
   it("never offers a group or partition as a step", () => {

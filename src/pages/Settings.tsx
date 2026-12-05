@@ -2,16 +2,23 @@
 // Copyright 2026 Christopher Lupp
 
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
 import type { ReactElement } from "react";
+import type { SettingsSection as ServiceSection } from "../application/settings";
 import AppearancePanel from "../components/AppearancePanel";
 import CloudPanel from "../components/CloudPanel";
 import DiagramStylePanel from "../components/DiagramStylePanel";
 import UpdatesPanel from "../components/UpdatesPanel";
-import { cloudProviders, unconfiguredCloudProviders } from "../utils/desktop";
+import { SettingsProviderFallback, useSettingsController, useSettingsSnapshot } from "../context/SettingsContext";
+import { useNativeSettingsActive } from "../hooks/useNativeSettings";
+import { canAutoUpdate, cloudProviders, unconfiguredCloudProviders } from "../utils/desktop";
 import { formatKey } from "../utils/shortcuts";
 
-type SettingsSection = "appearance" | "diagram-style" | "cloud" | "updates";
+/**
+ * The settings service knows the three sections a native Settings screen also
+ * presents. Cloud is this page's own: only the React presentation has it, so
+ * it is kept here rather than in a snapshot the native screen validates.
+ */
+type SettingsSection = ServiceSection | "cloud";
 
 /**
  * Appearance leads because it is the coarser choice and the one that moves
@@ -37,11 +44,6 @@ const PANELS: Record<SettingsSection, ReactElement> = {
   updates: <UpdatesPanel />,
 };
 
-/** Where the settings page was opened from, carried on the navigation itself. */
-interface SettingsLocationState {
-  from?: string;
-}
-
 /**
  * Settings as a screen rather than a dialog. Every panel here is something you
  * come to look at — a theme, a diagram style and the drawing it produces — and
@@ -63,16 +65,39 @@ interface SettingsLocationState {
  * make a look at the color controls cost an unsaved diagram.
  */
 export default function Settings() {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [section, setSection] = useState<SettingsSection>("appearance");
+  return (
+    <SettingsProviderFallback>
+      <SettingsContent />
+    </SettingsProviderFallback>
+  );
+}
 
-  const cameFromDiagram = (location.state as SettingsLocationState | null)?.from === "/diagram";
+function SettingsContent() {
+  // Section, origin, and the way out belong to the shared settings service, so
+  // a native Settings screen and this page act on the same state.
+  const nativeActive = useNativeSettingsActive();
+  const controller = useSettingsController();
+  const snapshot = useSettingsSnapshot();
+  // Sections the service does not hold for this host stay the page's own:
+  // Cloud everywhere, and Updates where the app does not update itself. The
+  // service refuses that one there, but this page lists it all the same, and
+  // its panel says why nothing can be done.
+  const [localSection, setLocalSection] = useState<SettingsSection | null>(null);
+  const section: SettingsSection = localSection ?? snapshot.section;
+  const setSection = (next: SettingsSection) => {
+    const local = next === "cloud" || (next === "updates" && !canAutoUpdate());
+    setLocalSection(local ? next : null);
+    if (!local) void controller.dispatch({ kind: "select-section", section: next });
+  };
+
+  const cameFromDiagram = snapshot.navigation.origin === "/diagram";
   const back = cameFromDiagram
     ? { path: "/diagram", label: "Back to Diagram" }
     : { path: "/", label: "Back to Home" };
 
-  const leave = () => navigate(back.path);
+  const leave = () => {
+    void controller.dispatch({ kind: "back" });
+  };
   const leaveRef = useRef(leave);
   leaveRef.current = leave;
 
@@ -88,6 +113,10 @@ export default function Settings() {
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, []);
+
+  // A native Settings screen has acknowledged that it is showing; until then,
+  // and wherever there is none, this page is the presentation.
+  if (nativeActive) return null;
 
   return (
     <div className="flex h-full w-full bg-chrome-950">

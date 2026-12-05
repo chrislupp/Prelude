@@ -91,6 +91,31 @@ export function relativeLuminance({ l, c, h }: Oklch): number {
   return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
 }
 
+/**
+ * The `#rrggbb` a color is drawn as on an sRGB screen, clamped into the gamut.
+ * The native shell takes its theme colors in this form: UIKit has no OKLCH.
+ */
+export function toHex({ l, c, h }: Oklch): string {
+  const rad = (h * Math.PI) / 180;
+  const a = c * Math.cos(rad);
+  const b = c * Math.sin(rad);
+  const lCube = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const mCube = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const sCube = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const linear = [
+    4.0767416621 * lCube - 3.3077115913 * mCube + 0.2309699292 * sCube,
+    -1.2684380046 * lCube + 2.6097574011 * mCube - 0.3413193965 * sCube,
+    -0.0041960863 * lCube - 0.7034186147 * mCube + 1.707614701 * sCube,
+  ];
+  return `#${linear
+    .map((channel) => {
+      const x = clamp(channel, 0, 1);
+      const encoded = x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055;
+      return Math.round(clamp(encoded, 0, 1) * 255).toString(16).padStart(2, "0");
+    })
+    .join("")}`;
+}
+
 /** WCAG contrast ratio, 1 (identical) to 21 (black on white). */
 export function contrastRatio(a: Oklch, b: Oklch): number {
   const [brighter, darker] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
