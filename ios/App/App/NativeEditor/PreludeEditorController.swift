@@ -571,11 +571,13 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         return UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { _ in
             UIColor.label.setStroke(); UIColor.label.setFill()
             let path = UIBezierPath(); path.lineWidth = 1.8; path.lineJoinStyle = .round; path.lineCapStyle = .round
-            // The desktop's two houses: a roof over a door to leave the diagram,
-            // a whole house to return the camera to it.
+            // Two houses: Home, which leaves the diagram, is the one every app draws, its door the
+            // notation's coupling ring; the plain house with a door returns the camera to its start.
             if title == "Home" {
-                path.move(to: CGPoint(x: 3, y: 12)); path.addLine(to: CGPoint(x: 12, y: 3)); path.addLine(to: CGPoint(x: 21, y: 12))
-                path.move(to: CGPoint(x: 9, y: 21)); path.addLine(to: CGPoint(x: 9, y: 12)); path.addLine(to: CGPoint(x: 15, y: 12)); path.addLine(to: CGPoint(x: 15, y: 21))
+                path.move(to: CGPoint(x: 3.5, y: 11)); path.addLine(to: CGPoint(x: 12, y: 3.5)); path.addLine(to: CGPoint(x: 20.5, y: 11))
+                path.move(to: CGPoint(x: 5.5, y: 9.3)); path.addLine(to: CGPoint(x: 5.5, y: 19)); path.addQuadCurve(to: CGPoint(x: 7, y: 20.5), controlPoint: CGPoint(x: 5.5, y: 20.5))
+                path.addLine(to: CGPoint(x: 17, y: 20.5)); path.addQuadCurve(to: CGPoint(x: 18.5, y: 19), controlPoint: CGPoint(x: 18.5, y: 20.5)); path.addLine(to: CGPoint(x: 18.5, y: 9.3))
+                path.append(UIBezierPath(ovalIn: CGRect(x: 9.4, y: 11.8, width: 5.2, height: 5.2)))
             }
             else if title == "Home view" {
                 path.move(to: CGPoint(x: 4, y: 11)); path.addLine(to: CGPoint(x: 12, y: 4)); path.addLine(to: CGPoint(x: 20, y: 11))

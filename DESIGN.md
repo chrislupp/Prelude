@@ -365,7 +365,7 @@ Corners are tight and come in two sizes that say what a thing is: a control is 6
 
 Borders are single 1px hairlines in `chrome-700`; a field's is the stronger `chrome-500`. An empty shelf is outlined with a dashed hairline. Nothing is outlined on one side only as decoration; a rule appears where one region ends and another begins.
 
-Icons are drawn inline as 24-unit outlines in the current text color with round caps and joins: 1.75 stroke at 20px on the toolbar, 1.5 at 18px on the view pill, 2 at 16px and smaller. Where a tool edits a part of the notation, its icon is drawn from that part: Connections is a data band turning down through a coupling ring, Processes a stepped process line ending in an arrow.
+Icons are drawn inline as 24-unit outlines in the current text color with round caps and joins: 1.75 stroke at 20px on the toolbar, 1.5 at 18px on the view pill, 2 at 16px and smaller. Where a tool edits a part of the notation, its icon is drawn from that part: Connections is a data band turning down through a coupling ring, Processes a stepped process line ending in an arrow. Home is a closed house whose door is that same coupling ring, the open head the mark has; it is the one Home glyph on every device.
 
 Inside the diagram, shape belongs to the notation: drivers and solvers are pills, other elements take the diagram style's corner radius, group boundaries are dashed.
 

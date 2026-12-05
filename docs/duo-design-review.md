@@ -96,7 +96,7 @@ rules, which do not apply to it.
 | N2 | P1 | Fit shows the whole model at about 43%, with 5–6 pt labels. Fit is a true fit; a readable overview (stepping along the diagonal, or the spy glyph as a navigator) is undecided. |
 | N6 | P1 | Undo and Redo are two taps away, in More. Kept: the owner chose Home, Save, More. |
 | N7, N8 | P2 | Export is a mode that lives only in More, among unrelated rows. |
-| N10 | P2 | Two house glyphs (leave; reset the camera), and one grid glyph for both Library and Element Types. |
+| N10 | P2 | Two house glyphs (leave; reset the camera), and one grid glyph for both Library and Element Types. Partly: Home is now a house with the coupling ring for a door, on every device, so the two houses differ; the camera's is still a house. The desktop's "1:1" does not fit there: the phone's home camera can be 70%. |
 | N11 | P1 | The editor does not name the open document. |
 | N12 | P2 | The zoom percentage is behind the Views button. |
 | N14 | P2 | A saved view's Update, Rename, and Delete are three small touching buttons; Delete is one tap. |
