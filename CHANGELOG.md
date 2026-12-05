@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- On an iPhone, selecting an element the selection bar comes up over no longer leaves the diagram slightly zoomed out. The bar says how much it covers a moment after it appears, often once the camera has started gliding the element clear, and a glide briefly pulls back as it pans; the second move started from that pulled-back zoom and kept it. It now starts from where the first glide was going.
+
 ### Documentation & Infrastructure
 
 - The release workflow merges `main` back into `develop` after a release again. GitHub skips a job when any job upstream of it was skipped, unless the job says otherwise, and the rebuild of an existing tag is skipped on every merged release PR, so the merge-back never ran: after 0.8.0, `develop` still listed that release's changes under Unreleased until it was merged by hand.
