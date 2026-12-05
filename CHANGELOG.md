@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-05
+
 ### Features
 
 - On iPhone and iPhone Duo, Prelude's screens use native iOS controls in place of the web interface's, following Apple's guidance for the Duo: the content runs edge to edge and the controls stand where the system puts its own. Home's New, Open, Library, and Settings sit in the system's bars, above recent diagrams and unsaved changes shown as tiles with previews. The diagram editor keeps the canvas full size under floating glass controls — the toolbar and modes, the Views and Problems panels, the selection bar — where a tap's selection is edited, grouped, or deleted, as on the iPad — and the process bar, the export settings, and the buttons on elements and connections — and edits elements, connections, and processes in native forms. Settings and the Library are native screens too: appearance, theme, and diagram style with its previews, color and preset sheets, and the Library's lists of types and groups with their forms. The native screens take their colors from the chosen theme, in light and dark. On the unfolded iPhone Duo the editor's toolbar stands in the strip the system keeps along the trailing edge, beneath its status items, with what does not fit in a More menu; on the folded display in landscape it keeps clear of the camera and status items at the strip's foot. The diagram itself is drawn as everywhere else, and the iPhone shows no Updates section, since the App Store updates the app. iPad, the desktop, and the web keep the interface they have.
@@ -372,5 +374,7 @@ change before the first stable major release.
 
 [0.6.0]: https://github.com/chrislupp/Prelude/releases/tag/0.6.0
 
-[Unreleased]: https://github.com/chrislupp/Prelude/compare/0.7.0...HEAD
 [0.7.0]: https://github.com/chrislupp/Prelude/releases/tag/0.7.0
+
+[Unreleased]: https://github.com/chrislupp/Prelude/compare/0.8.0...HEAD
+[0.8.0]: https://github.com/chrislupp/Prelude/releases/tag/0.8.0
