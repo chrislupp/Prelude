@@ -123,8 +123,10 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       className: btn,
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-          <path d="M3 12L12 3l9 9" />
-          <path d="M9 21V12h6v9" />
+          {/* A house whose door is the notation's coupling ring, the open head the mark has */}
+          <path d="M3.5 11L12 3.5l8.5 7.5" />
+          <path d="M5.5 9.3V19a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5V9.3" />
+          <circle cx="12" cy="14.4" r="2.6" />
         </svg>
       ),
     },

@@ -71,7 +71,7 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = EditorAppearance.page; list.backgroundColor = .clear
         heading.text = "Library"; heading.font = .preferredFont(forTextStyle: .largeTitle).bold(); heading.adjustsFontForContentSizeCategory = true
         heading.accessibilityTraits = .header
         readOnlyNote.numberOfLines = 0; readOnlyNote.font = .preferredFont(forTextStyle: .subheadline); readOnlyNote.textColor = .secondaryLabel; readOnlyNote.adjustsFontForContentSizeCategory = true
@@ -117,7 +117,10 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
         // Column geometry outranks text compression so long guidance wraps.
         // Disable the ratio when a single pane owns the compact layout.
         listWidth = listPane.widthAnchor.constraint(equalTo: panes.widthAnchor, multiplier: 0.38)
-        name.borderStyle = .roundedRect; name.font = .preferredFont(forTextStyle: .body); name.clearButtonMode = .whileEditing
+        // Filled as the port boxes below are: the system's rounded border draws an opaque black box in the dark theme
+        name.borderStyle = .none; name.layer.cornerRadius = 8; name.layer.cornerCurve = .continuous; name.leftViewMode = .always
+        name.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        name.font = .preferredFont(forTextStyle: .body); name.clearButtonMode = .whileEditing
         name.accessibilityIdentifier = "prelude.library.name"; name.addTarget(self, action: #selector(fieldsChanged), for: .editingChanged)
         for text in [inputs, outputs, descriptionField] {
             text.delegate = self; text.font = .preferredFont(forTextStyle: .body); text.isScrollEnabled = false
@@ -243,7 +246,8 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
         let editable = state.section == "types" ? type?.editable ?? false : group?.editable ?? false
         name.isEnabled = editable; kind.isEnabled = editable; inputs.isEditable = editable; outputs.isEditable = editable; descriptionField.isEditable = editable
         // Read-only values are shown as text, not as fields that look editable
-        name.borderStyle = editable ? .roundedRect : .none; name.textColor = .label
+        name.backgroundColor = editable ? .secondarySystemBackground : .clear; name.textColor = .label
+        name.leftView = editable ? UIView(frame: CGRect(x: 0, y: 0, width: 9, height: 1)) : nil
         for text in [inputs, outputs, descriptionField] { text.backgroundColor = editable ? .secondarySystemBackground : .clear; text.textContainerInset = editable ? UIEdgeInsets(top: 8, left: 4, bottom: 8, right: 4) : .zero; text.textContainer.lineFragmentPadding = editable ? 5 : 0 }
         kind.configuration?.contentInsets = editable ? NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12) : .zero
         kind.contentHorizontalAlignment = .leading; kind.setTitleColor(.label, for: .disabled)
@@ -265,7 +269,9 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
         newTypeItem.isEnabled = enabled && state.section == "types" && state.writable; filterItem.isEnabled = enabled
         let errors = state.section == "types" ? type?.errors ?? [] : group?.errors ?? []
         let dirty = state.section == "types" ? type?.dirty ?? false : group?.dirty ?? false
-        formStatus.text = ([editError ?? ""] + errors + [dirty ? "Unsaved changes" : ""]).filter { !$0.isEmpty }.joined(separator: "\n")
+        // What is wrong with a draft is said once it has been edited: a new type opens empty,
+        // and "Name is required" before a letter is typed is a reproach, not help
+        formStatus.text = ([editError ?? ""] + (dirty ? errors : []) + [dirty ? "Unsaved changes" : ""]).filter { !$0.isEmpty }.joined(separator: "\n")
         formStatus.isHidden = formStatus.text?.isEmpty ?? true
         retryEdit.isHidden = editError == nil; discardEdit.isHidden = editError == nil
         retryEdit.isEnabled = editRequest == nil && editable
@@ -410,6 +416,7 @@ final class PreludeLibraryController: UIViewController, UITableViewDataSource, U
     }
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+        cell.backgroundColor = EditorAppearance.surface
         var content = cell.defaultContentConfiguration(); content.textProperties.numberOfLines = 2; content.secondaryTextProperties.numberOfLines = 3
         var selected = false
         if state.section == "types" {

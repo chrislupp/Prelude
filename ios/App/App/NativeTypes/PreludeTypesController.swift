@@ -28,11 +28,14 @@ final class PreludeTypesController: UIViewController, UITableViewDataSource, UIT
     private var rowTypeIds: [Int: String] = [:]
     private var recoverable: (id: String?, values: TypesValues)?
     private var submitted: (id: String?, values: TypesValues)?
+    /// A form says what is wrong with it only once it has been edited: a new type opens
+    /// empty, and "Name is required" before a letter is typed is a reproach, not help.
+    private var formEdited = false
     var acceptsCommand: Bool { valid && pending == nil }
     init(state: TypesState) { self.state = state; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func viewDidLoad() {
-        super.viewDidLoad(); view.backgroundColor = .systemGroupedBackground
+        super.viewDidLoad(); view.backgroundColor = EditorAppearance.page; table.backgroundColor = .clear
         for child in [heading, table] as [UIView] { child.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(child) }
         heading.font = UIFont.preferredFont(forTextStyle: .largeTitle).withTraits(.traitBold); heading.adjustsFontForContentSizeCategory = true; heading.accessibilityTraits = .header; heading.numberOfLines = 0
         let safe = view.safeAreaLayoutGuide
@@ -49,7 +52,7 @@ final class PreludeTypesController: UIViewController, UITableViewDataSource, UIT
     }
     func apply(_ next: TypesState) {
         guard valid, next.sameSession(state), next.revision >= state.revision else { return }
-        if next.form == nil || next.form?.id != state.form?.id { recoverable = nil; submitted = nil; presentedViewController?.dismiss(animated: false) }
+        if next.form == nil || next.form?.id != state.form?.id { recoverable = nil; submitted = nil; formEdited = false; presentedViewController?.dismiss(animated: false) }
         if let added = next.templates.first(where: { item in !state.templates.contains(where: { $0.id == item.id }) }) { newTypeId = added.id; query = ""; search.text = ""; filter = "all" }
         state = next; if isViewLoaded { rebuild() }
         if next.form == nil, next.detailId == nil, let id = newTypeId, let row = rowTypeIds.first(where: { $0.value == id })?.key {
@@ -76,7 +79,7 @@ final class PreludeTypesController: UIViewController, UITableViewDataSource, UIT
     func perform(_ action: [String: Any], captured: [String: Any]? = nil) {
         guard ready, let command = captured ?? envelope(action) else { return }
         message = nil
-        if action["kind"] as? String == "setValues", let raw = action["values"], let values = try? EditorFormsWire.decode(TypesValues.self, raw) { submitted = (state.form?.id, values) }
+        if action["kind"] as? String == "setValues", let raw = action["values"], let values = try? EditorFormsWire.decode(TypesValues.self, raw) { submitted = (state.form?.id, values); formEdited = true }
         pending = send?(command)
         if pending == nil { recoverable = submitted; submitted = nil; message = "The action could not be sent. Please try again." }
         rebuild()
@@ -128,7 +131,7 @@ final class PreludeTypesController: UIViewController, UITableViewDataSource, UIT
             add("Retry Field Changes") { [weak self] in self?.perform(["kind": "setValues", "values": recovery.values.wire]) }
             add("Discard Field Changes") { [weak self] in self?.recoverable = nil; self?.message = nil; self?.rebuild() }
         }
-        for error in form.errors { add(error, enabled: false) }
+        if formEdited || form.id != nil { for error in form.errors { add(error, enabled: false) } }
         let editing = ready && recoverable == nil
         add("Name", form.values.name, enabled: editing) { [weak self] in self?.textPrompt("Name", text: form.values.name, values: form.values) { values, text in values.name = text } }
         add("Kind", form.values.type.capitalized, enabled: editing) { [weak self] in self?.chooseKind(form) }
@@ -212,6 +215,7 @@ final class PreludeTypesController: UIViewController, UITableViewDataSource, UIT
     }
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let row = rows[indexPath.row], cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+        cell.backgroundColor = EditorAppearance.surface
         if typeRows.contains(indexPath.row) {
             var line = UIListContentConfiguration.valueCell(); line.text = row.0; line.secondaryText = row.1
             line.textProperties.numberOfLines = 1; line.secondaryTextProperties.numberOfLines = 1; line.prefersSideBySideTextAndSecondaryText = true

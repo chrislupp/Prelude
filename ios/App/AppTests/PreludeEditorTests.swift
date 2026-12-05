@@ -521,6 +521,40 @@ import WebKit
         XCTAssertLessThanOrEqual(notice.frame.maxY, panel.frame.minY - 8 + 0.5)
         XCTAssertEqual(controller.insets["bottom"]!, Double(controller.view.bounds.height - panel.frame.minY + 8), accuracy: 0.5)
     }
+    func testSelectionBarStandsAtTheFootOnAPhoneWithoutAStrip() throws {
+        var raw = try raw(), editor = raw["editor"] as! [String: Any]
+        editor["mode"] = "select"; editor["selection"] = [["id": "a", "name": "Optimizer"]]; raw["editor"] = editor
+        // Upright: the zoom bar fills the foot line, so the bar stands on it, never across the top
+        let upright = PreludeEditorController(state: try EditorFormsWire.decode(EditorState.self, raw))
+        upright.loadViewIfNeeded(); defer { upright.invalidate() }
+        upright.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844); upright.view.setNeedsLayout(); upright.view.layoutIfNeeded()
+        var bar = try XCTUnwrap(find(upright.view, "native-editor-context")), zoom = try XCTUnwrap(find(upright.view, "native-editor-zoom"))
+        XCTAssertFalse(bar.isHidden); XCTAssertFalse(zoom.isHidden)
+        XCTAssertEqual(bar.frame.maxY, zoom.frame.minY - 8, accuracy: 0.5)
+        XCTAssertEqual(upright.insets["bottom"]!, Double(upright.view.bounds.height - bar.frame.minY + 8), accuracy: 0.5)
+        XCTAssertEqual(upright.insets["top"]!, Double(upright.view.safeAreaInsets.top))
+        // On its side: one foot line, the bar beside the zoom bar, what does not fit in its menu
+        let sideways = PreludeEditorController(state: try EditorFormsWire.decode(EditorState.self, raw))
+        sideways.loadViewIfNeeded(); defer { sideways.invalidate() }
+        sideways.view.frame = CGRect(x: 0, y: 0, width: 844, height: 390); sideways.view.setNeedsLayout(); sideways.view.layoutIfNeeded()
+        bar = try XCTUnwrap(find(sideways.view, "native-editor-context")); zoom = try XCTUnwrap(find(sideways.view, "native-editor-zoom"))
+        XCTAssertFalse(bar.isHidden)
+        XCTAssertEqual(bar.frame.minY, zoom.frame.minY, accuracy: 0.5)
+        XCTAssertGreaterThanOrEqual(bar.frame.minX, zoom.frame.maxX + 8 - 0.5)
+        XCTAssertLessThanOrEqual(bar.frame.maxX, sideways.view.bounds.maxX - 10 + 0.5)
+        XCTAssertNotNil(find(bar, "native-editor-action-Edit"))
+    }
+    func testExportPanelCountsAgainstItsSideOnAPhoneTurnedSideways() throws {
+        var raw = try raw(), editor = raw["editor"] as! [String: Any]; editor["mode"] = "export"; raw["editor"] = editor
+        let controller = PreludeEditorController(state: try EditorFormsWire.decode(EditorState.self, raw))
+        controller.loadViewIfNeeded(); defer { controller.invalidate() }
+        controller.view.frame = CGRect(x: 0, y: 0, width: 844, height: 390); controller.view.setNeedsLayout(); controller.view.layoutIfNeeded()
+        let panel = try XCTUnwrap(find(controller.view, "native-editor-export"))
+        XCTAssertFalse(panel.isHidden)
+        // The page is framed beside the panel, with the canvas's whole height, not in the sliver above it
+        XCTAssertEqual(controller.insets["right"]!, Double(controller.view.bounds.width - panel.frame.minX + 8), accuracy: 0.5)
+        XCTAssertEqual(controller.insets["bottom"]!, Double(controller.view.safeAreaInsets.bottom))
+    }
     func testProductionEditorViewsExportGeometryAndFallback() async throws {
         let content = PreludeViewController(), container = PreludeNavigationController()
         container.setViewControllers([content], animated: false)
