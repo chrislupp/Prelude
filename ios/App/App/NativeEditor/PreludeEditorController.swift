@@ -345,8 +345,16 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         let available = usesSystemStrip ? bounds : CGRect(x: rightPalette ? bounds.minX : palette.frame.maxX + 10, y: bounds.minY, width: max(0, bounds.width - 64), height: bounds.height)
         let cw = min(context.width + 20, available.width), ch: CGFloat = 54
         let cx = max(available.minX, available.midX - cw / 2)
-        let atBottom = !CGRect(x: cx, y: foot - ch, width: cw, height: ch).intersects(zoomBar.isHidden ? .null : zoomBar.frame.insetBy(dx: -8, dy: 0))
-        contextBar.frame = CGRect(x: cx, y: atBottom ? foot - ch : bounds.minY, width: cw, height: ch)
+        // On the foot line: centered where that clears the zoom bar, otherwise beside the zoom
+        // bar, otherwise standing on it. Never across the top, where a phone opens a diagram
+        // on its first element and the bar would cover what was just selected.
+        var contextFrame = CGRect(x: cx, y: foot - ch, width: cw, height: ch)
+        if !zoomBar.isHidden && contextFrame.intersects(zoomBar.frame.insetBy(dx: -8, dy: 0)) {
+            if zoomBar.frame.maxX + 8 + cw <= available.maxX { contextFrame.origin.x = max(cx, zoomBar.frame.maxX + 8) }
+            else if available.minX + cw <= zoomBar.frame.minX - 8 { contextFrame.origin.x = min(cx, zoomBar.frame.minX - 8 - cw) }
+            else { contextFrame.origin.y = zoomBar.frame.minY - 8 - ch }
+        }
+        contextBar.frame = contextFrame
         contextStack.frame = CGRect(x: 10, y: 4, width: max(0, cw - 20), height: 46)
         exportPanel.isHidden = state.editor.mode != "export"
         if !exportPanel.isHidden {
@@ -406,6 +414,9 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
             viewsDivider.frame = CGRect(x: box.minX, y: viewsAdd.frame.minY - 5, width: box.width, height: 1 / max(1, view.traitCollection.displayScale))
             viewsScroll.frame = CGRect(x: box.minX, y: viewsHeader.frame.maxY, width: box.width, height: max(0, viewsDivider.frame.minY - 4 - viewsHeader.frame.maxY))
             viewsList.frame = CGRect(x: 0, y: 0, width: box.width, height: list); viewsScroll.contentSize = viewsList.bounds.size
+            // The flyout grows out of the zoom bar over a context bar standing on it; one sheet of
+            // glass over another reads as neither, so the bar waits until the flyout closes
+            if viewsPanel.frame.intersects(contextBar.frame) { contextBar.isHidden = true }
         }
         // These are camera avoidance margins, not a request to shrink the canvas.
         var next = ["top": 0.0, "right": rightPalette ? Double(view.bounds.width - palette.frame.minX + 8) : 0, "bottom": 0.0, "left": rightPalette ? 0 : Double(palette.frame.maxX + 8)]
@@ -413,11 +424,18 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         // The bars across the top and foot: fit, reveal and the export frame
         // keep clear of them as they do of the palette.
         let height = view.bounds.height
-        if !contextBar.isHidden {
-            if contextBar.frame.midY < view.bounds.midY { next["top"] = Double(contextBar.frame.maxY + 8) }
-            else { next["bottom"] = Double(height - contextBar.frame.minY + 8) }
+        if !contextBar.isHidden { next["bottom"] = Double(height - contextBar.frame.minY + 8) }
+        if !zoomBar.isHidden { next["bottom"] = max(next["bottom"]!, Double(height - zoomBar.frame.minY + 8)) }
+        // The export panel stands in the foot's trailing corner. On a narrow screen it spans the
+        // foot and the page is framed above it; on a wide one (a phone on its side) far more room
+        // is left beside it, so there it counts against the side it stands on instead.
+        if !exportPanel.isHidden {
+            let top = max(next["top"]!, Double(view.safeAreaInsets.top)), foot = max(next["bottom"]!, Double(view.safeAreaInsets.bottom))
+            let above = (Double(view.bounds.width) - next["left"]! - next["right"]!) * (Double(exportPanel.frame.minY) - 8 - top)
+            let beside = (Double(exportPanel.frame.minX) - 8 - next["left"]!) * (Double(height) - top - foot)
+            if beside > above { next["right"] = max(next["right"]!, Double(view.bounds.width - exportPanel.frame.minX + 8)) }
+            else { next["bottom"] = max(next["bottom"]!, Double(height - exportPanel.frame.minY + 8)) }
         }
-        for bar in [zoomBar, exportPanel] where !bar.isHidden { next["bottom"] = max(next["bottom"]!, Double(height - bar.frame.minY + 8)) }
         // Docked at the foot beside the strip, Problems keeps revealed findings above it; the
         // Views panel, at the foot wherever it opens, likewise keeps a fit above it
         if !problemsPanel.isHidden && usesSystemStrip { next["bottom"] = max(next["bottom"]!, Double(height - problemsPanel.frame.minY + 8)) }
@@ -428,7 +446,8 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         if !saveNotice.isHidden {
             let width = min(280, available.width)
             let height = saveNoticeLabel.sizeThatFits(CGSize(width: max(1, width - 24), height: 1000)).height + 20
-            let bottom = !exportPanel.isHidden ? exportPanel.frame.minY - 8 : zoomBar.isHidden ? foot : zoomBar.frame.minY - 8
+            var bottom = !exportPanel.isHidden ? exportPanel.frame.minY - 8 : zoomBar.isHidden ? foot : zoomBar.frame.minY - 8
+            if !contextBar.isHidden { bottom = min(bottom, contextBar.frame.minY - 8) }
             saveNotice.frame = CGRect(x: available.midX - width / 2, y: bottom - height, width: width, height: height)
             saveNoticeLabel.frame = saveNotice.bounds.insetBy(dx: 12, dy: 10)
         }
@@ -552,11 +571,13 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         return UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { _ in
             UIColor.label.setStroke(); UIColor.label.setFill()
             let path = UIBezierPath(); path.lineWidth = 1.8; path.lineJoinStyle = .round; path.lineCapStyle = .round
-            // The desktop's two houses: a roof over a door to leave the diagram,
-            // a whole house to return the camera to it.
+            // Two houses: Home, which leaves the diagram, is the one every app draws, its door the
+            // notation's coupling ring; the plain house with a door returns the camera to its start.
             if title == "Home" {
-                path.move(to: CGPoint(x: 3, y: 12)); path.addLine(to: CGPoint(x: 12, y: 3)); path.addLine(to: CGPoint(x: 21, y: 12))
-                path.move(to: CGPoint(x: 9, y: 21)); path.addLine(to: CGPoint(x: 9, y: 12)); path.addLine(to: CGPoint(x: 15, y: 12)); path.addLine(to: CGPoint(x: 15, y: 21))
+                path.move(to: CGPoint(x: 3.5, y: 11)); path.addLine(to: CGPoint(x: 12, y: 3.5)); path.addLine(to: CGPoint(x: 20.5, y: 11))
+                path.move(to: CGPoint(x: 5.5, y: 9.3)); path.addLine(to: CGPoint(x: 5.5, y: 19)); path.addQuadCurve(to: CGPoint(x: 7, y: 20.5), controlPoint: CGPoint(x: 5.5, y: 20.5))
+                path.addLine(to: CGPoint(x: 17, y: 20.5)); path.addQuadCurve(to: CGPoint(x: 18.5, y: 19), controlPoint: CGPoint(x: 18.5, y: 20.5)); path.addLine(to: CGPoint(x: 18.5, y: 9.3))
+                path.append(UIBezierPath(ovalIn: CGRect(x: 9.4, y: 11.8, width: 5.2, height: 5.2)))
             }
             else if title == "Home view" {
                 path.move(to: CGPoint(x: 4, y: 11)); path.addLine(to: CGPoint(x: 12, y: 4)); path.addLine(to: CGPoint(x: 20, y: 11))
@@ -782,7 +803,14 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
     }
     static let contextSpacing: CGFloat = 6
     /// The room a context bar's row has: the bar's lane less its own 10 pt inset on each side.
-    private var contextRowWidth: CGFloat { max(0, (usesSystemStrip ? safeBounds.width : safeBounds.width - 64) - 20) }
+    /// On a phone turned on its side a second row of bars would cost a third of the canvas's
+    /// height, so there the row keeps to the room beside the zoom bar, on the same foot line.
+    private var contextRowWidth: CGFloat {
+        let lane = max(0, (usesSystemStrip ? safeBounds.width : safeBounds.width - 64) - 20)
+        guard !usesSystemStrip, !rightPalette, splitPalette, safeBounds.height < 660, state.editor.mode != "export" else { return lane }
+        let beside = safeBounds.maxX - (safeBounds.minX + 62 + fit(zoomStack).width + 12 + 8) - 20
+        return beside >= 240 ? min(lane, beside) : lane
+    }
     /// One action of a context bar. `on` makes it a toggle.
     struct ContextAction { let title: String; var style: Style = .plain; var enabled = true; var on: Bool? = nil; let run: () -> Void
         enum Style { case plain, primary, destructive } }
@@ -1129,7 +1157,12 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         func row(_ views: [UIView]) { let r = UIStackView(arrangedSubviews: views); r.axis = .horizontal; r.spacing = 8; r.alignment = .center; r.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true; exportStack.addArrangedSubview(r) }
         func label(_ title: String) -> UILabel { let l = UILabel(); l.text = title; l.font = .preferredFont(forTextStyle: .caption1); l.textColor = .secondaryLabel; return l }
         func field(_ title: String, value: Double, apply: @escaping (Double) -> [String: Any]) -> UITextField {
-            let f = UITextField(); f.text = value.formatted(.number.grouping(.never).precision(.fractionLength(0...2))); f.borderStyle = .roundedRect; f.keyboardType = .decimalPad; f.font = .preferredFont(forTextStyle: .body); f.adjustsFontForContentSizeCategory = true; f.accessibilityLabel = title; f.accessibilityIdentifier = "native-export-" + title; f.isEnabled = ready
+            let f = UITextField(); f.text = value.formatted(.number.grouping(.never).precision(.fractionLength(0...2))); f.keyboardType = .decimalPad; f.font = .preferredFont(forTextStyle: .body); f.adjustsFontForContentSizeCategory = true; f.accessibilityLabel = title; f.accessibilityIdentifier = "native-export-" + title; f.isEnabled = ready
+            // The system's rounded border draws an opaque box, black on the dark glass; a fill of
+            // the panel's own material keeps the field part of it
+            f.borderStyle = .none; f.backgroundColor = .tertiarySystemFill; f.layer.cornerRadius = 10; f.layer.cornerCurve = .continuous; f.textColor = .label
+            f.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 10, height: 1)); f.leftViewMode = .always
+            f.rightView = UIView(frame: CGRect(x: 0, y: 0, width: 10, height: 1)); f.rightViewMode = .always
             f.widthAnchor.constraint(greaterThanOrEqualToConstant: 62).isActive = true; f.heightAnchor.constraint(equalToConstant: 44).isActive = true
             let accessory = UIToolbar(); accessory.sizeToFit(); accessory.items = [UIBarButtonItem(systemItem: .flexibleSpace), UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak f] _ in f?.resignFirstResponder() })]; f.inputAccessoryView = accessory
             f.addAction(UIAction { [weak self, weak f] _ in

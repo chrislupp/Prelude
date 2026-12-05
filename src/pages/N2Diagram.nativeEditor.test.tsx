@@ -33,7 +33,8 @@ vi.mock("../utils/desktop", async (importOriginal) => ({
   mountEditor: async (state: NativeEditorState, callbacks: { onCommand(command: EditorSurfaceCommand): Promise<EditorSurfaceResult> }) => {
     native.state = state; native.onCommand = callbacks.onCommand;
     const presentation = { ownerId: "owner", revision: 1, surfaceId: state.surfaceId, active: true, insets: native.insets };
-    return { presentation, update: async (next: NativeEditorState) => { native.state = next; return presentation; }, dispose: async () => {} };
+    // Each update answers with what the controls cover by then, as a bar that has come up does
+    return { presentation, update: async (next: NativeEditorState) => { native.state = next; return { ...presentation, insets: native.insets }; }, dispose: async () => {} };
   },
 }));
 
@@ -183,6 +184,60 @@ describe("a form sheet over the phone's canvas", () => {
     native.sheet = 396;
     await send({ kind: "element", id: "a", action: "edit" });
     await glide();
+    expect(svg.__zoom).toEqual(before);
+  });
+});
+
+describe("a selection bar coming up over the phone's canvas", () => {
+  afterEach(() => { native.insets = { top: 0, right: 0, bottom: 0, left: 0 }; vi.restoreAllMocks(); });
+
+  const mount = async () => {
+    // An iPhone upright: the rail's 70 on the left, the zoom bar's 106 at the foot
+    native.insets = { top: 62, right: 0, bottom: 106, left: 70 };
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(402);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(874);
+    let diagram!: ReturnType<typeof useDiagram>;
+    let editor!: ReturnType<typeof useEditor>;
+    function Capture() { diagram = useDiagram(); editor = useEditor(); return null; }
+    const tree = (page: boolean) => <MemoryRouter initialEntries={["/diagram"]}><DiagramProvider>
+      <NavigationProvider><EditorProvider><ThemeProvider><DiagramStyleProvider>
+        <Capture />{page && <N2Diagram />}
+      </DiagramStyleProvider></ThemeProvider></EditorProvider></NavigationProvider>
+    </DiagramProvider></MemoryRouter>;
+    const view = render(tree(false));
+    // A long diagonal, so some element stands low on the screen, where the bar comes up
+    const data = new N2Data();
+    data.disciplines = "abcdefghij".split("").map((id) => new N2Element(id.toUpperCase(), id, "explicit"));
+    act(() => { diagram.setN2Data(data); });
+    await act(async () => { view.rerender(tree(true)); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    await act(async () => { await editor.dispatch(editor.intent({ kind: "setMode", mode: "select" })); });
+    const svg = view.container.querySelector("svg") as SVGSVGElement & { __zoom: { k: number; x: number; y: number } };
+    const rect = (id: string) => { const r = view.container.querySelector(`rect#${id}`)!; return { y: Number(r.getAttribute("y")), height: Number(r.getAttribute("height")) }; };
+    const select = async (id: string) => {
+      await act(async () => { await editor.dispatch(editor.intent({ kind: "toggleSelection", elementId: id })); });
+      await act(async () => { await new Promise((r) => setTimeout(r, 600)); });
+    };
+    return { svg, rect, select };
+  };
+
+  it("moves the element it would cover clear of it, at the same zoom", async () => {
+    const { svg, rect, select } = await mount();
+    const before = { ...svg.__zoom };
+    const foot = (id: string) => { const r = rect(id); return before.y + (r.y + r.height) * before.k; };
+    // The bar comes up 40 into the last element, which was just tapped
+    const bottom = 874 - foot("j") + 40;
+    native.insets = { top: 62, right: 0, bottom, left: 70 };
+    await select("j");
+    expect(svg.__zoom.k).toBe(before.k);
+    expect(foot("j") + svg.__zoom.y - before.y).toBeCloseTo(874 - bottom - 16);
+  });
+
+  it("leaves the camera alone for an element the bar does not reach", async () => {
+    const { svg, select } = await mount();
+    const before = { ...svg.__zoom };
+    native.insets = { top: 62, right: 0, bottom: 168, left: 70 };
+    await select("a");
     expect(svg.__zoom).toEqual(before);
   });
 });
