@@ -16,13 +16,24 @@ const fallback: NativeHomePresentation = {
   insets: { top: 0, right: 0, bottom: 0, left: 0 },
 };
 
-/** Owns one Home visit, including an acquisition that outlives that visit. */
+/**
+ * Owns one Home visit, including an acquisition that outlives that visit.
+ *
+ * `onSettled` is called once, when the host has answered whether it presents
+ * Home itself: true once it has taken a session (which may still say it is
+ * inactive, and turn active with a later event), false where it refused or
+ * cannot, at once on a host that never does. Something Home starts by itself
+ * waits for false, so it never begins on a page the system draws.
+ */
 export function useNativeHomeControls(
   state: NativeHomeControlsState,
   onCommand: (command: HomeControlCommand) => void,
+  onSettled?: (presents: boolean) => void,
 ): NativeHomePresentation {
   const [presentation, setPresentation] = useState(fallback);
   const latest = useRef({ state, onCommand });
+  const settledRef = useRef(onSettled);
+  useLayoutEffect(() => { settledRef.current = onSettled; });
   const sync = useRef<(() => void) | null>(null);
   // Callbacks and state can change without retiring native ownership. Keep the
   // committed values available even while acquisition or an update is pending.
@@ -30,7 +41,16 @@ export function useNativeHomeControls(
   const stateKey = JSON.stringify([state.appearance, state.enabled]);
 
   useEffect(() => {
-    if (!canMountHomeControls()) return;
+    if (!canMountHomeControls()) {
+      settledRef.current?.(false);
+      return;
+    }
+    let answered = false;
+    const settle = (presents: boolean) => {
+      if (answered) return;
+      answered = true;
+      settledRef.current?.(presents);
+    };
     let live = true;
     let session: NativeHomeControlsSession | null = null;
     let acknowledged = false;
@@ -55,6 +75,7 @@ export function useNativeHomeControls(
       if (!live) return;
       live = false;
       setPresentation(fallback);
+      settle(false);
       dispose();
     };
     const update = () => {
@@ -92,6 +113,7 @@ export function useNativeHomeControls(
         if (!session) { fail(); return; }
         acknowledged = true;
         publish(eventVersion ? current : session.presentation);
+        settle(true);
         update();
       } catch { fail(); }
     })();

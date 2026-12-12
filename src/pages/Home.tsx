@@ -33,6 +33,8 @@ import CloudShelf from "../components/CloudShelf";
 import { decodeCloudPath, documentIdentity, isCloudPath } from "../utils/cloudDocuments";
 import { connectedCloudProviders } from "../utils/cloudAccounts";
 import { useCloudAccounts } from "../hooks/useCloudAccounts";
+import { endTour, firstRunTutorialSeen, markFirstRunTutorialSeen, requestTour } from "../utils/tour";
+import { TUTORIALS, type Tutorial } from "../tutorials";
 
 const HOME_COMMANDS: HomeControlCommand[] = ["new", "open", "library", "settings"];
 
@@ -76,6 +78,14 @@ const ICONS = {
       <rect x="14" y="14" width="7" height="7" />
     </svg>
   ),
+  tour: (
+    // A spotlight: the plate the tour draws, lit at one corner
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <rect x="7" y="7" width="5" height="5" rx="1" />
+      <path d="M12 14.5h5M7 17.5h10" />
+    </svg>
+  ),
   settings: (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
       <circle cx="12" cy="12" r="3" />
@@ -87,8 +97,8 @@ const ICONS = {
 interface RailActionProps {
   label: string;
   hint: string;
-  /** The letter of the action chord, e.g. "n" for ⌘N. */
-  shortcutKey: string;
+  /** The letter of the action chord, e.g. "n" for ⌘N. The tour has none. */
+  shortcutKey?: string;
   /** The one action the page is really offering; every other row stays quiet. */
   primary?: boolean;
   /** Home is in the middle of something else; see `HomeOperation`. */
@@ -118,8 +128,8 @@ function RailAction({ label, hint, shortcutKey, primary, disabled, slim, onClick
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
-      title={`${label} (${formatActionShortcut(shortcutKey)})`}
-      aria-keyshortcuts={ariaKeyShortcut(shortcutKey)}
+      title={shortcutKey ? `${label} (${formatActionShortcut(shortcutKey)})` : hint}
+      aria-keyshortcuts={shortcutKey ? ariaKeyShortcut(shortcutKey) : undefined}
       className={`rise-in group flex items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors ${
         slim ? "max-md:min-w-0 max-md:flex-1 max-md:justify-center max-md:gap-2 max-md:py-2 " : ""
       }${
@@ -212,7 +222,7 @@ const discardPrompt = (entry: RecoveryEntry) => `Discard the unsaved changes to 
 
 export default function Home() {
   const navigation = useNavigation();
-  const { filePath, setN2Data, setFilePath, markUnsaved } = useDiagram();
+  const { filePath, dirty, setN2Data, setFilePath, markUnsaved } = useDiagram();
   const { appearanceMode } = useTheme();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [recentFiles, setRecentFiles] = useState<string[]>([]);
@@ -269,10 +279,11 @@ export default function Home() {
     busyRef.current = false;
     setBusy(false);
   };
-  const leave = (operation: HomeOperation, path: NavigationRoute) => {
+  const leave = (operation: HomeOperation, path: NavigationRoute, onRefused?: () => void) => {
     if (!isCurrent(operation)) return;
     operation.leaving = true;
     void navigation.request({ kind: "route", to: path }).then((result) => {
+      if (result !== "committed") onRefused?.();
       if (result !== "committed" && isCurrent(operation)) {
         operation.leaving = false;
         finish(operation);
@@ -287,6 +298,8 @@ export default function Home() {
 
   useLayoutEffect(() => {
     visitRef.current = Symbol("Home visit");
+    // A tour belongs to the editor visit it was started for.
+    endTour();
     return () => {
       visitRef.current = null;
       operationRef.current = null;
@@ -502,16 +515,53 @@ export default function Home() {
         break;
     }
   };
+
+  /**
+   * A tutorial, on its practice diagram: untitled and unchanged, so leaving
+   * it afterwards asks nothing. Not a Home command, because the phone
+   * presents its own controls and has no tutorials. Answers whether it began.
+   */
+  const startTutorial = (tutorial: Tutorial, automatic = false): boolean => {
+    const operation = begin();
+    if (!operation) return false;
+    setN2Data(tutorial.diagram());
+    setFilePath(null);
+    requestTour(tutorial.id, automatic);
+    leave(operation, "/diagram", endTour);
+    return true;
+  };
+
   const dispatchRef = useRef(dispatch);
   useLayoutEffect(() => {
     dispatchRef.current = dispatch;
   });
 
   const unavailable = busy || fileError !== null;
+  // Whether Home's page is its own to draw: null until the host has said
+  // whether it presents Home itself, then whether it declined.
+  const [homeOwnPage, setHomeOwnPage] = useState<boolean | null>(null);
   const native = useNativeHomeControls(
     { enabled: unavailable ? [] : HOME_COMMANDS, appearance: appearanceMode },
     dispatch,
+    (presents) => setHomeOwnPage(!presents),
   );
+  // The first time the app is opened, the first-run tutorial starts by itself
+  // and offers Skip. It waits until Home knows it is drawing its own page
+  // (the system has answered whether it presents Home, and there is no phone
+  // strip) and that nothing is waiting to be restored, and it never replaces
+  // a document with unsaved changes. Once started it is remembered, so a
+  // skipped tour is not offered again; the Tutorials section has it.
+  const firstRunTriedRef = useRef(false);
+  useEffect(() => {
+    if (firstRunTriedRef.current || firstRunTutorialSeen()) return;
+    if (homeOwnPage !== true || native.active || slim || strip) return;
+    if (loadingRecent || loadingRecovery || recoveries.length > 0 || dirty || unavailable) return;
+    const tutorial = TUTORIALS.find((t) => t.firstRun);
+    if (!tutorial) return;
+    firstRunTriedRef.current = true;
+    if (startTutorial(tutorial, true)) markFirstRunTutorialSeen();
+  });
+
   // While the system draws the controls, the edges it reports replace the
   // safe-area insets for this page alone: its bars are already counted in them.
   const nativeInsets = native.active
@@ -766,6 +816,31 @@ export default function Home() {
                 icon={ICONS.library}
               />
             </nav>
+
+            {/* The tutorials, under a label as a group of their own: the rows
+                above make something, these show how. Not in a phone's slim
+                row: there the editor is the system's, and a tutorial walks
+                the desktop and iPad toolbar. */}
+            {!slim && TUTORIALS.length > 0 && (
+              <div role="group" aria-labelledby="home-tutorials" className="mt-6">
+                <p id="home-tutorials" className="rise-in label-section mb-1 px-3 text-chrome-400">
+                  Tutorials
+                </p>
+                <div className="grid grid-cols-1 gap-1 sm:grid-cols-3 md:grid-cols-1">
+                  {TUTORIALS.map((tutorial) => (
+                    <RailAction
+                      key={tutorial.id}
+                      label={tutorial.name}
+                      hint={tutorial.description}
+                      disabled={unavailable}
+                      slim={slim}
+                      onClick={() => startTutorial(tutorial)}
+                      icon={ICONS.tour}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Last in the column and close to its bottom edge, with nothing
                 drawn around it. The empty rail between here and the actions is

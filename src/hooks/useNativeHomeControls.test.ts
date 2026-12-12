@@ -194,6 +194,34 @@ describe("useNativeHomeControls", () => {
     expect(result.current).toEqual(inactive);
   });
 
+  it("says once whether the host took Home, so nothing starts by itself on a page the system draws", async () => {
+    native.capable.mockReturnValue(false);
+    const without = vi.fn();
+    renderHook(() => useNativeHomeControls(initial, vi.fn(), without));
+    expect(without.mock.calls).toEqual([[false]]);
+
+    native.capable.mockReturnValue(true);
+    const refused = vi.fn();
+    native.mount.mockResolvedValue(null);
+    renderHook(() => useNativeHomeControls(initial, vi.fn(), refused));
+    await act(async () => {});
+    expect(refused.mock.calls).toEqual([[false]]);
+
+    // Taken while still saying inactive is taken: it can turn active later.
+    // A later failure falls back without answering a second time.
+    const taken = vi.fn();
+    const owned = session(inactive);
+    owned.update.mockRejectedValue(new Error("gone"));
+    native.mount.mockResolvedValue(owned);
+    const { rerender } = renderHook(({ state }) => useNativeHomeControls(state, vi.fn(), taken), { initialProps: { state: initial } });
+    expect(taken).not.toHaveBeenCalled();
+    await act(async () => {});
+    rerender({ state: { ...initial, appearance: "dark" } });
+    await act(async () => {});
+    expect(owned.dispose).toHaveBeenCalled();
+    expect(taken.mock.calls).toEqual([[true]]);
+  });
+
   it("isolates StrictMode setup/cleanup and fast route re-entry from late old sessions", async () => {
     const first = deferred<NativeHomeControlsSession | null>();
     const retired = session();

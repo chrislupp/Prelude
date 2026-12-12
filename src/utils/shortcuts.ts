@@ -45,6 +45,8 @@ const NAMED_KEYS: Record<string, [apple: string, other: string]> = {
   delete: ["⌦", "Del"],
   minus: ["−", "Minus"],
   plus: ["+", "Plus"],
+  arrowleft: ["←", "←"],
+  arrowright: ["→", "→"],
 };
 
 /**

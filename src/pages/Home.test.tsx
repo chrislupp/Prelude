@@ -85,6 +85,8 @@ vi.mock("../components/CloudShelf", () => ({
 import { CloudError } from "../utils/desktop";
 import type { NativeHomeControlsCallbacks, NativeHomeControlsSession, NativeHomePresentation } from "../utils/desktop";
 import Home from "./Home";
+import { currentTour, firstRunTutorialSeen, markFirstRunTutorialSeen, requestTour } from "../utils/tour";
+import { TUTORIALS } from "../tutorials";
 
 // Helper to capture the context value on the diagram page
 let pageDiagram: ReturnType<typeof useDiagram> | null = null;
@@ -140,6 +142,8 @@ beforeEach(() => {
   cloud.deleted = "";
   cloud.accounts = {};
   localStorage.clear();
+  // An app opened before; the first launch has tests of its own below.
+  markFirstRunTutorialSeen();
   recent.list = [];
   recovery.list = [];
   recovery.write.mockReset().mockResolvedValue(undefined);
@@ -382,6 +386,37 @@ describe("Home", () => {
     expect(screen.getByTestId("diagram-page")).toBeInTheDocument();
     expect(capturedData).not.toBeNull();
     expect(capturedData).toHaveProperty("disciplines");
+  });
+
+  it("starts a tutorial from its row, on its practice diagram, untitled and unchanged", async () => {
+    let capturedData: unknown = null;
+    renderHome((data) => { capturedData = data; });
+    expect(screen.getByRole("group", { name: "Tutorials" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Editor Tour" }));
+    expect(screen.getByTestId("diagram-page")).toBeInTheDocument();
+    expect(currentTour()).toEqual({ id: "editor", automatic: false });
+    const names = (capturedData as N2Data).disciplines.map((d) => d.name);
+    expect(names).toEqual(["Optimizer", "Multidisciplinary Analysis", "Performance"]);
+    expect(pageDiagram?.filePath).toBeNull();
+    expect(pageDiagram?.dirty).toBe(false);
+  });
+
+  it("lists a row for every tutorial", () => {
+    renderHome();
+    const group = screen.getByRole("group", { name: "Tutorials" });
+    expect(group.querySelectorAll("button")).toHaveLength(TUTORIALS.length);
+  });
+
+  it("forgets a tutorial that was never shown once Home is visited again", () => {
+    requestTour("editor");
+    renderHome();
+    expect(currentTour()).toBeNull();
+  });
+
+  it("offers no tutorials in a phone's slim row", () => {
+    bars.strip = { side: "right", systemTop: null, systemBottom: null };
+    renderHome();
+    expect(screen.queryByRole("group", { name: "Tutorials" })).toBeNull();
   });
 
   it("Cmd+, goes to the settings page", () => {
@@ -1203,5 +1238,57 @@ describe("Home operation guards", () => {
     renderHome();
     fireEvent.keyDown(document, event);
     expect(screen.getByTestId("home-root")).toBeInTheDocument();
+  });
+});
+
+describe("Home on first launch", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("starts the first-run tutorial by itself, offering Skip, and only once", async () => {
+    renderHome(() => {});
+    expect(await screen.findByTestId("diagram-page")).toBeInTheDocument();
+    expect(currentTour()).toEqual({ id: "editor", automatic: true });
+    expect(firstRunTutorialSeen()).toBe(true);
+    cleanup();
+    requestTour("editor");
+    renderHome();
+    await screen.findByTestId("recent-empty");
+    // Visiting Home again ends the request and starts nothing
+    expect(currentTour()).toBeNull();
+    expect(screen.queryByTestId("diagram-page")).toBeNull();
+  });
+
+  it("waits while unsaved changes from an earlier session are offered", async () => {
+    recovery.list = [{
+      id: "old-session",
+      version: 1,
+      savedAt: "2026-10-01T12:00:00.000Z",
+      filePath: null,
+      diagram: { disciplines: [{ id: "aero", name: "Aero", type: "explicit" as const }] },
+    }];
+    renderHome();
+    await screen.findByTestId("recovered-diagram");
+    expect(currentTour()).toBeNull();
+    expect(firstRunTutorialSeen()).toBe(false);
+  });
+
+  it("does not start in a phone's slim row", async () => {
+    bars.strip = { side: "right", systemTop: null, systemBottom: null };
+    renderHome();
+    await screen.findByTestId("recent-empty");
+    expect(currentTour()).toBeNull();
+  });
+
+  it("waits for the system to say whether it draws Home, and stays out of the way if it does", async () => {
+    native.capable = true;
+    let answer!: (session: NativeHomeControlsSession | null) => void;
+    native.mount.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    renderHome();
+    await screen.findByTestId("recent-empty");
+    expect(currentTour()).toBeNull();
+    await act(async () => answer(null));
+    // It does not: Home is the page's own, and the tour starts
+    expect(await screen.findByTestId("diagram-page")).toBeInTheDocument();
+    expect(currentTour()?.automatic).toBe(true);
   });
 });

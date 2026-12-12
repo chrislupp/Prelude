@@ -3,8 +3,9 @@
 
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { afterEach, beforeEach } from "vitest";
 import { resetInputKind } from "./utils/inputKind";
+import { endTour, markFirstRunTutorialSeen } from "./utils/tour";
 
 // jsdom doesn't implement SVGGraphicsElement.transform, which d3-interpolate's
 // parseSvg reads (`node.transform.baseVal.consolidate()`) when transitioning a
@@ -56,8 +57,16 @@ if (!("elementFromPoint" in Document.prototype)) {
   });
 }
 
+// Every test starts as an app that has been opened before: otherwise each one
+// that draws Home would be carried off into the first-run tutorial. A test of
+// first launch clears this (localStorage.clear() does) after it runs.
+beforeEach(() => {
+  markFirstRunTutorialSeen();
+});
+
 afterEach(() => {
   cleanup();
+  endTour();
   // A test that taps with a finger must not leave the next one on a touch host.
   resetInputKind();
 });

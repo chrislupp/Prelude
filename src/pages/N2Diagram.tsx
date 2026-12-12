@@ -12,7 +12,7 @@ import { useNativeEditor } from "../hooks/useNativeEditor";
 import { useNativeFormSheet } from "../hooks/useNativeEditorForms";
 import { problemText } from "../utils/diagnostics";
 import type { EditorSurfaceCommand } from "../platform/preludeEditorContract";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { EditorProvider, useEditor, useOptionalEditor, useEditorSnapshot, useEditorSceneState } from "../context/EditorContext";
 import type { EditorCommand } from "../application/editor";
 import type { EditorViewsCanvasAdapter, EditorProblemsCanvasAdapter, EditorExportCanvasAdapter } from "../application/editorCanvas";
@@ -73,6 +73,9 @@ import type { Box, CameraTransform } from "../utils/camera";
 import { createWheelNavigationClassifier, wheelZoomFactor } from "../utils/wheelNavigation";
 import { formatActionShortcut, formatKey, isActionChord } from "../utils/shortcuts";
 import { lastPointerIsTouch } from "../utils/inputKind";
+import { currentTour, endTour, onTourChange } from "../utils/tour";
+import { tutorialById } from "../tutorials";
+import TourLayer from "../components/TourLayer";
 import { CHROME_GAP, useResizeTick, type BarLanes } from "../hooks/useClearance";
 import { useBarStrip } from "../hooks/useBarStrip";
 import {
@@ -308,6 +311,11 @@ function DraftCanvas() {
 }
 
 function EditorCanvas() {
+  // A tutorial asked for on Home runs over this editor until it is ended. It
+  // holds every key and pointer meanwhile, so the editor cannot be left
+  // with one still running.
+  const tourRun = useSyncExternalStore(onTourChange, currentTour, () => null);
+  const tutorial = tourRun ? tutorialById(tourRun.id) : undefined;
   const editor = useEditor();
   const drafts = useEditorDrafts();
   const diagram = useDiagram();
@@ -3311,6 +3319,12 @@ function EditorCanvas() {
   nativeEditorActive.current = nativeEditor.active;
   nativeCameraInsets.current = nativeEditor.insets;
 
+  // A tutorial that cannot be drawn here (the system's own controls, a
+  // phone's strip, a name no tutorial has) is ended, not kept for later.
+  useEffect(() => {
+    if (tourRun && (!tutorial || nativeEditor.active || strip)) endTour();
+  }, [tourRun, tutorial, nativeEditor.active, strip]);
+
   // The diagram is drawn before the native controls say they are showing, so it
   // opens with the web page's camera. Once they do, and so long as nobody has
   // moved it, it opens again as a phone opens one, clear of what they cover.
@@ -3745,6 +3759,12 @@ function EditorCanvas() {
           onExport={exportCanvas.requestExport}
           onCancel={() => setToolMode("pan")}
         />
+      )}
+      {/* A tutorial walks the column toolbar and the view pill, so it runs
+          where those are drawn: not under native controls, not in a phone's
+          strip. */}
+      {tourRun && tutorial && !nativeEditor.active && !strip && (
+        <TourLayer key={tourRun.id} steps={tutorial.steps} automatic={tourRun.automatic} onEnd={endTour} />
       )}
     </div>
   );
