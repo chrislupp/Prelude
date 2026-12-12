@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Features
+
+- Tutorials, in a new section of Home's column. The first, the Editor Tour, starts by itself the first time Prelude is opened, with Skip Tour on every step, and can be taken again from Home at any time. It opens the quick start's aerostructural wing as a practice diagram, dims the window, and lights one control at a time — the document chip, the diagram, each tool, Undo and Redo, Save, Export, Problems, Home and Types, Settings, and the view pill — with a plate beside it saying what it is for and its shortcut. Arrows or Next and Back step through it and Escape ends it; nothing in the diagram changes while it runs. It speaks of taps to a finger and clicks to a pointer, and on a window too short for the whole toolbar it lights More for what has moved there. On the desktop and iPad; the iPhone keeps its native controls and has no tutorials.
+
 ### Bug Fixes
 
 - On an iPhone, selecting an element the selection bar comes up over no longer leaves the diagram slightly zoomed out. The bar says how much it covers a moment after it appears, often once the camera has started gliding the element clear, and a glide briefly pulls back as it pans; the second move started from that pulled-back zoom and kept it. It now starts from where the first glide was going.
