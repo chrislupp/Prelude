@@ -49,6 +49,37 @@ function renderModal(props: FixtureProps = {}) {
 }
 
 describe("AddElementModal", () => {
+  it.each(["Cancel", "Close"])("respects Enter on %s with a valid draft", async (name) => {
+    const onSubmit = vi.fn(), onClose = vi.fn();
+    renderModal({ onSubmit, onClose });
+    await userEvent.type(screen.getByLabelText("Name"), "Aero");
+    screen.getByRole("button", { name }).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("includes pending variables on Add and deduplicates trimmed names", async () => {
+    const onSubmit = vi.fn();
+    renderModal({ onSubmit });
+    await userEvent.type(screen.getByLabelText("Name"), "Aero");
+    await userEvent.type(screen.getByLabelText("Inputs"), "mass{Enter} mass ");
+    await userEvent.type(screen.getByLabelText("Outputs"), " lift ");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(onSubmit.mock.calls[0].slice(3, 5)).toEqual([["mass"], ["lift"]]);
+  });
+
+  it("tracks a pending edit and saves both fields without Return", async () => {
+    const onSubmit = vi.fn(), onDirtyChange = vi.fn();
+    renderModal({ mode: "edit", initialValues: { name: "Aero", id: "aero", type: "explicit" }, onSubmit, onDirtyChange });
+    await waitFor(() => expect(screen.getByLabelText("Name")).toHaveFocus());
+    await userEvent.type(screen.getByLabelText("Inputs"), "mass");
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    await userEvent.type(screen.getByLabelText("Outputs"), "lift");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSubmit.mock.calls[0].slice(3, 5)).toEqual([["mass"], ["lift"]]);
+  });
+
   it("renders nothing when closed", () => {
     renderModal({ open: false });
     expect(screen.queryByText("Add Element")).not.toBeInTheDocument();

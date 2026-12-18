@@ -27,8 +27,7 @@ export function editorTourSteps({ touch }: TourContext): TourStep[] {
       targets: ['[data-testid="document-chip"]'],
       title: "The open model",
       body:
-        "Its name, beside its coupling matrix drawn small: couplings that run forward above the diagonal, and feedback below it, picked out in colour. " +
-        "A dot after the name means there are changes not yet saved.",
+        "Try changes here without affecting a saved file. The small matrix beside the name highlights feedback. A dot means you have unsaved changes.",
     },
     {
       id: "diagram",

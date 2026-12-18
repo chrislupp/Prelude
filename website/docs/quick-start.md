@@ -12,15 +12,14 @@ opens with, and the smallest one that has real feedback in it.
 
 ## 1. Start a diagram
 
-Open Prelude and choose **New diagram** on the launch screen
-(<kbd>Ctrl/⌘</kbd>+<kbd>N</kbd>). You get an empty canvas — the diagonal is
-waiting for its first element.
+If the Editor Tour is open, choose **Go to Home** on the first step.
+Choose **New** on Home (<kbd>Ctrl/⌘</kbd>+<kbd>N</kbd>) for a blank canvas.
 
 ## 2. Add the disciplines
 
-Move the pointer near the diagonal. A **+** appears and snaps to the nearest
-place an element can go: before the first element, between two of them, or after
-the last. Click it.
+Choose **Add first element** to open the chooser in Edit mode.
+For each subsequent element, move the pointer near the diagonal and click
+the **+** where the new element should go.
 
 A menu opens with three sections:
 

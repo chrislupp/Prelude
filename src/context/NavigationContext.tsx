@@ -81,7 +81,7 @@ export function documentDisplayName(filePath: string | null | undefined): string
 
 /** Root document guard survives removal of diagram DOM; synchronous context metadata is authoritative. */
 export function NavigationDocumentGuard() {
-  const { getDocumentState, hasPendingDocumentSaves, saveDocument, waitForDocumentSaves } = useDiagram();
+  const { setN2Data, setFilePath, getDocumentState, hasPendingDocumentSaves, saveDocument, waitForDocumentSaves } = useDiagram();
   const navigation = useNavigation();
   /**
    * Save, then leave only once the save has landed. A save changes the
@@ -120,8 +120,12 @@ export function NavigationDocumentGuard() {
         from === "/library" && navigation.getSnapshot().libraryOrigin === "/diagram") &&
         !(to === "/diagram" || to === "/settings" || to === "/types" || to === "/library");
       if (!leaves || !getDocumentState()?.dirty) return true;
-      // The phone asks with a native alert that can save; everywhere else keeps
-      // the synchronous confirm it always had.
+      // Only discard can commit this transition. Save retries with a clean
+      // document. Cancel, a stale decision or another guard's veto does nothing.
+      decision.onCommit(() => {
+        setN2Data(null);
+        setFilePath(null);
+      });
       return canAskNativeDialog() ? ask(decision) : window.confirm(LEAVE_PROMPT);
     },
   });

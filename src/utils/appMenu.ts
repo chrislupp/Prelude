@@ -12,8 +12,7 @@
  * keys do. That replay is also what keeps the shortcut working at all: the
  * system matches a key equivalent before the web view is told about the key.
  *
- * Electron keeps its own menu (`electron/menu.ts`), which is built from roles
- * and never reaches the renderer.
+ * Electron builds its own menu and replays File commands through this same path.
  */
 
 import type { MenuPlacement, NativeMenuEntry, NativeMenuGroup } from "./desktop";

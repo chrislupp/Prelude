@@ -25,6 +25,8 @@ export interface NavigationDecision {
   readonly to: NavigationRoute;
   /** Check before any delayed side effect as well as before resolving approval. */
   readonly isCurrent: () => boolean;
+  /** Defer cleanup until every guard has approved this specific transition. */
+  readonly onCommit: (cleanup: () => void) => void;
 }
 export interface NavigationGuard {
   /** Primitive or stable identity; must change for every relevant draft/document edit. */
@@ -100,9 +102,11 @@ export function createNavigationService(
         const isCurrent = () => active === id && snapshot.key === locationKey && guards.size === entries.length &&
           entries.every(({ slot, entry, revision }) => guards.get(slot) === entry && Object.is(entry.guard.revision(), revision));
         publish({ ...snapshot, busy: true, transitionId: id });
+        const cleanups: Array<() => void> = [];
+        const onCommit = (cleanup: () => void) => { cleanups.push(cleanup); };
         for (const { entry } of entries) {
           if (!isCurrent()) { finish(id); return "stale"; }
-          const decision = entry.guard.decide?.({ intent, from, to, isCurrent }) ?? true;
+          const decision = entry.guard.decide?.({ intent, from, to, isCurrent, onCommit }) ?? true;
           // Keep purely synchronous decisions and the router commit in this event turn.
           const allowed = typeof decision === "boolean" ? decision : await decision;
           if (!isCurrent()) { finish(id); return "stale"; }
@@ -113,6 +117,7 @@ export function createNavigationService(
         // The Library reads its origin to offer "This Diagram" and the way back to it.
         commit(to, from === null ? null : to === "/settings" ? { from }
           : to === "/library" ? { from: from === "/types" ? "/diagram" : from } : null);
+        for (const cleanup of cleanups) cleanup();
         // Keep the lock until the router acknowledges, including same-tick callers.
         return "committed";
       } catch {

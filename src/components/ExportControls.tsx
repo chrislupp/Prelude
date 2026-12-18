@@ -9,6 +9,9 @@ export type ExportFormat = "svg" | "pdf";
 interface ExportControlsProps {
   /** A figure is being written: every control is held until it is done. */
   busy?: boolean;
+  savedName?: string | null;
+  onFit?: () => void;
+  panelRef?: React.Ref<HTMLDivElement>;
   /** Why the last export failed, shown under the buttons until the next one. */
   error?: string | null;
   figureWidth: number;
@@ -38,7 +41,7 @@ interface ExportControlsProps {
 const UNIT_STEPS: Record<string, number> = { in: 0.1, mm: 1, cm: 0.1 };
 
 export default function ExportControls({
-  busy = false, error = null,
+  busy = false, error = null, savedName, onFit, panelRef,
   figureWidth,
   figureHeight,
   unit,
@@ -69,6 +72,7 @@ export default function ExportControls({
     // Duo); the safe area is already inside the strip's inset. With no strip
     // this is the `right-6` the class asks for.
     <div
+      ref={panelRef}
       style={{ right: "max(1.5rem, calc(var(--strip-right, 0px) - var(--safe-right)))" }}
       className="touch-roomy safe-b safe-r absolute bottom-6 right-6 z-10 rounded-xl bg-chrome-900 p-4 shadow-float"
     >
@@ -140,7 +144,7 @@ export default function ExportControls({
         <input
           id="export-scale"
           type="range"
-          min={10}
+          min={1}
           max={200}
           value={Math.round(diagramScale * 100)}
           onChange={(e) => onScaleChange(Number(e.target.value) / 100)}
@@ -220,6 +224,15 @@ export default function ExportControls({
 
       {/* Action buttons */}
       <div className="flex justify-end gap-2">
+        {onFit && (
+          <button
+            onClick={onFit}
+            title="Center the diagram and scale it with its labels to fit the page"
+            className="mr-auto rounded-md px-1 py-1.5 text-sm text-accent-400 hover:bg-chrome-800"
+          >
+            Fit to page
+          </button>
+        )}
         <button
           onClick={onCancel}
           title={`Leave export mode (${formatKey("escape")})`}
@@ -237,6 +250,7 @@ export default function ExportControls({
         </button>
       </div>
       {busy && <p role="status" className="mt-2 text-sm text-chrome-200">Exporting…</p>}
+      {savedName && <p role="status" className="mt-2 max-w-56 break-all text-sm text-chrome-200">Saved {savedName}</p>}
       {error && <p role="alert" className="mt-2 text-sm text-error-400">{error}</p>}
       </fieldset>
     </div>

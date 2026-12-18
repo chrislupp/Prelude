@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { N2Template } from "mdo-n2";
 import AddElementMenu from "./AddElementMenu";
@@ -67,6 +67,14 @@ const rowNames = () =>
   screen.queryAllByTestId("add-from-template").map((b) => within(b).getAllByText(/.+/)[0]!.textContent);
 
 describe("AddElementMenu", () => {
+  it("keeps the first choice when the menu opens under a stationary pointer", async () => {
+    const { onSelectCustom } = renderMenu();
+    await waitFor(() => expect(screen.getByRole("textbox")).toHaveFocus());
+    fireEvent.mouseEnter(screen.getByText("SNOPT"));
+    await userEvent.keyboard("{Enter}");
+    expect(onSelectCustom).toHaveBeenCalledOnce();
+  });
+
   it("renders nothing when closed", () => {
     render(
       <AddElementMenu

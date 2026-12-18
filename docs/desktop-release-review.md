@@ -2,9 +2,25 @@
 
 18 December 2026 · `develop` at `63d9d51` · macOS on Apple silicon
 
-**Hold the external trial until the four issues below are fixed.** A tester
-should be able to trust what Cancel does, what Save keeps, and what will
-appear in a paper. The built-in example alone exposes one of these failures.
+**Follow-up on the feature branch.** All four blockers below were fixed and
+retested in the macOS Electron development app. The reproduction steps and
+original images describe the baseline. Packaged builds still need the checks
+at the end of this review.
+
+- Enter on Cancel left the model unchanged. Adding a discipline with pending
+  input and output text preserved both names in recovery and in the reopened file.
+- Home offered Save, Don’t Save and Cancel. Cancel kept editing, Save wrote
+  the model, and Don’t Save removed recovery while leaving the file untouched.
+  An unfinished element edit must be finished or cancelled before navigation.
+- The wing fit on entry at both window sizes, with the export controls clear
+  of the page at 680 × 500. The SVG measured 468 × 324 pt. The PDF used the
+  same page size and Helvetica in place of Arial. Changing the width to four
+  inches and fitting again produced a 288 pt wide SVG.
+- The tour, first insertion, File menu and offline Help now provide the routes
+  described below. Feedback instructions direct testers to their inviter.
+  The public links and repository visibility were left unchanged.
+
+![Corrected wing PDF with the full diagram, group name and dashed boundary](desktop-review/wing-pdf-fixed.png)
 
 Keep the visual system. The single filled tool, restrained panels and distinct
 type colors make the matrix easy to follow in both appearances. Recent previews
@@ -110,7 +126,7 @@ a renderer reload offered a working Restore action for committed edits.
 
 With Bun 1.3.14, 73 focused inspector and export tests passed, all 1,982 tests
 passed, and the desktop build succeeded. These are baseline results. The
-issues above remain open.
+follow-up results are recorded at the top.
 
 Before distribution, repeat the workflow on packaged macOS, Windows and Linux
 builds with native file dialogs. Check installation, quit and relaunch,

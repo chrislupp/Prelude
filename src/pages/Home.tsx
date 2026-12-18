@@ -406,7 +406,7 @@ export default function Home() {
     const operation = begin();
     if (!operation) return;
     try {
-      // The phone asks with a native alert; elsewhere, or if it cannot be shown, the confirm as before.
+      // Desktop and phone ask with a native alert; elsewhere, or if it cannot be shown, the confirm as before.
       const confirmed = canAskNativeDialog()
         ? await askNativeDialog({ kind: "discardRecovery", name: recoveryName(entry).replace(/\.json$/i, "") }).then((choice) =>
           choice === null ? window.confirm(discardPrompt(entry)) : choice === "discard")
@@ -886,7 +886,7 @@ export default function Home() {
       )}
 
       {!shelf.active && (
-        <main className="min-h-0 flex-1">
+        <div className="min-h-0 flex-1">
           {/* The shelf takes the inset of each screen edge it meets. With the
               rail beside or above it that is the top, right, and bottom; with
               the rail gone, to the system's controls or into the side strip,
@@ -950,7 +950,7 @@ export default function Home() {
               ))}
             </div>
           </div>
-        </main>
+        </div>
       )}
 
       <input

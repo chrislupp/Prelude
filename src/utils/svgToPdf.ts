@@ -29,6 +29,20 @@ export async function svgToPdfBytes(svgString: string): Promise<Uint8Array> {
 
   const { width, height } = svgSize(svg);
 
+  // jsPDF already uses points. Keep svg2pdf from converting the root's
+  // physical units a second time, and map Arial to its built-in equivalent.
+  svg.setAttribute("width", String(width));
+  svg.setAttribute("height", String(height));
+  for (const text of svg.querySelectorAll("text")) {
+    if (/^(?:["']?Arial["']?|sans-serif)(?:,|$)/i.test(text.style.fontFamily)) {
+      text.style.fontFamily = "helvetica";
+      // jsPDF has regular and bold. A CSS weight like 500 otherwise
+      // requests a nonexistent face and silently falls back to Times.
+      const weight = parseInt(text.style.fontWeight, 10);
+      if (Number.isFinite(weight)) text.style.fontWeight = weight >= 600 ? "bold" : "normal";
+    }
+  }
+
   const holder = document.createElement("div");
   holder.style.position = "fixed";
   holder.style.left = "-100000px";

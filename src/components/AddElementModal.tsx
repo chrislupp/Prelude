@@ -94,17 +94,17 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
   // element has to be named, and a keyboard or mouse wants the caret ready
   // either way.
   useEffect(() => {
-    if (open && !nativeActive && (mode !== "edit" || !lastPointerIsTouch())) requestAnimationFrame(() => nameInputRef.current?.focus());
+    if (!open || nativeActive || (mode === "edit" && lastPointerIsTouch())) return;
+    const frame = requestAnimationFrame(() => {
+      // A fast click or Tab into a different field already chose a target.
+      if (!nameInputRef.current?.closest('[role="dialog"]')?.contains(document.activeElement)) nameInputRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
     // Only a newly opened draft decides; edits to it must not move the caret
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, nativeActive, state.draftId]);
 
-  // What the fields held when this draft opened, for the dirty check. Kept per
-  // draft, so it can never capture the previous element's fields mid-switch.
-  const snapshot = JSON.stringify([name, id, type, inputs, outputs, parentId, version]);
-  const baseline = useRef<{ draftId: string; snapshot: string } | null>(null);
-  if (open && baseline.current?.draftId !== state.draftId) baseline.current = { draftId: state.draftId, snapshot };
-  const dirty = open && !nativeActive && baseline.current !== null && baseline.current.snapshot !== snapshot;
+  const dirty = !nativeActive && controller.hasChanges();
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
@@ -133,7 +133,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
       // Handled here; the document listener sees it as already handled.
       e.preventDefault();
       close();
-    } else if (e.key === "Enter" && canSubmit) {
+    } else if (e.key === "Enter" && e.target instanceof HTMLInputElement && !e.nativeEvent.isComposing && canSubmit) {
       handleSubmit();
     }
   };
@@ -146,7 +146,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
   const linkedVersions = linkedTemplate ? templateMetadata(linkedTemplate).versions : [];
 
   return (
-    <aside
+    <div
       role="dialog"
       aria-modal="false"
       aria-label={isEdit ? "Edit element" : "Add element"}
@@ -192,14 +192,14 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
         )}
 
         {/* A linked element takes its type from the type it points at. */}
-        <label className="mb-1.5 block label-section text-chrome-400">Type</label>
+        <label htmlFor="element-type-select" className="mb-1.5 block label-section text-chrome-400">Type</label>
         <SelectField
           wrapperClassName="mb-3"
           value={type}
           onChange={(e) => handleTypeChange(e.target.value)}
           disabled={isLinked}
           className={`rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 ${isLinked ? "opacity-60" : ""}`}
-          data-testid="element-type-select"
+          id="element-type-select" data-testid="element-type-select"
         >
           {ELEMENT_TYPES.filter(t => state.legalKinds.includes(t.value)).map((t) => (
             <option key={t.value} value={t.value}>
@@ -208,7 +208,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
           ))}
         </SelectField>
 
-        <label className="mb-1.5 block label-section text-chrome-400">Name</label>
+        <label htmlFor="element-name-input" className="mb-1.5 block label-section text-chrome-400">Name</label>
         <input
           ref={nameInputRef}
           type="text"
@@ -216,17 +216,17 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
           onChange={(e) => send({ kind: "setName", value: e.target.value })}
           placeholder="e.g. Aerodynamics"
           className="mb-3 w-full rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-          data-testid="element-name-input"
+          id="element-name-input" data-testid="element-name-input"
         />
 
-        <label className="mb-1.5 block label-section text-chrome-400">ID</label>
+        <label htmlFor="element-id-input" className="mb-1.5 block label-section text-chrome-400">ID</label>
         <input
           type="text"
           value={id}
           onChange={(e) => send({ kind: "setId", value: e.target.value })}
           placeholder="e.g. aero"
           className={`w-full rounded-md border bg-chrome-950 px-3 py-2 font-mono text-sm text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${isDuplicateId ? "border-error-500/70 focus:border-error-500 focus:ring-error-500" : "border-chrome-500 focus:border-accent-500 focus:ring-accent-500"} ${isDuplicateId ? "mb-1" : "mb-4"}`}
-          data-testid="element-id-input"
+          id="element-id-input" data-testid="element-id-input"
         />
         {isDuplicateId && (
           <p className="mb-3 text-xs text-error-400" data-testid="duplicate-id-error">
@@ -268,13 +268,13 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
 
         {containers.length > 0 && (
           <>
-            <label className="mb-1.5 block label-section text-chrome-400">Place inside</label>
+            <label htmlFor="element-parent-select" className="mb-1.5 block label-section text-chrome-400">Place inside</label>
             <SelectField
               wrapperClassName="mb-3"
               value={parentId}
               onChange={(e) => setParentId(e.target.value)}
               className="rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-              data-testid="element-parent-select"
+              id="element-parent-select" data-testid="element-parent-select"
             >
               <option value="">Top level</option>
               {containers.map((c) => (
@@ -322,7 +322,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
                     value={memberToAdd}
                     onChange={(e) => setMemberToAdd(e.target.value)}
                     className="rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                    data-testid="member-add-select"
+                    aria-label="Member to add" data-testid="member-add-select"
                   >
                     <option value="">Add element…</option>
                     {memberEditing.addable.map((a) => (
@@ -355,7 +355,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
 
         {supportsIO && (
           <>
-            <label className="mb-1.5 block label-section text-chrome-400">Inputs</label>
+            <label htmlFor="input-text" className="mb-1.5 block label-section text-chrome-400">Inputs</label>
             {isTemplateActive ? (
               <div className="mb-3" data-testid="inputs-section">
                 {inputs.length > 0 ? (
@@ -412,7 +412,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
                     }}
                     placeholder="Add input..."
                     className="flex-1 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                    data-testid="input-text"
+                    id="input-text" data-testid="input-text"
                   />
                   <button
                     type="button"
@@ -427,7 +427,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
               </div>
             )}
 
-            <label className="mb-1.5 block label-section text-chrome-400">Outputs</label>
+            <label htmlFor="output-text" className="mb-1.5 block label-section text-chrome-400">Outputs</label>
             {isTemplateActive ? (
               <div className="mb-4" data-testid="outputs-section">
                 {outputs.length > 0 ? (
@@ -484,7 +484,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
                     }}
                     placeholder="Add output..."
                     className="flex-1 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                    data-testid="output-text"
+                    id="output-text" data-testid="output-text"
                   />
                   <button
                     type="button"
@@ -532,6 +532,6 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
           </button>
         </div>
       </div>
-    </aside>
+    </div>
   );
 }

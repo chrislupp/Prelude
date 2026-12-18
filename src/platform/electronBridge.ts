@@ -77,6 +77,10 @@ export function createElectronBridge(api: ElectronAPI): PlatformBridge {
     openReleasePage: () => api.openReleasePage(),
     onUpdateState: (listener) => api.onUpdateState(listener),
 
+    nativeDialog: {
+      available: () => true,
+      ask: ({ kind, name }) => api.askDocument(kind, name).catch(() => "cancel" as const),
+    },
     setDocumentState: (edited, name) => void api.setDocumentState(edited, name).catch(() => {}),
     // Always answers, even when the handler throws: the main process holds the
     // window until it hears back.
@@ -87,10 +91,11 @@ export function createElectronBridge(api: ElectronAPI): PlatformBridge {
           .then((proceed) => api.resolveClose(proceed));
       }),
 
-    // The main process builds Electron's menu from roles; see electron/menu.ts.
+    // Electron owns the menu labels and accelerators. Only availability
+    // crosses from the renderer, and command IDs return through AppMenuBridge.
     setAppMenu: () => {},
-    setAppMenuState: () => {},
-    onAppMenuCommand: () => () => {},
+    setAppMenuState: ({ enabled }) => void api.setFileMenuState(enabled.includes("new"), enabled.includes("save")).catch(() => {}),
+    onAppMenuCommand: (listener) => api.onMenuCommand(listener),
 
     selectionFeedback: () => {},
     onVerticalBar: () => () => {},

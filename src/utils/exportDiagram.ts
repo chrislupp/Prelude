@@ -3,7 +3,8 @@
 
 import { exportSVG } from "mdo-n2";
 import type { N2Data } from "mdo-n2";
-import { create } from "d3";
+import { create, select } from "d3";
+import { applyDiagramStyle } from "./diagramStyle";
 import { canExportDocuments, exportDocument, saveDialog, writeTextFile, writeBinaryFile } from "./desktop";
 import { svgToPdfBytes } from "./svgToPdf";
 
@@ -17,8 +18,9 @@ const FORMATS = {
  * saves in place (iPadOS, iOS) can only offer the file once it exists, so there
  * the figure is made first and handed over whole.
  */
-async function saveFigure(format: keyof typeof FORMATS, make: () => string | Promise<Uint8Array>) {
-  const { title, name, filter } = FORMATS[format];
+async function saveFigure(format: keyof typeof FORMATS, make: () => string | Promise<Uint8Array>, stem?: string) {
+  const { title, name: fallback, filter } = FORMATS[format];
+  const name = stem ? `${stem}.${format}` : fallback;
   if (canExportDocuments()) {
     await exportDocument(name, await make());
     return;
@@ -28,6 +30,7 @@ async function saveFigure(format: keyof typeof FORMATS, make: () => string | Pro
   const contents = await make();
   if (typeof contents === "string") await writeTextFile(filePath, contents);
   else await writeBinaryFile(filePath, contents);
+  return filePath.split(/[\\/]/).pop();
 }
 
 export async function downloadSVG(data: N2Data) {
@@ -50,6 +53,16 @@ interface FigureSize {
   height: number;
 }
 
+/** Keep each label's own size (including smaller group names) when unlinked. */
+export function holdTextSize(group: SVGGElement, scale: number) {
+  const originals = Array.from(group.querySelectorAll("text"), text => {
+    const size = text.style.fontSize;
+    text.style.fontSize = `${parseFloat(size || "14") / scale}px`;
+    return { text, size };
+  });
+  return () => { for (const { text, size } of originals) text.style.fontSize = size; };
+}
+
 function renderFrameSVG(
   data: N2Data,
   frame: ExportFrame,
@@ -58,38 +71,31 @@ function renderFrameSVG(
   linkFontToScale: boolean,
 ): string {
   const prevExportMode = data.isExportMode;
-  data.isExportMode = true;
-
+  const prevDark = data.isDarkMode;
+  const svg = create("svg");
+  // Name tabs measure real text. Detached SVG text measures zero in Chromium.
+  const holder = document.createElement("div");
+  holder.style.cssText = "position:fixed;left:-100000px;visibility:hidden";
+  holder.append(svg.node()!);
+  document.body.append(holder);
   try {
-    const svg = create("svg");
-
-    // If scaling, wrap diagram content in a scale group centered on frame
+    data.isExportMode = true;
+    data.isDarkMode = false;
+    const g = svg.append("g");
     if (diagramScale !== 1) {
-      const g = svg.append("g");
       const cx = frame.x + frame.w / 2;
       const cy = frame.y + frame.h / 2;
-      g.attr(
-        "transform",
-        `translate(${cx},${cy}) scale(${diagramScale}) translate(${-cx},${-cy})`,
-      );
-      data.createDiagram(0, 0, g);
-      // Unlinked: counter-scale text so its point size stays constant on paper.
-      // Linked: leave text to scale with everything else (uniform diagram zoom).
-      if (!linkFontToScale) {
-        g.selectAll("text").each(function () {
-          const textEl = this as SVGTextElement;
-          const current = parseFloat(textEl.style.fontSize || "14");
-          textEl.style.fontSize = `${current / diagramScale}px`;
-        });
-      }
-    } else {
-      data.createDiagram(0, 0, svg);
+      g.attr("transform", `translate(${cx},${cy}) scale(${diagramScale}) translate(${-cx},${-cy})`);
     }
+    data.createDiagram(0, 0, g);
+    applyDiagramStyle(select(g.node()!), data, false);
+    g.selectAll(".group-name-tab rect").remove();
+    if (!linkFontToScale && diagramScale !== 1) holdTextSize(g.node()!, diagramScale);
 
     svg
       .attr("xmlns", "http://www.w3.org/2000/svg")
-      .attr("width", figureSizePt.width)
-      .attr("height", figureSizePt.height)
+      .attr("width", `${figureSizePt.width}pt`)
+      .attr("height", `${figureSizePt.height}pt`)
       .attr("viewBox", `${frame.x} ${frame.y} ${frame.w} ${frame.h}`);
 
     // Background rect covering the viewBox
@@ -105,6 +111,8 @@ function renderFrameSVG(
     if (!node) throw new Error("Failed to create SVG element");
     return new XMLSerializer().serializeToString(node);
   } finally {
+    holder.remove();
+    data.isDarkMode = prevDark;
     data.isExportMode = prevExportMode;
   }
 }
@@ -115,9 +123,10 @@ export async function downloadFrameSVG(
   figureSizePt: FigureSize,
   diagramScale = 1,
   linkFontToScale = true,
-): Promise<void> {
+  stem?: string,
+) {
   const contents = renderFrameSVG(data, frame, figureSizePt, diagramScale, linkFontToScale);
-  await saveFigure("svg", () => contents);
+  return saveFigure("svg", () => contents, stem);
 }
 
 export async function downloadFramePDF(
@@ -126,7 +135,8 @@ export async function downloadFramePDF(
   figureSizePt: FigureSize,
   diagramScale = 1,
   linkFontToScale = true,
-): Promise<void> {
+  stem?: string,
+) {
   const contents = renderFrameSVG(data, frame, figureSizePt, diagramScale, linkFontToScale);
-  await saveFigure("pdf", () => svgToPdfBytes(contents));
+  return saveFigure("pdf", () => svgToPdfBytes(contents), stem);
 }

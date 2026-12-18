@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import {
   enabledCommands,
@@ -15,20 +15,25 @@ import {
 } from "../utils/appMenu";
 import { onAppMenuCommand, setAppMenu, setAppMenuState } from "../utils/desktop";
 
+const DesktopHelp = lazy(() => import("./DesktopHelp"));
+
 /**
  * Hands the host its menu bar and keeps it current: which commands apply on
  * this page, which modes are on, and whether a text field has the keys. Runs
- * the commands that come back. Renders nothing, and does nothing on a host
- * without a native menu bar.
+ * the commands that come back, including offline desktop Help.
  */
 export default function AppMenuBridge() {
+  const [help, setHelp] = useState<"shortcuts" | "release-notes" | "feedback" | null>(null);
   const { pathname } = useLocation();
   const [checked, setChecked] = useState(menuChecked);
   const [editingText, setEditingText] = useState(() => isEditingText(document.activeElement));
 
   useEffect(() => {
     setAppMenu(nativeMenu());
-    return onAppMenuCommand((id) => void runMenuCommand(id));
+    return onAppMenuCommand((id) => {
+      if (id === "shortcuts" || id === "release-notes" || id === "feedback") setHelp(id);
+      else if (!document.querySelector("dialog[open]")) runMenuCommand(id);
+    });
   }, []);
 
   useEffect(() => onMenuCheckedChange(() => setChecked(menuChecked())), []);
@@ -52,5 +57,5 @@ export default function AppMenuBridge() {
     setAppMenuState({ enabled, checked: route === "diagram" ? checked : [], editingText });
   }, [route, checked, editingText]);
 
-  return null;
+  return help && <Suspense><DesktopHelp topic={help} onClose={() => setHelp(null)} /></Suspense>;
 }

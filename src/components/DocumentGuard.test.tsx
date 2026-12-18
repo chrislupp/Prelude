@@ -4,6 +4,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, waitFor } from "@testing-library/react";
 import { N2Data } from "mdo-n2";
+import { MemoryRouter } from "react-router";
+import { NavigationProvider } from "../context/NavigationContext";
+import { EditorDraftProvider, useEditorDrafts } from "../context/EditorDraftContext";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 
 const host = vi.hoisted(() => ({
@@ -63,6 +66,27 @@ beforeEach(() => {
 });
 
 describe("DocumentGuard", () => {
+  it("guards an unfinished inspector edit and includes it in Save on close", async () => {
+    let element!: ReturnType<typeof useEditorDrafts>["element"];
+    function Draft() {
+      element = useEditorDrafts().element;
+      return null;
+    }
+    render(<MemoryRouter><DiagramProvider><NavigationProvider><EditorDraftProvider>
+      <Capture /><Draft /><DocumentGuard />
+    </EditorDraftProvider></NavigationProvider></DiagramProvider></MemoryRouter>);
+    act(() => diagram.setN2Data(new N2Data()));
+    act(() => {
+      element.begin({});
+      element.dispatch(element.intent({ kind: "setName", value: "Wing" }));
+      element.dispatch(element.intent({ kind: "setOutputText", value: "lift" }));
+    });
+    expect(host.setDocumentState).toHaveBeenLastCalledWith(true, "Untitled");
+    await act(async () => { expect(await host.closeHandler!("save")).toBe(true); });
+    const saved = host.saveDocumentSnapshot.mock.calls[0][0] as unknown as { content: string };
+    expect(JSON.parse(saved.content).disciplines[0]).toMatchObject({ name: "Wing", outputs: ["lift"] });
+  });
+
   it("tells the host when there are unsaved changes, by the file's name", () => {
     renderGuard();
     expect(host.setDocumentState).toHaveBeenLastCalledWith(false, "Untitled");
