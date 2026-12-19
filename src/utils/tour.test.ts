@@ -86,7 +86,7 @@ describe("the editor tour's steps", () => {
   });
 
   it("falls back to More for every step the toolbar can move into it", () => {
-    const overflowing = ["history", "save", "places", "settings"];
+    const overflowing = ["places", "settings"];
     for (const step of editorTourSteps({ touch: false })) {
       const toMore = step.targets[step.targets.length - 1].includes("toolbar-more");
       expect(toMore, step.id).toBe(overflowing.includes(step.id));

@@ -233,7 +233,7 @@ components:
     backgroundColor: "{colors.chrome-900}"
     textColor: "{colors.chrome-100}"
     rounded: "{rounded.xl}"
-    padding: "6px 12px 6px 8px"
+    padding: "4px 4px 4px 8px"
   tooltip:
     backgroundColor: "{colors.chrome-900}"
     textColor: "{colors.chrome-100}"
@@ -390,11 +390,11 @@ The two standing plates of the editor: a vertical strip of tools on the left, a 
 - **Tool button:** a 20px icon in 8px of padding (36px). At rest `chrome-300`; hover raised with primary text; pressed one step further (`chrome-700`). The pill's buttons are 32px around 18px icons.
 - **Current tool:** the solid key. It has to be findable from across a room on a projector.
 - **Open panel:** tinted (`accent-500` at 15% under `accent-400`), never solid.
-- **Groups:** separated by a hairline rule, inset 6px; the pill uses a 1px by 20px divider.
-- **Indicators:** a 6px accent dot at the corner of Save when there are unsaved changes; a 16px pill on Problems counting errors and warnings, filled with the worst severity counted and ringed in the plate color.
+- **Groups:** Home and Types sit above the five modes (Pan, Edit, Connections, Processes, Export). Problems and Settings sit below them. A hairline inset 6px separates each group. The view pill uses a 1px by 20px divider.
+- **Indicators:** a 16px pill on Problems counts errors and warnings. It takes the color of the worst severity counted and a ring in the plate color.
 - **Pan and Edit:** a slim filled cursor for Pan and an outlined pencil for Edit.
 - **Zoom:** the percentage is an editable mono figure; actual size is the text "1:1", not a house, because the toolbar's house leaves the diagram.
-- **Short windows:** the strip is centered in a band that stops 92px short of the window's top and bottom, clear of the document chip and the view pill. When the whole strip does not fit that band, its least-used buttons move into a **More** button at its foot (three dots), in a fixed order: Settings, Types, Home, Save, Redo, Undo. More opens a menu plate beside the strip that lists them with their icons and names, top to bottom in the strip's order, and closes on a choice. A tool never moves into it, so the solid key is always on the strip. The strip is never wrapped into a second column and never runs under the pill.
+- **Short windows:** the strip is centered in a band that stops 92px short of the window's top and bottom, clear of the document chip and the view pill. When the whole strip does not fit that band, its least-used buttons move into a **More** button at its foot (three dots), in a fixed order: Settings, Types, Home. More opens a menu plate beside the strip that lists them with their icons and names, top to bottom in the strip's order, and closes on a choice. A tool never moves into it, so the solid key is always on the strip. The strip is never wrapped into a second column and never runs under the pill.
 
 ### Action bars
 A plate centered at the bottom of the canvas (padding 8px by 10px, 10px gap) that exists only while there is something to act on: the selection bar, the process draft bar. It holds the subject as chips, then the primary action, then secondary and ghost actions, each label followed by its formatted shortcut.
@@ -478,7 +478,7 @@ The note has two cuts. `assets/brand/mark.svg` is the icon cut, heavier so that 
 A model's coupling matrix as a mark: an n by n grid of square cells with the diagonal in `chrome-500`, feed-forward couplings above the diagonal in `chrome-100`, and feedback below it in `accent-500`. Feedback is what an engineer looks for first, so it is the part in color. The gap between cells closes as the matrix grows (18% of a cell up to 8 elements, 12% up to 16, 4% beyond, where cells also lose their rounding and snap to pixel edges), so a large model reads as a texture and not as a gray square. It is drawn wherever a model is named: at 30px on a tile, at 22px in the document chip. It is decorative beside a name and hidden from assistive technology. Never caption it with its size as "n × n": a count of elements says nothing about an N2 diagram.
 
 ### Document chip
-Says which model is open, at the top left of the canvas: a plate holding the spy glyph, the name (600, 13px), and a 6px accent dot when there are unsaved changes. It is not a control and takes no pointer events, so it never gets between a click and the diagram.
+The document bar at the top left holds the spy glyph, the name (600, 13px), and a 6px accent dot when there are unsaved changes. The dot keeps its space when hidden. A hairline separates the name from Save, Undo, and Redo, in that order, styled like toolbar buttons. Long names truncate so all three actions stay visible. The name lets gestures through to the canvas. Export stays in the vertical toolbar and the preview fits below the document bar.
 
 ### Tour
 A tutorial is a walk across the editor's controls on a practice diagram of its own, started from its row in Home's Tutorials group. The first, the editor tour, runs on the quick start's aerostructural wing and starts by itself the first time the app is opened, once Home knows the page is its own and nothing is waiting to be restored; that run's way out reads Skip Tour instead of End Tour, and it is not offered by itself again. The window is dimmed by the dialog scrim (black at 40%) with one hole cut in it, 6px larger than the control and 10px-cornered, ringed by a 2px `accent-500` line; Undo and Redo, and Home and Types, are lit together as one. Beside the hole stands a plate (304px, the float shadow): a title in the expanded cut at 14px followed by its shortcuts as hairline keycaps, a sentence or three of body text, and a footer over a hairline with a ghost End Tour, the count in mono (`4 / 13`), a ghost Back, and the primary Next (Done on the last step). The plate goes right of what is lit, else below, above, or left, and over it only when it fills the window. A step whose control is not drawn is dropped from the count; one the toolbar has moved into More lights More and says so. While the tour runs it holds every pointer and key: arrows and Enter step, Escape ends it, Tab stays in the plate. The verbs follow the input in use: tap for a finger, click and point for a pointer.

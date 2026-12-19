@@ -23,9 +23,29 @@ describe("Toolbar", () => {
     expect(screen.getByRole("button", { name: "Pan" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit connections" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+    expect(within(screen.getByTestId("toolbar")).queryByRole("button", { name: /^(Save|Undo|Redo)$/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Export" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
+  });
+
+  it("keeps document actions beside the name with a single unsaved indicator", async () => {
+    const onSave = vi.fn(), onUndo = vi.fn(), onRedo = vi.fn();
+    const props = { documentName: "Wing", onSave, onUndo, onRedo, canUndo: true, canRedo: true };
+    const { rerender } = render(<MemoryRouter><Toolbar {...props} dirty /></MemoryRouter>);
+    const chip = within(screen.getByTestId("document-chip"));
+    expect(chip.getByText("Wing")).toBeInTheDocument();
+    expect(chip.getByRole("img", { name: "Unsaved changes" })).toBeInTheDocument();
+    const buttons = chip.getAllByRole("button");
+    expect(buttons.map(b => b.getAttribute("aria-label"))).toEqual(["Save", "Undo", "Redo"]);
+    for (const button of buttons) {
+      expect(button).toHaveAttribute("aria-keyshortcuts");
+      await userEvent.click(button);
+    }
+    for (const action of [onSave, onUndo, onRedo]) expect(action).toHaveBeenCalledOnce();
+    rerender(<MemoryRouter><Toolbar {...props} activeMode="export" /></MemoryRouter>);
+    expect(chip.queryByRole("img")).toBeNull();
+    expect(chip.getAllByRole("button")).toEqual(buttons);
+    expect(within(screen.getByTestId("toolbar")).getByRole("button", { name: "Export" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("does not host the zoom controls (they live in ViewControls)", () => {
@@ -110,35 +130,40 @@ describe("Toolbar overflow", () => {
   afterEach(() => vi.restoreAllMocks());
 
   const names = () =>
-    screen
+    within(screen.getByTestId("toolbar"))
       .getAllByRole("button")
       .map((b) => b.getAttribute("aria-label"));
 
-  it("shows every button where they fit", () => {
-    layout(900);
+  it("fits all nine buttons and two dividers with Export directly below Processes", () => {
+    layout(9 * 44 + 2);
     render(
       <MemoryRouter>
         <Toolbar onProblems={() => {}} />
       </MemoryRouter>,
     );
     expect(screen.queryByTestId("toolbar-more")).not.toBeInTheDocument();
-    expect(names()).toHaveLength(12);
+    expect(names()).toHaveLength(9);
+    const exportButton = screen.getByRole("button", { name: "Export" });
+    expect(exportButton.previousElementSibling).toBe(screen.getByRole("button", { name: "Edit processes" }));
+    expect(exportButton.nextElementSibling).toHaveRole("separator");
+    expect(exportButton.nextElementSibling?.nextElementSibling).toBe(screen.getByRole("button", { name: "Problems" }));
   });
 
   it("moves the least-used buttons into More, and never a tool", () => {
-    // Twelve 44px buttons and three rules need 531px. With Settings and
-    // Types gone and More in their place it is 487px, which this band holds.
-    layout(490);
+    // Nine 44px buttons and two rules need 398px. With Settings and
+    // Types gone and More in their place it is 354px, which this band holds.
+    layout(360);
     render(
       <MemoryRouter>
         <Toolbar onProblems={() => {}} />
       </MemoryRouter>,
     );
-    expect(names()).toEqual(["Home", "Pan", "Edit", "Edit connections", "Edit processes", "Undo", "Redo", "Save", "Export", "Problems", "More"]);
+    expect(within(screen.getByTestId("document-chip")).getAllByRole("button")).toHaveLength(3);
+    expect(names()).toEqual(["Home", "Pan", "Edit", "Edit connections", "Edit processes", "Export", "Problems", "More"]);
   });
 
   it("opens More as a menu of the buttons that left, and runs one", async () => {
-    layout(490);
+    layout(360);
     const onSettings = vi.fn();
     render(
       <MemoryRouter>
@@ -154,7 +179,7 @@ describe("Toolbar overflow", () => {
   });
 
   it("opens More from either end and returns focus without passing Escape to the editor", async () => {
-    layout(490);
+    layout(360);
     render(<MemoryRouter><Toolbar onProblems={() => {}} /></MemoryRouter>);
     vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
     const trigger = screen.getByRole("button", { name: "More" });
@@ -173,7 +198,7 @@ describe("Toolbar overflow", () => {
   });
 
   it("closes the menu on Escape", async () => {
-    layout(480);
+    layout(320);
     render(
       <MemoryRouter>
         <Toolbar />

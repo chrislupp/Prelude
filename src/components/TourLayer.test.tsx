@@ -19,10 +19,14 @@ function placed(el: HTMLElement | null, left: number, top: number, width: number
 function Editor({ overflow = false }: { overflow?: boolean }) {
   const labels = overflow
     ? ["Pan", "Edit", "Edit connections", "Edit processes", "Export", "Problems"]
-    : ["Home", "Types", "Pan", "Edit", "Edit connections", "Edit processes", "Undo", "Redo", "Save", "Export", "Problems", "Settings"];
+    : ["Home", "Types", "Pan", "Edit", "Edit connections", "Edit processes", "Export", "Problems", "Settings"];
   return (
     <div>
-      <div data-testid="document-chip" ref={(el) => placed(el, 16, 16, 180, 34)} />
+      <div data-testid="document-chip" ref={(el) => placed(el, 16, 16, 300, 44)}>
+        {["Save", "Undo", "Redo"].map((label, i) => (
+          <button key={label} aria-label={label} title={label} ref={(el) => placed(el, 200 + i * 38, 20, 36, 36)} />
+        ))}
+      </div>
       <div data-testid="toolbar">
         {labels.map((label, i) => (
           <button key={label} aria-label={label} title={label} ref={(el) => placed(el, 20, 120 + i * 38, 36, 36)} />
@@ -89,7 +93,7 @@ describe("TourLayer", () => {
     await frame();
     for (let i = 0; i < 5; i++) fireEvent.keyDown(window, { key: "ArrowRight" });
     expect(screen.getByRole("dialog")).toHaveAccessibleName(/^Undo and Redo/);
-    expect(screen.getByTestId("tour-spotlight").getAttribute("height")).toBe(String(36 + 38 + 12));
+    expect(screen.getByTestId("tour-spotlight").getAttribute("width")).toBe(String(36 + 38 + 12));
   });
 
   it("lights More for a control the toolbar has moved into it, and says so", async () => {
@@ -99,6 +103,10 @@ describe("TourLayer", () => {
       fireEvent.click(screen.getByTestId("tour-next"));
     }
     expect(screen.getByRole("heading")).toHaveTextContent(/^Save/);
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("it is under More");
+    expect(screen.getByTestId("tour-spotlight").getAttribute("y")).toBe(String(20 - 6));
+    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByTestId("tour-next"));
+    expect(screen.getByRole("heading")).toHaveTextContent(/^Settings/);
     expect(screen.getByRole("dialog")).toHaveTextContent("it is under More");
     expect(screen.getByTestId("tour-spotlight").getAttribute("y")).toBe(String(400 - 6));
   });
