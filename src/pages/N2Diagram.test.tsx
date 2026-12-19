@@ -8,6 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { NavigationProvider, NavigationDocumentGuard } from "../context/NavigationContext";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router";
 import { N2Data, N2Element } from "mdo-n2";
+import { zoomTransform } from "d3";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
 import { ThemeProvider } from "../context/ThemeContext";
@@ -171,7 +172,7 @@ describe("N2Diagram", () => {
     act(() => {
       runMenuCommand("mode-select");
     });
-    // Edit mode draws the snapping "+"; nothing else marks it on the canvas.
+    // Edit mode draws the "+"; nothing else marks it on the canvas.
     expect(container.querySelector(".add-element-btn")).toBeInTheDocument();
     act(() => {
       runMenuCommand("problems");
@@ -347,35 +348,15 @@ describe("N2Diagram", () => {
     expect(addBtn).toBeInTheDocument();
   });
 
-  // The on-canvas controls are drawn in D3, out of reach of a utility class,
-  // so they read the palette directly. A control left on a literal would keep
-  // Prelude's teal on every theme.
-  it("draws the '+' button in the active theme's filled accent", async () => {
+  it("uses the themed insertion controls and highlights the destination in the active accent", async () => {
     localStorage.setItem("prelude-palette", "ember");
     const { container } = renderDiagram();
     await act(async () => {
       await userEvent.keyboard("a");
     });
     const ember = findPalette("ember").modes.dark;
-    const circle = container.querySelector(".add-element-btn circle") as SVGCircleElement;
-    expect(circle).toHaveAttribute("fill", ember.solid.fill);
-    expect(circle).toHaveAttribute("stroke", ember.solid.ink);
+    expect(container.querySelector(".add-element-btn")).toHaveClass("diagram-add");
     expect(container.querySelector(".add-target-outline")).toHaveAttribute("stroke", ember.accent[500]);
-  });
-
-  // Sized in diagram units the controls shrank with the camera — about 7px at
-  // 48%, exactly when a zoomed-out diagram needs them most.
-  it("holds the on-canvas controls at their screen size as the camera zooms", async () => {
-    const { container } = renderDiagram();
-    await act(async () => {
-      await userEvent.keyboard("a");
-    });
-    const svg = container.querySelector("svg") as SVGSVGElement & { __zoom: { k: number } };
-    fireEvent.keyDown(document, { key: "-", code: "Minus", shiftKey: true });
-    const k = svg.__zoom.k;
-    expect(k).toBeLessThan(1);
-    const fixed = container.querySelector(".add-element-btn .zoom-fixed");
-    expect(fixed?.getAttribute("transform")).toBe(`scale(${1 / k})`);
   });
 
   it("'+' button does not appear in pan mode", () => {
@@ -441,10 +422,8 @@ describe("N2Diagram", () => {
       await act(async () => {
         await userEvent.keyboard("a");
       });
-      const addBtn = container.querySelector(".add-element-btn") as SVGGElement;
-      await act(async () => {
-        addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 100, clientY: 100 }));
-      });
+      expect(container.querySelector(".add-element-btn")).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "Add first element" }));
       return container;
     }
 
@@ -853,9 +832,7 @@ describe("N2Diagram", () => {
     });
   });
 
-  // On a touch host there is no mousemove, so the on-canvas controls would
-  // otherwise be unreachable: a tap has to stand in for the hover.
-  describe("touch reveal of the on-canvas controls", () => {
+  describe("persistent insertion points", () => {
     function pointerEvent(type: string, x: number, y: number, pointerType: string) {
       // jsdom does not implement PointerEvent; the handler only reads
       // pointerType and the client coords, which a MouseEvent carries.
@@ -877,26 +854,32 @@ describe("N2Diagram", () => {
       };
     }
 
-    it("keeps the end + visible, with a separate temporary + for earlier gaps", async () => {
+    it("shows each gap once, with the last button centered on the final corner at every zoom", async () => {
       const { svg, addBtn } = await renderTwoElementDiagram();
       const append = screen.getByRole("button", { name: "Add element" });
       expect(append).toBeVisible();
       expect(append).toHaveTextContent(/^$/);
-      expect(addBtn.style.display).toBe("none");
+      expect(svg.querySelectorAll(".add-element-btn")).toHaveLength(2);
+      expect(screen.getByRole("button", { name: "Insert before A" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Insert before B" })).toBeVisible();
       const last = svg.querySelectorAll(".edit-click-handle")[1];
       const x = Number(last.getAttribute("x")) + Number(last.getAttribute("width"));
       const y = Number(last.getAttribute("y")) + Number(last.getAttribute("height"));
-      expect(append.style.transform).toContain(`translate(${x + 18}px, ${y + 18}px)`);
-      fireEvent.mouseMove(svg, { clientX: 0, clientY: 0 });
-      expect(addBtn.style.display).not.toBe("none");
-      expect(append).toBeVisible();
+      const expectAtCorner = () => {
+        const camera = zoomTransform(svg);
+        expect(append.style.transform).toBe(`translate(${camera.applyX(x)}px, ${camera.applyY(y)}px) translate(-50%, -50%) scale(${camera.k})`);
+      };
+      expectAtCorner();
+      expect(append.querySelector("circle")?.getAttribute("r")).toBe(addBtn.querySelector("circle")?.getAttribute("r"));
       fireEvent.mouseMove(svg, { clientX: x, clientY: y });
-      expect(addBtn.style.display).toBe("none");
+      expect(svg.querySelectorAll(".add-element-btn")).toHaveLength(2);
       const before = append.style.transform;
       fireEvent.keyDown(document, { key: "-", code: "Minus", shiftKey: true });
       expect(append.style.transform).not.toBe(before);
+      expectAtCorner();
       await userEvent.keyboard("v");
       expect(append).not.toBeInTheDocument();
+      expect(svg.querySelector(".diagram-add, .add-target-outline")).toBeNull();
     });
 
     it("appends directly from the persistent + on touch and moves it after insertion", async () => {
@@ -906,55 +889,34 @@ describe("N2Diagram", () => {
       resetInputKind("touch");
       fireEvent.click(append);
       expect(screen.getByLabelText("Position")).toHaveValue("2");
-      expect(addBtn.style.display).toBe("none");
+      expect(addBtn).toBeVisible();
       fireEvent.click(screen.getAllByTestId("add-from-template")[0]);
       expect(svg.querySelectorAll(".edit-click-handle")).toHaveLength(3);
       expect(screen.getByRole("button", { name: "Add element" }).style.transform).not.toBe(before);
     });
 
-    it("a tap reveals the same control a hover would", async () => {
-      const { svg, addBtn } = await renderTwoElementDiagram();
-      await act(async () => {
-        svg.dispatchEvent(pointerEvent("pointerdown", 50, 50, "touch"));
-        svg.dispatchEvent(pointerEvent("pointerup", 50, 50, "touch"));
-      });
-      expect(addBtn.style.display).not.toBe("none");
-    });
-
-    it("a pan does not reveal it — the finger travelled too far to be a tap", async () => {
-      const { svg, addBtn } = await renderTwoElementDiagram();
-      await act(async () => {
-        svg.dispatchEvent(pointerEvent("pointerdown", 50, 50, "touch"));
-        svg.dispatchEvent(pointerEvent("pointerup", 200, 200, "touch"));
-      });
-      expect(addBtn.style.display).toBe("none");
-    });
-
-    it("leaves mouse input to the hover path, so the desktop is unchanged", async () => {
-      const { svg, addBtn } = await renderTwoElementDiagram();
-      await act(async () => {
-        svg.dispatchEvent(pointerEvent("pointerdown", 50, 50, "mouse"));
-        svg.dispatchEvent(pointerEvent("pointerup", 50, 50, "mouse"));
-      });
-      expect(addBtn.style.display).toBe("none");
-
-      // ...and the hover path itself still reveals it at the same point.
-      await act(async () => {
-        svg.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 50, clientY: 50 }));
-      });
-      expect(addBtn.style.display).not.toBe("none");
-    });
-
-    // After a tap WebKit sends a mousemove of its own. Revealing a button
-    // from it makes the engine call the tap a hover and withhold the click,
-    // which is how the first tap on anything used to do nothing.
-    it("does not reveal anything from the mousemove a tap leaves behind", async () => {
-      const { svg, addBtn } = await renderTwoElementDiagram();
+    it("opens an earlier gap with one tap and keeps every choice in the same picker", async () => {
+      await renderTwoElementDiagram();
       resetInputKind("touch");
-      await act(async () => {
-        svg.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 50, clientY: 50 }));
-      });
-      expect(addBtn.style.display).toBe("none");
+      const gap = screen.getByRole("button", { name: "Insert before B" });
+      expect(gap.querySelector(".add-element-hit")).toHaveAttribute("r", "22");
+      fireEvent.click(gap);
+      expect(screen.getByLabelText("Position")).toHaveValue("1");
+      fireEvent.click(screen.getByTestId("add-custom-element"));
+      await userEvent.type(screen.getByTestId("element-name-input"), "Middle{Enter}");
+      expect(Array.from(document.querySelectorAll("g.element-group text"), t => t.textContent)).toEqual(["A", "Middle", "B"]);
+    });
+
+    it("does not move or open a button when a finger pans or taps bare canvas", async () => {
+      const { svg, addBtn } = await renderTwoElementDiagram();
+      const start = addBtn.getAttribute("transform");
+      for (const end of [50, 200]) {
+        fireEvent(svg, pointerEvent("pointerdown", 50, 50, "touch"));
+        fireEvent(svg, pointerEvent("pointerup", end, end, "touch"));
+        fireEvent.mouseMove(svg, { clientX: end, clientY: end });
+        expect(addBtn).toHaveAttribute("transform", start);
+        expect(screen.queryByTestId("add-element-menu")).toBeNull();
+      }
     });
 
     it("never arms a corner button under a finger", async () => {
@@ -968,24 +930,7 @@ describe("N2Diagram", () => {
       expect(del.style.opacity).toBe("0");
     });
 
-    it("gives the revealed button a finger-sized target, and a pointer only the disc", async () => {
-      const { svg, addBtn } = await renderTwoElementDiagram();
-      const hit = addBtn.querySelector(".add-element-hit") as SVGCircleElement;
-      expect(hit.getAttribute("r")).toBe("22");
-      await act(async () => {
-        svg.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 50, clientY: 50 }));
-      });
-      expect(hit.getAttribute("pointer-events")).toBe("none");
-      await act(async () => {
-        svg.dispatchEvent(pointerEvent("pointerdown", 50, 50, "touch"));
-        svg.dispatchEvent(pointerEvent("pointerup", 50, 50, "touch"));
-      });
-      expect(hit.getAttribute("pointer-events")).toBe("all");
-    });
-
-    // The tap that places the "+" also lets go of the selection, which
-    // redraws the controls; the button has to survive its own tap.
-    it("keeps the button where a tap put it when that tap also cleared a selection", async () => {
+    it("keeps all insertion points after a bare tap clears the selection", async () => {
       const { svg } = await renderTwoElementDiagram();
       const handle = svg.querySelector(".edit-click-handle") as SVGRectElement;
       await act(async () => {
@@ -999,7 +944,8 @@ describe("N2Diagram", () => {
         svg.dispatchEvent(pointerEvent("pointerup", 50, 50, "touch"));
       });
       expect(svg.querySelectorAll(".select-highlight")).toHaveLength(0);
-      expect((svg.querySelector(".add-element-btn") as SVGGElement).style.display).not.toBe("none");
+      expect(svg.querySelectorAll(".add-element-btn")).toHaveLength(2);
+      expect(svg.querySelectorAll(".add-target-outline")).toHaveLength(1);
     });
   });
 
@@ -1518,6 +1464,68 @@ describe("group name tabs", () => {
     data.disciplines.push(part, new N2Element("C", "c", "explicit"));
     return data;
   }
+
+  it.each(["Group", "Partition"])("appends from inside %s and inserts outside at its corner", async name => {
+    const { container } = renderDiagramWithData(name === "Group" ? makeGrouped() : makePartitioned());
+    await userEvent.keyboard("a");
+    const add = screen.getByRole("button", { name: `Add element to ${name}` });
+    const boundary = container.querySelector("g.element-group rect[id='grp'], g.element-group rect[id='part']")!;
+    const right = Number(boundary.getAttribute("x")) + Number(boundary.getAttribute("width"));
+    const top = Number(boundary.getAttribute("y"));
+    expect(add).toHaveAttribute("transform", `translate(${right - 22}, ${top + 22})`);
+    expect(container.querySelectorAll(".diagram-add")).toHaveLength(5);
+    fireEvent.click(add);
+    expect(screen.getByLabelText("Position")).toHaveDisplayValue(`At end of ${name}`);
+    fireEvent.click(screen.getAllByTestId("add-from-template")[0]);
+    fireEvent.click(screen.getByRole("button", { name: `Add element to ${name}` }));
+    expect(screen.getByLabelText("Position")).toHaveValue("3");
+    await waitFor(() => expect(screen.getByTestId("template-search")).toHaveFocus());
+    expect(screen.getAllByRole("option").slice(0, 2).map(o => o.textContent)).toEqual(["Before A", "Before B"]);
+    await userEvent.keyboard("{Escape}");
+    fireEvent.click(screen.getByRole("button", { name: "Insert before C" }));
+    expect(screen.getByLabelText("Position")).toHaveValue("1");
+    expect(screen.getAllByRole("option").map(o => o.textContent)).toEqual([`Before ${name}`, "Before C", "At the end"]);
+  });
+
+  it("targets nested containers independently and hides their controls when collapsed", async () => {
+    const data = makeGrouped();
+    const part = makePartitioned().disciplines[0];
+    part.children = [];
+    data.disciplines[0].children.unshift(part);
+    const { container } = renderDiagramWithData(data);
+    await userEvent.keyboard("a");
+    const outer = screen.getByRole("button", { name: "Add element to Group" });
+    expect(outer.getAttribute("transform")).not.toBe(screen.getByRole("button", { name: "Add element to Partition" }).getAttribute("transform"));
+    fireEvent.click(screen.getByRole("button", { name: "Add element to Partition" }));
+    fireEvent.click(screen.getByTestId("add-custom-element"));
+    expect(screen.getByLabelText("Place inside")).toHaveValue("part");
+    await userEvent.type(screen.getByTestId("element-name-input"), "Nested{Enter}");
+    fireEvent.click(screen.getByRole("button", { name: "Add element to Partition" }));
+    expect(screen.getByLabelText("Position")).toHaveValue("1");
+    await waitFor(() => expect(screen.getByTestId("template-search")).toHaveFocus());
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: "Pan" }));
+    expect(container.querySelector(".diagram-add")).toBeNull();
+    fireEvent.click(container.querySelector(".collapse-toggle-btn")!);
+    await userEvent.keyboard("a");
+    expect(screen.queryByRole("button", { name: /^Add element to / })).toBeNull();
+  });
+
+  it("scales edit and collapse controls with the diagram while the zoom bar stays outside it", async () => {
+    const { container } = renderDiagramWithData(makeGrouped());
+    const diagram = container.querySelector("#n2")!;
+    const zoom = screen.getByRole("button", { name: "Zoom in" });
+    expect(zoom.closest("#n2")).toBeNull();
+    await userEvent.click(zoom);
+    expect(diagram).toHaveAttribute("transform", expect.stringContaining("scale(1.2)"));
+    expect(diagram.querySelector(".collapse-toggle-btn circle")).toHaveAttribute("r", "9");
+    expect(diagram.querySelector(".zoom-fixed")).toBeNull();
+    await userEvent.keyboard("a");
+    expect(diagram.querySelector(".delete-element-btn circle")).toHaveAttribute("r", "9");
+    expect(diagram.querySelector(".add-element-btn circle")).toHaveAttribute("r", "10");
+    expect(diagram.querySelector(".zoom-fixed")).toBeNull();
+    expect(screen.getByRole("button", { name: "Add element" }).style.transform).toContain("scale(1.2)");
+  });
 
   it("shows an italic name label on expanded groups, in the group-line color", () => {
     const { container } = renderDiagramWithData(makeGrouped());

@@ -95,16 +95,10 @@ type CursorStyle = "default" | "grabbing" | "zoom-in" | "zoom-out";
 
 
 
-/**
- * Screen sizes of the on-canvas controls, in CSS pixels. They are held at every
- * zoom: the controls live in the diagram's coordinates so they ride the camera,
- * but a zoomed-out diagram is exactly when a 7px button is hardest to hit.
- */
-const CONTROL_PX = {
-  /** The "+" that snaps between elements. */
+/** Diagram units. The camera scales the artwork, its spacing and the hit areas together. */
+const CONTROL_SIZE = {
+  /** The "+" at each insertion point. */
   add: 20,
-  /** Screen offset beyond the last corner, keeping the touch target clear of the element. */
-  appendOffset: 18,
   /** Delete, save-to-library, and collapse discs on a corner. */
   corner: 18,
   /** Pointer radius that counts as "on" a corner disc. */
@@ -115,12 +109,33 @@ const CONTROL_PX = {
   touch: 44,
 } as const;
 
-/**
- * A group that cancels the camera's zoom, so what is drawn in it keeps its
- * screen size. The zoom handler rescales every one of them on each camera move.
- */
-function appendZoomFixed(parent: d3.Selection<SVGGElement, unknown, null, undefined>, k: number) {
-  return parent.append("g").attr("class", "zoom-fixed").attr("transform", `scale(${1 / k})`);
+/** The gap after an element is its lower-right corner, including at the end. */
+function gapAfter(element: N2Element) {
+  return { x: element.x + element.width, y: element.y + element.height };
+}
+
+type Point = { x: number; y: number };
+
+/** Keep the append disc inside the boundary and clear of the diagonal.
+ * A single child fills the interior, so use its unoccupied lower-left
+ * corner, away from the name and the upper-right Delete and Save controls. */
+function groupAddPoint(group: N2Element, buttons: Point[], couplings: (Point & { r: number })[]): Point {
+  const { x, y, width, height, children } = group;
+  if (!children.length) return { x: x + width / 2, y: y + height / 2 };
+  const inset = CONTROL_SIZE.touch / 2;
+  const right = x + width, bottom = y + height;
+  const upper = { x: right - inset, y: y + inset };
+  const lower = { x: x + inset, y: bottom - inset };
+  const alone = children.length === 1;
+  const candidates = alone
+    ? [{ x: x + 12, y: bottom - 12 }, upper, { x: right - 12, y: bottom - 12 }]
+    : [upper, lower, { x: right - inset, y: y + 2 * inset }, { x: x + inset, y: bottom - 2 * inset }];
+  const clear = (p: Point) => !couplings.some(c => Math.hypot(c.x - p.x, c.y - p.y) < c.r + CONTROL_SIZE.add / 2 + 3);
+  for (const distance of [CONTROL_SIZE.touch, CONTROL_SIZE.add + 2]) {
+    const free = candidates.find(p => clear(p) && buttons.every(b => Math.hypot(b.x - p.x, b.y - p.y) >= distance));
+    if (free) return free;
+  }
+  return candidates[0];
 }
 
 /**
@@ -369,12 +384,6 @@ function EditorCanvas() {
   const [menuAnchor, setMenuAnchor, menuAnchorState] = useEditorSceneState<{ x: number; y: number } | null>(null);
   /** Where a secondary click opened the element menu, in window pixels. */
   const [elementMenu, setElementMenu] = useState<{ x: number; y: number } | null>(null);
-  /**
-   * The insertion point a tap pinned the "+" to. Kept outside the effect that
-   * draws it, which runs again whenever the selection changes — and the same
-   * tap that places the "+" also clears the selection.
-   */
-  const touchGapRef = useRef<{ index: number; parentId: string | null } | null>(null);
   const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
   const restoringCanvas = useRef(false);
   const canvasTarget = useRef<{ row: string; column: string } | null>(null);
@@ -389,9 +398,8 @@ function EditorCanvas() {
     const elements = dataRef.current.disciplines;
     const last = elements[elements.length - 1];
     if (!last) return;
-    const x = camera.applyX(last.x + last.width) + CONTROL_PX.appendOffset;
-    const y = camera.applyY(last.y + last.height) + CONTROL_PX.appendOffset;
-    button.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+    const { x, y } = gapAfter(last);
+    button.style.transform = `translate(${camera.applyX(x)}px, ${camera.applyY(y)}px) translate(-50%, -50%) scale(${camera.k})`;
   };
   const [editingElement, setEditingElementState] = useState<{ id: string; values: ElementValues } | null>(null);
   const editingElementId = editingElement?.id ?? null;
@@ -598,7 +606,6 @@ function EditorCanvas() {
     // keeps about it goes with it.
     if (toolMode !== "select") {
       setElementMenu(null);
-      touchGapRef.current = null;
     }
   }, [toolMode]);
 
@@ -918,7 +925,7 @@ function EditorCanvas() {
     reset: () => {
       drafts.refresh();
       setInsertIndex(null); setInsertParentId(null); setMenuAnchor(null); setEditingElement(null);
-      setPendingEdit(null); editorDirtyRef.current = false; setElementMenu(null); touchGapRef.current = null;
+      setPendingEdit(null); editorDirtyRef.current = false; setElementMenu(null);
       setChoosingSaveTarget(false); setSaveTargetError(null);
       setPendingDelete(null); setSavingGroup(null); setSaveGroupError(null); setConnCell(null);
       setEditingProcess(null); setHoverConn(null); setPinnedConns([]); setActiveProblemKey(null);
@@ -1367,7 +1374,6 @@ function EditorCanvas() {
       })
       .on("zoom", (event: d3.D3ZoomEvent<SVGSVGElement, unknown>) => {
         n2.attr("transform", event.transform.toString());
-        n2.selectAll<SVGGElement, unknown>(".zoom-fixed").attr("transform", `scale(${1 / event.transform.k})`);
         positionAppendButton(event.transform);
         showZoomLevel(event.transform.k);
 
@@ -1543,8 +1549,7 @@ function EditorCanvas() {
     const n2 = n2GroupRef.current;
     if (!n2) return;
 
-    n2.selectAll(".add-element-btn").remove();
-    n2.selectAll(".add-target-outline").remove();
+    n2.selectAll(".add-element-btn, .add-target-outline").remove();
     n2.selectAll(".delete-element-btn").remove();
     n2.selectAll(".save-group-btn").remove();
     n2.selectAll(".edit-click-handle").remove();
@@ -1561,8 +1566,6 @@ function EditorCanvas() {
 
     const data = dataRef.current;
     const elems = data.disciplines;
-    const k0 = svgRef.current ? d3.zoomTransform(svgRef.current).k : 1;
-    const btnSize = CONTROL_PX.add;
 
     // Click-to-edit handles go in first so add/delete buttons stay clickable on
     // top of them; containers before their children so children stay clickable too
@@ -1686,282 +1689,111 @@ function EditorCanvas() {
         .attr("pointer-events", "none");
     }
 
-    // Top-level gaps, plus the center of an empty container and the gaps
-    // between children of expanded containers.
-    const gaps: { x: number; y: number; index: number; parentId: string | null }[] = [];
-    if (elems.length === 0) {
-      gaps.push({ x: 0, y: 0, index: 0, parentId: null });
-    } else {
-      gaps.push({ x: elems[0].x, y: elems[0].y, index: 0, parentId: null });
-      for (let i = 0; i < elems.length; i++) {
-        gaps.push({ x: elems[i].x + elems[i].width, y: elems[i].y + elems[i].height, index: i + 1, parentId: null });
-      }
-    }
-    for (const { el } of allElems) {
-      if (!CONTAINER_TYPES.has(el.type)) continue;
-      // No insertion points inside a collapsed container — its interior is hidden
-      if (isCollapsedContainer(el)) continue;
-      if (el.children.length === 0) {
-        gaps.push({ x: el.x + el.width / 2, y: el.y + el.height / 2, index: 0, parentId: el.id });
-      } else {
-        // Between consecutive children only — the container's own corners stay
-        // reserved for inserting next to the group at its parent level
-        for (let i = 0; i < el.children.length - 1; i++) {
-          const c = el.children[i];
-          gaps.push({ x: c.x + c.width, y: c.y + c.height, index: i + 1, parentId: el.id });
-        }
-      }
-    }
-
-    // The end has a permanent button. Keep that gap in the proximity
-    // calculation so approaching it never reveals a second nearby button.
-    const appendGap = gaps[elems.length];
-    // Solid, never dashed: a dashed outline is how a group boundary is drawn,
-    // and this one marks a destination, not a container.
-    const outlineGap = 4;
-    const targetOutline = n2
-      .append("rect")
+    // An interior button appends to the group. Its boundary corner is
+    // reserved for insertion at the parent level.
+    const targetOutline = n2.append("rect")
       .attr("class", "add-target-outline")
-      .attr("fill", tokens.accent[500])
-      .attr("fill-opacity", 0.06)
+      .attr("fill", "none")
       .attr("stroke", tokens.accent[500])
-      .attr("stroke-opacity", 0.6)
-      .attr("stroke-width", 1.5)
+      .attr("stroke-width", 2)
       .attr("pointer-events", "none")
       .style("display", "none");
 
-    const addBtn = n2
-      .append("g")
-      .attr("class", "add-element-btn")
-      .style("cursor", "pointer")
-      .style("display", "none");
-
-    // Inner group carries the grow-in animation so the outer group's
-    // translate (repositioning while visible) stays instant; the group between
-    // them holds the button's screen size against the camera's zoom.
-    const addBtnInner = appendZoomFixed(addBtn, k0).append("g");
-
-    addBtnInner
-      .append("circle")
-      .attr("r", btnSize / 2)
-      .attr("fill", tokens.solid.fill)
-      .attr("stroke", tokens.solid.ink)
-      .attr("stroke-width", 1.5);
-
-    addBtnInner
-      .append("line")
-      .attr("x1", 0)
-      .attr("y1", -btnSize * 0.25)
-      .attr("x2", 0)
-      .attr("y2", btnSize * 0.25)
-      .attr("stroke", tokens.solid.ink)
-      .attr("stroke-width", 1.75)
-      .attr("stroke-linecap", "round");
-
-    addBtnInner
-      .append("line")
-      .attr("x1", -btnSize * 0.25)
-      .attr("y1", 0)
-      .attr("x2", btnSize * 0.25)
-      .attr("y2", 0)
-      .attr("stroke", tokens.solid.ink)
-      .attr("stroke-width", 1.75)
-      .attr("stroke-linecap", "round");
-
-    // Under a finger the button answers across a 44pt circle. It is switched
-    // on only when a tap revealed the button, so a pointer still has to be on
-    // the disc itself, as it always has. Appended last: the disc stays the
-    // first circle, which is the one the hover handlers recolor.
-    const addHit = addBtnInner
-      .append("circle")
-      .attr("class", "add-element-hit")
-      .attr("r", CONTROL_PX.touch / 2)
-      .attr("fill", "transparent")
-      .attr("pointer-events", "none");
-
-    addBtn
-      .on("mouseenter", function () {
-        d3.select(this).select("circle").attr("fill", tokens.solid.hover);
-      })
-      .on("mouseleave", function () {
-        d3.select(this).select("circle").attr("fill", tokens.solid.fill);
-      });
-
-    let activeGap = gaps[0];
-    let addVisible = false;
-    const hideAdd = () => {
-      addVisible = false;
-      addBtn.style("display", "none");
-      targetOutline.style("display", "none");
-    };
-    const showAt = (gap: (typeof gaps)[number], options: { byTouch?: boolean; animate?: boolean } = {}) => {
-      if (gap === appendGap && elems.length && !nativeEditorActive.current) {
-        touchGapRef.current = null;
-        hideAdd();
-        return;
-      }
-      // Re-play the grow-in whenever the button appears OR jumps to a new gap,
-      // so every materialization reads as the button growing from its center
-      const grow = options.animate !== false && (!addVisible || activeGap !== gap);
-      activeGap = gap;
-      addVisible = true;
-      addHit.attr("pointer-events", options.byTouch ? "all" : "none");
-      const siblings = gap.parentId ? data.findElement(gap.parentId)?.children ?? [] : elems;
-      const insertTarget = siblings[gap.index] ?? siblings[siblings.length - 1];
-      addBtn.attr("data-native-control", canvasControl(JSON.stringify(["insert", gap.parentId, gap.index]), "insert", "Insert element here", { kind: "insert", targetId: insertTarget?.id ?? gap.parentId, placement: insertTarget ? gap.index < siblings.length ? "before" : "after" : gap.parentId ? "inside" : "end" }));
-      addBtn.attr("transform", `translate(${gap.x}, ${gap.y})`).style("display", null);
-      if (grow) {
-        addBtnInner
-          .interrupt()
-          .attr("transform", "scale(0.3)")
-          .style("opacity", 0.4)
-          .transition()
-          .duration(140)
-          .ease(d3.easeCubicOut)
-          .attr("transform", "scale(1)")
-          .style("opacity", 1);
-      }
-      // Inserting into a container is disambiguated by outlining the target
-      const target = gap.parentId ? allElems.find(({ el }) => el.id === gap.parentId) : undefined;
-      if (target) {
-        targetOutline
-          .attr("x", target.el.x - outlineGap)
-          .attr("y", target.el.y - outlineGap)
-          .attr("width", target.el.width + outlineGap * 2)
-          .attr("height", target.el.height + outlineGap * 2)
-          .attr("rx", target.el.radius + outlineGap)
-          .style("display", null);
-      } else {
-        targetOutline.style("display", "none");
+    const drawAdd = (
+      point: { x: number; y: number }, index: number, parent: N2Element | null,
+    ) => {
+      const siblings = parent ? parent.children : elems;
+      const before = siblings[index];
+      const label = before ? `Insert before ${before.name}` : parent ? `Add element to ${parent.name}` : "Add element";
+      const parentId = parent?.id ?? null;
+      const button = n2.append("g")
+        .attr("class", "diagram-add add-element-btn")
+        .attr("role", "button").attr("aria-label", label).attr("aria-haspopup", "dialog")
+        .attr("data-native-control", canvasControl(JSON.stringify(["insert", parentId, index]), "insert", label,
+          before ? { kind: "insert", placement: "before", targetId: before.id }
+            : parent ? { kind: "insert", placement: "inside", targetId: parent.id }
+              : { kind: "insert", placement: "end", targetId: null }))
+        .attr("transform", `translate(${point.x}, ${point.y})`)
+        .on("click", (event: MouseEvent) => {
+          event.stopPropagation();
+          setInsertIndex(index);
+          setInsertParentId(parentId);
+          setMenuAnchor({ x: event.clientX, y: event.clientY });
+        });
+      button.append("circle").attr("r", CONTROL_SIZE.add / 2).attr("stroke-width", 1.5);
+      button.append("path").attr("d", "M-5 0H5 M0 -5V5").attr("stroke-width", 1.75).attr("stroke-linecap", "round");
+      button.append("circle").attr("class", "add-element-hit").attr("r", CONTROL_SIZE.touch / 2);
+      if (parent) {
+        button.on("mouseenter", () => {
+          if (lastPointerIsTouch()) return;
+          targetOutline.attr("x", parent.x).attr("y", parent.y)
+            .attr("width", parent.width).attr("height", parent.height)
+            .attr("rx", parent.radius).style("display", null);
+        }).on("mouseleave", () => targetOutline.style("display", "none"));
       }
     };
 
-    addBtn.on("click", (event: MouseEvent) => {
-      event.stopPropagation();
-      touchGapRef.current = null;
-      setInsertIndex(activeGap.index);
-      setInsertParentId(activeGap.parentId);
-      setMenuAnchor({ x: event.clientX, y: event.clientY });
-    });
-
-    // Corner-button reveal (delete, collapse toggle) is driven by the same
-    // svg-level mousemove as the "+" (not per-rect mouseenter, which
-    // overlapping SVG nodes can steal/delay). All buttons of the innermost
-    // hovered element show together; each has its own off-corner hit circle.
-    const delSize = CONTROL_PX.corner;
-    const delControls: { id: string; x: number; y: number; w: number; h: number; onButton: (px: number, py: number, k: number) => boolean; show: () => void; hide: () => void }[] = [];
-
+    // The final gap has a real HTML button for keyboard access. The phone
+    // presentation uses a native control at the same SVG anchor instead.
     if (elems.length === 0) {
-      showAt(gaps[0], { byTouch: lastPointerIsTouch() });
-    } else if (svgRef.current) {
-      const nearestGap = (px: number, py: number) => {
-        let best = gaps[0];
-        let bestD = Infinity;
-        for (const g of gaps) {
-          const d = Math.hypot(g.x - px, g.y - py);
-          if (d < bestD) {
-            bestD = d;
-            best = g;
-          }
-        }
-        return { gap: best, distance: bestD };
-      };
+      if (!n2Data || nativeEditorActive.current) drawAdd({ x: 0, y: 0 }, 0, null);
+    } else {
+      drawAdd(elems[0], 0, null);
+      for (let i = 1; i < elems.length; i++) drawAdd(gapAfter(elems[i - 1]), i, null);
+      if (nativeEditorActive.current) drawAdd(gapAfter(elems[elems.length - 1]), elems.length, null);
+    }
 
-      const revealNear = (event: MouseEvent | PointerEvent) => {
+    // Place the deepest controls first. A wrapper with just one child can
+    // share almost the same corners as that child.
+    const insideButtons: Point[] = [];
+    const couplings = n2.selectAll<SVGCircleElement, unknown>("#coupling circle").nodes()
+      .map(node => ({ x: Number(node.getAttribute("cx")), y: Number(node.getAttribute("cy")), r: Number(node.getAttribute("r")) }));
+    for (const { el } of [...allElems].reverse()) {
+      if (!CONTAINER_TYPES.has(el.type) || isCollapsedContainer(el)) continue;
+      for (let i = 1; i < el.children.length; i++) drawAdd(gapAfter(el.children[i - 1]), i, el);
+      const point = groupAddPoint(el, insideButtons, couplings);
+      drawAdd(point, el.children.length, el);
+      insideButtons.push(point);
+    }
+
+    // Delete and Save Group remain hover-only. Ignore the synthetic mouse
+    // move WebKit sends after a tap so the first tap still selects.
+    const delSize = CONTROL_SIZE.corner;
+    const delControls: { id: string; x: number; y: number; w: number; h: number; onButton: (px: number, py: number) => boolean; show: () => void; hide: () => void }[] = [];
+    if (elems.length && svgRef.current) {
+      const svgSel = d3.select(svgRef.current);
+      svgSel.on("mousemove.addgap", (event: MouseEvent) => {
         const node = n2.node();
-        if (!node || !svgRef.current) return;
+        if (!node || lastPointerIsTouch()) return;
         const [px, py] = d3.pointer(event, node);
-        const k = d3.zoomTransform(svgRef.current).k;
-
-        // Innermost element under the pointer gets its corner buttons; the
-        // buttons sit half outside the element, so include their hit circles
         let hoveredId: string | null = null;
         for (const c of delControls) {
           const onElement = px >= c.x && px <= c.x + c.w && py >= c.y && py <= c.y + c.h;
-          if (onElement || c.onButton(px, py, k)) hoveredId = c.id;
+          if (onElement || c.onButton(px, py)) hoveredId = c.id;
         }
         for (const c of delControls) {
-          if (hoveredId !== null && c.id === hoveredId) c.show();
+          if (c.id === hoveredId) c.show();
           else c.hide();
         }
-
-        const { gap, distance } = nearestGap(px, py);
-        // Over an element the "+" only appears right at a corner, so it doesn't
-        // pop up while the user is focused on the element itself
-        const limit = hoveredId !== null ? 28 : 60;
-        if (distance * k < limit) showAt(gap);
-        else hideAdd();
-      };
-
-      const svgSel = d3.select(svgRef.current);
-      // After a tap WebKit sends the page a mousemove of its own, for sites
-      // that only know about mice. Revealing a button from that one makes the
-      // engine decide the tap was a hover and withhold the click, so the first
-      // tap on anything did nothing but show a control. Only a pointer that
-      // can hover reveals by hovering.
-      svgSel.on("mousemove.addgap", (event: MouseEvent) => {
-        if (lastPointerIsTouch()) return;
-        revealNear(event);
       });
 
-      // A finger has no hover, so it is given no hover-revealed controls: a
-      // tap on an element selects it, and delete, save, and edit are on the
-      // selection bar, where a miss costs nothing. What a finger still needs
-      // on the canvas is the "+", which belongs to a place rather than to an
-      // element. A tap on bare canvas puts it at the nearest insertion point,
-      // and it stays there, pinned, until it is used or the tap moves it.
-      //
-      // Keyed on pointerType rather than a media query, so an iPad with a
-      // trackpad still gets true hover and a Mac with a touchscreen still gets
-      // taps. Mouse input returns early, leaving desktop behavior unchanged.
-      const TAP_SLOP = 10;
-      let tapOrigin: { x: number; y: number } | null = null;
-      const onElementOrControl = (target: EventTarget | null) =>
-        target instanceof Element && target.closest(".edit-click-handle, .add-element-btn, .group-name-tab") !== null;
-
-      const pinned = touchGapRef.current;
-      const pinnedGap = pinned && gaps.find((g) => g.index === pinned.index && g.parentId === pinned.parentId);
-      if (pinnedGap && lastPointerIsTouch()) showAt(pinnedGap, { byTouch: true, animate: false });
-      else touchGapRef.current = null;
-
-      svgSel
-        .on("pointerdown.addgap", (event: PointerEvent) => {
-          if (event.pointerType === "mouse") return;
-          tapOrigin = { x: event.clientX, y: event.clientY };
-          // Whatever a trackpad left revealed is put away before a finger
-          // lands near it: a corner button nobody is looking at is armed.
-          for (const c of delControls) c.hide();
-        })
-        .on("pointerup.addgap", (event: PointerEvent) => {
-          if (event.pointerType === "mouse" || !tapOrigin) return;
-          // Anything past the slop was a pan or a pinch, not a tap; revealing
-          // controls under the finger that just dragged the canvas is noise.
-          const travelled = Math.hypot(event.clientX - tapOrigin.x, event.clientY - tapOrigin.y);
-          tapOrigin = null;
-          if (travelled > TAP_SLOP) return;
-          // A tap on an element is that element's business, and one on the
-          // "+" is about to use it.
-          if (onElementOrControl(event.target)) return;
-          const node = n2.node();
-          if (!node || !svgRef.current) return;
-          const [px, py] = d3.pointer(event, node);
-          const k = d3.zoomTransform(svgRef.current).k;
-          const { gap, distance } = nearestGap(px, py);
-          if (distance * k < 60) {
-            touchGapRef.current = { index: gap.index, parentId: gap.parentId };
-            showAt(gap, { byTouch: true });
-          } else {
-            touchGapRef.current = null;
-            hideAdd();
-          }
-          // Bare canvas is also where a selection is let go of.
-          if (selectedIdsRef.current.length > 0) void dispatch({ kind: "clearSelection" });
-        });
+      let tap: { x: number; y: number } | null = null;
+      svgSel.on("pointerdown.addgap", (event: PointerEvent) => {
+        if (event.pointerType === "mouse") return;
+        tap = { x: event.clientX, y: event.clientY };
+        for (const c of delControls) c.hide();
+      }).on("pointerup.addgap", (event: PointerEvent) => {
+        if (event.pointerType === "mouse" || !tap) return;
+        const distance = Math.hypot(event.clientX - tap.x, event.clientY - tap.y);
+        tap = null;
+        if (distance > 10 || !selectedIdsRef.current.length) return;
+        if (event.target instanceof Element && event.target.closest(".edit-click-handle, .add-element-btn, .group-name-tab")) return;
+        void dispatch({ kind: "clearSelection" });
+      });
     }
+
     // Delete buttons cover every element, nested ones included; they stay
-    // hidden until the element (or the button itself) is hovered. A disc is
-    // anchored on its corner and sized in screen pixels, so its offset from a
-    // neighbour is in pixels too and is drawn inside the zoom-fixed group.
+    // hidden until the element (or the button itself) is hovered.
     for (const { el: elem } of allElems) {
       const delGroup = n2
         .append("g")
@@ -1972,7 +1804,7 @@ function EditorCanvas() {
         .style("opacity", 0)
         .style("pointer-events", "none");
 
-      const delInner = appendZoomFixed(delGroup, k0).append("g");
+      const delInner = delGroup.append("g");
 
       // Quiet at rest — a neutral disc in the control-border ink — and red
       // only under the pointer, so the destructive control never outshouts
@@ -2015,10 +1847,7 @@ function EditorCanvas() {
 
       const delReveal = makeHoverReveal(delGroup, delInner);
       const reveals = [delReveal];
-      // The buttons of one element appear and leave together; each is its own
-      // affordance, but they share the element they belong to. Offsets are in
-      // screen pixels, so the hit test converts them at the current zoom.
-      const hitCircles: { cx: number; cy: number; dxPx: number }[] = [{ cx: elem.x + elem.width, cy: elem.y, dxPx: 0 }];
+      const hitCircles = [{ x: elem.x + elem.width, y: elem.y }];
 
       // A container is the only thing with a boundary to save, so only a
       // container gets the button — one step left of its delete button, far
@@ -2033,8 +1862,8 @@ function EditorCanvas() {
           .style("opacity", 0)
           .style("pointer-events", "none");
 
-        const saveBase = `translate(${-CONTROL_PX.spacing}, 0)`;
-        const saveInner = appendZoomFixed(saveGroup, k0).append("g").attr("transform", saveBase);
+        const saveBase = `translate(${-CONTROL_SIZE.spacing}, 0)`;
+        const saveInner = saveGroup.append("g").attr("transform", saveBase);
 
         saveInner
           .append("circle")
@@ -2071,7 +1900,7 @@ function EditorCanvas() {
         });
 
         reveals.push(makeHoverReveal(saveGroup, saveInner, saveBase));
-        hitCircles.push({ cx: elem.x + elem.width, cy: elem.y, dxPx: -CONTROL_PX.spacing });
+        hitCircles.push({ x: elem.x + elem.width - CONTROL_SIZE.spacing, y: elem.y });
       }
 
       delControls.push({
@@ -2080,8 +1909,7 @@ function EditorCanvas() {
         y: elem.y,
         w: elem.width,
         h: elem.height,
-        onButton: (px, py, k) =>
-          hitCircles.some((c) => Math.hypot(px - (c.cx + c.dxPx / k), py - c.cy) <= CONTROL_PX.hit / k),
+        onButton: (px, py) => hitCircles.some(c => Math.hypot(px - c.x, py - c.y) <= CONTROL_SIZE.hit),
         show: () => reveals.forEach((r) => r.show()),
         hide: () => reveals.forEach((r) => r.hide()),
       });
@@ -2247,7 +2075,7 @@ function EditorCanvas() {
         });
       tabNode.call(drag);
     });
-  }, [toolMode, n2Data, setGroupTabAnchor]);
+  }, [toolMode, n2Data, setGroupTabAnchor, tokens, theme, diagramStyleInput, styleBoundary]);
 
   // Pan (view) mode: hover a coupling point to inspect its variables,
   // click to pin the inspection card onto the diagram.
@@ -2406,8 +2234,7 @@ function EditorCanvas() {
     if (toolMode !== "pan") return;
 
     const data = dataRef.current;
-    const btnSize = CONTROL_PX.corner;
-    const k0 = svgRef.current ? d3.zoomTransform(svgRef.current).k : 1;
+    const btnSize = CONTROL_SIZE.corner;
     const controls: { el: N2Element; show: () => void; hide: () => void }[] = [];
 
     for (const { el } of walkVisibleElements(data.disciplines)) {
@@ -2424,7 +2251,7 @@ function EditorCanvas() {
         .style("opacity", 0)
         .style("pointer-events", "none");
 
-      const tglInner = appendZoomFixed(tglGroup, k0).append("g");
+      const tglInner = tglGroup.append("g");
 
       tglInner
         .append("circle")
@@ -2468,14 +2295,13 @@ function EditorCanvas() {
         const node = n2.node();
         if (!node) return;
         const [px, py] = d3.pointer(event, node);
-        const k = svgRef.current ? d3.zoomTransform(svgRef.current).k : 1;
 
         // Innermost hovered container wins (walk order: parents before children);
         // the button sits half outside the corner, so include its hit circle
         let hovered: (typeof controls)[number] | null = null;
         for (const c of controls) {
           const onElement = px >= c.el.x && px <= c.el.x + c.el.width && py >= c.el.y && py <= c.el.y + c.el.height;
-          const onButton = Math.hypot(px - (c.el.x + c.el.width), py - c.el.y) <= CONTROL_PX.hit / k;
+          const onButton = Math.hypot(px - (c.el.x + c.el.width), py - c.el.y) <= CONTROL_SIZE.hit;
           if (onElement || onButton) hovered = c;
         }
         for (const c of controls) {
@@ -2484,7 +2310,7 @@ function EditorCanvas() {
         }
       });
     }
-  }, [toolMode, n2Data, toggleCollapsed, tokens]);
+  }, [toolMode, n2Data, toggleCollapsed, tokens, theme, diagramStyleInput, styleBoundary]);
 
   // Processes mode: clickable process paths
   useEffect(() => {
@@ -3182,10 +3008,12 @@ function EditorCanvas() {
   const allElementEntries = n2Data ? walkElements(n2Data.disciplines) : [];
   const allIds = allElementEntries.map(({ el }) => el.id);
 
-  const appendPan = (svg: SVGSVGElement, last: N2Element) =>
-    panIntoViewAtZoom({ x: last.x + last.width, y: last.y + last.height, width: 0, height: 0 },
-      d3.zoomTransform(svg), { width: svg.clientWidth, height: svg.clientHeight },
-      { ...cameraInsets(panelInsets()), padding: CONTROL_PX.appendOffset + CONTROL_PX.touch / 2 + CHROME_GAP });
+  const appendPan = (svg: SVGSVGElement, last: N2Element) => {
+    const camera = d3.zoomTransform(svg);
+    return panIntoViewAtZoom({ ...gapAfter(last), width: 0, height: 0 },
+      camera, { width: svg.clientWidth, height: svg.clientHeight },
+      { ...cameraInsets(panelInsets()), padding: camera.k * CONTROL_SIZE.touch / 2 + CHROME_GAP });
+  };
 
   /**
    * Once the redraw lands, pans just far enough to show a newly placed element.
@@ -3618,6 +3446,8 @@ function EditorCanvas() {
   // each time, so undo, collapse and a redraw cannot leave a stale D3 node.
   const keyboardCanvas = !nativeEditor.active && !!n2Data?.disciplines.length &&
     (toolMode === "select" || toolMode === "connections" || toolMode === "processes");
+  const insertionParent = insertParentId ? n2Data?.findElement(insertParentId) : null;
+  const insertionSiblings = insertionParent?.children ?? n2Data?.disciplines;
   const showAppend = keyboardCanvas && toolMode === "select" && !elementDraft.open && !menuAnchor && !tourRun && !pendingDelete;
   useLayoutEffect(() => {
     if (showAppend && svgRef.current) positionAppendButton(d3.zoomTransform(svgRef.current));
@@ -3762,17 +3592,15 @@ function EditorCanvas() {
           }}
           onClick={event => {
             const rect = event.currentTarget.getBoundingClientRect();
-            touchGapRef.current = null;
             setInsertIndex(n2Data!.disciplines.length);
             setInsertParentId(null);
             setMenuAnchor({ x: rect.left + rect.width / 2, y: rect.bottom });
           }}
-          className="group absolute left-0 top-0 grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-accent-500"
+          className="diagram-add absolute left-0 top-0 grid size-6 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-accent-500 [html[data-pointer=touch]_&]:size-11"
         >
-          <svg aria-hidden width="24" height="24" viewBox="-12 -12 24 24"
-            className="fill-accent-solid stroke-accent-ink group-hover:fill-accent-solid-hover">
-            <circle r="11" strokeWidth="1.5" />
-            <path d="M-5 0H5 M0 -5V5" strokeWidth="2" strokeLinecap="round" />
+          <svg aria-hidden width="24" height="24" viewBox="-12 -12 24 24">
+            <circle r={CONTROL_SIZE.add / 2} strokeWidth="1.5" />
+            <path d="M-5 0H5 M0 -5V5" strokeWidth="1.75" strokeLinecap="round" />
           </svg>
         </button>
       )}
@@ -3862,8 +3690,8 @@ function EditorCanvas() {
         onSelectCustom={handleMenuSelectCustom}
         onSelectTemplate={handleMenuSelectTemplate}
         onSelectGroup={handleMenuSelectGroup}
-        placement={insertParentId === null && n2Data?.disciplines.length && insertIndex !== null ? {
-          index: insertIndex, names: n2Data.disciplines.map(el => el.name), onChange: setInsertIndex,
+        placement={insertionSiblings?.length && insertIndex !== null ? {
+          index: insertIndex, names: insertionSiblings.map(el => el.name), onChange: setInsertIndex, parentName: insertionParent?.name,
         } : undefined}
         choices={typeChoices}
         groups={groups}

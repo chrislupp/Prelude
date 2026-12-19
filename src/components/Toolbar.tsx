@@ -68,7 +68,7 @@ type ItemId = "home" | "types" | "pan" | "select" | "connections" | "processes" 
 
 /** The strip's groups, top to bottom; a hairline separates one from the next. */
 const GROUPS: ItemId[][] = [
-  ["home", "types"],
+  ["types"],
   ["pan", "select", "connections", "processes", "export"],
   ["problems", "settings"],
 ];
@@ -79,7 +79,7 @@ const GROUPS: ItemId[][] = [
  * while; the tools are never moved, because the solid key that says which one
  * is current has to stay where it can be seen.
  */
-const OVERFLOW_ORDER: ItemId[] = ["settings", "types", "home"];
+const OVERFLOW_ORDER: ItemId[] = ["settings", "types"];
 
 /** The disabled look, added to a button only while it is disabled. */
 const disabledLook = "disabled:pointer-events-none disabled:opacity-30";
@@ -125,6 +125,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, documentName
       id: "home",
       label: "Home",
       title: `Home (${formatActionShortcut("h", { shift: true })})`,
+      keyshortcuts: ariaKeyShortcut("h", { shift: true }),
       onClick: () => (onHome ? onHome() : navigate("/")),
       className: btn,
       icon: (
@@ -459,7 +460,13 @@ export default function Toolbar({ activeMode = "pan", onModeChange, documentName
   return (
     <>
       {(!strip || activeMode !== "export") && (
-        <DocumentChip ref={documentBarRef} name={documentName} data={data} dirty={dirty}>
+        <DocumentChip
+          ref={documentBarRef}
+          name={documentName}
+          data={data}
+          dirty={dirty}
+          home={!strip && items.home && toolButton(items.home, off(items.home))}
+        >
           {!strip && [items.save, items.undo, items.redo].map((item) => item && toolButton(item, off(item)))}
         </DocumentChip>
       )}

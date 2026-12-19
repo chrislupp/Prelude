@@ -12,21 +12,28 @@ interface DocumentChipProps {
   data: N2Data | null;
   dirty: boolean;
   ref?: Ref<HTMLDivElement>;
+  home?: ReactNode;
   children?: ReactNode;
 }
 
 /** The name lets gestures through to the canvas. Only the actions take input. */
-export default function DocumentChip({ name, data, dirty, ref, children }: DocumentChipProps) {
+export default function DocumentChip({ name, data, dirty, ref, home, children }: DocumentChipProps) {
   const matrix = useMemo(() => (data ? spyMatrixOf(data) : null), [data]);
   return (
     <div
       ref={ref}
-      className={`safe-t safe-l pointer-events-none absolute left-4 top-4 flex items-center gap-2.5 rounded-xl bg-chrome-900 pl-2 shadow-float ${
-        children ? "max-w-[min(max(20rem,40vw),100%-2rem-var(--safe-left)-var(--safe-right))] py-1 pr-1" : "max-w-[40vw] py-1.5 pr-3"
+      className={`safe-t safe-l pointer-events-none absolute left-4 top-4 flex items-center gap-2.5 rounded-xl bg-chrome-900 shadow-float ${
+        children ? "max-w-[min(max(24rem,40vw),100%-2rem-var(--safe-left)-var(--safe-right))] p-1 max-[400px]:gap-1" : "max-w-[40vw] py-1.5 pl-2 pr-3"
       }`}
       data-testid="document-chip"
     >
-      {matrix && matrix.n > 0 && <SpyGlyph matrix={matrix} size={22} />}
+      {home && (
+        <div className="touch-roomy pointer-events-auto flex shrink-0 items-center gap-0.5">
+          {home}
+          <span className="ml-1 h-5 w-px bg-chrome-700" />
+        </div>
+      )}
+      {matrix && matrix.n > 0 && <SpyGlyph matrix={matrix} size={22} className={home ? "max-[400px]:hidden" : ""} />}
       <span className="truncate text-[13px] font-semibold text-chrome-100">{name}</span>
       {/* Reserve the dot's space so the controls stay put after a save. */}
       {(dirty || children) && (

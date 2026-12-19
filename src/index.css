@@ -540,6 +540,31 @@ body,
   }
 }
 
+/* The final HTML key and the SVG insertion points share one appearance.
+   Only the invisible hit area grows for touch, in the same coordinate system. */
+.diagram-add {
+  cursor: pointer;
+  fill: var(--color-chrome-900);
+  stroke: var(--color-accent-500);
+}
+
+html:not([data-pointer="touch"]) .diagram-add:hover,
+.diagram-add:focus-visible,
+.diagram-add:active {
+  fill: var(--color-accent-solid);
+  stroke: var(--color-accent-ink);
+}
+
+.add-element-hit {
+  fill: transparent;
+  stroke: none;
+  pointer-events: none;
+}
+
+html[data-pointer="touch"] .add-element-hit {
+  pointer-events: all;
+}
+
 /* Native editor controls replace these affordances; invisible D3 hit targets stay. */
 [data-native-editor] :is(.add-element-btn, .delete-element-btn, .save-group-btn, .collapse-toggle-btn),
 [data-native-editor] .connection-inspect:not(.connection-inspect-target) {

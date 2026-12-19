@@ -27,7 +27,7 @@ export function editorTourSteps({ touch }: TourContext): TourStep[] {
       targets: ['[data-testid="document-chip"]'],
       title: "The open model",
       body:
-        "Try changes here without affecting a saved file. The small matrix beside the name highlights feedback. A dot means you have unsaved changes.",
+        "This is a practice copy. The matrix beside the name highlights feedback. A dot marks unsaved changes. Home on the left returns you to your diagrams.",
     },
     {
       id: "diagram",
@@ -54,9 +54,9 @@ export function editorTourSteps({ touch }: TourContext): TourStep[] {
       title: "Edit",
       keys: [formatKey("a")],
       body: touch
-        ? "Tap the + at the end of the diagonal to add an element. Tap near an earlier gap to reveal its +. " +
+        ? "Tap a + on the diagonal to insert there. The + inside a group or partition, off the diagonal, adds its last member. " +
           "Tap an element to select it, and the bar at the bottom carries what can be done to it: edit, group, partition, delete. Tap it again to open it."
-        : "Click the + at the end of the diagonal to add an element. Point near an earlier gap to reveal its +. " +
+        : "Click a + on the diagonal to insert there. The + inside a group or partition, off the diagonal, adds its last member. " +
           `Click an element to open it in the inspector, or hold ${actionKeyLabel()} and click to select several, then group or partition them from the bar at the bottom.`,
     },
     {
@@ -110,12 +110,12 @@ export function editorTourSteps({ touch }: TourContext): TourStep[] {
         "Each problem comes with a fix where there is one. The badge counts what is left.",
     },
     {
-      id: "places",
-      targets: [`${tool("Home")}, ${tool("Types")}`, MORE],
+      id: "types",
+      targets: [tool("Types"), MORE],
       inMore: true,
-      title: "Home and Types",
-      keys: [formatActionShortcut("h", { shift: true }), formatKey("t")],
-      body: "Home goes back to your diagrams. Types opens the element types this diagram uses, in the Library, where reusable ones are kept.",
+      title: "Types",
+      keys: [formatKey("t")],
+      body: "Open the Library to see the element types used in this diagram and save them for reuse.",
     },
     {
       id: "settings",

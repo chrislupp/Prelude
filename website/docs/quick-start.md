@@ -20,7 +20,7 @@ Choose **New** on Home (<kbd>Ctrl/⌘</kbd>+<kbd>N</kbd>) for a blank canvas.
 
 Choose **Add first element** to open the chooser in Edit mode.
 Use the **+** at the end of the diagonal to add each subsequent element.
-To insert one earlier, point or tap near the gap to reveal its **+**.
+To insert one earlier, choose the **+** at that gap.
 
 A menu opens with three sections:
 

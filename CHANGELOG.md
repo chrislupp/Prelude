@@ -9,8 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
-- Save, Undo and Redo now sit beside the diagram name on desktop and iPad. The dot beside the name marks unsaved changes. Export joins the other tools directly below Processes.
-- In Edit, a **+** stays at the end of the diagonal. Hover or tap near an earlier gap to insert there, or choose **Position** in the picker. Tab to the canvas and use the arrow keys to edit elements, wire connections and build processes from the keyboard.
+- On desktop and iPad, Home stays to the left of the diagram name, with Save, Undo and Redo on the right. The dot beside the name marks unsaved changes. Export joins the other tools directly below Processes.
+- In Edit, **+** buttons stay visible along the diagonal. Use the **+** inside a group or partition to add its last member. Add, Delete, Save Group and Collapse scale with the diagram.
+- Tab to the canvas and use the arrow keys to edit elements, wire connections and build processes from the keyboard.
 - New diagrams offer **Add first element**. The Editor Tour explains its practice wing and offers a shortcut to Home or a hands-on edit.
 - Desktop File lists the commands available on Home and in the editor. Help includes offline keyboard shortcuts, release notes and feedback instructions.
 - Export fits the diagram to the page on entry. **Fit to page** restores the full figure after resizing or cropping. Desktop exports suggest the diagram name and confirm the saved filename.

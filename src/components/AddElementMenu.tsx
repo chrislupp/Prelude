@@ -13,7 +13,7 @@ import { uncoveredBounds } from "../utils/uncovered";
 
 interface AddElementMenuProps {
   open: boolean;
-  placement?: { index: number; names: string[]; onChange: (index: number) => void };
+  placement?: { parentName?: string; index: number; names: string[]; onChange: (index: number) => void };
   onClose: () => void;
   onSelectCustom: () => void;
   /**
@@ -248,7 +248,7 @@ export default function AddElementMenu({ open, placement, onClose, onSelectCusto
           <select className="min-w-0 flex-1 rounded-md border border-chrome-500 bg-chrome-950 p-1 text-chrome-100"
             value={placement.index} onChange={e => placement.onChange(Number(e.target.value))}>
             {placement.names.map((name, index) => <option key={index} value={index}>Before {name}</option>)}
-            <option value={placement.names.length}>At the end</option>
+            <option value={placement.names.length}>{placement.parentName ? `At end of ${placement.parentName}` : "At the end"}</option>
           </select>
         </label>
       )}
