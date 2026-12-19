@@ -17,6 +17,12 @@
     <Testables>
       <TestableReference skipped="NO">
         <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="B1EE00000000000000000009" BuildableName="HomeControlsTests.xctest" BlueprintName="HomeControlsTests" ReferencedContainer="container:App.xcodeproj" />
+        <SelectedTests>
+          <Test Identifier="PreludeHomeControlsTests/testEveryPresentationPluginRefusesActivationOffThePhoneIdiom()"/>
+          <Test Identifier="PreludeHomePluginTests/testIPadTabCommandsReachTheFocusedWebField()"/>
+          <Test Identifier="PreludeNativeChromeTests/testDialogPluginSaysItIsUnavailableOffThePhone()"/>
+          <Test Identifier="PreludeEditorTests/testCanvasAndMenuLabelsDoNotStartTextSelection()"/>
+        </SelectedTests>
       </TestableReference>
     </Testables>
   </TestAction>

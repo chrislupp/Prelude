@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- Target iPad only for iOS builds and TestFlight archives. Disable iPhone and Duo presentation tests while retaining iPad checks.
 - Reviewed desktop keyboard navigation and accessibility, with [reproduction steps and screenshots](docs/desktop-accessibility-review.md) for Custom Element and process editing.
 - Reviewed the desktop app for external testing and recorded reproducible issues with editing, saving, and figure export in [the desktop release review](docs/desktop-release-review.md).
 - The release workflow merges `main` back into `develop` after a release again. GitHub skips a job when any job upstream of it was skipped, unless the job says otherwise, and the rebuild of an existing tag is skipped on every merged release PR, so the merge-back never ran: after 0.8.0, `develop` still listed that release's changes under Unreleased until it was merged by hand.

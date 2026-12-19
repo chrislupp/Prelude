@@ -325,7 +325,11 @@ validation/conversion, layout, SVG rendering, and export helpers.
   `Main.storyboard`. Native subclasses must be named there; editing the
   storyboard alone compiles and ships but never runs.
 
-### iPhone and iPhone Duo
+### iPhone and iPhone Duo (disabled)
+
+- Build, test and distribute for iPad only. Keep the phone presentation sources
+  available for future work. The shared `HomeControlsTests` scheme selects the
+  iPad checks and Vitest omits dedicated phone presentation suites.
 
 - Phone-idiom devices (iPhone and iPhone Duo) use a native presentation layer:
   UIKit screens under `ios/App/App/Native*` (and `PreludeHomeControlsPlugin`),
@@ -343,9 +347,8 @@ validation/conversion, layout, SVG rendering, and export helpers.
 - `DESIGN.md`'s material rules describe the desktop and iPad. The phone follows
   Apple's "Designing for iPhone Duo" guidance instead: content edge to edge,
   system-style controls in the Duo's side strip.
-- A change to a shared controller in `src/application/` must keep both
-  presentations working: run the React page's tests and the transport's, and
-  the Swift tests in the `HomeControlsTests` scheme when a wire shape changes.
+- For shared controller changes run the React page and shared controller tests.
+  Keep the disabled phone transports compatible with their existing wire shapes.
 
 ### Website
 

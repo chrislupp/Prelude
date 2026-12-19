@@ -260,6 +260,7 @@ if (!distributeOnly) {
         "-derivedDataPath", join(work, "DerivedData"),
         "-allowProvisioningUpdates",
         ...auth,
+        "TARGETED_DEVICE_FAMILY=2", // Older tags also contain the phone target.
         `CURRENT_PROJECT_VERSION=${buildNumber}`,
         "archive",
       ],
