@@ -13,6 +13,9 @@ interface ExportControlsProps {
   busy?: boolean;
   savedName?: string | null;
   onFit?: () => void;
+  clipped?: boolean;
+  autoFit?: boolean;
+  onAutoFitChange?: (enabled: boolean) => void;
   panelRef?: React.Ref<HTMLDivElement>;
   /** Why the last export failed, shown under the buttons until the next one. */
   error?: string | null;
@@ -44,7 +47,7 @@ interface ExportControlsProps {
 const UNIT_STEPS: Record<string, number> = { in: 0.1, mm: 1, cm: 0.1 };
 
 export default function ExportControls({
-  busy = false, error = null, savedName, onFit, panelRef,
+  busy = false, error = null, savedName, onFit, panelRef, clipped, autoFit, onAutoFitChange,
   figureWidth,
   figureHeight,
   unit,
@@ -255,6 +258,21 @@ export default function ExportControls({
         </div>
       </div>
 
+      {onAutoFitChange && (
+        <label className="mb-2 flex min-h-8 cursor-pointer items-center gap-2 text-sm text-chrome-200">
+          <input type="checkbox" className="size-4 accent-accent-500" checked={autoFit}
+            onChange={e => {
+              if (!e.target.checked || feedback.validate()) onAutoFitChange(e.target.checked);
+            }} />
+          Auto-fit on page resize
+        </label>
+      )}
+      <div aria-live="polite" className="max-w-56 text-xs leading-relaxed text-warning-400">
+        {clipped && <p className="mb-2">Part of the diagram is outside the page and will be cropped.</p>}
+        {fontSize < 8 && invalid["export-font"] === undefined && (
+          <p className="mb-2">{fontSize < 6 ? "Very small text" : "Small text"} at {fontSize} pt. Check readability at print size.</p>
+        )}
+      </div>
       <div className="sr-only" aria-live="polite">{feedback.summary}</div>
       {/* Action buttons */}
       <div className="flex justify-end gap-2">

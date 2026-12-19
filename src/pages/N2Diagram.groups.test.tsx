@@ -283,10 +283,8 @@ describe("placing a saved group", () => {
 
   /** Opens the "+" menu the way clicking the canvas affordance does. */
   async function openAddMenu(container: HTMLElement) {
-    const addBtn = container.querySelector(".add-element-btn") as SVGGElement;
-    await act(async () => {
-      addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 100, clientY: 100 }));
-    });
+    const add = within(container).getByRole("button", { name: /^Add (first )?element$/ });
+    await act(async () => { await userEvent.click(add); });
     return within(screen.getByTestId("add-element-menu"));
   }
 

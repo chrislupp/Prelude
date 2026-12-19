@@ -15,6 +15,7 @@ interface TourLayerProps {
   onEnd: () => void;
   onHome?: () => void;
   onPractice?: () => void;
+  onTask?: () => void;
 }
 
 /** How far the lit area reaches past what it lights. */
@@ -56,7 +57,7 @@ function locate(step: TourStep): { rect: Rect; inMore: boolean } | null {
  * matches what will be shown. One the toolbar has moved into More lights
  * More instead and says so.
  */
-export default function TourLayer({ steps: stepsFor, automatic = false, onEnd, onHome, onPractice }: TourLayerProps) {
+export default function TourLayer({ steps: stepsFor, automatic = false, onEnd, onHome, onPractice, onTask }: TourLayerProps) {
   const touch = useTouchPointer();
   const steps = useMemo(() => stepsFor({ touch }), [stepsFor, touch]);
   const [lit, setLit] = useState<Lit[] | null>(null);
@@ -95,9 +96,9 @@ export default function TourLayer({ steps: stepsFor, automatic = false, onEnd, o
   const last = index >= count - 1;
 
   const next = useCallback(() => {
-    if (last) onEnd();
+    if (last) (onTask ?? onEnd)();
     else setIndex((i) => i + 1);
-  }, [last, onEnd]);
+  }, [last, onTask, onEnd]);
   const back = useCallback(() => setIndex((i) => Math.max(0, i - 1)), []);
 
   // Nothing to show at all (the editor drew none of its chrome): end quietly.
@@ -220,7 +221,7 @@ export default function TourLayer({ steps: stepsFor, automatic = false, onEnd, o
             {step.body}
             {at.inMore && " The window is too short to show it on the toolbar, so it is under More."}
           </p>
-          {step.id === "document" && onHome && (
+          {(step.id === "document" || step.id === "goal") && onHome && (
             <button onClick={onHome} title="End the tour and go to Home" className="mt-2 rounded-md text-sm font-medium text-accent-400 hover:underline">
               Go to Home
             </button>
@@ -256,11 +257,11 @@ export default function TourLayer({ steps: stepsFor, automatic = false, onEnd, o
           </button>
           <button
             onClick={next}
-            title={last ? "Finish the tour" : `Next (${formatKey("arrowright")})`}
+            title={last ? (onTask ? "Start the practice task" : "Finish the tour") : `Next (${formatKey("arrowright")})`}
             className="rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink transition-colors hover:bg-accent-solid-hover"
             data-testid="tour-next"
           >
-            {last ? "Done" : "Next"}
+            {last ? (onTask ? "Try it" : "Done") : "Next"}
           </button>
         </div>
       </div>

@@ -247,7 +247,7 @@ export default function LibraryEditor() {
       return (
         <InspectorBody>
           <p className="text-sm text-chrome-300" data-testid="library-empty-pane">
-            {editable ? "Select a type to edit it" : "Editing your library needs the desktop app."}
+            {editable ? "Select a type to view its details" : "Editing your library needs the desktop app."}
           </p>
         </InspectorBody>
       );
@@ -434,7 +434,7 @@ export default function LibraryEditor() {
                   const entry = visible.find((e) => entryKey(e) === row.key);
                   if (entry) openEntry(entry);
                 }}
-                openLabel={(row) => `Edit ${row.template.name}`}
+                openLabel={(row) => `${row.locked ? "View" : "Edit"} ${row.template.name}`}
                 grouped={grouped}
               />
             )}

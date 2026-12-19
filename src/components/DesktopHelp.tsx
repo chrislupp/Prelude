@@ -26,7 +26,7 @@ function Shortcuts() {
             In Edit, Connections or Processes, Tab to the diagram and use the arrow keys to move.
             Enter opens an element or connection. In Edit, Space toggles selection and {formatShiftKey("F10")} opens element actions.
             In Processes, Space adds a step and Enter saves the sequence.
-            To insert another element, choose Add element and use Position above the search field.
+            In Edit, Tab from the diagram to the + and press Enter. Use Position to insert an element earlier in the diagram.
           </p>
         )}
         {group.placement === "mode" && ["Undo", "Redo"].map((label, index) => (

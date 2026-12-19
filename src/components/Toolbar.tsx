@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import type { N2Data } from "mdo-n2";
 import DocumentChip from "./DocumentChip";
+import { useOptionalTheme } from "../context/ThemeContext";
 import { useMoreMenu } from "./menuKeys";
 import { useNavigate } from "react-router";
 import type { BarStrip } from "../hooks/useBarStrip";
@@ -67,7 +68,7 @@ type ItemId = "home" | "types" | "pan" | "select" | "connections" | "processes" 
 
 /** The strip's groups, top to bottom; a hairline separates one from the next. */
 const GROUPS: ItemId[][] = [
-  ["home", "types"],
+  ["types"],
   ["pan", "select", "connections", "processes", "export"],
   ["problems", "settings"],
 ];
@@ -78,7 +79,7 @@ const GROUPS: ItemId[][] = [
  * while; the tools are never moved, because the solid key that says which one
  * is current has to stay where it can be seen.
  */
-const OVERFLOW_ORDER: ItemId[] = ["settings", "types", "home"];
+const OVERFLOW_ORDER: ItemId[] = ["settings", "types"];
 
 /** The disabled look, added to a button only while it is disabled. */
 const disabledLook = "disabled:pointer-events-none disabled:opacity-30";
@@ -114,6 +115,7 @@ interface Item {
 }
 
 export default function Toolbar({ activeMode = "pan", onModeChange, documentName = "Untitled Diagram", data = null, documentBarRef, onSave, dirty = false, onHome, onUndo, onRedo, canUndo = false, canRedo = false, onSettings, onProblems, problemsOpen = false, problemCounts, rootRef, onTypes, enabled = true, canSave = true, strip = null }: ToolbarProps) {
+  const labels = useOptionalTheme()?.toolbarLabels ?? false;
   const errorCount = problemCounts?.error ?? 0;
   const badgeCount = errorCount + (problemCounts?.warning ?? 0);
   const navigate = useNavigate();
@@ -123,6 +125,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, documentName
       id: "home",
       label: "Home",
       title: `Home (${formatActionShortcut("h", { shift: true })})`,
+      keyshortcuts: ariaKeyShortcut("h", { shift: true }),
       onClick: () => (onHome ? onHome() : navigate("/")),
       className: btn,
       icon: (
@@ -365,7 +368,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, documentName
       window.removeEventListener("resize", measure);
     };
     // The column is not drawn in a strip; coming back to it measures again
-  }, [hasProblems, inStrip]);
+  }, [hasProblems, inStrip, labels]);
 
   const overflowed = new Set(OVERFLOW_ORDER.slice(0, overflowCount));
   const { open: moreOpen, setOpen, dismiss, buttonProps, menuProps } = useMoreMenu();
@@ -381,7 +384,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, documentName
     .filter((item): item is Item => item !== null);
 
   const column = (
-    <div ref={bandRef} className="safe-t safe-b safe-l pointer-events-none absolute bottom-[5.75rem] left-4 top-[5.75rem] flex flex-col justify-center">
+    <div ref={bandRef} className={`safe-t safe-b safe-l pointer-events-none absolute left-4 flex flex-col justify-center ${labels ? "inset-y-[4.5rem]" : "bottom-[5.75rem] top-[5.75rem]"}`}>
       <div
         ref={(node) => {
           plateRef.current = node;
@@ -394,7 +397,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, documentName
       >
         {shown.flatMap((group, g) => [
           ...(g > 0 ? [<hr key={`rule-${group[0].id}`} className="mx-1.5 my-1 border-chrome-700" />] : []),
-          ...group.map((item) => toolButton(item, off(item))),
+          ...group.map((item) => toolButton(item, off(item), labels)),
         ])}
         {inMenu.length > 0 && (
           <div className="relative flex flex-col">
@@ -404,7 +407,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, documentName
               aria-expanded={moreOpen}
               aria-haspopup="menu"
               title="More"
-              className={moreOpen ? btnOpen : btn}
+              className={`${moreOpen ? btnOpen : btn}${labels ? " tool-captioned" : ""}`}
               data-testid="toolbar-more"
             >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none" className="h-5 w-5">
@@ -412,6 +415,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, documentName
                 <circle cx="12" cy="12" r="1.75" />
                 <circle cx="19" cy="12" r="1.75" />
               </svg>
+              {labels && <ToolLabel text="More" />}
             </button>
             {moreOpen && (
               <div
@@ -456,7 +460,13 @@ export default function Toolbar({ activeMode = "pan", onModeChange, documentName
   return (
     <>
       {(!strip || activeMode !== "export") && (
-        <DocumentChip ref={documentBarRef} name={documentName} data={data} dirty={dirty}>
+        <DocumentChip
+          ref={documentBarRef}
+          name={documentName}
+          data={data}
+          dirty={dirty}
+          home={!strip && items.home && toolButton(items.home, off(items.home))}
+        >
           {!strip && [items.save, items.undo, items.redo].map((item) => item && toolButton(item, off(item)))}
         </DocumentChip>
       )}
@@ -465,7 +475,11 @@ export default function Toolbar({ activeMode = "pan", onModeChange, documentName
   );
 }
 
-function toolButton(item: Item, disabled: boolean) {
+function ToolLabel({ text }: { text: string }) {
+  return <span aria-hidden className="whitespace-nowrap text-[10px] font-medium leading-3">{text}</span>;
+}
+
+function toolButton(item: Item, disabled: boolean, labels = false) {
   return (
     <button
       key={item.id}
@@ -475,10 +489,11 @@ function toolButton(item: Item, disabled: boolean) {
       aria-keyshortcuts={item.keyshortcuts}
       title={item.title}
       disabled={disabled}
-      className={lookOf(item, disabled)}
+      className={`${lookOf(item, disabled)}${labels ? " tool-captioned" : ""}`}
     >
       {item.mark}
       {item.icon}
+      {labels && <ToolLabel text={item.id === "connections" ? "Connections" : item.id === "processes" ? "Processes" : item.label} />}
     </button>
   );
 }

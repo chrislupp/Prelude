@@ -37,9 +37,10 @@ describe("the tutorials", () => {
     expect(TUTORIALS.filter((t) => t.firstRun).length).toBeLessThanOrEqual(1);
   });
 
-  it("each open a diagram with nothing for the Problems panel to report", () => {
+  it("opens a clean diagram except for the feedback exercise's one missing solver", () => {
     for (const tutorial of TUTORIALS) {
-      expect(analyzeDiagram(tutorial.diagram()).filter((p) => p.severity !== "note"), tutorial.id).toEqual([]);
+      const issues = analyzeDiagram(tutorial.diagram()).filter(p => p.severity !== "note");
+      expect(issues.map(p => p.rule), tutorial.id).toEqual(tutorial.task === "problems" ? ["unsolved-loop"] : []);
     }
   });
 
@@ -86,7 +87,7 @@ describe("the editor tour's steps", () => {
   });
 
   it("falls back to More for every step the toolbar can move into it", () => {
-    const overflowing = ["places", "settings"];
+    const overflowing = ["types", "settings"];
     for (const step of editorTourSteps({ touch: false })) {
       const toMore = step.targets[step.targets.length - 1].includes("toolbar-more");
       expect(toMore, step.id).toBe(overflowing.includes(step.id));

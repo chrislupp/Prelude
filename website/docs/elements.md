@@ -11,15 +11,19 @@ a block of data, or a container holding others.
 
 ## Adding one
 
-Move the pointer near the diagonal in any mode. A single **+** follows the
-cursor, snapping to the nearest place an element can be inserted — before the
-first, between two, or after the last.
+In **Edit**, choose **Add first element** on an empty diagram. After that,
+the **+** at the end of the diagonal adds the next element.
 
-On a touchscreen there is no cursor to follow: in Edit mode, tap the canvas near
-where the element should go. The **+** appears at the nearest place and stays
-there until you tap it or tap somewhere else.
+Choose the **+** before the first element or between elements to insert there.
+The **+** inside a group or partition, usually near the top right, adds its
+last member. The **+** on the bottom-right corner inserts **after** the
+container. Expand a collapsed group to see its members and insertion points.
 
-Click or tap the **+** and choose what to add:
+On a keyboard, press **Tab** from the canvas
+to focus the final **+**, then **Enter** to open the chooser. Use **Position**
+above the search field to choose an earlier spot.
+
+Choose what to add from the same menu.
 
 - **Custom Element** — name it, type it, and list its inputs and outputs here.
 - **In this diagram** — a type this diagram already uses.

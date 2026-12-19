@@ -9,15 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
-- Save, Undo and Redo now sit beside the diagram name on desktop and iPad. The dot beside the name marks unsaved changes. Export joins the other tools directly below Processes.
-- In Edit, **Add element** lets you choose where to insert the next element. Tab to the canvas and use the arrow keys to edit elements, wire connections and build processes from the keyboard.
+- On desktop and iPad, Home stays to the left of the diagram name, with Save, Undo and Redo on the right. The dot beside the name marks unsaved changes. Export joins the other tools directly below Processes.
+- In Edit, **+** buttons stay visible along the diagonal. Use the **+** inside a group or partition to add its last member. Add, Delete, Save Group and Collapse scale with the diagram.
+- Tab to the canvas and use the arrow keys to edit elements, wire connections and build processes from the keyboard.
 - New diagrams offer **Add first element**. The Editor Tour explains its practice wing and offers a shortcut to Home or a hands-on edit.
 - Desktop File lists the commands available on Home and in the editor. Help includes offline keyboard shortcuts, release notes and feedback instructions.
 - Export fits the diagram to the page on entry. **Fit to page** restores the full figure after resizing or cropping. Desktop exports suggest the diagram name and confirm the saved filename.
-- Tutorials, in a new section of Home's column. The first, the Editor Tour, starts by itself the first time Prelude is opened, with Skip Tour on every step, and can be taken again from Home at any time. It opens the quick start's aerostructural wing as a practice diagram, dims the window, and lights one control at a time — the document chip, the diagram, each tool, Undo and Redo, Save, Export, Problems, Home and Types, Settings, and the view pill — with a plate beside it saying what it is for and its shortcut. Arrows or Next and Back step through it and Escape ends it; nothing in the diagram changes while it runs. It speaks of taps to a finger and clicks to a pointer, and on a window too short for the whole toolbar it lights More for what has moved there. On the desktop and iPad; the iPhone keeps its native controls and has no tutorials.
+- Getting Started offers a two-step first edit. Home also has short practice exercises for connections, solver loops, processes and export alongside the full Editor Tour on desktop and iPad.
+- Faint circles show available connections. Settings → Appearance can show small labels under toolbar icons.
+- Export warns about cropping and small type. Select **Auto-fit on page resize** to keep the diagram fitted while changing page size.
 
 ### Bug Fixes
 
+- Long presses and drags no longer highlight text on the diagram or in menus. Text fields still support selection, copy and paste.
+- Filtering Add Element keeps the search field in place. The Library labels read-only built-in types as View and keeps editable copies separate.
 - Removed desktop subtitles and explanatory footnotes from navigation, settings, inspectors and dialogs. File locations and edit status appear alongside their labels.
 - More and element action menus support keyboard navigation and return focus on dismissal. Blocking dialogs keep Tab inside and focus Cancel before destructive actions.
 - Process steps and variables identify missing or invalid entries. Export explains linked font limits and accepts fractional measurements.

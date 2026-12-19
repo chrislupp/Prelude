@@ -12,14 +12,15 @@ opens with, and the smallest one that has real feedback in it.
 
 ## 1. Start a diagram
 
-If the Editor Tour is open, choose **Go to Home** on the first step.
+If **Getting Started** is open, choose **Go to Home** on the first step.
+Home also offers short practice exercises and the full **Editor Tour**.
 Choose **New** on Home (<kbd>Ctrl/⌘</kbd>+<kbd>N</kbd>) for a blank canvas.
 
 ## 2. Add the disciplines
 
 Choose **Add first element** to open the chooser in Edit mode.
-For each subsequent element, move the pointer near the diagonal and click
-the **+** where the new element should go.
+Use the **+** at the end of the diagonal to add each subsequent element.
+To insert one earlier, choose the **+** at that gap.
 
 A menu opens with three sections:
 

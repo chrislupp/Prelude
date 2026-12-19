@@ -19,10 +19,11 @@ function placed(el: HTMLElement | null, left: number, top: number, width: number
 function Editor({ overflow = false }: { overflow?: boolean }) {
   const labels = overflow
     ? ["Pan", "Edit", "Edit connections", "Edit processes", "Export", "Problems"]
-    : ["Home", "Types", "Pan", "Edit", "Edit connections", "Edit processes", "Export", "Problems", "Settings"];
+    : ["Types", "Pan", "Edit", "Edit connections", "Edit processes", "Export", "Problems", "Settings"];
   return (
     <div>
       <div data-testid="document-chip" ref={(el) => placed(el, 16, 16, 300, 44)}>
+        <button aria-label="Home" title="Home" ref={(el) => placed(el, 20, 20, 36, 36)} />
         {["Save", "Undo", "Redo"].map((label, i) => (
           <button key={label} aria-label={label} title={label} ref={(el) => placed(el, 200 + i * 38, 20, 36, 36)} />
         ))}
@@ -49,6 +50,18 @@ async function frame() {
 afterEach(() => vi.restoreAllMocks());
 
 describe("TourLayer", () => {
+  it("starts a hands-on task only on Try it, keeping Skip separate", async () => {
+    const onTask = vi.fn(), onEnd = vi.fn();
+    render(<><Editor /><TourLayer automatic onEnd={onEnd} onTask={onTask}
+      steps={() => [{ id: "task", title: "Connect", targets: ['[aria-label="Edit connections"]'], body: "Wire lift" }]} /></>);
+    await frame();
+    fireEvent.click(screen.getByText("Skip Tour"));
+    expect(onEnd).toHaveBeenCalledOnce();
+    expect(onTask).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Try it"));
+    expect(onTask).toHaveBeenCalledOnce();
+  });
+
   it("walks the controls that are on screen, and the count says how many", async () => {
     render(<><Editor /><TourLayer steps={editorTourSteps} onEnd={() => {}} /></>);
     await frame();
@@ -82,9 +95,9 @@ describe("TourLayer", () => {
     await frame();
     fireEvent.click(screen.getByTestId("tour-next"));
     const spot = screen.getByTestId("tour-spotlight");
-    // Pan is the third button: 20,196 36×36, lit 6px past each edge
+    // Pan follows Types, with the spotlight extending 6px past each edge.
     expect(spot.getAttribute("x")).toBe("14");
-    expect(spot.getAttribute("y")).toBe(String(120 + 2 * 38 - 6));
+    expect(spot.getAttribute("y")).toBe(String(120 + 38 - 6));
     expect(spot.getAttribute("width")).toBe("48");
   });
 
@@ -105,7 +118,10 @@ describe("TourLayer", () => {
     expect(screen.getByRole("heading")).toHaveTextContent(/^Save/);
     expect(screen.getByRole("dialog")).not.toHaveTextContent("it is under More");
     expect(screen.getByTestId("tour-spotlight").getAttribute("y")).toBe(String(20 - 6));
-    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByTestId("tour-next"));
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByTestId("tour-next"));
+    expect(screen.getByRole("heading")).toHaveTextContent(/^Types/);
+    expect(screen.getByRole("dialog")).toHaveTextContent("it is under More");
+    fireEvent.click(screen.getByTestId("tour-next"));
     expect(screen.getByRole("heading")).toHaveTextContent(/^Settings/);
     expect(screen.getByRole("dialog")).toHaveTextContent("it is under More");
     expect(screen.getByTestId("tour-spotlight").getAttribute("y")).toBe(String(400 - 6));

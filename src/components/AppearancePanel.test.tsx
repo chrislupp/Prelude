@@ -38,6 +38,15 @@ beforeEach(() => {
   desktop.setAppIcon.mockImplementation(async (icon: string) => icon);
 });
 
+it("keeps tool labels off by default and remembers the choice", async () => {
+  renderPanel();
+  const labels = screen.getByLabelText("Show labels under toolbar icons");
+  expect(labels).not.toBeChecked();
+  await userEvent.click(labels);
+  expect(labels).toBeChecked();
+  expect(localStorage.getItem("prelude-toolbar-labels")).toBe("true");
+});
+
 describe("App Icon", () => {
   it("is not offered where the host cannot change its icon", () => {
     desktop.scope = "none";

@@ -13,7 +13,7 @@ import { uncoveredBounds } from "../utils/uncovered";
 
 interface AddElementMenuProps {
   open: boolean;
-  placement?: { index: number; names: string[]; onChange: (index: number) => void };
+  placement?: { parentName?: string; index: number; names: string[]; onChange: (index: number) => void };
   onClose: () => void;
   onSelectCustom: () => void;
   /**
@@ -136,7 +136,13 @@ export default function AddElementMenu({ open, placement, onClose, onSelectCusto
       setPosition(null);
       return;
     }
-    const place = () => setPosition(placeAtPoint({ x: anchorX, y: anchorY }, { width: menu.offsetWidth, height: menu.offsetHeight }, menuArea()));
+    // Filtering can shrink the results to one row. Reserve the original
+    // height so typing never flips the search field across the anchor.
+    let height = 0;
+    const place = () => {
+      height = Math.max(height, menu.offsetHeight);
+      setPosition(placeAtPoint({ x: anchorX, y: anchorY }, { width: menu.offsetWidth, height }, menuArea()));
+    };
     place();
     // The list grows and shrinks with the search, and the on-screen keyboard
     // takes the bottom of the window when the search is tapped.
@@ -242,7 +248,7 @@ export default function AddElementMenu({ open, placement, onClose, onSelectCusto
           <select className="min-w-0 flex-1 rounded-md border border-chrome-500 bg-chrome-950 p-1 text-chrome-100"
             value={placement.index} onChange={e => placement.onChange(Number(e.target.value))}>
             {placement.names.map((name, index) => <option key={index} value={index}>Before {name}</option>)}
-            <option value={placement.names.length}>At the end</option>
+            <option value={placement.names.length}>{placement.parentName ? `At end of ${placement.parentName}` : "At the end"}</option>
           </select>
         </label>
       )}

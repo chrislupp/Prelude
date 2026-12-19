@@ -95,13 +95,9 @@ type CursorStyle = "default" | "grabbing" | "zoom-in" | "zoom-out";
 
 
 
-/**
- * Screen sizes of the on-canvas controls, in CSS pixels. They are held at every
- * zoom: the controls live in the diagram's coordinates so they ride the camera,
- * but a zoomed-out diagram is exactly when a 7px button is hardest to hit.
- */
-const CONTROL_PX = {
-  /** The "+" that snaps between elements. */
+/** Diagram units. The camera scales the artwork, its spacing and the hit areas together. */
+const CONTROL_SIZE = {
+  /** The "+" at each insertion point. */
   add: 20,
   /** Delete, save-to-library, and collapse discs on a corner. */
   corner: 18,
@@ -113,12 +109,33 @@ const CONTROL_PX = {
   touch: 44,
 } as const;
 
-/**
- * A group that cancels the camera's zoom, so what is drawn in it keeps its
- * screen size. The zoom handler rescales every one of them on each camera move.
- */
-function appendZoomFixed(parent: d3.Selection<SVGGElement, unknown, null, undefined>, k: number) {
-  return parent.append("g").attr("class", "zoom-fixed").attr("transform", `scale(${1 / k})`);
+/** The gap after an element is its lower-right corner, including at the end. */
+function gapAfter(element: N2Element) {
+  return { x: element.x + element.width, y: element.y + element.height };
+}
+
+type Point = { x: number; y: number };
+
+/** Keep the append disc inside the boundary and clear of the diagonal.
+ * A single child fills the interior, so use its unoccupied lower-left
+ * corner, away from the name and the upper-right Delete and Save controls. */
+function groupAddPoint(group: N2Element, buttons: Point[], couplings: (Point & { r: number })[]): Point {
+  const { x, y, width, height, children } = group;
+  if (!children.length) return { x: x + width / 2, y: y + height / 2 };
+  const inset = CONTROL_SIZE.touch / 2;
+  const right = x + width, bottom = y + height;
+  const upper = { x: right - inset, y: y + inset };
+  const lower = { x: x + inset, y: bottom - inset };
+  const alone = children.length === 1;
+  const candidates = alone
+    ? [{ x: x + 12, y: bottom - 12 }, upper, { x: right - 12, y: bottom - 12 }]
+    : [upper, lower, { x: right - inset, y: y + 2 * inset }, { x: x + inset, y: bottom - 2 * inset }];
+  const clear = (p: Point) => !couplings.some(c => Math.hypot(c.x - p.x, c.y - p.y) < c.r + CONTROL_SIZE.add / 2 + 3);
+  for (const distance of [CONTROL_SIZE.touch, CONTROL_SIZE.add + 2]) {
+    const free = candidates.find(p => clear(p) && buttons.every(b => Math.hypot(b.x - p.x, b.y - p.y) >= distance));
+    if (free) return free;
+  }
+  return candidates[0];
 }
 
 /**
@@ -356,6 +373,7 @@ function EditorCanvas() {
   const selectOnlyRef = useRef((id: string) => setSelection([id]));
   selectOnlyRef.current = (id: string) => setSelection([id]);
   const svgRef = useRef<SVGSVGElement>(null);
+  const appendButtonRef = useRef<HTMLButtonElement>(null);
   const zoomBehaviorRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const [cursor, setCursor] = useState<CursorStyle>("default");
   const [zoomLevel, setZoomLevel] = useState(1);
@@ -366,18 +384,23 @@ function EditorCanvas() {
   const [menuAnchor, setMenuAnchor, menuAnchorState] = useEditorSceneState<{ x: number; y: number } | null>(null);
   /** Where a secondary click opened the element menu, in window pixels. */
   const [elementMenu, setElementMenu] = useState<{ x: number; y: number } | null>(null);
-  /**
-   * The insertion point a tap pinned the "+" to. Kept outside the effect that
-   * draws it, which runs again whenever the selection changes — and the same
-   * tap that places the "+" also clears the selection.
-   */
-  const touchGapRef = useRef<{ index: number; parentId: string | null } | null>(null);
   const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
   const restoringCanvas = useRef(false);
   const canvasTarget = useRef<{ row: string; column: string } | null>(null);
   const [canvasLabel, setCanvasLabel] = useState("");
   const [hintAbove, setHintAbove] = useState(false);
   const dataRef = useRef<N2Data>(new N2Data());
+  // Keep a real button in the tab order immediately after the canvas. Move
+  // it with the D3 camera, including during a glide, without React renders.
+  const positionAppendButton = (camera: d3.ZoomTransform) => {
+    const button = appendButtonRef.current;
+    if (!button) return;
+    const elements = dataRef.current.disciplines;
+    const last = elements[elements.length - 1];
+    if (!last) return;
+    const { x, y } = gapAfter(last);
+    button.style.transform = `translate(${camera.applyX(x)}px, ${camera.applyY(y)}px) translate(-50%, -50%) scale(${camera.k})`;
+  };
   const [editingElement, setEditingElementState] = useState<{ id: string; values: ElementValues } | null>(null);
   const editingElementId = editingElement?.id ?? null;
   // The inspector does not block the canvas, so another element can be clicked
@@ -497,6 +520,8 @@ function EditorCanvas() {
   const [figureHeight, setFigureHeight] = useState(4.5);
   const [figureUnit, setFigureUnit] = useState<"in" | "mm" | "cm">("in");
   const [exportFormat, setExportFormat] = useState<ExportFormat>("svg");
+  const [autoFit, setAutoFit] = useState(false);
+  const [clipped, setClipped] = useState(false);
   const [diagramScale, setDiagramScale] = useState(1);
   const [exportFontPt, setExportFontPt] = useState(14);
   // When linked, the export scale grows the whole diagram uniformly (text
@@ -504,7 +529,7 @@ function EditorCanvas() {
   const [linkFontToScale, setLinkFontToScale] = useState(true);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
   const { n2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, dirty, addElement, removeElementById, removeElementsById, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver, loopThroughSolver, declareVariables, documentId } = diagram;
-  const { theme, tokens, appearanceMode } = useTheme();
+  const { theme, tokens, appearanceMode, toolbarLabels } = useTheme();
   const { styleInput: diagramStyleInput, boundary: styleBoundary } = useDiagramStyle();
   const { library } = useTemplateLibrary();
   useEffect(() => {
@@ -581,7 +606,6 @@ function EditorCanvas() {
     // keeps about it goes with it.
     if (toolMode !== "select") {
       setElementMenu(null);
-      touchGapRef.current = null;
     }
   }, [toolMode]);
 
@@ -901,7 +925,7 @@ function EditorCanvas() {
     reset: () => {
       drafts.refresh();
       setInsertIndex(null); setInsertParentId(null); setMenuAnchor(null); setEditingElement(null);
-      setPendingEdit(null); editorDirtyRef.current = false; setElementMenu(null); touchGapRef.current = null;
+      setPendingEdit(null); editorDirtyRef.current = false; setElementMenu(null);
       setChoosingSaveTarget(false); setSaveTargetError(null);
       setPendingDelete(null); setSavingGroup(null); setSaveGroupError(null); setConnCell(null);
       setEditingProcess(null); setHoverConn(null); setPinnedConns([]); setActiveProblemKey(null);
@@ -931,7 +955,7 @@ function EditorCanvas() {
   const toolbarInsets = (): Insets => {
     const svg = svgRef.current;
     return stripInsets() ?? {
-      left: TOOLBAR_INSET, right: 0,
+      left: toolbarRef.current?.getBoundingClientRect().right || TOOLBAR_INSET, right: 0,
       top: svg ? documentBarInset(svg.getBoundingClientRect()) : 0,
     };
   };
@@ -1350,7 +1374,7 @@ function EditorCanvas() {
       })
       .on("zoom", (event: d3.D3ZoomEvent<SVGSVGElement, unknown>) => {
         n2.attr("transform", event.transform.toString());
-        n2.selectAll<SVGGElement, unknown>(".zoom-fixed").attr("transform", `scale(${1 / event.transform.k})`);
+        positionAppendButton(event.transform);
         showZoomLevel(event.transform.k);
 
         if (event.sourceEvent) {
@@ -1381,6 +1405,8 @@ function EditorCanvas() {
       (svg as unknown as { __zoom: d3.ZoomTransform }).__zoom = centerTransform;
       openingCameraRef.current = centerTransform;
     }
+
+    positionAppendButton(d3.zoomTransform(svg));
 
     // A saved view or Home was applied with a collapse change: the redraw has
     // landed, now glide the camera to where it asked to go
@@ -1523,8 +1549,7 @@ function EditorCanvas() {
     const n2 = n2GroupRef.current;
     if (!n2) return;
 
-    n2.selectAll(".add-element-btn").remove();
-    n2.selectAll(".add-target-outline").remove();
+    n2.selectAll(".add-element-btn, .add-target-outline").remove();
     n2.selectAll(".delete-element-btn").remove();
     n2.selectAll(".save-group-btn").remove();
     n2.selectAll(".edit-click-handle").remove();
@@ -1541,8 +1566,6 @@ function EditorCanvas() {
 
     const data = dataRef.current;
     const elems = data.disciplines;
-    const k0 = svgRef.current ? d3.zoomTransform(svgRef.current).k : 1;
-    const btnSize = CONTROL_PX.add;
 
     // Click-to-edit handles go in first so add/delete buttons stay clickable on
     // top of them; containers before their children so children stay clickable too
@@ -1666,277 +1689,111 @@ function EditorCanvas() {
         .attr("pointer-events", "none");
     }
 
-    // Insertion points live on the top-level diagonal only; placing an element
-    // inside a group is an explicit choice via the modal's "Place inside".
-    // The one exception: empty containers get a center "+" so they aren't dead ends.
-    const gaps: { x: number; y: number; index: number; parentId: string | null }[] = [];
-    if (elems.length === 0) {
-      gaps.push({ x: 0, y: 0, index: 0, parentId: null });
-    } else {
-      gaps.push({ x: elems[0].x, y: elems[0].y, index: 0, parentId: null });
-      for (let i = 0; i < elems.length; i++) {
-        gaps.push({ x: elems[i].x + elems[i].width, y: elems[i].y + elems[i].height, index: i + 1, parentId: null });
-      }
-    }
-    for (const { el } of allElems) {
-      if (!CONTAINER_TYPES.has(el.type)) continue;
-      // No insertion points inside a collapsed container — its interior is hidden
-      if (isCollapsedContainer(el)) continue;
-      if (el.children.length === 0) {
-        gaps.push({ x: el.x + el.width / 2, y: el.y + el.height / 2, index: 0, parentId: el.id });
-      } else {
-        // Between consecutive children only — the container's own corners stay
-        // reserved for inserting next to the group at its parent level
-        for (let i = 0; i < el.children.length - 1; i++) {
-          const c = el.children[i];
-          gaps.push({ x: c.x + c.width, y: c.y + c.height, index: i + 1, parentId: el.id });
-        }
-      }
-    }
-
-    // A single "+" affordance snaps to the nearest insertion point as the
-    // cursor moves, instead of cluttering the diagonal with one button per gap
-    // Solid, never dashed: a dashed outline is how a group boundary is drawn,
-    // and this one marks a destination, not a container.
-    const outlineGap = 4;
-    const targetOutline = n2
-      .append("rect")
+    // An interior button appends to the group. Its boundary corner is
+    // reserved for insertion at the parent level.
+    const targetOutline = n2.append("rect")
       .attr("class", "add-target-outline")
-      .attr("fill", tokens.accent[500])
-      .attr("fill-opacity", 0.06)
+      .attr("fill", "none")
       .attr("stroke", tokens.accent[500])
-      .attr("stroke-opacity", 0.6)
-      .attr("stroke-width", 1.5)
+      .attr("stroke-width", 2)
       .attr("pointer-events", "none")
       .style("display", "none");
 
-    const addBtn = n2
-      .append("g")
-      .attr("class", "add-element-btn")
-      .style("cursor", "pointer")
-      .style("display", "none");
-
-    // Inner group carries the grow-in animation so the outer group's
-    // translate (repositioning while visible) stays instant; the group between
-    // them holds the button's screen size against the camera's zoom.
-    const addBtnInner = appendZoomFixed(addBtn, k0).append("g");
-
-    addBtnInner
-      .append("circle")
-      .attr("r", btnSize / 2)
-      .attr("fill", tokens.solid.fill)
-      .attr("stroke", tokens.solid.ink)
-      .attr("stroke-width", 1.5);
-
-    addBtnInner
-      .append("line")
-      .attr("x1", 0)
-      .attr("y1", -btnSize * 0.25)
-      .attr("x2", 0)
-      .attr("y2", btnSize * 0.25)
-      .attr("stroke", tokens.solid.ink)
-      .attr("stroke-width", 1.75)
-      .attr("stroke-linecap", "round");
-
-    addBtnInner
-      .append("line")
-      .attr("x1", -btnSize * 0.25)
-      .attr("y1", 0)
-      .attr("x2", btnSize * 0.25)
-      .attr("y2", 0)
-      .attr("stroke", tokens.solid.ink)
-      .attr("stroke-width", 1.75)
-      .attr("stroke-linecap", "round");
-
-    // Under a finger the button answers across a 44pt circle. It is switched
-    // on only when a tap revealed the button, so a pointer still has to be on
-    // the disc itself, as it always has. Appended last: the disc stays the
-    // first circle, which is the one the hover handlers recolor.
-    const addHit = addBtnInner
-      .append("circle")
-      .attr("class", "add-element-hit")
-      .attr("r", CONTROL_PX.touch / 2)
-      .attr("fill", "transparent")
-      .attr("pointer-events", "none");
-
-    addBtn
-      .on("mouseenter", function () {
-        d3.select(this).select("circle").attr("fill", tokens.solid.hover);
-      })
-      .on("mouseleave", function () {
-        d3.select(this).select("circle").attr("fill", tokens.solid.fill);
-      });
-
-    let activeGap = gaps[0];
-    let addVisible = false;
-    const hideAdd = () => {
-      addVisible = false;
-      addBtn.style("display", "none");
-      targetOutline.style("display", "none");
-    };
-    const showAt = (gap: (typeof gaps)[number], options: { byTouch?: boolean; animate?: boolean } = {}) => {
-      // Re-play the grow-in whenever the button appears OR jumps to a new gap,
-      // so every materialization reads as the button growing from its center
-      const grow = options.animate !== false && (!addVisible || activeGap !== gap);
-      activeGap = gap;
-      addVisible = true;
-      addHit.attr("pointer-events", options.byTouch ? "all" : "none");
-      const siblings = gap.parentId ? data.findElement(gap.parentId)?.children ?? [] : elems;
-      const insertTarget = siblings[gap.index] ?? siblings[siblings.length - 1];
-      addBtn.attr("data-native-control", canvasControl(JSON.stringify(["insert", gap.parentId, gap.index]), "insert", "Insert element here", { kind: "insert", targetId: insertTarget?.id ?? gap.parentId, placement: insertTarget ? gap.index < siblings.length ? "before" : "after" : gap.parentId ? "inside" : "end" }));
-      addBtn.attr("transform", `translate(${gap.x}, ${gap.y})`).style("display", null);
-      if (grow) {
-        addBtnInner
-          .interrupt()
-          .attr("transform", "scale(0.3)")
-          .style("opacity", 0.4)
-          .transition()
-          .duration(140)
-          .ease(d3.easeCubicOut)
-          .attr("transform", "scale(1)")
-          .style("opacity", 1);
-      }
-      // Inserting into a container is disambiguated by outlining the target
-      const target = gap.parentId ? allElems.find(({ el }) => el.id === gap.parentId) : undefined;
-      if (target) {
-        targetOutline
-          .attr("x", target.el.x - outlineGap)
-          .attr("y", target.el.y - outlineGap)
-          .attr("width", target.el.width + outlineGap * 2)
-          .attr("height", target.el.height + outlineGap * 2)
-          .attr("rx", target.el.radius + outlineGap)
-          .style("display", null);
-      } else {
-        targetOutline.style("display", "none");
+    const drawAdd = (
+      point: { x: number; y: number }, index: number, parent: N2Element | null,
+    ) => {
+      const siblings = parent ? parent.children : elems;
+      const before = siblings[index];
+      const label = before ? `Insert before ${before.name}` : parent ? `Add element to ${parent.name}` : "Add element";
+      const parentId = parent?.id ?? null;
+      const button = n2.append("g")
+        .attr("class", "diagram-add add-element-btn")
+        .attr("role", "button").attr("aria-label", label).attr("aria-haspopup", "dialog")
+        .attr("data-native-control", canvasControl(JSON.stringify(["insert", parentId, index]), "insert", label,
+          before ? { kind: "insert", placement: "before", targetId: before.id }
+            : parent ? { kind: "insert", placement: "inside", targetId: parent.id }
+              : { kind: "insert", placement: "end", targetId: null }))
+        .attr("transform", `translate(${point.x}, ${point.y})`)
+        .on("click", (event: MouseEvent) => {
+          event.stopPropagation();
+          setInsertIndex(index);
+          setInsertParentId(parentId);
+          setMenuAnchor({ x: event.clientX, y: event.clientY });
+        });
+      button.append("circle").attr("r", CONTROL_SIZE.add / 2).attr("stroke-width", 1.5);
+      button.append("path").attr("d", "M-5 0H5 M0 -5V5").attr("stroke-width", 1.75).attr("stroke-linecap", "round");
+      button.append("circle").attr("class", "add-element-hit").attr("r", CONTROL_SIZE.touch / 2);
+      if (parent) {
+        button.on("mouseenter", () => {
+          if (lastPointerIsTouch()) return;
+          targetOutline.attr("x", parent.x).attr("y", parent.y)
+            .attr("width", parent.width).attr("height", parent.height)
+            .attr("rx", parent.radius).style("display", null);
+        }).on("mouseleave", () => targetOutline.style("display", "none"));
       }
     };
 
-    addBtn.on("click", (event: MouseEvent) => {
-      event.stopPropagation();
-      touchGapRef.current = null;
-      setInsertIndex(activeGap.index);
-      setInsertParentId(activeGap.parentId);
-      setMenuAnchor({ x: event.clientX, y: event.clientY });
-    });
-
-    // Corner-button reveal (delete, collapse toggle) is driven by the same
-    // svg-level mousemove as the "+" (not per-rect mouseenter, which
-    // overlapping SVG nodes can steal/delay). All buttons of the innermost
-    // hovered element show together; each has its own off-corner hit circle.
-    const delSize = CONTROL_PX.corner;
-    const delControls: { id: string; x: number; y: number; w: number; h: number; onButton: (px: number, py: number, k: number) => boolean; show: () => void; hide: () => void }[] = [];
-
+    // The final gap has a real HTML button for keyboard access. The phone
+    // presentation uses a native control at the same SVG anchor instead.
     if (elems.length === 0) {
-      showAt(gaps[0], { byTouch: lastPointerIsTouch() });
-    } else if (svgRef.current) {
-      const nearestGap = (px: number, py: number) => {
-        let best = gaps[0];
-        let bestD = Infinity;
-        for (const g of gaps) {
-          const d = Math.hypot(g.x - px, g.y - py);
-          if (d < bestD) {
-            bestD = d;
-            best = g;
-          }
-        }
-        return { gap: best, distance: bestD };
-      };
+      if (!n2Data || nativeEditorActive.current) drawAdd({ x: 0, y: 0 }, 0, null);
+    } else {
+      drawAdd(elems[0], 0, null);
+      for (let i = 1; i < elems.length; i++) drawAdd(gapAfter(elems[i - 1]), i, null);
+      if (nativeEditorActive.current) drawAdd(gapAfter(elems[elems.length - 1]), elems.length, null);
+    }
 
-      const revealNear = (event: MouseEvent | PointerEvent) => {
+    // Place the deepest controls first. A wrapper with just one child can
+    // share almost the same corners as that child.
+    const insideButtons: Point[] = [];
+    const couplings = n2.selectAll<SVGCircleElement, unknown>("#coupling circle").nodes()
+      .map(node => ({ x: Number(node.getAttribute("cx")), y: Number(node.getAttribute("cy")), r: Number(node.getAttribute("r")) }));
+    for (const { el } of [...allElems].reverse()) {
+      if (!CONTAINER_TYPES.has(el.type) || isCollapsedContainer(el)) continue;
+      for (let i = 1; i < el.children.length; i++) drawAdd(gapAfter(el.children[i - 1]), i, el);
+      const point = groupAddPoint(el, insideButtons, couplings);
+      drawAdd(point, el.children.length, el);
+      insideButtons.push(point);
+    }
+
+    // Delete and Save Group remain hover-only. Ignore the synthetic mouse
+    // move WebKit sends after a tap so the first tap still selects.
+    const delSize = CONTROL_SIZE.corner;
+    const delControls: { id: string; x: number; y: number; w: number; h: number; onButton: (px: number, py: number) => boolean; show: () => void; hide: () => void }[] = [];
+    if (elems.length && svgRef.current) {
+      const svgSel = d3.select(svgRef.current);
+      svgSel.on("mousemove.addgap", (event: MouseEvent) => {
         const node = n2.node();
-        if (!node || !svgRef.current) return;
+        if (!node || lastPointerIsTouch()) return;
         const [px, py] = d3.pointer(event, node);
-        const k = d3.zoomTransform(svgRef.current).k;
-
-        // Innermost element under the pointer gets its corner buttons; the
-        // buttons sit half outside the element, so include their hit circles
         let hoveredId: string | null = null;
         for (const c of delControls) {
           const onElement = px >= c.x && px <= c.x + c.w && py >= c.y && py <= c.y + c.h;
-          if (onElement || c.onButton(px, py, k)) hoveredId = c.id;
+          if (onElement || c.onButton(px, py)) hoveredId = c.id;
         }
         for (const c of delControls) {
-          if (hoveredId !== null && c.id === hoveredId) c.show();
+          if (c.id === hoveredId) c.show();
           else c.hide();
         }
-
-        const { gap, distance } = nearestGap(px, py);
-        // Over an element the "+" only appears right at a corner, so it doesn't
-        // pop up while the user is focused on the element itself
-        const limit = hoveredId !== null ? 28 : 60;
-        if (distance * k < limit) showAt(gap);
-        else hideAdd();
-      };
-
-      const svgSel = d3.select(svgRef.current);
-      // After a tap WebKit sends the page a mousemove of its own, for sites
-      // that only know about mice. Revealing a button from that one makes the
-      // engine decide the tap was a hover and withhold the click, so the first
-      // tap on anything did nothing but show a control. Only a pointer that
-      // can hover reveals by hovering.
-      svgSel.on("mousemove.addgap", (event: MouseEvent) => {
-        if (lastPointerIsTouch()) return;
-        revealNear(event);
       });
 
-      // A finger has no hover, so it is given no hover-revealed controls: a
-      // tap on an element selects it, and delete, save, and edit are on the
-      // selection bar, where a miss costs nothing. What a finger still needs
-      // on the canvas is the "+", which belongs to a place rather than to an
-      // element. A tap on bare canvas puts it at the nearest insertion point,
-      // and it stays there, pinned, until it is used or the tap moves it.
-      //
-      // Keyed on pointerType rather than a media query, so an iPad with a
-      // trackpad still gets true hover and a Mac with a touchscreen still gets
-      // taps. Mouse input returns early, leaving desktop behavior unchanged.
-      const TAP_SLOP = 10;
-      let tapOrigin: { x: number; y: number } | null = null;
-      const onElementOrControl = (target: EventTarget | null) =>
-        target instanceof Element && target.closest(".edit-click-handle, .add-element-btn, .group-name-tab") !== null;
-
-      const pinned = touchGapRef.current;
-      const pinnedGap = pinned && gaps.find((g) => g.index === pinned.index && g.parentId === pinned.parentId);
-      if (pinnedGap && lastPointerIsTouch()) showAt(pinnedGap, { byTouch: true, animate: false });
-      else touchGapRef.current = null;
-
-      svgSel
-        .on("pointerdown.addgap", (event: PointerEvent) => {
-          if (event.pointerType === "mouse") return;
-          tapOrigin = { x: event.clientX, y: event.clientY };
-          // Whatever a trackpad left revealed is put away before a finger
-          // lands near it: a corner button nobody is looking at is armed.
-          for (const c of delControls) c.hide();
-        })
-        .on("pointerup.addgap", (event: PointerEvent) => {
-          if (event.pointerType === "mouse" || !tapOrigin) return;
-          // Anything past the slop was a pan or a pinch, not a tap; revealing
-          // controls under the finger that just dragged the canvas is noise.
-          const travelled = Math.hypot(event.clientX - tapOrigin.x, event.clientY - tapOrigin.y);
-          tapOrigin = null;
-          if (travelled > TAP_SLOP) return;
-          // A tap on an element is that element's business, and one on the
-          // "+" is about to use it.
-          if (onElementOrControl(event.target)) return;
-          const node = n2.node();
-          if (!node || !svgRef.current) return;
-          const [px, py] = d3.pointer(event, node);
-          const k = d3.zoomTransform(svgRef.current).k;
-          const { gap, distance } = nearestGap(px, py);
-          if (distance * k < 60) {
-            touchGapRef.current = { index: gap.index, parentId: gap.parentId };
-            showAt(gap, { byTouch: true });
-          } else {
-            touchGapRef.current = null;
-            hideAdd();
-          }
-          // Bare canvas is also where a selection is let go of.
-          if (selectedIdsRef.current.length > 0) void dispatch({ kind: "clearSelection" });
-        });
+      let tap: { x: number; y: number } | null = null;
+      svgSel.on("pointerdown.addgap", (event: PointerEvent) => {
+        if (event.pointerType === "mouse") return;
+        tap = { x: event.clientX, y: event.clientY };
+        for (const c of delControls) c.hide();
+      }).on("pointerup.addgap", (event: PointerEvent) => {
+        if (event.pointerType === "mouse" || !tap) return;
+        const distance = Math.hypot(event.clientX - tap.x, event.clientY - tap.y);
+        tap = null;
+        if (distance > 10 || !selectedIdsRef.current.length) return;
+        if (event.target instanceof Element && event.target.closest(".edit-click-handle, .add-element-btn, .group-name-tab")) return;
+        void dispatch({ kind: "clearSelection" });
+      });
     }
+
     // Delete buttons cover every element, nested ones included; they stay
-    // hidden until the element (or the button itself) is hovered. A disc is
-    // anchored on its corner and sized in screen pixels, so its offset from a
-    // neighbour is in pixels too and is drawn inside the zoom-fixed group.
+    // hidden until the element (or the button itself) is hovered.
     for (const { el: elem } of allElems) {
       const delGroup = n2
         .append("g")
@@ -1947,7 +1804,7 @@ function EditorCanvas() {
         .style("opacity", 0)
         .style("pointer-events", "none");
 
-      const delInner = appendZoomFixed(delGroup, k0).append("g");
+      const delInner = delGroup.append("g");
 
       // Quiet at rest — a neutral disc in the control-border ink — and red
       // only under the pointer, so the destructive control never outshouts
@@ -1990,10 +1847,7 @@ function EditorCanvas() {
 
       const delReveal = makeHoverReveal(delGroup, delInner);
       const reveals = [delReveal];
-      // The buttons of one element appear and leave together; each is its own
-      // affordance, but they share the element they belong to. Offsets are in
-      // screen pixels, so the hit test converts them at the current zoom.
-      const hitCircles: { cx: number; cy: number; dxPx: number }[] = [{ cx: elem.x + elem.width, cy: elem.y, dxPx: 0 }];
+      const hitCircles = [{ x: elem.x + elem.width, y: elem.y }];
 
       // A container is the only thing with a boundary to save, so only a
       // container gets the button — one step left of its delete button, far
@@ -2008,8 +1862,8 @@ function EditorCanvas() {
           .style("opacity", 0)
           .style("pointer-events", "none");
 
-        const saveBase = `translate(${-CONTROL_PX.spacing}, 0)`;
-        const saveInner = appendZoomFixed(saveGroup, k0).append("g").attr("transform", saveBase);
+        const saveBase = `translate(${-CONTROL_SIZE.spacing}, 0)`;
+        const saveInner = saveGroup.append("g").attr("transform", saveBase);
 
         saveInner
           .append("circle")
@@ -2046,7 +1900,7 @@ function EditorCanvas() {
         });
 
         reveals.push(makeHoverReveal(saveGroup, saveInner, saveBase));
-        hitCircles.push({ cx: elem.x + elem.width, cy: elem.y, dxPx: -CONTROL_PX.spacing });
+        hitCircles.push({ x: elem.x + elem.width - CONTROL_SIZE.spacing, y: elem.y });
       }
 
       delControls.push({
@@ -2055,8 +1909,7 @@ function EditorCanvas() {
         y: elem.y,
         w: elem.width,
         h: elem.height,
-        onButton: (px, py, k) =>
-          hitCircles.some((c) => Math.hypot(px - (c.cx + c.dxPx / k), py - c.cy) <= CONTROL_PX.hit / k),
+        onButton: (px, py) => hitCircles.some(c => Math.hypot(px - c.x, py - c.y) <= CONTROL_SIZE.hit),
         show: () => reveals.forEach((r) => r.show()),
         hide: () => reveals.forEach((r) => r.hide()),
       });
@@ -2071,7 +1924,7 @@ function EditorCanvas() {
         removeElementById(elem.id);
       });
     }
-  }, [toolMode, n2Data, removeElementById, selectedIds, editingElementId, tokens, theme, canUseGroupLibrary]);
+  }, [toolMode, n2Data, removeElementById, selectedIds, editingElementId, tokens, theme, canUseGroupLibrary, diagramStyleInput, styleBoundary]);
 
   // Connections mode: every off-diagonal cell is a click target. Clicking one
   // opens the popover on the cell to wire source (row) → target (column), even
@@ -2081,7 +1934,7 @@ function EditorCanvas() {
     const n2 = n2GroupRef.current;
     if (!n2) return;
 
-    n2.selectAll(".connection-cell").remove();
+    n2.selectAll(".connection-cell, .connection-hint").remove();
     n2.selectAll(".connection-preview").remove();
 
     if (toolMode !== "connections") return;
@@ -2093,10 +1946,12 @@ function EditorCanvas() {
       .map(({ el }) => el)
       .filter((el) => !CONTAINER_TYPES.has(el.type));
 
+    const radius = data.getResolvedStyle().couplingPoint.radius;
     for (let i = 0; i < elems.length; i++) {
+      const src = elems[i];
+      const connected = new Set(src.conn.map(c => c.targetElementId));
       for (let j = 0; j < elems.length; j++) {
         if (i === j) continue;
-        const src = elems[i];
         const tgt = elems[j];
         // Two drivers have no variables to couple with each other
         if (isDriverLike(src) && isDriverLike(tgt)) continue;
@@ -2105,6 +1960,18 @@ function EditorCanvas() {
         const cellY = src.y;
         const cellW = tgt.width;
         const cellH = src.height;
+
+        // A driver or solver takes its port from the opposite endpoint.
+        // Ordinary ports can be wired even when their names differ.
+        const available = (isDriverLike(src) || src.outputs.length > 0) &&
+          (isDriverLike(tgt) || tgt.inputs.length > 0);
+        if (available && !connected.has(tgt.id)) {
+          n2.append("circle").attr("class", "connection-hint")
+            .attr("cx", cellX + cellW / 2).attr("cy", cellY + cellH / 2).attr("r", radius)
+            .attr("fill", tokens.chrome[900]).attr("stroke", tokens.chrome[400])
+            .attr("stroke-width", 1.5).attr("opacity", 0.48)
+            .attr("pointer-events", "none").attr("aria-hidden", "true");
+        }
 
         const cell = n2
           .append("rect")
@@ -2125,7 +1992,7 @@ function EditorCanvas() {
             // a click would create.
             const route = connectionRoute(src, tgt);
             const lineWidth = data.style?.connection?.lineWidth ?? 10;
-            const dotRadius = data.style?.couplingPoint?.radius ?? 7;
+            const dotRadius = radius;
 
             const preview = n2.append("g").attr("class", "connection-preview").attr("pointer-events", "none");
             preview
@@ -2208,7 +2075,7 @@ function EditorCanvas() {
         });
       tabNode.call(drag);
     });
-  }, [toolMode, n2Data, setGroupTabAnchor]);
+  }, [toolMode, n2Data, setGroupTabAnchor, tokens, theme, diagramStyleInput, styleBoundary]);
 
   // Pan (view) mode: hover a coupling point to inspect its variables,
   // click to pin the inspection card onto the diagram.
@@ -2367,8 +2234,7 @@ function EditorCanvas() {
     if (toolMode !== "pan") return;
 
     const data = dataRef.current;
-    const btnSize = CONTROL_PX.corner;
-    const k0 = svgRef.current ? d3.zoomTransform(svgRef.current).k : 1;
+    const btnSize = CONTROL_SIZE.corner;
     const controls: { el: N2Element; show: () => void; hide: () => void }[] = [];
 
     for (const { el } of walkVisibleElements(data.disciplines)) {
@@ -2385,7 +2251,7 @@ function EditorCanvas() {
         .style("opacity", 0)
         .style("pointer-events", "none");
 
-      const tglInner = appendZoomFixed(tglGroup, k0).append("g");
+      const tglInner = tglGroup.append("g");
 
       tglInner
         .append("circle")
@@ -2429,14 +2295,13 @@ function EditorCanvas() {
         const node = n2.node();
         if (!node) return;
         const [px, py] = d3.pointer(event, node);
-        const k = svgRef.current ? d3.zoomTransform(svgRef.current).k : 1;
 
         // Innermost hovered container wins (walk order: parents before children);
         // the button sits half outside the corner, so include its hit circle
         let hovered: (typeof controls)[number] | null = null;
         for (const c of controls) {
           const onElement = px >= c.el.x && px <= c.el.x + c.el.width && py >= c.el.y && py <= c.el.y + c.el.height;
-          const onButton = Math.hypot(px - (c.el.x + c.el.width), py - c.el.y) <= CONTROL_PX.hit / k;
+          const onButton = Math.hypot(px - (c.el.x + c.el.width), py - c.el.y) <= CONTROL_SIZE.hit;
           if (onElement || onButton) hovered = c;
         }
         for (const c of controls) {
@@ -2445,7 +2310,7 @@ function EditorCanvas() {
         }
       });
     }
-  }, [toolMode, n2Data, toggleCollapsed, tokens]);
+  }, [toolMode, n2Data, toggleCollapsed, tokens, theme, diagramStyleInput, styleBoundary]);
 
   // Processes mode: clickable process paths
   useEffect(() => {
@@ -2776,6 +2641,8 @@ function EditorCanvas() {
       setExportFormat("svg");
     } else {
       setExportFrame(null);
+      setAutoFit(false);
+      setClipped(false);
       // Restore original style and redraw on exit
       if (originalStyleRef.current.saved) {
         const data = dataRef.current;
@@ -2949,6 +2816,17 @@ function EditorCanvas() {
     const restoreText = !linkFontToScale && diagramScale !== 1
       ? holdTextSize(scaleGroup, diagramScale) : null;
 
+    // getBBox includes the label transforms but excludes the group's own
+    // scale. The page stays fixed while the drawing scales about its center.
+    const measured = scaleGroup.getBBox?.();
+    const bounds = measured?.width && measured.height ? measured : visibleLayoutBounds(dataRef.current);
+    const halfWidth = fw / (2 * diagramScale);
+    const halfHeight = fh / (2 * diagramScale);
+    const cx = fx + fw / 2;
+    const cy = fy + fh / 2;
+    setClipped(!!bounds && (bounds.x < cx - halfWidth || bounds.x + bounds.width > cx + halfWidth ||
+      bounds.y < cy - halfHeight || bounds.y + bounds.height > cy + halfHeight));
+
     // Shadow rect — dark offset rect behind the page
     n2.insert("rect", ":first-child")
       .attr("class", "export-frame")
@@ -3009,6 +2887,7 @@ function EditorCanvas() {
         const svg = svgRef.current;
         if (!svg) return;
         const k = d3.zoomTransform(svg).k;
+        setAutoFit(false);
         setExportFrame((prev) => {
           if (!prev) return prev;
           return {
@@ -3045,9 +2924,13 @@ function EditorCanvas() {
   const handleExportSizeChange = (w: number, h: number, unit = figureUnit) => {
     setFigureWidth(w);
     setFigureHeight(h);
+    const { w: newW, h: newH } = computeFrameSize(w, h, unit);
+    if (autoFit) {
+      fitFigure(newW, newH);
+      return;
+    }
     setExportFrame((prev) => {
       if (!prev) return prev;
-      const { w: newW, h: newH } = computeFrameSize(w, h, unit);
       const cx = prev.x + prev.w / 2;
       const cy = prev.y + prev.h / 2;
       return { x: cx - newW / 2, y: cy - newH / 2, w: newW, h: newH };
@@ -3055,6 +2938,7 @@ function EditorCanvas() {
   };
 
   const handleScaleChange = (newScale: number) => {
+    setAutoFit(false);
     setDiagramScale(newScale);
     // No redraw — the overlay effect applies a geometric scale transform
   };
@@ -3065,6 +2949,7 @@ function EditorCanvas() {
   const displayFontPt = linkFontToScale ? Math.round(exportFontPt * diagramScale * 10) / 10 : exportFontPt;
 
   const handleFontSizeChange = (value: number) => {
+    setAutoFit(false);
     if (linkFontToScale) {
       // Linked: the typed value is an effective size — drive the scale to hit
       // it, so the whole diagram grows/shrinks proportionally (font included).
@@ -3123,18 +3008,29 @@ function EditorCanvas() {
   const allElementEntries = n2Data ? walkElements(n2Data.disciplines) : [];
   const allIds = allElementEntries.map(({ el }) => el.id);
 
+  const appendPan = (svg: SVGSVGElement, last: N2Element) => {
+    const camera = d3.zoomTransform(svg);
+    return panIntoViewAtZoom({ ...gapAfter(last), width: 0, height: 0 },
+      camera, { width: svg.clientWidth, height: svg.clientHeight },
+      { ...cameraInsets(panelInsets()), padding: camera.k * CONTROL_SIZE.touch / 2 + CHROME_GAP });
+  };
+
   /**
    * Once the redraw lands, pans just far enough to show a newly placed element.
    * On a small screen the diagonal soon runs under the toolbar or off the
-   * edge; where the element is already in view the camera stays put. Only
-   * on a phone (native controls, or the toolbar in a strip): a desktop or iPad
-   * window leaves the camera where the user put it.
+   * edge. On desktop and iPad, follow only an append so the next + stays
+   * reachable. Preserve zoom and leave other insertions where they are.
    */
   const followNewElement = (id: string) => {
     canvasTarget.current = { row: id, column: id };
-    if (!nativeEditorActive.current && !stripRef.current) return;
     pendingCameraRef.current = (data) => {
       const svg = svgRef.current;
+      if (!nativeEditorActive.current && !stripRef.current) {
+        const last = data.disciplines[data.disciplines.length - 1];
+        if (!svg || last?.id !== id) return null;
+        const next = appendPan(svg, last);
+        return next ? toZoomTransform(next) : null;
+      }
       const box = svg ? problemBox(data, { kind: "elements", ids: [id] }) : null;
       if (!svg || !box) return null;
       const insets = panelInsets();
@@ -3539,10 +3435,24 @@ function EditorCanvas() {
     return () => observer.disconnect();
   }, []);
 
+  const practiceEdit = () => {
+    endTour();
+    setToolMode("select");
+    const aero = n2Data?.findElement("aero");
+    if (aero) setEditingElement({ id: aero.id, values: aero });
+  };
+
   // One tab stop for the matrix. Resolve the target from the current layout
   // each time, so undo, collapse and a redraw cannot leave a stale D3 node.
   const keyboardCanvas = !nativeEditor.active && !!n2Data?.disciplines.length &&
     (toolMode === "select" || toolMode === "connections" || toolMode === "processes");
+  const insertionParent = insertParentId ? n2Data?.findElement(insertParentId) : null;
+  const insertionSiblings = insertionParent?.children ?? n2Data?.disciplines;
+  const showAppend = keyboardCanvas && toolMode === "select" && !elementDraft.open && !menuAnchor && !tourRun && !pendingDelete;
+  useLayoutEffect(() => {
+    if (showAppend && svgRef.current) positionAppendButton(d3.zoomTransform(svgRef.current));
+  }, [showAppend]);
+
   const clearCanvasFocus = () => {
     n2GroupRef.current?.selectAll(".keyboard-target").remove();
     setCanvasLabel("");
@@ -3588,9 +3498,15 @@ function EditorCanvas() {
       }
       const transform = d3.zoomTransform(svg);
       const pad = 4 / transform.k;
-      layer.append("rect").attr("class", "keyboard-target").attr("pointer-events", "none")
-        .attr("x", box.x - pad).attr("y", box.y - pad).attr("width", box.width + 2 * pad)
-        .attr("height", box.height + 2 * pad).attr("fill", "none").attr("stroke", tokens.accent[500])
+      const focus = layer.append("g").attr("class", "keyboard-target").attr("pointer-events", "none");
+      if (matrix) {
+        focus.append("circle").attr("cx", box.x + box.width / 2).attr("cy", box.y + box.height / 2)
+          .attr("r", dataRef.current.getResolvedStyle().couplingPoint.radius + pad);
+      } else {
+        focus.append("rect").attr("x", box.x - pad).attr("y", box.y - pad).attr("width", box.width + 2 * pad)
+          .attr("height", box.height + 2 * pad);
+      }
+      focus.selectAll("*").attr("fill", "none").attr("stroke", tokens.accent[500])
         .attr("stroke-width", 2).attr("vector-effect", "non-scaling-stroke");
       const label = (element: N2Element) => elements.some(other => other !== element && other.name === element.name)
         ? `${element.name} (${element.id})` : element.name;
@@ -3627,7 +3543,7 @@ function EditorCanvas() {
   }, [keyboardCanvas, toolMode, n2Data, tokens]);
 
   return (
-    <div className="relative h-full w-full" data-native-editor={nativeEditor.active || undefined}>
+    <div className="relative h-full w-full overflow-clip" data-native-editor={nativeEditor.active || undefined}>
       <h1 className="sr-only">{toolMode === "export" ? "Export diagram" : "Diagram editor"}</h1>
       <svg
         ref={svgRef}
@@ -3660,18 +3576,32 @@ function EditorCanvas() {
         Use arrow keys to move. {canvasLabel}
         {canvasLabel && toolMode === "processes" && ` Steps: ${draftSteps.length}.`}
       </div>}
-      {keyboardCanvas && toolMode === "select" && !elementDraft.open && !menuAnchor && !tourRun && !pendingDelete && (
+      {showAppend && (
         <button
-          title="Choose where to add an element"
+          ref={appendButtonRef}
+          aria-label="Add element"
+          title="Add an element at the end of the diagram"
+          aria-haspopup="dialog"
+          onFocus={event => {
+            const svg = svgRef.current;
+            const zoom = zoomBehaviorRef.current;
+            if (!svg || !zoom || !event.currentTarget.matches(":focus-visible")) return;
+            const elements = dataRef.current.disciplines;
+            const next = appendPan(svg, elements[elements.length - 1]);
+            if (next) d3.select(svg).interrupt().call(zoom.transform, toZoomTransform(next));
+          }}
           onClick={event => {
             const rect = event.currentTarget.getBoundingClientRect();
             setInsertIndex(n2Data!.disciplines.length);
             setInsertParentId(null);
-            setMenuAnchor({ x: rect.left, y: rect.bottom + 8 });
+            setMenuAnchor({ x: rect.left + rect.width / 2, y: rect.bottom });
           }}
-          className="absolute right-4 top-4 rounded-lg bg-chrome-900 px-3 py-2 text-sm font-medium text-accent-400 shadow-float hover:bg-chrome-800"
+          className="diagram-add absolute left-0 top-0 grid size-6 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-accent-500 [html[data-pointer=touch]_&]:size-11"
         >
-          Add element
+          <svg aria-hidden width="24" height="24" viewBox="-12 -12 24 24">
+            <circle r={CONTROL_SIZE.add / 2} strokeWidth="1.5" />
+            <path d="M-5 0H5 M0 -5V5" strokeWidth="1.75" strokeLinecap="round" />
+          </svg>
         </button>
       )}
       {!nativeEditor.active && n2Data?.disciplines.length === 0 && (toolMode === "pan" || toolMode === "select") &&
@@ -3717,7 +3647,7 @@ function EditorCanvas() {
         <ProblemsPanel
           panelRef={problemsPanelRef}
           anchorTop={toolbarTop}
-          anchorLeft={strip?.side === "left" ? stripInset : undefined}
+          anchorLeft={strip?.side === "left" ? stripInset : !strip && toolbarLabels ? toolbarInsets().left + CHROME_GAP : undefined}
           anchorRight={strip?.side === "right" ? stripInset : undefined}
           problems={problems}
           activeKey={activeProblemKey}
@@ -3760,8 +3690,8 @@ function EditorCanvas() {
         onSelectCustom={handleMenuSelectCustom}
         onSelectTemplate={handleMenuSelectTemplate}
         onSelectGroup={handleMenuSelectGroup}
-        placement={insertParentId === null && n2Data?.disciplines.length && insertIndex !== null ? {
-          index: insertIndex, names: n2Data.disciplines.map(el => el.name), onChange: setInsertIndex,
+        placement={insertionSiblings?.length && insertIndex !== null ? {
+          index: insertIndex, names: insertionSiblings.map(el => el.name), onChange: setInsertIndex, parentName: insertionParent?.name,
         } : undefined}
         choices={typeChoices}
         groups={groups}
@@ -3964,6 +3894,12 @@ function EditorCanvas() {
         <ExportControls
           panelRef={exportPanelRef}
           savedName={exportedName}
+          clipped={clipped}
+          autoFit={autoFit}
+          onAutoFitChange={enabled => {
+            setAutoFit(enabled);
+            if (enabled && exportFrame) fitFigure(exportFrame.w, exportFrame.h);
+          }}
           onFit={() => { if (exportFrame) fitFigure(exportFrame.w, exportFrame.h); }}
           figureWidth={figureWidth}
           figureHeight={figureHeight}
@@ -3985,7 +3921,7 @@ function EditorCanvas() {
           onFormatChange={setExportFormat}
           onScaleChange={handleScaleChange}
           onFontSizeChange={handleFontSizeChange}
-          onLinkChange={setLinkFontToScale}
+          onLinkChange={linked => { setAutoFit(false); setLinkFontToScale(linked); }}
           onAlignH={handleAlignH}
           onAlignV={handleAlignV}
           onExport={exportCanvas.requestExport}
@@ -3998,12 +3934,13 @@ function EditorCanvas() {
       {tourRun && tutorial && !nativeEditor.active && !strip && (
         <TourLayer key={tourRun.id} steps={tutorial.steps} automatic={tourRun.automatic} onEnd={endTour}
           onHome={() => { endTour(); handleHome(); }}
-          onPractice={() => {
+          onPractice={practiceEdit}
+          onTask={tutorial.task ? () => {
+            if (tutorial.task === "edit") return practiceEdit();
             endTour();
-            setToolMode("select");
-            const aero = n2Data?.findElement("aero");
-            if (aero) setEditingElement({ id: aero.id, values: aero });
-          }}
+            if (tutorial.task === "problems") toggleProblems();
+            else if (tutorial.task) setToolMode(tutorial.task);
+          } : undefined}
         />
       )}
     </div>

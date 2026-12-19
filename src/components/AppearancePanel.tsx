@@ -111,7 +111,7 @@ export default function AppearancePanel() {
   // What is chosen comes from the settings service, which the native Settings
   // screen reads too. The palettes drawn come from the theme itself: a snapshot
   // carries the tones a native screen needs, not a palette's description.
-  const { palettes } = useTheme();
+  const { palettes, toolbarLabels, setToolbarLabels } = useTheme();
   const { resolved: theme, mode: appearanceMode, paletteId } = useSettingsSnapshot().appearance;
   const palette = palettes.find((p) => p.id === paletteId) ?? palettes[0];
   const setAppearanceMode = (mode: AppearanceMode) => { void controller.dispatch({ kind: "set-appearance", mode }); };
@@ -162,6 +162,14 @@ export default function AppearancePanel() {
         </div>
       </div>
 
+      <div>
+        <SectionLabel>Editor</SectionLabel>
+        <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-sm text-chrome-100">
+          <input type="checkbox" checked={toolbarLabels} onChange={e => setToolbarLabels(e.target.checked)}
+            className="size-4 accent-accent-500" />
+          Show labels under toolbar icons
+        </label>
+      </div>
       <AppIconSection />
     </div>
   );

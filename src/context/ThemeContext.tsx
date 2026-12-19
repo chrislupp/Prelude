@@ -27,6 +27,7 @@ export type Theme = Appearance;
 export type AppearanceMode = Theme | "system";
 
 const THEME_STORAGE_KEY = "prelude-theme";
+const LABELS_KEY = "prelude-toolbar-labels";
 const PALETTE_STORAGE_KEY = "prelude-palette";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
@@ -49,6 +50,8 @@ export interface ThemeContextValue {
   setPaletteId: (id: string) => void;
   /** Every palette the picker can offer, default first. */
   palettes: Palette[];
+  toolbarLabels: boolean;
+  setToolbarLabels: (enabled: boolean) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
@@ -95,6 +98,8 @@ function resolveAppearance(mode: AppearanceMode, systemPrefersDark: boolean): Th
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
+  const [toolbarLabels, setToolbarLabels] = useState(() => readStored(LABELS_KEY) === "true");
+  useEffect(() => writeStored(LABELS_KEY, String(toolbarLabels)), [toolbarLabels]);
   const [appearanceMode, setAppearanceModeState] = useState<AppearanceMode>(loadStoredAppearanceMode);
   const [paletteId, setPaletteIdState] = useState<string>(loadStoredPaletteId);
   const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(prefersDarkAppearance);
@@ -184,8 +189,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       tokens: palette.modes[theme],
       setPaletteId,
       palettes: BUILT_IN_PALETTES,
+      toolbarLabels, setToolbarLabels,
     }),
-    [theme, setTheme, appearanceMode, setAppearanceMode, palette, setPaletteId],
+    [theme, setTheme, appearanceMode, setAppearanceMode, palette, setPaletteId, toolbarLabels],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
