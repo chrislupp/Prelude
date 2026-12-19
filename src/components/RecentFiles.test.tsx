@@ -103,6 +103,8 @@ describe("RecentFiles", () => {
     await waitFor(() => expect(screen.getAllByTestId("recent-feedback")).toHaveLength(2));
     const [wing, tail] = screen.getAllByTestId("recent-feedback");
     expect(wing).toHaveTextContent("1 feedback coupling");
+    expect(wing.closest("button")?.title).toContain("1 feedback coupling");
+    expect(wing.closest("button")).toHaveAccessibleName(/1 feedback coupling/);
     expect(tail!.textContent!.trim()).toBe("");
     expect(screen.getByTestId("recent-files").textContent).not.toMatch(/\d+ × \d+/);
   });

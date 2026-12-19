@@ -57,7 +57,6 @@ export default function UpdateNotice() {
       {state.status === "available" && (
         <>
           <p className="pr-6 text-sm font-medium text-chrome-100">Prelude {state.availableVersion} is available</p>
-          <p className="mt-0.5 text-xs text-chrome-400">You have {state.currentVersion}.</p>
           {/*
             Release notes are plain text: the main process already stripped the
             HTML GitHub returns. Never switch this to dangerouslySetInnerHTML.

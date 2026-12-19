@@ -171,6 +171,8 @@ describe("Home recovery", () => {
     recovery.list = [snapshot("/d/wing.json")];
     renderHome();
     expect(await screen.findByTestId("recovered-diagram")).toHaveTextContent("wing.json");
+    expect(screen.getByTestId("recovered-diagrams")).toHaveAccessibleName("Unsaved changes");
+    expect(screen.queryByText(/Prelude closed before/)).toBeNull();
   });
 
   it("restores into the file it came from, with the changes still unsaved", async () => {
@@ -438,19 +440,19 @@ describe("Home", () => {
     expect(settings).toHaveAttribute("aria-keyshortcuts", "Control+,");
   });
 
-  it("names the actions to take when nothing has been opened yet", async () => {
+  it("uses one empty shelf message and describes the actions to screen readers", async () => {
     renderHome();
     const empty = await screen.findByTestId("recent-empty");
-    // The invitation calls the controls by the names they carry in the rail,
-    // so it reads as directions rather than as an apology for being empty.
-    expect(empty).toHaveTextContent("New starts a blank diagram");
-    expect(empty).toHaveTextContent("Open loads one you already have");
+    expect(empty).toHaveTextContent(/^No recent diagrams$/);
+    expect(screen.getByRole("button", { name: "New" })).toHaveAccessibleDescription("Start a blank diagram");
+    expect(screen.getByRole("button", { name: "Open" })).toHaveAccessibleDescription("Open a saved diagram");
     expect(screen.queryByTestId("recent-files")).toBeNull();
   });
 
   it("clicking Open triggers file input", async () => {
     renderHome();
     const fileInput = screen.getByTestId("file-input") as HTMLInputElement;
+    expect(fileInput).toHaveAccessibleName("Open a diagram file");
     const clickSpy = vi.spyOn(fileInput, "click");
     await userEvent.click(screen.getByRole("button", { name: "Open" }));
     expect(clickSpy).toHaveBeenCalled();
@@ -655,8 +657,8 @@ describe("Home recent files", () => {
 describe("Home library entry point", () => {
   it("offers a Library action alongside New and Open", () => {
     renderHome();
-    expect(screen.getByRole("button", { name: "Library" })).toBeInTheDocument();
-    expect(screen.getByText("Element types and saved groups")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Library" })).toHaveAccessibleDescription("Element types and saved groups");
+    expect(screen.getByText("Element types and saved groups")).toHaveClass("sr-only");
   });
 
   it("opens the element library when clicked", async () => {
@@ -850,7 +852,7 @@ describe("Home in the system's side strip", () => {
     expect(screen.getByTestId("home-shelf")).toHaveClass("max-md:safe-pl", "md:safe-pt");
   });
 
-  // Every other host: the column stacks above the page with its hints, as designed
+  // Every other host: the column stacks above the page
   it("leaves the column as it is where no strip is reported", () => {
     renderHome();
     const nav = screen.getByRole("navigation");

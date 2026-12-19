@@ -42,6 +42,8 @@ describe("ProcessDraftBar", () => {
   it("disables commit with fewer than two steps", () => {
     renderBar({ steps: [twoSteps[0]] });
     expect(screen.getByTestId("draft-commit-btn")).toBeDisabled();
+    expect(screen.getByTestId("draft-commit-btn")).toHaveAccessibleDescription(/Add another step/);
+    expect(screen.getByTestId("draft-step-0")).toHaveAccessibleName("Remove step 1, Optimizer");
   });
 
   it("commits the draft", async () => {

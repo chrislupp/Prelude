@@ -254,6 +254,7 @@ describe("ConnectionPopover and undeclared variables", () => {
     renderPopover({ connections: [{ outputName: "thrust", inputName: "loads" }] });
     const row = screen.getByTestId("output-item-thrust");
     expect(row).toHaveAttribute("data-undeclared", "true");
+    expect(row).toHaveAccessibleDescription(/thrust isn't declared.*Select both ends/);
     expect(row.className).toContain("text-error-400");
     expect(screen.getByTestId("output-item-lift")).not.toHaveAttribute("data-undeclared");
     expect(screen.getByTestId("undeclared-note")).toHaveTextContent("thrust isn't declared as an output of Aerodynamics");

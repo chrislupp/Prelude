@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Removed desktop subtitles and explanatory footnotes from navigation, settings, inspectors and dialogs. File locations and edit status appear alongside their labels.
+- More and element action menus support keyboard navigation and return focus on dismissal. Blocking dialogs keep Tab inside and focus Cancel before destructive actions.
+- Process steps and variables identify missing or invalid entries. Export explains linked font limits and accepts fractional measurements.
 - Searching for **Custom Element** finds it. Enter activates the focused choice, and pressing Enter on Cancel discards a draft process.
 - Forms explain missing or duplicate values and focus the first field to fix. Element drafts keep duplicate entries available for correction. Export, zoom and style controls explain invalid values.
 - Views, connection editing and New Type move keyboard focus into the panel and back on dismissal. Library filters are easier to read, and assistive technology can identify the selected tool and export format.

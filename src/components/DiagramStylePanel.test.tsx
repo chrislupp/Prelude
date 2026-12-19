@@ -18,6 +18,12 @@ beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); persistence.save.mo
 function mount() { render(<SettingsTestProviders><DiagramStylePanel /></SettingsTestProviders>); }
 
 describe("Diagram Style through the shared controller", () => {
+  it("shows the box controls without explanatory footnotes", () => {
+    mount();
+    expect(screen.getByTestId("style-padding-horizontal")).toBeInTheDocument();
+    expect(screen.queryByText(/A box is its label|Changes apply to the open diagram/)).toBeNull();
+  });
+
   it("names every hex input by its color role", () => {
     mount();
     const fields = screen.getAllByTestId(/^style-color-.*-hex$/);
@@ -85,8 +91,22 @@ describe("Diagram Style through the shared controller", () => {
     expect(font).not.toHaveAttribute("aria-describedby");
     const color = screen.getByTestId("style-color-driver-hex");
     fireEvent.change(color, { target: { value: "oops" } });
+    expect(color).toBeInvalid();
+    expect(color).toHaveAccessibleDescription(/#2672af/);
     fireEvent.blur(color);
     expect(color).toHaveAccessibleDescription(/Color restored/);
+  });
+
+  it("retains a rejected font family and explains how to repair it", () => {
+    mount();
+    const font = screen.getByTestId("style-font-family");
+    const name = "a".repeat(201);
+    fireEvent.change(font, { target: { value: name } });
+    expect(font).toHaveValue(name);
+    expect(font).toHaveAccessibleDescription(/200 characters/);
+    fireEvent.change(font, { target: { value: "Arial" } });
+    expect(font).toBeValid();
+    expect(font).not.toHaveAttribute("aria-describedby");
   });
 
   it("locks duplicate save submission while allowing newer style edits", async () => {

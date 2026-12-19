@@ -185,6 +185,7 @@ export default function AddElementMenu({ open, placement, onClose, onSelectCusto
   }, [open, onClose]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== "Tab") e.stopPropagation();
     if (e.nativeEvent.isComposing || e.defaultPrevented) return;
     if (e.target instanceof HTMLSelectElement && e.key !== "Escape") return;
     // Native buttons own Enter and Space, including the version disclosure.
@@ -227,6 +228,8 @@ export default function AddElementMenu({ open, placement, onClose, onSelectCusto
   return (
     <div
       ref={menuRef}
+      role="dialog"
+      aria-label="Add element"
       tabIndex={-1}
       className="fixed z-50 flex w-56 flex-col rounded-xl bg-chrome-900 py-1 shadow-float outline-none"
       style={{ left: position?.left ?? anchorX, top: position?.top ?? anchorY, maxHeight: "min(400px, 60vh)" }}

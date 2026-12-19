@@ -66,7 +66,7 @@ describe("UpdatesPanel", () => {
   it("reflects the persisted settings", () => {
     renderPanel({}, { autoCheck: false, allowPrerelease: true });
     expect(screen.getByTestId("update-auto-check")).not.toBeChecked();
-    expect(screen.getByTestId("update-allow-prerelease")).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Include prerelease versions (may be unstable)" })).toBeChecked();
   });
 
   it("toggling auto-check persists just that key", async () => {

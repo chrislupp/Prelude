@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import ModalSurface from "./ModalSurface";
 import { Required, useFormFeedback } from "./FormFeedback";
 import { useEffect, useMemo, useRef, useState } from "react";
 import GroupPreview from "./GroupPreview";
@@ -78,10 +79,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      onCancel();
-    } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !(e.target instanceof HTMLButtonElement)) {
+    if (e.key === "Enter" && !e.shiftKey && e.target instanceof HTMLInputElement) {
       e.preventDefault();
       void submit();
     }
@@ -93,18 +91,16 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
       onClick={onCancel}
-      onKeyDown={handleKeyDown}
       data-testid="save-group-backdrop"
     >
-      <div
-        role="dialog" aria-modal="true" aria-label="Save Group"
+      <ModalSurface
+        onDismiss={onCancel}
+        onKeyDown={handleKeyDown}
+        aria-label="Save Group"
         className="modal-fit w-96 rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="mb-1 title-display text-lg text-chrome-100">Save Group</h2>
-        <p className="mb-4 text-xs text-chrome-400">
-          Saved to your library, ready to place in any diagram.
-        </p>
+        <h2 className="mb-4 title-display text-lg text-chrome-100">Save Group</h2>
 
         <div
           className="mb-4 flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg border border-chrome-700 bg-chrome-950"
@@ -180,7 +176,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
             Save to Library
           </button>
         </div>
-      </div>
+      </ModalSurface>
     </div>
   );
 }

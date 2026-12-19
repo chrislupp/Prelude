@@ -221,7 +221,7 @@ export default function ConnectionPopover({ controller, onClose, anchorX, anchor
     <div
       ref={popoverRef}
       role="dialog" aria-label={`Connect ${source.name} to ${target.name}`}
-      className="fixed z-50 w-[26rem] max-w-[calc(100vw-var(--strip-left,0px)-var(--strip-right,0px)-1rem)] rounded-xl bg-chrome-900 p-3 shadow-float"
+      className="fixed z-50 max-h-[calc(100dvh-1rem)] overflow-y-auto w-[26rem] max-w-[calc(100vw-var(--strip-left,0px)-var(--strip-right,0px)-1rem)] rounded-xl bg-chrome-900 p-3 shadow-float"
       style={{ left: pos.x, top: pos.y }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
@@ -267,6 +267,7 @@ export default function ConnectionPopover({ controller, onClose, anchorX, anchor
                   aria-label={`Output ${name} of ${source.name}`}
                   aria-pressed={selected?.side === "out" && selected.name === name}
                   title={rowTitle("out", name)}
+                  aria-describedby={isUndeclared("out", name) ? "undeclared-note" : undefined}
                   data-undeclared={isUndeclared("out", name) || undefined}
                   data-testid={`output-item-${name}`}
                 >
@@ -293,6 +294,7 @@ export default function ConnectionPopover({ controller, onClose, anchorX, anchor
                   aria-label={`Input ${name} of ${target.name}`}
                   aria-pressed={selected?.side === "in" && selected.name === name}
                   title={rowTitle("in", name)}
+                  aria-describedby={isUndeclared("in", name) ? "undeclared-note" : undefined}
                   data-undeclared={isUndeclared("in", name) || undefined}
                   data-testid={`input-item-${name}`}
                 >
@@ -340,8 +342,8 @@ export default function ConnectionPopover({ controller, onClose, anchorX, anchor
         </p>
       )}
       {undeclaredNote.length > 0 && (
-        <p className="mt-2 text-[11px] text-error-400" data-testid="undeclared-note">
-          {undeclaredNote.join("; ")}. Click its wire to remove it, or add it on the element.
+        <p className="mt-2 text-[11px] text-error-400" id="undeclared-note" role="status" data-testid="undeclared-note">
+          {undeclaredNote.join("; ")}. {driverSide ? "Select the variable to remove its wire" : "Select both ends of a wire to remove it"}, or declare the variable on the element.
         </p>
       )}
       {/* Status, not instructions: the popover says what is in progress and

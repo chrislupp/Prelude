@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import ModalSurface from "./ModalSurface";
 import { Required, useFormFeedback } from "./FormFeedback";
 import { useEffect, useRef, useState } from "react";
 import type { CloudProviderId } from "../utils/desktop";
@@ -81,10 +82,7 @@ export default function SaveDiagramModal({
   const saveToFile = () => void run("file", () => onSaveToFile(trimmed));
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      onCancel();
-    } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !(e.target instanceof HTMLButtonElement)) {
+    if (e.key === "Enter" && !e.shiftKey && e.target instanceof HTMLInputElement) {
       e.preventDefault();
       if (primary) void run(primary.id, () => onSaveToCloud(primary.id, trimmed));
       else saveToFile();
@@ -95,14 +93,13 @@ export default function SaveDiagramModal({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
       onClick={onCancel}
-      onKeyDown={handleKeyDown}
       data-testid="save-diagram-backdrop"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
+      <ModalSurface
+        onDismiss={onCancel}
+        onKeyDown={handleKeyDown}
         aria-label="Save Diagram"
-        className="w-96 max-w-[90vw] rounded-xl bg-chrome-900 p-6 shadow-float"
+        className="modal-fit w-96 rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="mb-4 title-display text-lg text-chrome-100">Save Diagram</h2>
@@ -127,7 +124,7 @@ export default function SaveDiagramModal({
           </p>
         )}
 
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
           <button
             onClick={onCancel}
             title={`Close without saving (${formatKey("escape")})`}
@@ -170,7 +167,7 @@ export default function SaveDiagramModal({
             </button>
           ))}
         </div>
-      </div>
+      </ModalSurface>
     </div>
   );
 }

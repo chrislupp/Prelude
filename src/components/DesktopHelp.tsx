@@ -24,7 +24,7 @@ function Shortcuts() {
         {group.placement === "mode" && (
           <p className="mb-2 text-sm text-chrome-300">
             In Edit, Connections or Processes, Tab to the diagram and use the arrow keys to move.
-            Enter opens an element or connection. In Edit, Space toggles selection.
+            Enter opens an element or connection. In Edit, Space toggles selection and {formatShiftKey("F10")} opens element actions.
             In Processes, Space adds a step and Enter saves the sequence.
             To insert another element, choose Add element and use Position above the search field.
           </p>

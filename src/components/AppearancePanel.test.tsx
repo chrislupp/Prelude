@@ -85,16 +85,12 @@ describe("App Icon", () => {
     expect(pressed("dark")).toBe("false");
   });
 
-  // What the choice reaches differs by host, and the note says so rather than
-  // letting a Dock icon that reverts on quit look like a bug.
-  it("says the choice lasts only while the app is open where that is so", () => {
+  it.each(["running", "installed"] as const)("keeps %s icon options free of explanatory notes", (scope) => {
+    desktop.scope = scope;
     renderPanel();
-    expect(screen.getByTestId("app-icon-note")).toHaveTextContent("while Prelude is open");
-  });
-
-  it("says the choice is kept after quitting where the host keeps it", () => {
-    desktop.scope = "installed";
-    renderPanel();
-    expect(screen.getByTestId("app-icon-note")).toHaveTextContent("kept after it quits");
+    expect(screen.queryByTestId("app-icon-note")).toBeNull();
+    expect(screen.queryByText(/Your choice is saved as the default/)).toBeNull();
+    const suffix = scope === "running" ? " while Prelude is open" : "";
+    expect(screen.getByTestId("app-icon-dark-btn")).toHaveAttribute("title", `Use the dark app icon${suffix}`);
   });
 });

@@ -66,6 +66,7 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
                 {i > 0 && <span className="text-accent-400">→</span>}
                 <button
                   disabled={disabled}
+                  aria-label={`Remove step ${i + 1}, ${step.name}`}
                   onClick={() => onRemoveStep(i)}
                   title={`Remove this step (${formatKey("Backspace")} or ${formatActionShortcut("z")} removes the last)`}
                   className="group flex items-center gap-1 rounded-md bg-chrome-800 px-2 py-1 text-sm text-chrome-200 hover:bg-error-500/15 hover:text-error-300"
@@ -88,7 +89,11 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
             />
             Arrows
           </label>
+          <span role="status" id="draft-requirement" className="sr-only">
+            {steps.length < 2 ? "Add another step to enable Add process." : ""}
+          </span>
           <button
+            aria-describedby={steps.length < 2 ? "draft-requirement" : undefined}
             onClick={onCommit}
             disabled={disabled || steps.length < 2}
             title={steps.length < 2 ? "Add at least two steps first" : `Add this process to the diagram (${formatKey("enter")})`}

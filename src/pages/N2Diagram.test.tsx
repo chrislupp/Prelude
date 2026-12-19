@@ -1016,6 +1016,9 @@ describe("N2Diagram", () => {
       await cmdClick(handles(container)[0]);
       await userEvent.click(screen.getByTestId("selection-delete-btn"));
       expect(screen.getByTestId("delete-choice-popover")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+      await userEvent.keyboard("{Escape}");
+      expect(screen.queryByTestId("delete-choice-popover")).toBeNull();
       expect(handles(container)).toHaveLength(2);
     });
   });
@@ -1086,6 +1089,22 @@ describe("keyboard diagram editing", () => {
     data.disciplines.push(source, target);
     return renderDiagramWithData(data);
   }
+
+  it("opens actions for the keyboard target and dismisses back to the same element", async () => {
+    twoElements();
+    await userEvent.keyboard("a");
+    const canvas = screen.getByRole("application", { name: "Diagram canvas" });
+    act(() => canvas.focus());
+    await userEvent.keyboard("{ArrowRight}{Shift>}{F10}{/Shift}");
+    expect(screen.getByTestId("element-menu-edit")).toHaveFocus();
+    await userEvent.keyboard("{End}");
+    expect(screen.getByTestId("element-menu-delete")).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(canvas).toHaveFocus();
+    expect(canvas).toHaveAccessibleDescription(/Structures/);
+    expect(screen.getByTestId("selection-delete-btn")).toBeInTheDocument();
+  });
 
   it("edits the next element and offers placement when adding another", async () => {
     twoElements();

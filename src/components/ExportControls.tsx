@@ -22,6 +22,7 @@ interface ExportControlsProps {
   format: ExportFormat;
   diagramScale: number;
   fontSize: number;
+  baseFontSize?: number;
   linkFontToScale: boolean;
   onSizeChange: (w: number, h: number) => void;
   /**
@@ -53,6 +54,7 @@ export default function ExportControls({
   onFormatChange,
   diagramScale,
   fontSize,
+  baseFontSize,
   linkFontToScale,
   onScaleChange,
   onFontSizeChange,
@@ -65,17 +67,38 @@ export default function ExportControls({
   const step = UNIT_STEPS[unit];
   // Keep incomplete edits visible without ever sending invalid sizes to the renderer.
   const [invalid, setInvalid] = useState<Record<string, string | undefined>>({});
+  // An unlinked font sets the base size. A linked one drives the scale up to 200%.
+  const fontMin = linkFontToScale ? Math.max(1, (baseFontSize ?? 0) / 100) : 4;
+  const fontMax = linkFontToScale && baseFontSize !== undefined ? baseFontSize * 2 : undefined;
+  const dimensionError = (side: "width" | "height", value: number) => {
+    const draft = invalid["figure-" + side];
+    return draft !== undefined || value < 0.1 ? `Enter a ${side} of at least 0.1 ${unit}.` : undefined;
+  };
   const feedback = useFormFeedback(unit, {
-    "figure-width": invalid["figure-width"] !== undefined ? `Enter a width of at least 0.1 ${unit}.` : undefined,
-    "figure-height": invalid["figure-height"] !== undefined ? `Enter a height of at least 0.1 ${unit}.` : undefined,
-    "export-font": invalid["export-font"] !== undefined ? "Enter a font size of at least 1 pt." : undefined,
+    "figure-width": dimensionError("width", figureWidth),
+    "figure-height": dimensionError("height", figureHeight),
+    "export-font": invalid["export-font"] === undefined ? undefined
+      : fontMax !== undefined && Number(invalid["export-font"]) > fontMax
+        ? `Use at most ${fontMax} pt while the font is linked to the scale.`
+        : `Enter a font size of at least ${fontMin} pt.`,
   });
-  const quantity = (id: string, value: number, min: number, change: (n: number) => void) => ({
-    ...feedback.field(id), required: true, min,
+  const quantity = (id: string, value: number, min: number, change: (n: number) => void, max?: number) => ({
+    ...feedback.field(id), required: true, min, max,
     value: invalid[id] ?? value,
+    // Conversions yield fractional values even in mm. Keep the keyboard increment
+    // independent of HTML step validation so converted sizes are valid.
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      e.preventDefault();
+      const delta = id === "export-font" ? 0.1 : step;
+      const current = e.currentTarget.valueAsNumber;
+      const next = (Number.isFinite(current) ? current : value) + (e.key === "ArrowUp" ? delta : -delta);
+      setInvalid(prev => ({ ...prev, [id]: undefined }));
+      change(Math.min(max ?? Infinity, Math.max(min, Number(next.toFixed(6)))));
+    },
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
       const number = e.currentTarget.valueAsNumber;
-      const valid = Number.isFinite(number) && number >= min;
+      const valid = Number.isFinite(number) && number >= min && (max === undefined || number <= max);
       const text = e.currentTarget.value;
       setInvalid(prev => ({ ...prev, [id]: valid ? undefined : text }));
       if (valid) change(number);
@@ -83,7 +106,8 @@ export default function ExportControls({
   });
 
   const handleUnitChange = (newUnit: "in" | "mm" | "cm") => {
-    if (newUnit === unit || !feedback.validate()) return;
+    // Allow switching back when conversion alone put a dimension below the minimum.
+    if (newUnit === unit || (Object.values(invalid).some(text => text !== undefined) && !feedback.validate())) return;
     onUnitChange(newUnit);
   };
 
@@ -92,6 +116,7 @@ export default function ExportControls({
     // Duo); the safe area is already inside the strip's inset. With no strip
     // this is the `right-6` the class asks for.
     <div
+      role="region" aria-label="Export settings"
       ref={panelRef}
       style={{ right: "max(1.5rem, calc(var(--strip-right, 0px) - var(--safe-right)))" }}
       className="touch-roomy safe-b safe-r absolute bottom-6 right-6 z-10 max-h-[calc(100%-3rem)] overflow-y-auto rounded-xl bg-chrome-900 p-4 shadow-float"
@@ -122,7 +147,7 @@ export default function ExportControls({
       <div className="mb-3 flex items-center gap-1.5">
         <input
           type="number"
-          step={step}
+          step="any"
           {...quantity("figure-width", figureWidth, 0.1, n => onSizeChange(n, figureHeight))}
           className="w-16 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
           aria-label="Figure width"
@@ -130,7 +155,7 @@ export default function ExportControls({
         <span className="text-sm text-chrome-400">&times;</span>
         <input
           type="number"
-          step={step}
+          step="any"
           {...quantity("figure-height", figureHeight, 0.1, n => onSizeChange(figureWidth, n))}
           className="w-16 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
           aria-label="Figure height"
@@ -173,14 +198,14 @@ export default function ExportControls({
         <label className="text-xs text-chrome-400" htmlFor="export-font">Font (required)</label>
         <input
           type="number"
-          step={0.1}
-          {...quantity("export-font", fontSize, 1, onFontSizeChange)}
+          step="any"
+          {...quantity("export-font", fontSize, fontMin, onFontSizeChange, fontMax)}
           className="w-16 rounded-md border border-chrome-500 bg-chrome-950 px-1.5 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
           aria-label="Font size"
         />
         <span className="text-xs text-chrome-400">pt</span>
         <button
-          onClick={() => onLinkChange(!linkFontToScale)}
+          onClick={() => { if (feedback.validate()) onLinkChange(!linkFontToScale); }}
           aria-label="Link font size to scale"
           aria-pressed={linkFontToScale}
           title={linkFontToScale ? "Font scales with the diagram — click to unlink" : "Font size is fixed — click to link to scale"}

@@ -44,6 +44,7 @@ function ColorTextField({
 }) {
   const [draft, setDraft] = useState(hex);
   const [restored, setRestored] = useState(false);
+  const invalid = !parseColorInput(draft);
   useEffect(() => {
     setDraft((d) => (parseColorInput(d) === hex ? d : hex));
   }, [hex]);
@@ -52,7 +53,8 @@ function ColorTextField({
     <div className={widthClass}>
       <input
         type="text"
-        aria-describedby={restored ? testId + "-hint" : undefined}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid || restored ? testId + "-hint" : undefined}
         value={draft}
         onChange={(e) => {
           setRestored(false);
@@ -68,7 +70,9 @@ function ColorTextField({
         id={testId} data-testid={testId}
         className={`${widthClass} shrink-0 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 font-mono text-[10px] text-chrome-200 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500`}
       />
-      {restored && <p role="status" id={testId + "-hint"} className="text-xs text-error-400">Color restored. Try #2672af.</p>}
+      <p role="status" id={testId + "-hint"} className={invalid || restored ? "text-xs text-error-400" : "sr-only"}>
+        {invalid ? "Enter a color such as #2672af." : restored ? "Color restored. Try #2672af." : ""}
+      </p>
     </div>
   );
 }
@@ -219,6 +223,8 @@ export default function DiagramStylePanel() {
   const snapshot = useSettingsSnapshot();
   const { active: { style: styleInput, boundary }, templates } = styleSource.getCurrent();
   const { basePresetId: baseTemplateId, custom: isCustom, colors, numbers, fontFamily, presets } = snapshot.style;
+  const [invalidFont, setInvalidFont] = useState<string | null>(null);
+  const fontError = invalidFont !== null ? "Use at most 200 characters and remove control characters from the font family." : undefined;
   const draft = snapshot.presetDraft;
   const picking = snapshot.modal?.kind === "color" ? snapshot.modal : null;
   const saving = draft !== null;
@@ -226,8 +232,9 @@ export default function DiagramStylePanel() {
   const trimmedName = saveName.trim();
   const isDuplicateName = draft?.validation === "duplicate";
   const feedback = useFormFeedback(draft?.id, {
-    "style-template-name": !trimmedName ? "Enter a template name." : isDuplicateName ? "Choose a different template name. This one is in use."
+    "style-template-name": !saving ? undefined : !trimmedName ? "Enter a template name." : isDuplicateName ? "Choose a different template name. This one is in use."
       : draft?.validation === "too-long" ? "Use a template name of at most 120 characters." : undefined,
+    "style-font-family": fontError,
   });
   const busy = snapshot.operation !== null;
   const presetCommand = (kind: "save-preset" | "cancel-preset") => {
@@ -240,9 +247,9 @@ export default function DiagramStylePanel() {
     if (current?.kind === "preset" && current.id === draft?.id) void controller.dispatch({ kind: "set-preset-name", draftId: current.id, revision: current.revision, name });
   };
   const handleSave = () => { if (!busy && feedback.validate()) void presetCommand("save-preset"); };
-  const applyTemplate = (presetId: string) => { void controller.dispatch({ kind: "apply-preset", presetId }); };
+  const applyTemplate = (presetId: string) => { setInvalidFont(null); void controller.dispatch({ kind: "apply-preset", presetId }); };
   const deleteTemplate = (presetId: string) => { void controller.dispatch({ kind: "delete-preset", presetId }); };
-  const resetToBase = () => { void controller.dispatch({ kind: "reset-style" }); };
+  const resetToBase = () => { setInvalidFont(null); void controller.dispatch({ kind: "reset-style" }); };
   const setColor = (field: SettingsColorField, value: string) => { void controller.dispatch({ kind: "set-color", field, value }); };
   const colorCommand = (kind: "commit-color" | "cancel-color") => {
     const current = controller.getSnapshot().modal;
@@ -403,6 +410,7 @@ export default function DiagramStylePanel() {
                 value={saveName}
                 onChange={(e) => setSaveName(e.target.value)}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
                   if (e.key === "Enter") handleSave();
                   if (e.key === "Escape") {
                     e.stopPropagation();
@@ -534,11 +542,6 @@ export default function DiagramStylePanel() {
               testId="style-stroke-width"
             />
           </div>
-          <p className="mt-3 text-[11px] leading-snug text-chrome-400">
-            A box is its label plus this padding, held between the two widths — the padding is the
-            total, so half of it lands on each side. Raising any of them spreads the whole diagram,
-            since every box sits on the diagonal.
-          </p>
         </section>
 
         <div className="flex flex-col gap-10">
@@ -590,12 +593,24 @@ export default function DiagramStylePanel() {
                 <span className="text-xs text-chrome-300">Font family</span>
                 <input
                   type="text"
-                  value={fontFamily}
-                  onChange={(e) => { void controller.dispatch({ kind: "set-font-family", value: e.target.value }); }}
+                  id="style-font-family"
+                  aria-invalid={!!fontError || undefined}
+                  aria-describedby={fontError ? "style-font-family-error" : undefined}
+                  value={invalidFont ?? fontFamily}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    if (value.length > 200 || /[\u0000-\u001f]/.test(value)) {
+                      setInvalidFont(value);
+                      return;
+                    }
+                    setInvalidFont(null);
+                    void controller.dispatch({ kind: "set-font-family", value });
+                  }}
                   data-testid="style-font-family"
                   className="w-28 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-xs text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
                 />
               </label>
+              <p id="style-font-family-error" role="status" className={fontError ? "text-xs text-error-400" : "sr-only"}>{fontError}</p>
               <NumberField
                 label="Font size"
                 value={numbers.fontSize}
@@ -608,10 +623,6 @@ export default function DiagramStylePanel() {
           </section>
         </div>
       </div>
-
-      <p className={`text-xs text-chrome-400 ${MEASURE}`}>
-        Changes apply to the open diagram immediately and are used for exports and new diagrams.
-      </p>
     </div>
   );
 }

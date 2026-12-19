@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { validateInput, convert, N2Data } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import type { NavigationRoute } from "../application/navigation";
@@ -123,11 +123,13 @@ interface RailActionProps {
  * where there is no pointer to hover with.
  */
 function RailAction({ label, hint, shortcutKey, primary, disabled, slim, onClick, icon }: RailActionProps) {
+  const hintId = useId();
   return (
     <button
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
+      aria-describedby={hintId}
       title={shortcutKey ? `${label} (${formatActionShortcut(shortcutKey)})` : hint}
       aria-keyshortcuts={shortcutKey ? ariaKeyShortcut(shortcutKey) : undefined}
       className={`rise-in group flex items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors ${
@@ -141,10 +143,8 @@ function RailAction({ label, hint, shortcutKey, primary, disabled, slim, onClick
       {/* The icon sits on the row itself, on the same axis as Settings' gear
           below; the one filled row is the page's primary action. */}
       <span className="flex h-5 w-5 shrink-0 items-center justify-center">{icon}</span>
-      <span className="flex min-w-0 flex-col">
-        <span className={`text-sm font-semibold ${slim ? "max-md:truncate " : ""}${primary ? "text-accent-ink" : "text-chrome-100"}`}>{label}</span>
-        <span className={`text-xs leading-snug ${slim ? "max-md:hidden " : ""}${primary ? "text-accent-ink/75" : "text-chrome-400"}`}>{hint}</span>
-      </span>
+      <span className={`min-w-0 truncate text-sm font-semibold ${primary ? "text-accent-ink" : "text-chrome-100"}`}>{label}</span>
+      <span id={hintId} className={slim ? "sr-only max-md:hidden" : "sr-only"}>{hint}</span>
     </button>
   );
 }
@@ -318,7 +318,7 @@ export default function Home() {
   const barStrip = useBarStrip();
   const strip = barStrip && barStrip.systemTop !== null ? barStrip : null;
   // The unfolded display in portrait has no strip, so there the actions are
-  // one slim row across the top instead of a column of rows with hints…
+  // one slim row across the top instead of a column of actions…
   const slim = barStrip !== null && strip === null;
   // …and that row fits in the band the status items stand in when they leave
   // it room: it goes beside them rather than beneath, and the band is all the
@@ -936,12 +936,7 @@ export default function Home() {
                       )),
                     )}
                   </svg>
-                  <div>
-                    <p className="text-sm font-medium text-chrome-200">Nothing here yet</p>
-                    <p className="mt-1.5 text-xs leading-relaxed text-chrome-400">
-                      New starts a blank diagram. Open loads one you already have.
-                    </p>
-                  </div>
+                  <p className="text-sm font-medium text-chrome-200">No recent diagrams</p>
                 </div>
               )}
 
@@ -956,6 +951,7 @@ export default function Home() {
       <input
         ref={fileInputRef}
         type="file"
+        aria-label="Open a diagram file"
         accept=".json"
         className="hidden"
         onChange={handleFileChange}

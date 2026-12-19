@@ -94,7 +94,8 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
     setZoomError(false);
   }, [zoomPercent]);
 
-  const zoomValid = Number(zoomInput) >= 30 && Number(zoomInput) <= 500;
+  const zoomValid = /^\d+(?:\.\d*)?$/.test(zoomInput.trim()) && Number(zoomInput) >= 30 && Number(zoomInput) <= 500;
+  useEffect(() => { if (zoomValid) setZoomError(false); }, [zoomValid]);
   const commitZoomInput = (input: HTMLInputElement) => {
     if (zoomValid) {
       onZoomChange?.(Number(zoomInput) / 100);
@@ -175,7 +176,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
                           autoFocus
                           value={editingName}
                           required aria-invalid={nameError || undefined} aria-describedby={nameError ? "view-name-error" : undefined}
-                          onChange={(e) => { setEditingName(e.target.value); setNameError(false); }}
+                          onChange={(e) => { setEditingName(e.target.value); if (e.target.value.trim()) setNameError(false); }}
                           onKeyDown={handleNameKeyDown}
                           onBlur={confirmName}
                           aria-label="View name"
@@ -283,10 +284,11 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
             aria-label="Zoom percentage"
             value={zoomInput}
             aria-invalid={zoomError || undefined} aria-describedby={zoomError ? "zoom-error" : undefined}
-            onChange={(e) => { setZoomError(false); setZoomInput(e.target.value); }}
+            onChange={(e) => setZoomInput(e.target.value)}
             onKeyDown={(e) => {
               // Keep digits from triggering the saved-view shortcuts
               e.stopPropagation();
+              if (e.nativeEvent.isComposing) return;
               if (e.key === "Enter") commitZoomInput(e.currentTarget);
               if (e.key === "Escape") {
                 setZoomInput(String(zoomPercent));

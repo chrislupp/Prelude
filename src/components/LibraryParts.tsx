@@ -116,8 +116,6 @@ export function Inspector({ children, label, testId, bar }: { children: ReactNod
 
 interface InspectorHeaderProps {
   title: string;
-  /** The line under the title: what kind of thing this is. */
-  children?: ReactNode;
   /** A quiet action level with the title. */
   action?: ReactNode;
   /** Shown when the form below holds edits that are not written yet. */
@@ -125,23 +123,20 @@ interface InspectorHeaderProps {
   unsavedTestId?: string;
 }
 
-export function InspectorHeader({ title, children, action, unsaved, unsavedTestId }: InspectorHeaderProps) {
+export function InspectorHeader({ title, action, unsaved, unsavedTestId }: InspectorHeaderProps) {
   return (
     <div className="shrink-0 px-6 pb-1 pt-5">
-      <div className="flex items-start gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <h2 className="min-w-0 flex-1 break-words title-display text-xl leading-7 text-chrome-100" data-testid="inspector-title">
           {title}
         </h2>
-        {action}
-      </div>
-      <div className="mt-1 flex min-h-5 items-center gap-3 text-[13px] text-chrome-300">
-        {children}
         {unsaved && (
           <span className="ml-auto flex items-center gap-1.5 text-xs text-accent-300" data-testid={unsavedTestId}>
             <span className="h-1.5 w-1.5 rounded-full bg-accent-400" />
             Unsaved
           </span>
         )}
+        {action}
       </div>
     </div>
   );
@@ -212,11 +207,10 @@ export function PortRows({ values, testId }: { values: readonly string[]; testId
 }
 
 /** What a table says when it has no rows to show. */
-export function TableMessage({ title, hint, testId, children }: { title: string; hint?: string; testId?: string; children?: ReactNode }) {
+export function TableMessage({ title, testId, children }: { title: string; testId?: string; children?: ReactNode }) {
   return (
     <div className="px-6 py-14 text-center" data-testid={testId}>
       <p className="text-sm text-chrome-300">{title}</p>
-      {hint && <p className="mx-auto mt-1 max-w-sm text-xs text-chrome-400">{hint}</p>}
       {children}
     </div>
   );

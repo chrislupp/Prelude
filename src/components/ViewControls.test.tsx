@@ -66,10 +66,12 @@ describe("ViewControls zoom", () => {
     const input = screen.getByRole("textbox", { name: "Zoom percentage" });
 
     await userEvent.clear(input);
-    await userEvent.type(input, "abc{Enter}");
+    await userEvent.type(input, "0x50{Enter}");
     expect(handlers.onZoomChange).not.toHaveBeenCalled();
     expect(input).toBeInvalid();
     expect(input).toHaveAccessibleDescription(/30% to 500%/);
+    await userEvent.keyboard("9");
+    expect(input).toBeInvalid();
     await userEvent.tab();
     expect(input).toBeInvalid();
     await userEvent.click(input);
