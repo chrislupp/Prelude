@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Updated `semver` to 7.8.6 to fix a denial-of-service vulnerability when parsing version ranges in the desktop updater and build tools.
 - Updated the website’s CSS selector parser, `css-what`, to 8.1.0 to resolve three security advisories.
 
 ### Documentation & Infrastructure
