@@ -60,7 +60,7 @@ function ColorTextField({
         if (e.key === "Enter") e.currentTarget.blur();
       }}
       spellCheck={false}
-      data-testid={testId}
+      id={testId} data-testid={testId}
       className={`${widthClass} shrink-0 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 font-mono text-[10px] text-chrome-200 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500`}
     />
   );
@@ -91,7 +91,7 @@ function ColorRow({
   const hex = toHexColor(value);
   return (
     <div className="flex items-center gap-3">
-      <span className="min-w-0 flex-1 truncate text-xs text-chrome-300">{label}</span>
+      <label htmlFor={`${testId}-hex`} className="min-w-0 flex-1 truncate text-xs text-chrome-300">{label}</label>
       <ColorTextField
         hex={hex}
         onChange={onChange}

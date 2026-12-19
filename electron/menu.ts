@@ -8,9 +8,7 @@ const checkForUpdatesId = "check-for-updates";
 
 export interface AppMenuHandlers {
   onCheckForUpdates: () => void;
-  onOpenReleasePage: () => void;
-  /** Opens the keyboard-shortcuts page of the documentation. */
-  onOpenShortcuts: () => void;
+  onCommand: (id: string) => void;
 }
 
 /**
@@ -21,6 +19,9 @@ export interface AppMenuHandlers {
  * all, so the standard roles below are load-bearing, not decoration.
  */
 export function buildAppMenu(handlers: AppMenuHandlers): void {
+  const fileCommand = (id: string, label: string, accelerator: string): MenuItemConstructorOptions => ({
+    id, label, accelerator, enabled: false, click: () => handlers.onCommand(id),
+  });
   const isMac = process.platform === "darwin";
   const checkForUpdatesItem: MenuItemConstructorOptions = {
     id: checkForUpdatesId,
@@ -30,7 +31,7 @@ export function buildAppMenu(handlers: AppMenuHandlers): void {
 
   const template: MenuItemConstructorOptions[] = [
     // The macOS app menu cannot use { role: "appMenu" } and also add an item,
-    // so this one submenu is spelled out. Everything else stays a role.
+    // so this submenu is spelled out.
     ...(isMac
       ? ([
           {
@@ -51,7 +52,19 @@ export function buildAppMenu(handlers: AppMenuHandlers): void {
           },
         ] satisfies MenuItemConstructorOptions[])
       : []),
-    { role: "fileMenu" },
+    {
+      label: "File",
+      submenu: [
+        fileCommand("new", "New Diagram", "CmdOrCtrl+N"),
+        fileCommand("open", "Open…", "CmdOrCtrl+O"),
+        { type: "separator" },
+        fileCommand("save", "Save", "CmdOrCtrl+S"),
+        fileCommand("save-as", "Save As…", "CmdOrCtrl+Shift+S"),
+        { type: "separator" },
+        fileCommand("home", "Close Diagram", "CmdOrCtrl+Shift+H"),
+        { role: isMac ? "close" : "quit" },
+      ],
+    },
     { role: "editMenu" },
     { role: "viewMenu" },
     { role: "windowMenu" },
@@ -59,9 +72,9 @@ export function buildAppMenu(handlers: AppMenuHandlers): void {
       role: "help",
       submenu: [
         ...(isMac ? [] : ([checkForUpdatesItem, { type: "separator" }] satisfies MenuItemConstructorOptions[])),
-        // The same page the iPadOS Help menu opens.
-        { label: "Keyboard Shortcuts", click: () => handlers.onOpenShortcuts() },
-        { label: "Release Notes", click: () => handlers.onOpenReleasePage() },
+        { label: "Keyboard Shortcuts", click: () => handlers.onCommand("shortcuts") },
+        { label: "Release Notes", click: () => handlers.onCommand("release-notes") },
+        { label: "Give Feedback", click: () => handlers.onCommand("feedback") },
       ],
     },
   ];
@@ -73,4 +86,13 @@ export function buildAppMenu(handlers: AppMenuHandlers): void {
 export function setCheckForUpdatesEnabled(enabled: boolean): void {
   const item = Menu.getApplicationMenu()?.getMenuItemById(checkForUpdatesId);
   if (item) item.enabled = enabled;
+}
+
+/** Only enable commands that the current route handles. */
+export function setFileMenuState(home: boolean, diagram: boolean): void {
+  const menu = Menu.getApplicationMenu();
+  for (const id of ["new", "open", "save", "save-as", "home"]) {
+    const item = menu?.getMenuItemById(id);
+    if (item) item.enabled = id === "new" || id === "open" ? home : diagram;
+  }
 }

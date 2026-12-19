@@ -221,6 +221,17 @@ describe("electron bridge", () => {
     expect(api.setAppIcon).toHaveBeenCalledWith("light");
   });
 
+  it("uses the document sheet and forwards only File command availability", async () => {
+    const api = { ...fakeElectronAPI(), askDocument: vi.fn().mockResolvedValue("discard"), setFileMenuState: vi.fn().mockResolvedValue(undefined) };
+    installElectronAPI(api);
+    const bridge = getPlatform();
+    expect(bridge.nativeDialog?.available()).toBe(true);
+    expect(await bridge.nativeDialog?.ask({ kind: "unsavedChanges", name: "Wing" })).toBe("discard");
+    expect(api.askDocument).toHaveBeenCalledWith("unsavedChanges", "Wing");
+    bridge.setAppMenuState({ enabled: ["save", "save-as"], checked: [], editingText: false });
+    expect(api.setFileMenuState).toHaveBeenCalledWith(false, true);
+  });
+
   it("reports unsaved changes to the main process", () => {
     const api = fakeElectronAPI();
     installElectronAPI(api);

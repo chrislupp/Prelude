@@ -141,6 +141,18 @@ describe("leaving unsaved changes on a shell with native alerts", () => {
     await act(async () => { expect(await navigation.request({ kind: "back" })).toBe("committed"); });
     expect(screen.getByText("home")).toBeInTheDocument();
     expect(saveDocumentSnapshot).not.toHaveBeenCalled();
+    expect(document.getDocumentState()).toBeNull();
+    expect(document.dirty).toBe(false);
+    expect(document.filePath).toBeNull();
+  });
+
+  it("keeps unsaved changes if a later guard vetoes discard", async () => {
+    native("discard");
+    mount();
+    act(() => document.markUnsaved());
+    navigation.registerGuard("veto", { revision: () => 0, decide: () => false });
+    await act(async () => { expect(await navigation.request({ kind: "back" })).toBe("cancelled"); });
+    expect(document.getDocumentState()?.dirty).toBe(true);
   });
 
   it("Save writes through the save queue, then leaves once the save has landed", async () => {

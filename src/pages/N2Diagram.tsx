@@ -20,7 +20,7 @@ import * as d3 from "d3";
 import { N2Data, isCollapsedContainer, buildVisibilityMap, remapProcessSteps } from "mdo-n2";
 import type { N2StyleInput, N2Element } from "mdo-n2";
 import Toolbar from "../components/Toolbar";
-import { downloadFrameSVG, downloadFramePDF } from "../utils/exportDiagram";
+import { downloadFrameSVG, downloadFramePDF, holdTextSize } from "../utils/exportDiagram";
 import ExportControls from "../components/ExportControls";
 import type { ExportFormat } from "../components/ExportControls";
 import AddElementModal from "../components/AddElementModal";
@@ -417,7 +417,7 @@ function EditorCanvas() {
   };
   const requestEdit = (next: { id: string; values: ElementValues }) => {
     if (editingElementIdRef.current === next.id) return;
-    if (editingElementIdRef.current !== null && editorDirtyRef.current) setPendingEdit(next);
+    if (editorDirtyRef.current) setPendingEdit(next);
     else setEditingElement(next);
   };
   const requestEditRef = useRef(requestEdit);
@@ -477,6 +477,14 @@ function EditorCanvas() {
   const openingCameraRef = useRef<d3.ZoomTransform | null>(null);
   const exportBusyRef = useRef(false);
   const [exportBusy, setExportBusy] = useState(false);
+  const exportCamera = useRef<d3.ZoomTransform | null>(null);
+  const exportPanelRef = useRef<HTMLDivElement>(null);
+  const [exportedName, setExportedName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!exportedName) return;
+    const timer = setTimeout(() => setExportedName(null), 3500);
+    return () => clearTimeout(timer);
+  }, [exportedName]);
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportFrame, setExportFrame] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [figureWidth, setFigureWidth] = useState(6.5);
@@ -609,7 +617,11 @@ function EditorCanvas() {
   );
 
   const handleSave = async (saveAs = false) => {
-    if (!n2Data) return;
+    if (!n2Data || editor.isNavigationBlocked()) return;
+    if (drafts.element.hasChanges() && drafts.element.dispatch(drafts.element.intent({ kind: "commit" })).status !== "applied") {
+      alert("Finish or cancel the element edit before saving.");
+      return;
+    }
     // A new diagram, or Save As, has to be told where to go. With a connected
     // cloud to offer, the save sheet asks; otherwise the file dialog does.
     if ((saveAs || !diagram.getDocumentState()?.filePath) && clouds.length > 0) {
@@ -647,11 +659,21 @@ function EditorCanvas() {
   const saveTargetName = filePath ? diagramFileLabel(filePath).name.replace(/\.json$/i, "") : "Untitled Diagram";
   const handleSaveRef = useRef(handleSave);
   handleSaveRef.current = handleSave;
-  const handleHome = () => { leaveInspector(); void dispatch({ kind: "navigate", to: "home" }); };
+  const navigateFromEditor = (to: "home" | "settings" | "types") => {
+    if (drafts.element.hasChanges()) {
+      // Keep the draft intact if the user backs out of navigation. The
+      // inspector is non-modal, so its buttons and the toolbar can both act.
+      alert("Finish or cancel the element edit before leaving the diagram.");
+      return;
+    }
+    leaveInspector();
+    void dispatch({ kind: "navigate", to });
+  };
+  const handleHome = () => navigateFromEditor("home");
   const handleHomeRef = useRef(handleHome);
   handleHomeRef.current = handleHome;
-  const openSettings = () => { leaveInspector(); void dispatch({ kind: "navigate", to: "settings" }); };
-  const openLibrary = () => { leaveInspector(); void dispatch({ kind: "navigate", to: "types" }); };
+  const openSettings = () => navigateFromEditor("settings");
+  const openLibrary = () => navigateFromEditor("types");
   const openLibraryRef = useRef(openLibrary);
   openLibraryRef.current = openLibrary;
   const openSettingsRef = useRef(openSettings);
@@ -2686,6 +2708,24 @@ function EditorCanvas() {
     applyDiagramStyle(n2, dataRef.current, dataRef.current.isDarkMode ?? false);
   };
 
+  const [fitRequest, setFitRequest] = useState(0);
+  const fitFigure = (w: number, h: number) => {
+    const n2 = n2GroupRef.current?.node();
+    // Measure the drawing inside its scale transform, excluding the page
+    // and pasteboard. Include name tabs outside the container boundaries.
+    const drawing = n2?.querySelector<SVGGElement>(".export-content-scale") ?? n2;
+    const measured = drawing?.getBBox?.();
+    const box = measured?.width && measured.height ? measured : visibleLayoutBounds(dataRef.current);
+    if (!box) return;
+    const margin = Math.min(12, w / 10, h / 10);
+    const scale = Math.min(1, (w - margin * 2) / box.width, (h - margin * 2) / box.height);
+    // The native scale control accepts 10–200%.
+    setDiagramScale(nativeEditorActive.current ? Math.max(0.1, scale) : scale);
+    setFitRequest(n => n + 1);
+    setLinkFontToScale(true);
+    setExportFrame({ x: box.x + (box.width - w) / 2, y: box.y + (box.height - h) / 2, w, h });
+  };
+
   // Initialize export frame when entering export mode; restore style on exit
   useEffect(() => {
     if (toolMode === "export") {
@@ -2704,20 +2744,9 @@ function EditorCanvas() {
       }
       const resolved = data.getResolvedStyle();
       setExportFontPt(resolved.text.fontSize);
-      setDiagramScale(1);
-      setLinkFontToScale(true);
-
-      const bbox = getDiagramBBox();
-      if (!bbox) return;
-
-      const fw = 6.5 * PTS_PER_INCH; // default 6.5 inches
-      const fh = 4.5 * PTS_PER_INCH; // default 4.5 inches
-      setExportFrame({
-        x: bbox.x + (bbox.width - fw) / 2,
-        y: bbox.y + (bbox.height - fh) / 2,
-        w: fw,
-        h: fh,
-      });
+      setExportedName(null);
+      setExportError(null);
+      fitFigure(6.5 * PTS_PER_INCH, 4.5 * PTS_PER_INCH);
       setFigureWidth(6.5);
       setFigureHeight(4.5);
       setFigureUnit("in");
@@ -2868,21 +2897,9 @@ function EditorCanvas() {
     const n2 = n2GroupRef.current;
     if (!n2) return;
 
-    // Clean up previous overlay and unwrap scale group
+    // Remove any overlay left by a redraw
     n2.selectAll(".export-overlay").remove();
     n2.selectAll(".export-frame").remove();
-    const oldScaleGroup = n2.select<SVGGElement>(".export-content-scale");
-    if (!oldScaleGroup.empty()) {
-      // Restore font sizes before unwrapping
-      oldScaleGroup.selectAll("text").style("font-size", `${exportFontPt}px`);
-      const parent = oldScaleGroup.node()!;
-      const n2Node = n2.node()!;
-      while (parent.firstChild) {
-        n2Node.insertBefore(parent.firstChild, parent);
-      }
-      oldScaleGroup.remove();
-    }
-
     if (toolMode !== "export" || !exportFrame) return;
 
     const { x: fx, y: fy, w: fw, h: fh } = exportFrame;
@@ -2906,15 +2923,8 @@ function EditorCanvas() {
     }
     n2Node.appendChild(scaleGroup);
 
-    // When unlinked, counter-scale text so font size stays constant on paper.
-    // When linked, the scale transform grows text with everything else, so
-    // text is left untouched. Always set from exportFontPt (not the element's
-    // current value) to avoid cumulative scaling when the effect re-runs.
-    if (diagramScale !== 1 && !linkFontToScale) {
-      scaleGroup.querySelectorAll("text").forEach((textEl) => {
-        textEl.style.fontSize = `${exportFontPt / diagramScale}px`;
-      });
-    }
+    const restoreText = !linkFontToScale && diagramScale !== 1
+      ? holdTextSize(scaleGroup, diagramScale) : null;
 
     // Shadow rect — dark offset rect behind the page
     n2.insert("rect", ":first-child")
@@ -2993,7 +3003,7 @@ function EditorCanvas() {
       n2.selectAll(".export-frame").remove();
       const sg = n2.select<SVGGElement>(".export-content-scale");
       if (!sg.empty()) {
-        sg.selectAll("text").style("font-size", `${exportFontPt}px`);
+        restoreText?.();
         const parent = sg.node()!;
         const node = n2.node()!;
         while (parent.firstChild) {
@@ -3036,7 +3046,7 @@ function EditorCanvas() {
       // Linked: the typed value is an effective size — drive the scale to hit
       // it, so the whole diagram grows/shrinks proportionally (font included).
       const base = exportFontPt || 1;
-      setDiagramScale(Math.min(2, Math.max(0.1, value / base)));
+      setDiagramScale(Math.min(2, Math.max(nativeEditorActive.current ? 0.1 : 0.01, value / base)));
     } else {
       // Unlinked: a plain point size — relayout at the new base font.
       const size = Math.max(4, value);
@@ -3075,7 +3085,12 @@ function EditorCanvas() {
     const captured = diagram.getDocumentState();
     const figureSizePt = { width: figureWidth * UNIT_TO_INCHES[figureUnit] * PTS_PER_INCH, height: figureHeight * UNIT_TO_INCHES[figureUnit] * PTS_PER_INCH };
     try {
-      await (exportFormat === "svg" ? downloadFrameSVG : downloadFramePDF)(dataRef.current, { ...exportFrame }, figureSizePt, diagramScale, linkFontToScale);
+      setExportedName(null);
+      const stem = filePath ? saveTargetName.split(/[\\/]/).pop() : undefined;
+      const saved = await (exportFormat === "svg" ? downloadFrameSVG : downloadFramePDF)(
+        dataRef.current, { ...exportFrame }, figureSizePt, diagramScale, linkFontToScale, stem,
+      );
+      if (saved && diagram.getDocumentState()?.documentId === captured?.documentId) setExportedName(saved);
     } catch (error) {
       if (diagram.getDocumentState()?.documentId === captured?.documentId) setExportError(error instanceof Error ? error.message : String(error));
       throw error;
@@ -3429,6 +3444,37 @@ function EditorCanvas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [barShown, nativeTop, nativeBottom, nativeLeft, nativeRight]);
 
+  // Place the sheet between the tools and export controls. A manual pan
+  // or crop stays put until the page or the viewport changes size.
+  useLayoutEffect(() => {
+    const svg = svgRef.current;
+    const zoom = zoomBehaviorRef.current;
+    const panel = exportPanelRef.current;
+    if (!svg || !zoom) return;
+    if (toolMode !== "export") {
+      if (exportCamera.current) d3.select(svg).interrupt().call(zoom.transform, exportCamera.current);
+      exportCamera.current = null;
+      return;
+    }
+    if (!panel || !exportFrame) return;
+    exportCamera.current ??= d3.zoomTransform(svg);
+    const reveal = () => {
+      const frame = exportFrameRef.current;
+      if (!frame || !svg.clientWidth || !svg.clientHeight) return;
+      const viewport = svg.getBoundingClientRect();
+      const next = fitTransform({ x: frame.x, y: frame.y, width: frame.w, height: frame.h },
+        { width: svg.clientWidth, height: svg.clientHeight }, {
+          insetLeft: (toolbarRef.current?.getBoundingClientRect().right ?? viewport.left) - viewport.left,
+          insetRight: viewport.right - panel.getBoundingClientRect().left,
+          padding: 16, maxScale: 1,
+        });
+      d3.select(svg).interrupt().call(zoom.transform, toZoomTransform(next));
+    };
+    reveal();
+    window.addEventListener("resize", reveal);
+    return () => window.removeEventListener("resize", reveal);
+  }, [toolMode, exportFrame?.w, exportFrame?.h, nativeEditor.active, fitRequest]);
+
   // Natively the export panel stands over the canvas's foot. Once it has said
   // how much it covers, bring the page frame into the part it leaves, so what
   // is being exported stays in sight while it is set up.
@@ -3476,6 +3522,22 @@ function EditorCanvas() {
         className="touch-canvas h-full w-full select-none"
         style={{ cursor, background: toolMode === "export" ? tokens.chrome[800] : canvasColor(tokens, theme) }}
       />
+      {!nativeEditor.active && n2Data?.disciplines.length === 0 && (toolMode === "pan" || toolMode === "select") &&
+        !elementDraft.open && !menuAnchor && !tourRun && (
+        <button
+          title="Choose a type or create a custom element"
+          onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            setToolMode("select");
+            setInsertIndex(0);
+            setInsertParentId(null);
+            setMenuAnchor({ x: rect.left, y: rect.bottom + 8 });
+          }}
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-lg bg-chrome-900 px-4 py-3 text-sm font-medium text-accent-400 shadow-float hover:bg-chrome-800"
+        >
+          Add first element
+        </button>
+      )}
       {!nativeEditor.active && toolMode !== "export" && <DocumentChip name={saveTargetName} data={n2Data} dirty={dirty} />}
       {!nativeEditor.active && <Toolbar
         activeMode={toolMode}
@@ -3733,6 +3795,9 @@ function EditorCanvas() {
       )}
       {!nativeEditor.active && toolMode === "export" && (
         <ExportControls
+          panelRef={exportPanelRef}
+          savedName={exportedName}
+          onFit={() => { if (exportFrame) fitFigure(exportFrame.w, exportFrame.h); }}
           figureWidth={figureWidth}
           figureHeight={figureHeight}
           unit={figureUnit}
@@ -3764,7 +3829,15 @@ function EditorCanvas() {
           where those are drawn: not under native controls, not in a phone's
           strip. */}
       {tourRun && tutorial && !nativeEditor.active && !strip && (
-        <TourLayer key={tourRun.id} steps={tutorial.steps} automatic={tourRun.automatic} onEnd={endTour} />
+        <TourLayer key={tourRun.id} steps={tutorial.steps} automatic={tourRun.automatic} onEnd={endTour}
+          onHome={() => { endTour(); handleHome(); }}
+          onPractice={() => {
+            endTour();
+            setToolMode("select");
+            const aero = n2Data?.findElement("aero");
+            if (aero) setEditingElement({ id: aero.id, values: aero });
+          }}
+        />
       )}
     </div>
   );

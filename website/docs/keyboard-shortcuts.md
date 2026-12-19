@@ -100,7 +100,7 @@ on the desktop.
 On the desktop, <kbd>Ctrl/⌘</kbd>+<kbd>+</kbd>, <kbd>−</kbd> and <kbd>0</kbd>
 are taken by the window's View menu, which scales the whole window; use
 <kbd>Shift</kbd> with <kbd>+</kbd>, <kbd>−</kbd> and <kbd>0</kbd> to zoom the
-diagram there. The desktop Help menu opens this page.
+diagram there. The desktop Help menu includes an offline shortcut reference.
 
 :::note
 <kbd>Ctrl/⌘</kbd>+<kbd>H</kbd> is not used: on macOS the system claims it to

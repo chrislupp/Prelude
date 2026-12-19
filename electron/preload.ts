@@ -119,6 +119,16 @@ const electronAPI = {
     ipcRenderer.invoke("updates:setSettings", patch),
   openReleasePage: (): Promise<void> => ipcRenderer.invoke("updates:openReleasePage"),
 
+  setFileMenuState: (home: boolean, diagram: boolean): Promise<void> => ipcRenderer.invoke("menu:fileState", home, diagram),
+  onMenuCommand: (listener: (id: string) => void) => {
+    const handler = (_event: IpcRendererEvent, id: unknown) => {
+      if (typeof id === "string" && ["new", "open", "save", "save-as", "home", "shortcuts", "release-notes", "feedback"].includes(id)) listener(id);
+    };
+    ipcRenderer.on("menu:command", handler);
+    return () => ipcRenderer.removeListener("menu:command", handler);
+  },
+  askDocument: (kind: "unsavedChanges" | "discardRecovery", name: string): Promise<"save" | "discard" | "cancel"> =>
+    ipcRenderer.invoke("document:ask", kind, name),
   setDocumentState: (edited: boolean, name: string): Promise<void> =>
     ipcRenderer.invoke("document:setState", edited, name),
   resolveClose: (proceed: boolean): Promise<void> => ipcRenderer.invoke("document:resolveClose", proceed),

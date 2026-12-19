@@ -39,6 +39,7 @@ export type ElementDraftCommand =
 export type ElementDraftTarget = { elementId: string } | { index?: number; parentId?: string | null };
 export interface ElementDraftController extends DraftController<ElementDraftSnapshot, ElementDraftCommand> {
   begin(target: ElementDraftTarget): boolean;
+  hasChanges(): boolean;
 }
 export const isElementDraftCommand = (command: unknown) => {
   const k = (command as { kind?: string } | null)?.kind;
@@ -59,7 +60,13 @@ const uniqueId = (base: string, ids: string[]) => {
   while (ids.includes(result)) result = `${base}_${n++}`;
   return result;
 };
+function withPort(names: string[], pending: string) {
+  const name = pending.trim();
+  return name && !names.includes(name) ? [...names, name] : [...names];
+}
+
 export function createElementDraft(deps: DraftDependencies): ElementDraftController {
+  let baseline = "";
   let insertion: { index?: number; parentId?: string | null } = {};
   const derive = (s: ElementDraftSnapshot) => {
     const rows = elements(deps);
@@ -101,7 +108,7 @@ export function createElementDraft(deps: DraftDependencies): ElementDraftControl
         if (s.linkedType || !s.supportsIO) return { status: "invalid" };
         const key = c.side === "input" ? "inputs" : "outputs";
         const name = c.name.trim();
-        v[key] = c.kind === "removePort" ? v[key].filter(p => p !== c.name) : name && !v[key].includes(name) ? [...v[key], name] : v[key];
+        v[key] = c.kind === "removePort" ? v[key].filter(p => p !== c.name) : withPort(v[key], name);
         if (c.kind === "addPort") { if (c.side === "input") s.inputText = ""; else s.outputText = ""; }
         break;
       }
@@ -119,7 +126,9 @@ export function createElementDraft(deps: DraftDependencies): ElementDraftControl
       }
       case "commit": {
         derive(s); if (!s.canCommit) return { status: "invalid" };
-        const inputs = s.supportsIO ? [...v.inputs] : [], outputs = s.supportsIO ? [...v.outputs] : [];
+        // A final typed name belongs to the element even without a separate + click.
+        const inputs = s.supportsIO ? withPort(v.inputs, s.inputText) : [];
+        const outputs = s.supportsIO ? withPort(v.outputs, s.outputText) : [];
         if (s.mode === "edit") {
           const self = s.elementId && resolveElement(deps, s.elementId);
           if (!self) return { status: "stale" };
@@ -137,7 +146,11 @@ export function createElementDraft(deps: DraftDependencies): ElementDraftControl
     }
     return { status: "applied" };
   });
-  return { ...session, begin: target => {
+  const hasChanges = () => {
+    const s = session.getSnapshot();
+    return s.open && (JSON.stringify(s.values) !== baseline || !!s.inputText.trim() || !!s.outputText.trim());
+  };
+  return { ...session, hasChanges, begin: target => {
     const s = empty();
     if ("elementId" in target) {
       const row = resolveElement(deps, target.elementId); if (!row) return false;
@@ -148,6 +161,7 @@ export function createElementDraft(deps: DraftDependencies): ElementDraftControl
       if (target.parentId && !CONTAINER_TYPES.has(resolveElement(deps, target.parentId)?.el.type ?? "")) return false;
       insertion = { ...target }; s.values.parentId = target.parentId ?? null;
     }
+    baseline = JSON.stringify(s.values);
     return session.begin(s);
   } };
 }

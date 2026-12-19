@@ -9,14 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
+- New diagrams offer **Add first element**. The Editor Tour explains its practice wing and offers a shortcut to Home or a hands-on edit.
+- Desktop File lists the commands available on Home and in the editor. Help includes offline keyboard shortcuts, release notes and feedback instructions.
+- Export fits the diagram to the page on entry. **Fit to page** restores the full figure after resizing or cropping. Desktop exports suggest the diagram name and confirm the saved filename.
 - Tutorials, in a new section of Home's column. The first, the Editor Tour, starts by itself the first time Prelude is opened, with Skip Tour on every step, and can be taken again from Home at any time. It opens the quick start's aerostructural wing as a practice diagram, dims the window, and lights one control at a time — the document chip, the diagram, each tool, Undo and Redo, Save, Export, Problems, Home and Types, Settings, and the view pill — with a plate beside it saying what it is for and its shortcut. Arrows or Next and Back step through it and Escape ends it; nothing in the diagram changes while it runs. It speaks of taps to a finger and clicks to a pointer, and on a window too short for the whole toolbar it lights More for what has moved there. On the desktop and iPad; the iPhone keeps its native controls and has no tutorials.
 
 ### Bug Fixes
 
+- Enter respects the focused inspector button, Add and Save include typed variables, and the insertion menu keeps its initial choice until the pointer moves.
+- Returning Home on desktop offers Save, Don’t Save and Cancel. Discard clears recovery, and closing a window checks unfinished element edits.
+- SVG and PDF preserve group names and dashed boundaries. SVG uses the requested physical size and PDF keeps sans-serif labels. The preview stays clear of the controls and restores the editor view on exit.
+- The element inspector and diagram color fields expose their labels to assistive technology. Home has one main landmark.
 - On an iPhone, selecting an element the selection bar comes up over no longer leaves the diagram slightly zoomed out. The bar says how much it covers a moment after it appears, often once the camera has started gliding the element clear, and a glide briefly pulls back as it pans; the second move started from that pulled-back zoom and kept it. It now starts from where the first glide was going.
+
+### Security
+
+- Updated `semver` to 7.8.6 to fix a denial-of-service vulnerability when parsing version ranges in the desktop updater and build tools.
+- Updated the website’s CSS selector parser, `css-what`, to 8.1.0 to resolve three security advisories.
 
 ### Documentation & Infrastructure
 
+- Reviewed the desktop app for external testing and recorded reproducible issues with editing, saving, and figure export in [the desktop release review](docs/desktop-release-review.md).
 - The release workflow merges `main` back into `develop` after a release again. GitHub skips a job when any job upstream of it was skipped, unless the job says otherwise, and the rebuild of an existing tag is skipped on every merged release PR, so the merge-back never ran: after 0.8.0, `develop` still listed that release's changes under Unreleased until it was merged by hand.
 - `bun run testflight [tag]` uploads a release tag's iOS build to TestFlight from a local Mac and hands it to the external Beta group. It builds the tag in a temporary worktree, so the working copy is left alone, and signs and uploads with an App Store Connect API key kept outside the repository, so Xcode needs no signed-in Apple Account. Once App Store Connect has processed the build, the script fills in TestFlight's "What to Test" from the release's changelog section, adds the build to the Beta group, and submits it for Beta App Review; `--distribute-only` finishes that for an upload whose distribution did not complete. The agent guidelines make this the step after every release. The app declares in its Info.plist that it uses no non-exempt encryption, so a build needs no export-compliance answer before testers can install it.
 

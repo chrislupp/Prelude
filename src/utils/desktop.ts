@@ -206,7 +206,7 @@ export const mountHomeShelf: import("../platform/preludeHomeShelfContract").Moun
   (state, callbacks) => getPlatform().mountHomeShelf?.(state, callbacks) ?? Promise.resolve(null);
 
 /**
- * Whether the shell asks questions with its own alert (the phone). Synchronous,
+ * Whether the shell asks questions with its own alert. Synchronous,
  * so a caller that cannot use it keeps `window.confirm` in the same event turn.
  */
 export const canAskNativeDialog = (): boolean => getPlatform().nativeDialog?.available() ?? false;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, session } from "electron";
 import type { IpcMainInvokeEvent, OpenDialogOptions, SaveDialogOptions } from "electron";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { basename, dirname, join, resolve } from "node:path";
@@ -22,10 +22,10 @@ import type { AppIcon } from "./appIcon";
 import { readAppIcon, writeAppIcon } from "./appSettings";
 import { hasCustomIcon, setBundleIcon, writableAppBundle } from "./installedIcon";
 import { appHost, appScheme, assertTrustedSender, isTrustedRendererUrl } from "./ipcSecurity";
-import { buildAppMenu } from "./menu";
+import { buildAppMenu, setFileMenuState } from "./menu";
 import { availableCloudProviders, registerCloudIpc, unconfiguredCloudProviders } from "./cloud";
 import { CLOUD_PROVIDERS_ARG, CLOUD_UNCONFIGURED_ARG } from "./cloudTypes";
-import { checkForUpdates, initUpdater, openReleasesPage, registerUpdateIpc, scheduleStartupCheck } from "./updater";
+import { checkForUpdates, initUpdater, registerUpdateIpc, scheduleStartupCheck } from "./updater";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rendererDirectory = join(__dirname, "../renderer");
@@ -36,8 +36,6 @@ const grantedFilePaths = new Map<number, Set<string>>();
 const closeGuards = new Map<number, CloseGuard>();
 const closeChoices: CloseChoice[] = ["save", "discard", "cancel"];
 const maxDocumentNameLength = 256;
-/** A fixed page of the project's documentation, opened from the Help menu. */
-const KEYBOARD_SHORTCUTS_URL = "https://chrislupp.github.io/Prelude/docs/keyboard-shortcuts";
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -170,18 +168,22 @@ function configureSessionSecurity(): void {
  * Don't Save go to the renderer, which owns the diagram and its recovery
  * snapshot, and which answers through `document:resolveClose`.
  */
-async function promptUnsavedChanges(win: BrowserWindow, guard: CloseGuard): Promise<void> {
+async function askUnsavedChanges(win: BrowserWindow, name: string): Promise<CloseChoice> {
   const { response } = await dialog.showMessageBox(win, {
     type: "warning",
-    message: `Do you want to save the changes you made to “${guard.documentName}”?`,
+    message: `Do you want to save the changes you made to “${name}”?`,
     detail: "Your changes will be lost if you don’t save them.",
     buttons: ["Save", "Don’t Save", "Cancel"],
     defaultId: 0,
     cancelId: 2,
     noLink: true,
   });
-  const choice = closeChoices[response] ?? "cancel";
-  if (guard.answer(choice) || win.isDestroyed()) return;
+  return closeChoices[response] ?? "cancel";
+}
+
+async function promptUnsavedChanges(win: BrowserWindow, guard: CloseGuard): Promise<void> {
+  const choice = await askUnsavedChanges(win, guard.documentName);
+  if (win.isDestroyed() || guard.answer(choice)) return;
   win.webContents.send("document:closeRequested", choice);
 }
 
@@ -359,6 +361,26 @@ function registerIpc(): void {
     return join(...parts);
   });
 
+  ipcMain.handle("menu:fileState", (event, home: unknown, diagram: unknown) => {
+    assertTrustedSender(event);
+    if (typeof home !== "boolean" || typeof diagram !== "boolean" || (home && diagram)) throw new Error("Invalid menu state");
+    setFileMenuState(home, diagram);
+  });
+
+  ipcMain.handle("document:ask", async (event, kind: unknown, name: unknown) => {
+    assertTrustedSender(event);
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || typeof name !== "string") return "cancel";
+    const label = name.slice(0, maxDocumentNameLength);
+    if (kind === "unsavedChanges") return askUnsavedChanges(win, label);
+    if (kind !== "discardRecovery") return "cancel";
+    const { response } = await dialog.showMessageBox(win, {
+      type: "warning", message: `Discard the recovered changes to “${label}”?`,
+      buttons: ["Cancel", "Discard"], defaultId: 0, cancelId: 0, noLink: true,
+    });
+    return response === 1 ? "discard" : "cancel";
+  });
+
   ipcMain.handle("document:setState", (event, edited: unknown, name: unknown) => {
     assertTrustedSender(event);
     if (typeof edited !== "boolean" || typeof name !== "string") throw new Error("Invalid document state");
@@ -426,8 +448,10 @@ if (!app.requestSingleInstanceLock()) {
     registerCloudIpc();
     buildAppMenu({
       onCheckForUpdates: () => void checkForUpdates("manual"),
-      onOpenReleasePage: () => void openReleasesPage(),
-      onOpenShortcuts: () => void shell.openExternal(KEYBOARD_SHORTCUTS_URL),
+      onCommand: (id) => {
+        const window = BrowserWindow.getFocusedWindow();
+        if (window && closeGuards.has(window.webContents.id)) window.webContents.send("menu:command", id);
+      },
     });
     initUpdater();
     registerUpdateIpc(() => {

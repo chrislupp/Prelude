@@ -18,6 +18,13 @@ beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); persistence.save.mo
 function mount() { render(<SettingsTestProviders><DiagramStylePanel /></SettingsTestProviders>); }
 
 describe("Diagram Style through the shared controller", () => {
+  it("names every hex input by its color role", () => {
+    mount();
+    const fields = screen.getAllByTestId(/^style-color-.*-hex$/);
+    expect(fields.length).toBeGreaterThan(0);
+    for (const field of fields) expect(field).toHaveAccessibleName();
+  });
+
   it("validates the save form, reports write errors, retries and deletes the saved preset", async () => {
     mount(); await waitFor(() => expect(screen.getByTestId("style-template-save-btn")).toBeEnabled());
     fireEvent.change(screen.getByTestId("style-color-driver-hex"), { target: { value: "#123456" } });

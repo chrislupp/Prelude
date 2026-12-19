@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useOptionalEditorDrafts } from "../context/EditorDraftContext";
 import { useDiagram } from "../context/DiagramContext";
 import { onCloseRequested, setDocumentState } from "../utils/desktop";
 import { diagramFileLabel } from "../utils/diagramFile";
 import { clearRecovery, writeRecovery } from "../utils/recovery";
+
+const noSubscription = () => () => {};
+const noChanges = () => false;
 
 /** How long editing has to pause before the recovery snapshot is rewritten. */
 export const RECOVERY_DELAY_MS = 1000;
@@ -26,6 +30,8 @@ export const RECOVERY_DELAY_MS = 1000;
  */
 export default function DocumentGuard() {
   const { n2Data, dirty, filePath, revision, getDocumentState, captureDocumentSnapshot, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves } = useDiagram();
+  const element = useOptionalEditorDrafts()?.element;
+  const draftDirty = useSyncExternalStore(element?.subscribe ?? noSubscription, element?.hasChanges ?? noChanges);
   const closePending = useRef(false);
 
   // Writes and removals run one after another, so a removal can never land
@@ -58,7 +64,7 @@ export default function DocumentGuard() {
 
   const edited = dirty && !!n2Data;
   const name = filePath ? diagramFileLabel(filePath).name : "Untitled";
-  useEffect(() => setDocumentState(edited, name), [edited, name]);
+  useEffect(() => setDocumentState(edited || draftDirty, name), [edited, draftDirty, name]);
   useEffect(() => () => setDocumentState(false, ""), []);
 
   useEffect(() => {
@@ -89,12 +95,19 @@ export default function DocumentGuard() {
         if (closePending.current) return false;
         closePending.current = true;
         try {
+          if (choice === "save" && element?.hasChanges()) {
+            if (element.dispatch(element.intent({ kind: "commit" })).status !== "applied") {
+              alert("Finish or cancel the element edit before saving.");
+              return false;
+            }
+          }
+          const draft = element?.getSnapshot();
           const version = getDocumentState();
           // Check both identity and revision, even for Don't Save: the choice
           // never authorizes discarding edits made while asynchronous work runs.
           const canClose = () => {
             const state = getDocumentState();
-            return state?.documentId === version?.documentId
+            return element?.getSnapshot() === draft && state?.documentId === version?.documentId
               && state?.revision === version?.revision
               && (choice === "discard" || !state?.dirty)
               && !hasPendingDocumentSaves();
@@ -134,7 +147,7 @@ export default function DocumentGuard() {
           closePending.current = false;
         }
       }),
-    [enqueue, getDocumentState, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves, flush],
+    [element, enqueue, getDocumentState, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves, flush],
   );
 
   return null;

@@ -60,6 +60,19 @@ describe("TourLayer", () => {
     expect(screen.getByTestId("tour-count")).toHaveTextContent("2 / 12");
   });
 
+  it("offers a way Home and a hands-on edit from the practice tour", async () => {
+    const onHome = vi.fn(), onPractice = vi.fn();
+    render(<><Editor /><TourLayer steps={editorTourSteps} automatic onEnd={() => {}} onHome={onHome} onPractice={onPractice} /></>);
+    await frame();
+    expect(screen.getByText(/Skip Tour keeps the practice wing open/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Go to Home"));
+    expect(onHome).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByTestId("tour-next"));
+    fireEvent.click(screen.getByTestId("tour-next"));
+    fireEvent.click(screen.getByText("Try editing Aerodynamics"));
+    expect(onPractice).toHaveBeenCalledOnce();
+  });
+
   it("lights the control the step is about", async () => {
     render(<><Editor /><TourLayer steps={editorTourSteps} onEnd={() => {}} /></>);
     await frame();

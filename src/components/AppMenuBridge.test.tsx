@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, render } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { setMenuChecked } from "../utils/appMenu";
 
@@ -65,6 +65,31 @@ describe("AppMenuBridge", () => {
     act(() => input.blur());
     expect(lastState().enabled).toContain("mode-pan");
     input.remove();
+  });
+
+  it("shows local shortcuts and release notes without sending editor commands through Help", async () => {
+    const proto = HTMLDialogElement.prototype;
+    // jsdom does not implement the native dialog methods.
+    const { showModal, close } = proto;
+    proto.showModal = function () { this.open = true; };
+    proto.close = function () { this.open = false; };
+    try {
+      renderAt("/diagram");
+      act(() => host.listener!("shortcuts"));
+      expect(await screen.findByText("Save As…")).toBeInTheDocument();
+      const seen = vi.fn();
+      document.addEventListener("keydown", seen);
+      act(() => host.listener!("save"));
+      document.removeEventListener("keydown", seen);
+      expect(seen).not.toHaveBeenCalled();
+      act(() => host.listener!("release-notes"));
+      expect(screen.getByText("Release Notes")).toBeInTheDocument();
+      fireEvent.click(screen.getByText("Done"));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    } finally {
+      if (showModal) proto.showModal = showModal; else Reflect.deleteProperty(proto, "showModal");
+      if (close) proto.close = close; else Reflect.deleteProperty(proto, "close");
+    }
   });
 
   it("runs a command the host sends back", () => {

@@ -13,6 +13,8 @@ interface TourLayerProps {
   /** It started by itself, on first launch: the way out is Skip, not End. */
   automatic?: boolean;
   onEnd: () => void;
+  onHome?: () => void;
+  onPractice?: () => void;
 }
 
 /** How far the lit area reaches past what it lights. */
@@ -54,7 +56,7 @@ function locate(step: TourStep): { rect: Rect; inMore: boolean } | null {
  * matches what will be shown. One the toolbar has moved into More lights
  * More instead and says so.
  */
-export default function TourLayer({ steps: stepsFor, automatic = false, onEnd }: TourLayerProps) {
+export default function TourLayer({ steps: stepsFor, automatic = false, onEnd, onHome, onPractice }: TourLayerProps) {
   const touch = useTouchPointer();
   const steps = useMemo(() => stepsFor({ touch }), [stepsFor, touch]);
   const [lit, setLit] = useState<Lit[] | null>(null);
@@ -119,8 +121,9 @@ export default function TourLayer({ steps: stepsFor, automatic = false, onEnd }:
   // underneath it. Tab stays inside the plate.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest("dialog")) return;
       if (e.key === "Tab") {
-        const buttons = Array.from(plateRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
+        const buttons = Array.from(plateRef.current?.querySelectorAll<HTMLButtonElement>("button:enabled") ?? []);
         if (buttons.length > 0) {
           const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
           const to = e.shiftKey ? (at <= 0 ? buttons.length - 1 : at - 1) : (at + 1) % buttons.length;
@@ -213,9 +216,20 @@ export default function TourLayer({ steps: stepsFor, automatic = false, onEnd }:
             ))}
           </h2>
           <p id="tour-body" className="mt-1.5 text-sm leading-relaxed text-chrome-300">
+            {step.id === "document" && `${automatic ? "Skip" : "End"} Tour keeps the practice wing open. `}
             {step.body}
             {at.inMore && " The window is too short to show it on the toolbar, so it is under More."}
           </p>
+          {step.id === "document" && onHome && (
+            <button onClick={onHome} title="End the tour and go to Home" className="mt-2 rounded-md text-sm font-medium text-accent-400 hover:underline">
+              Go to Home
+            </button>
+          )}
+          {step.id === "edit" && onPractice && (
+            <button onClick={onPractice} title="End the tour and open Aerodynamics in Edit" className="mt-2 rounded-md text-sm font-medium text-accent-400 hover:underline">
+              Try editing Aerodynamics
+            </button>
+          )}
         </div>
         <div className="flex items-center gap-1 border-t border-chrome-700 px-2 py-2">
           <button

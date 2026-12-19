@@ -154,6 +154,12 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
     el?.scrollIntoView({ block: "nearest" });
   }, [activeIndex]);
 
+  // The chooser can open under a stationary pointer. Enter must keep the
+  // first choice until the pointer actually moves or the user presses an arrow.
+  const followPointer = (index: number) => (event: React.PointerEvent) => {
+    if (event.pointerType !== "touch") setActiveIndex(index);
+  };
+
   const selectItem = useCallback((item: Item) => {
     if (item.type === "custom") onSelectCustom();
     else if (item.type === "group") onSelectGroup(item.group);
@@ -234,7 +240,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
                 key="__custom__"
                 onClick={onSelectCustom}
                 title="Create an element from scratch"
-                onMouseEnter={() => setActiveIndex(i)}
+                onPointerMove={followPointer(i)}
                 className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-chrome-200 hover:bg-chrome-800 ${bg}`}
                 data-testid="add-custom-element"
               >
@@ -267,7 +273,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
                 {headingEl}
                 <button
                   onClick={() => onSelectGroup(saved)}
-                  onMouseEnter={() => setActiveIndex(i)}
+                  onPointerMove={followPointer(i)}
                   title={saved.description || `Place the saved group ${saved.name}`}
                   className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm text-chrome-200 hover:bg-chrome-800 ${bg}`}
                   data-testid="add-from-group"
@@ -290,7 +296,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
               <div key={`${key}@${item.version}`}>
                 <button
                   onClick={() => onSelectTemplate(tmpl, item.version)}
-                  onMouseEnter={() => setActiveIndex(i)}
+                  onPointerMove={followPointer(i)}
                   title={`Add a new element of type ${tmpl.name} at version ${item.version}`}
                   className={`flex w-full items-center justify-between py-1.5 pl-7 pr-3 text-left font-mono text-xs text-chrome-200 hover:bg-chrome-800 ${bg}`}
                   data-testid="add-from-template-version"
@@ -307,7 +313,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
           return (
             <div key={key}>
               {headingEl}
-              <div className={`flex w-full items-stretch text-sm text-chrome-200 ${bg}`} onMouseEnter={() => setActiveIndex(i)}>
+              <div className={`flex w-full items-stretch text-sm text-chrome-200 ${bg}`} onPointerMove={followPointer(i)}>
                 <button
                   onClick={() => onSelectTemplate(tmpl)}
                   title={

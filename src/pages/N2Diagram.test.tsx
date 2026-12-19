@@ -12,6 +12,7 @@ import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import { findPalette } from "../theme/palette";
+import { TUTORIALS } from "../tutorials";
 import N2Diagram from "./N2Diagram";
 import { runMenuCommand } from "../utils/appMenu";
 import { resetInputKind } from "../utils/inputKind";
@@ -53,6 +54,31 @@ function renderDiagramWithData(data: N2Data) {
 }
 
 describe("N2Diagram", () => {
+  it("starts the first element with the keyboard and retires the empty action", async () => {
+    renderDiagramWithData(new N2Data());
+    screen.getByRole("button", { name: "Add first element" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(screen.getByTestId("template-search")).toHaveFocus());
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(screen.getByLabelText("Name")).toHaveFocus());
+    await userEvent.keyboard("Geometry{Enter}");
+    expect(screen.getByText("Geometry")).toBeInTheDocument();
+    expect(screen.queryByText("Add first element")).not.toBeInTheDocument();
+  });
+
+  it("fits the tour wing on entry and can refit after a manual crop", async () => {
+    renderDiagramWithData(TUTORIALS[0].diagram());
+    await userEvent.keyboard("e");
+    const slider = screen.getByLabelText("Diagram scale") as HTMLInputElement;
+    const initial = Number(slider.value);
+    expect(initial).toBeGreaterThan(0);
+    expect(initial).toBeLessThan(100);
+    fireEvent.change(slider, { target: { value: "155" } });
+    expect(slider.value).toBe("155");
+    await userEvent.click(screen.getByText("Fit to page"));
+    expect(Number(slider.value)).toBe(initial);
+  });
+
   it("renders an SVG element", () => {
     const { container } = renderDiagram();
     expect(container.querySelector("svg")).toBeInTheDocument();
