@@ -473,7 +473,7 @@ makes the preview and return instant. The container's **Members** controls
 remain available for keyboard changes to membership.
 
 ### Keyboard editing on the canvas
-In Edit, outlined **+** buttons mark the start of the diagonal and the bottom-right corner of each element, including the last. Between members they insert inside the container. An expanded group or partition has a separate **+** inside its boundary, usually near the top right, for appending a member. Its bottom-right corner inserts outside the container. At 100% each disc is 20px across with a 44px touch target. Add, Delete, Save Group and Collapse scale with the diagram. The view pill stays fixed.
+In Edit, outlined **+** buttons mark the start of the diagonal and the bottom-right corner of each element, including the last. Between members they insert inside the container. An expanded group or partition has a separate **+** inside its boundary, usually near the top right, for appending a member. Its bottom-right corner inserts outside the container. At 100% each disc is 20px across with a 44px touch target. An opaque `chrome-900` backing extends just beyond the rim. The discs sit above diagram artwork, corner controls and highlight outlines. Add, Delete, Save Group and Collapse scale with the diagram. The view pill stays fixed.
 
 Tab from the canvas reaches the final **+**. The chooser’s **Position** field selects a gap among siblings. The canvas has one Tab stop in Edit, Connections and Processes. Arrows move an accent outline between visible elements or connection cells. A small plate names the target and gives the available keys. The outline and instructions leave with focus. These cues belong to the editor and stay out of the exported figure.
 

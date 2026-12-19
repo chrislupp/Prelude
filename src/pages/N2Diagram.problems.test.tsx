@@ -126,6 +126,7 @@ describe("N2Diagram problems panel", () => {
 
   it("outlines the chosen problem on the canvas", async () => {
     const { container } = renderEditor(diagram({ collapsed: false }));
+    await userEvent.keyboard("a");
     pressProblemsChord();
     expect(container.querySelector(".problem-highlight")).toBeNull();
     await userEvent.click(rowFor("unsolved-loop"));
@@ -133,6 +134,7 @@ describe("N2Diagram problems panel", () => {
     expect(highlight).not.toBeNull();
     // Both members of the loop
     expect(highlight!.querySelectorAll(".problem-outline")).toHaveLength(2);
+    expect(highlight).toAppearBefore(container.querySelector<SVGGElement>(".add-controls")!);
   });
 
   it("clears the outline when the panel closes", async () => {

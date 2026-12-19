@@ -1553,7 +1553,7 @@ function EditorCanvas() {
     const n2 = n2GroupRef.current;
     if (!n2) return;
 
-    n2.selectAll(".add-element-btn, .add-target-outline").remove();
+    n2.selectAll(".add-controls, .add-target-outline").remove();
     n2.selectAll(".delete-element-btn").remove();
     n2.selectAll(".save-group-btn").remove();
     n2.selectAll(".edit-click-handle").remove();
@@ -1716,6 +1716,9 @@ function EditorCanvas() {
       .attr("pointer-events", "none")
       .style("display", "none");
 
+    // SVG paints in document order. Keep insertion points together above
+    // the artwork, corner controls and any later focus or problem outlines.
+    const addControls = n2.append("g").attr("class", "add-controls");
     const drawAdd = (
       point: { x: number; y: number }, index: number, parent: N2Element | null,
     ) => {
@@ -1723,7 +1726,7 @@ function EditorCanvas() {
       const before = siblings[index];
       const label = before ? `Insert before ${before.name}` : parent ? `Add element to ${parent.name}` : "Add element";
       const parentId = parent?.id ?? null;
-      const button = n2.append("g")
+      const button = addControls.append("g")
         .attr("class", "diagram-add add-element-btn")
         .attr("role", "button").attr("aria-label", label).attr("aria-haspopup", "dialog")
         .attr("data-native-control", canvasControl(JSON.stringify(["insert", parentId, index]), "insert", label,
@@ -1737,6 +1740,11 @@ function EditorCanvas() {
           setInsertParentId(parentId);
           setMenuAnchor({ x: event.clientX, y: event.clientY });
         });
+      // The opaque backing extends past the outline so crossing lines
+      // stop short of the rim. It doesn't enlarge the pointer target.
+      button.append("circle").attr("r", CONTROL_SIZE.add / 2)
+        .attr("fill", tokens.chrome[900]).attr("stroke", tokens.chrome[900])
+        .attr("stroke-width", 4).attr("pointer-events", "none");
       button.append("circle").attr("r", CONTROL_SIZE.add / 2).attr("stroke-width", 1.5);
       button.append("path").attr("d", "M-5 0H5 M0 -5V5").attr("stroke-width", 1.75).attr("stroke-linecap", "round");
       button.append("circle").attr("class", "add-element-hit").attr("r", CONTROL_SIZE.touch / 2);
@@ -1941,6 +1949,7 @@ function EditorCanvas() {
         removeElementById(elem.id);
       });
     }
+    addControls.raise();
     return () => stopDrag?.();
   }, [toolMode, n2Data, removeElementById, selectedIds, editingElementId, tokens, theme, canUseGroupLibrary, diagramStyleInput, styleBoundary]);
 
@@ -2084,6 +2093,7 @@ function EditorCanvas() {
               .duration(120)
               .ease(appleEase)
               .style("opacity", 1);
+            n2.select(".add-controls").raise();
           }
         })
         .on("end", function () {
@@ -2700,7 +2710,7 @@ function EditorCanvas() {
     // A note is advice, not a fault, and the accent on the canvas already means
     // a selection — so it is drawn in the neutral secondary ink.
     const color = problem.severity === "note" ? tokens.chrome[300] : SEVERITY_COLORS[theme][problem.severity][500];
-    const layer = n2.append("g").attr("class", "problem-highlight").attr("pointer-events", "none");
+    const layer = n2.insert("g", ".add-controls").attr("class", "problem-highlight").attr("pointer-events", "none");
 
     // Each outline sits in a group centered on its box, so it can grow from
     // the middle like the canvas's other affordances
@@ -3524,7 +3534,7 @@ function EditorCanvas() {
       }
       const transform = d3.zoomTransform(svg);
       const pad = 4 / transform.k;
-      const focus = layer.append("g").attr("class", "keyboard-target").attr("pointer-events", "none");
+      const focus = layer.insert("g", ".add-controls").attr("class", "keyboard-target").attr("pointer-events", "none");
       if (matrix) {
         focus.append("circle").attr("cx", box.x + box.width / 2).attr("cy", box.y + box.height / 2)
           .attr("r", dataRef.current.getResolvedStyle().couplingPoint.radius + pad);
@@ -3625,6 +3635,7 @@ function EditorCanvas() {
           className="diagram-add absolute left-0 top-0 grid size-6 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-accent-500 [html[data-pointer=touch]_&]:size-11"
         >
           <svg aria-hidden width="24" height="24" viewBox="-12 -12 24 24">
+            <circle r={CONTROL_SIZE.add / 2} fill={tokens.chrome[900]} stroke={tokens.chrome[900]} strokeWidth="4" pointerEvents="none" />
             <circle r={CONTROL_SIZE.add / 2} strokeWidth="1.5" />
             <path d="M-5 0H5 M0 -5V5" strokeWidth="1.75" strokeLinecap="round" />
           </svg>

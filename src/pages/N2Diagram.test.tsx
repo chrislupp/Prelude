@@ -489,13 +489,22 @@ describe("N2Diagram", () => {
 
   it("uses the themed insertion controls and highlights the destination in the active accent", async () => {
     localStorage.setItem("prelude-palette", "ember");
-    const { container } = renderDiagram();
+    const data = new N2Data();
+    data.disciplines.push(new N2Element("Wing", "wing", "explicit"));
+    const { container } = renderDiagramWithData(data);
     await act(async () => {
       await userEvent.keyboard("a");
     });
     const ember = findPalette("ember").modes.dark;
     expect(container.querySelector(".add-element-btn")).toHaveClass("diagram-add");
     expect(container.querySelector(".add-target-outline")).toHaveAttribute("stroke", ember.accent[500]);
+    for (const name of ["Insert before Wing", "Add element"]) {
+      const button = screen.getByRole("button", { name });
+      const backing = button.querySelector("circle");
+      expect(backing).toHaveAttribute("fill", ember.chrome[900]);
+      expect(backing).toHaveAttribute("stroke", ember.chrome[900]);
+      expect(backing).toHaveAttribute("pointer-events", "none");
+    }
   });
 
   it("'+' button does not appear in pan mode", () => {
@@ -1763,6 +1772,21 @@ describe("group name tabs", () => {
     fireEvent.click(screen.getByRole("button", { name: "Insert before C" }));
     expect(screen.getByLabelText("Position")).toHaveValue("1");
     expect(screen.getAllByRole("option").map(o => o.textContent)).toEqual([`Before ${name}`, "Before C", "At the end"]);
+  });
+
+  it("keeps insertion points above corner controls and keyboard outlines", async () => {
+    const { container } = renderDiagramWithData(makeGrouped());
+    await userEvent.keyboard("a");
+    const canvas = screen.getByRole("application");
+    act(() => canvas.focus());
+    await userEvent.keyboard("{ArrowRight}");
+    const diagram = container.querySelector("#n2")!;
+    expect(diagram.querySelector(".keyboard-target")).toBeInTheDocument();
+    expect(diagram.querySelector(".delete-element-btn")).toBeInTheDocument();
+    expect(diagram.lastElementChild).toHaveClass("add-controls");
+    expect(diagram.lastElementChild).toContainElement(screen.getByRole("button", { name: "Add element to Group" }));
+    expect(diagram.lastElementChild).toContainElement(screen.getByRole("button", { name: "Insert before C" }));
+    expect(canvas).toAppearBefore(screen.getByRole("button", { name: "Add element" }));
   });
 
   it("targets nested containers independently and hides their controls when collapsed", async () => {
