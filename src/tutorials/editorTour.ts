@@ -5,13 +5,14 @@ import { actionKeyLabel, formatActionShortcut, formatKey } from "../utils/shortc
 import type { TourContext, TourStep } from "../utils/tour";
 
 /**
- * The editor tour: every control on the editor's toolbar and view pill, one
+ * The editor tour: every control on the editor's document bar, toolbar and view pill, one
  * at a time, on the quick start's aerostructural wing. It is the tutorial
  * that starts by itself the first time the app is opened.
  */
 
 /** A toolbar button in the column, by its accessible name. */
 const tool = (label: string) => `[data-testid="toolbar"] > button[aria-label="${label}"]`;
+const action = (label: string) => `[data-testid="document-chip"] button[aria-label="${label}"]`;
 const MORE = '[data-testid="toolbar"] [data-testid="toolbar-more"]';
 
 /**
@@ -79,16 +80,14 @@ export function editorTourSteps({ touch }: TourContext): TourStep[] {
     },
     {
       id: "history",
-      targets: [`${tool("Undo")}, ${tool("Redo")}`, MORE],
-      inMore: true,
+      targets: [`${action("Undo")}, ${action("Redo")}`],
       title: "Undo and Redo",
       keys: [formatActionShortcut("z"), formatActionShortcut("z", { shift: true })],
       body: "Every change to the model can be taken back, and put back again.",
     },
     {
       id: "save",
-      targets: [tool("Save"), MORE],
-      inMore: true,
+      targets: [action("Save")],
       title: "Save",
       keys: [formatActionShortcut("s")],
       body:

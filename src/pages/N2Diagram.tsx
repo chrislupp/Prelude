@@ -29,7 +29,6 @@ import type { ElementValues } from "../components/AddElementModal";
 import { EditorDraftProvider, useOptionalEditorDrafts, useEditorDrafts, useDraftSnapshot } from "../context/EditorDraftContext";
 import { current, version } from "../application/editorDraft";
 import AddElementMenu from "../components/AddElementMenu";
-import DocumentChip from "../components/DocumentChip";
 import ConfirmDialog from "../components/ConfirmDialog";
 import type { N2Template } from "mdo-n2";
 import ConnectionPopover, { isDriverLike } from "../components/ConnectionPopover";
@@ -207,8 +206,8 @@ function homeTransform(data: N2Data, width: number, height: number, insets: Inse
 }
 
 /**
- * Canvas covered by chrome on each side, in svg pixels. Only the native
- * controls report the top and the foot, where their bars float over the canvas.
+ * Canvas covered by chrome on each side, in svg pixels. The document bar
+ * and native bars can also cover the top or foot of the canvas.
  */
 interface Insets {
   left: number;
@@ -526,6 +525,7 @@ function EditorCanvas() {
   // type choices: every commit yields a new diagram object and nothing else.
   const [activeProblemKey, setActiveProblemKey] = useState<string | null>(null);
   // The Views flyout shares the strip beside the toolbar, so only one is open
+  const documentBarRef = useRef<HTMLDivElement>(null);
   const problemsPanelRef = useRef<HTMLDivElement | null>(null);
   // The panel hangs from the toolbar's top edge; measured, since the toolbar
   // is centered and its height depends on the pointer (touch-roomy)
@@ -924,9 +924,16 @@ function EditorCanvas() {
     return side === "right" ? { left: 0, right: width } : { left: width, right: 0 };
   };
 
+  const documentBarInset = (viewport: DOMRect) =>
+    Math.max(0, (documentBarRef.current?.getBoundingClientRect().bottom ?? viewport.top) - viewport.top);
+
   /** The canvas the toolbar leaves uncovered, in svg pixels. */
   const toolbarInsets = (): Insets => {
-    return stripInsets() ?? { left: TOOLBAR_INSET, right: 0 };
+    const svg = svgRef.current;
+    return stripInsets() ?? {
+      left: TOOLBAR_INSET, right: 0,
+      top: svg ? documentBarInset(svg.getBoundingClientRect()) : 0,
+    };
   };
 
   /** Where the camera's home centers the diagram: clear of a strip, otherwise the whole canvas. */
@@ -2708,7 +2715,7 @@ function EditorCanvas() {
     svgSelection.call(zoomBehavior.transform, currentTransform);
     if (bbox.width === 0 || bbox.height === 0) return;
 
-    // Centered in the area the toolbar leaves, and its gap
+    // The top-left element must clear the document actions even on a short canvas.
     const insets = toolbarInsets();
     const fit = fitTransform(bbox, { width: svg.clientWidth, height: svg.clientHeight }, { ...cameraInsets(insets), padding: 40 });
     svgSelection.interrupt();
@@ -3480,6 +3487,7 @@ function EditorCanvas() {
       const viewport = svg.getBoundingClientRect();
       const next = fitTransform({ x: frame.x, y: frame.y, width: frame.w, height: frame.h },
         { width: svg.clientWidth, height: svg.clientHeight }, {
+          insetTop: documentBarInset(viewport),
           insetLeft: (toolbarRef.current?.getBoundingClientRect().right ?? viewport.left) - viewport.left,
           insetRight: viewport.right - panel.getBoundingClientRect().left,
           padding: 16, maxScale: 1,
@@ -3682,13 +3690,15 @@ function EditorCanvas() {
           Add first element
         </button>
       )}
-      {!nativeEditor.active && toolMode !== "export" && <DocumentChip name={saveTargetName} data={n2Data} dirty={dirty} />}
       {!nativeEditor.active && <Toolbar
         activeMode={toolMode}
         onModeChange={setToolMode}
         strip={strip}
         onSave={() => handleSave(false)}
-        dirty={editorState.document?.dirty ?? false}
+        documentName={saveTargetName}
+        data={n2Data}
+        dirty={dirty}
+        documentBarRef={documentBarRef}
         onHome={handleHome}
         onUndo={() => { void dispatch({ kind: "undo" }); }}
         onRedo={() => { void dispatch({ kind: "redo" }); }}

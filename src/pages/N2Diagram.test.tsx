@@ -79,6 +79,22 @@ describe("N2Diagram", () => {
     expect(Number(slider.value)).toBe(initial);
   });
 
+  it("fits the export sheet below the document actions in a short window", async () => {
+    const { container } = renderDiagramWithData(TUTORIALS[0].diagram());
+    const svg = container.querySelector("svg") as SVGSVGElement & { __zoom: { k: number; y: number } };
+    Object.defineProperties(svg, { clientWidth: { value: 1000 }, clientHeight: { value: 360 } });
+    svg.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 360);
+    screen.getByTestId("document-chip").getBoundingClientRect = () => new DOMRect(16, 16, 320, 44);
+    await userEvent.keyboard("e");
+    const panel = screen.getByRole("region", { name: "Export settings" });
+    panel.getBoundingClientRect = () => new DOMRect(700, 24, 276, 312);
+    fireEvent(window, new Event("resize"));
+    const page = svg.querySelector('rect.export-frame[fill="white"]')!;
+    const top = Number(page.getAttribute("y")) * svg.__zoom.k + svg.__zoom.y;
+    expect(top).toBeGreaterThan(60);
+    expect(top + Number(page.getAttribute("height")) * svg.__zoom.k).toBeLessThan(360);
+  });
+
   it("renders an SVG element", () => {
     const { container } = renderDiagram();
     expect(container.querySelector("svg")).toBeInTheDocument();
@@ -2004,7 +2020,7 @@ describe("the element editor", () => {
       handle.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     expect(screen.getByText("Edit Element")).toBeInTheDocument();
-    // The editor's Save, not the toolbar's
+    // Save the element in the inspector
     await userEvent.click(within(screen.getByTestId("element-inspector")).getByRole("button", { name: "Save" }));
     expect(screen.queryByText("Edit Element")).toBeNull();
     expect(screen.getByTestId("conns")).toHaveTextContent("1");
@@ -2012,7 +2028,7 @@ describe("the element editor", () => {
 });
 
 describe("shared editor process dispatcher", () => {
-  it("makes toolbar Undo trim a draft just like keyboard Undo, and commits on Enter", () => {
+  it("makes document bar Undo trim a draft just like keyboard Undo, and commits on Enter", () => {
     const data = new N2Data();
     data.disciplines.push(new N2Element("A", "a", "explicit"), new N2Element("B", "b", "explicit"));
     const { container } = renderDiagramWithData(data);

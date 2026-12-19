@@ -3,6 +3,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, Ref } from "react";
+import type { N2Data } from "mdo-n2";
+import DocumentChip from "./DocumentChip";
 import { useMoreMenu } from "./menuKeys";
 import { useNavigate } from "react-router";
 import type { BarStrip } from "../hooks/useBarStrip";
@@ -15,6 +17,9 @@ import type { EditorMode as ToolMode } from "../application/editor";
 interface ToolbarProps {
   activeMode?: ToolMode;
   onModeChange?: (mode: ToolMode) => void;
+  documentName?: string;
+  data?: N2Data | null;
+  documentBarRef?: Ref<HTMLDivElement>;
   onSave?: () => void;
   dirty?: boolean;
   onHome?: () => void;
@@ -63,8 +68,7 @@ type ItemId = "home" | "types" | "pan" | "select" | "connections" | "processes" 
 /** The strip's groups, top to bottom; a hairline separates one from the next. */
 const GROUPS: ItemId[][] = [
   ["home", "types"],
-  ["pan", "select", "connections", "processes"],
-  ["undo", "redo", "save", "export"],
+  ["pan", "select", "connections", "processes", "export"],
   ["problems", "settings"],
 ];
 
@@ -74,7 +78,7 @@ const GROUPS: ItemId[][] = [
  * while; the tools are never moved, because the solid key that says which one
  * is current has to stay where it can be seen.
  */
-const OVERFLOW_ORDER: ItemId[] = ["settings", "types", "home", "save", "redo", "undo"];
+const OVERFLOW_ORDER: ItemId[] = ["settings", "types", "home"];
 
 /** The disabled look, added to a button only while it is disabled. */
 const disabledLook = "disabled:pointer-events-none disabled:opacity-30";
@@ -109,11 +113,10 @@ interface Item {
   keyshortcuts?: string;
 }
 
-export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirty = false, onHome, onUndo, onRedo, canUndo = false, canRedo = false, onSettings, onProblems, problemsOpen = false, problemCounts, rootRef, onTypes, enabled = true, canSave = true, strip = null }: ToolbarProps) {
+export default function Toolbar({ activeMode = "pan", onModeChange, documentName = "Untitled Diagram", data = null, documentBarRef, onSave, dirty = false, onHome, onUndo, onRedo, canUndo = false, canRedo = false, onSettings, onProblems, problemsOpen = false, problemCounts, rootRef, onTypes, enabled = true, canSave = true, strip = null }: ToolbarProps) {
   const errorCount = problemCounts?.error ?? 0;
   const badgeCount = errorCount + (problemCounts?.warning ?? 0);
   const navigate = useNavigate();
-  const disabledBtn = `${btn} disabled:pointer-events-none disabled:opacity-30`;
 
   const items: Record<ItemId, Item | null> = {
     home: {
@@ -209,9 +212,10 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       id: "undo",
       label: "Undo",
       title: `Undo (${formatActionShortcut("z")})`,
+      keyshortcuts: ariaKeyShortcut("z"),
       onClick: onUndo,
       disabled: !canUndo,
-      className: disabledBtn,
+      className: btn,
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <path d="M9 14L4 9l5-5" />
@@ -223,9 +227,10 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       id: "redo",
       label: "Redo",
       title: `Redo (${formatActionShortcut("z", { shift: true })})`,
+      keyshortcuts: ariaKeyShortcut("z", { shift: true }),
       onClick: onRedo,
       disabled: !canRedo,
-      className: disabledBtn,
+      className: btn,
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <path d="M15 14l5-5-5-5" />
@@ -237,10 +242,10 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       id: "save",
       label: "Save",
       title: `Save (${formatActionShortcut("s")})`,
+      keyshortcuts: ariaKeyShortcut("s"),
       onClick: onSave,
       disabled: !canSave,
-      className: `relative ${btn}`,
-      mark: dirty ? <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-accent-400" data-testid="dirty-indicator" /> : null,
+      className: btn,
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
           <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
@@ -275,7 +280,6 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
           keyshortcuts: ariaKeyShortcut("m", { shift: true }),
           mark:
             badgeCount > 0 ? (
-              // Colored by the worst thing counted, like the dirty dot on Save
               <span
                 className={`absolute -right-1 -top-1 h-4 min-w-4 rounded-full px-1 text-center text-[10px] font-semibold leading-4 tabular-nums ring-2 ring-chrome-900 ${
                   errorCount > 0 ? "bg-error-solid text-white" : "bg-warning-500 text-black"
@@ -311,7 +315,6 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
   // Off while the editor cannot take a command; the disabled look is added
   // only then, so an enabled button's classes are the plain ones
   const off = (item: Item) => !enabled || item.disabled === true;
-  const look = (item: Item) => lookOf(item, off(item));
 
   // How many of OVERFLOW_ORDER the window is too short to show. The strip is
   // centered in a band that stops short of the document chip above it and the
@@ -377,9 +380,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
     .map((id) => items[id])
     .filter((item): item is Item => item !== null);
 
-  if (strip) return <StripToolbar strip={strip} rootRef={rootRef} items={items} off={off} active={(id) => id === activeMode} />;
-
-  return (
+  const column = (
     <div ref={bandRef} className="safe-t safe-b safe-l pointer-events-none absolute bottom-[5.75rem] left-4 top-[5.75rem] flex flex-col justify-center">
       <div
         ref={(node) => {
@@ -393,21 +394,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       >
         {shown.flatMap((group, g) => [
           ...(g > 0 ? [<hr key={`rule-${group[0].id}`} className="mx-1.5 my-1 border-chrome-700" />] : []),
-          ...group.map((item) => (
-            <button
-              key={item.id}
-              onClick={item.onClick}
-              aria-label={item.label}
-              aria-pressed={item.pressed}
-              aria-keyshortcuts={item.keyshortcuts}
-              title={item.title}
-              disabled={off(item)}
-              className={look(item)}
-            >
-              {item.mark}
-              {item.icon}
-            </button>
-          )),
+          ...group.map((item) => toolButton(item, off(item))),
         ])}
         {inMenu.length > 0 && (
           <div className="relative flex flex-col">
@@ -464,11 +451,41 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       </div>
     </div>
   );
+
+  // The phone fallback keeps its own actions in the device strip.
+  return (
+    <>
+      {(!strip || activeMode !== "export") && (
+        <DocumentChip ref={documentBarRef} name={documentName} data={data} dirty={dirty}>
+          {!strip && [items.save, items.undo, items.redo].map((item) => item && toolButton(item, off(item)))}
+        </DocumentChip>
+      )}
+      {strip ? <StripToolbar strip={strip} rootRef={rootRef} items={items} off={off} active={(id) => id === activeMode} /> : column}
+    </>
+  );
+}
+
+function toolButton(item: Item, disabled: boolean) {
+  return (
+    <button
+      key={item.id}
+      onClick={item.onClick}
+      aria-label={item.label}
+      aria-pressed={item.pressed}
+      aria-keyshortcuts={item.keyshortcuts}
+      title={item.title}
+      disabled={disabled}
+      className={lookOf(item, disabled)}
+    >
+      {item.mark}
+      {item.icon}
+    </button>
+  );
 }
 
 /** A button's classes, with the disabled look added only while it is disabled. */
 function lookOf(item: Item, disabled: boolean): string {
-  return disabled && !item.className.includes("disabled:") ? `${item.className} ${disabledLook}` : item.className;
+  return disabled ? `${item.className} ${disabledLook}` : item.className;
 }
 
 interface StripToolbarProps {
@@ -574,21 +591,7 @@ function StripToolbar({ strip, rootRef, items, off, active }: StripToolbarProps)
   // More takes its solid key; an open menu alone is only tinted
   const holdsMode = more.some((item) => active(item.id));
 
-  const button = (item: Item) => (
-    <button
-      key={item.id}
-      onClick={item.onClick}
-      aria-label={item.label}
-      aria-pressed={item.pressed}
-      aria-keyshortcuts={item.keyshortcuts}
-      title={item.title}
-      disabled={off(item)}
-      className={lookOf(item, off(item))}
-    >
-      {item.mark}
-      {item.icon}
-    </button>
-  );
+  const button = (item: Item) => toolButton(item, off(item));
 
   return (
     <>
