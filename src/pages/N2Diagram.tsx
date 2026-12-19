@@ -118,6 +118,13 @@ function gapAfter(element: N2Element) {
 
 type Point = { x: number; y: number };
 
+/** A tap can land anywhere in the expanded hit area. Anchor the chooser to
+ * the visible button, including when it was activated from the keyboard. */
+function insertionAnchor(button: Element): Point {
+  const rect = button.getBoundingClientRect();
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+}
+
 /** Keep the append disc inside the boundary and clear of the diagonal.
  * A single child fills the interior, so use its unoccupied lower-left
  * corner, away from the name and the upper-right Delete and Save controls. */
@@ -388,7 +395,7 @@ function EditorCanvas() {
   /** Where a secondary click opened the element menu, in window pixels. */
   const [elementMenu, setElementMenu] = useState<{ x: number; y: number } | null>(null);
   const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
-  const restoringCanvas = useRef(false);
+  const keyboardNavigation = useRef(false);
   const canvasTarget = useRef<{ row: string; column: string } | null>(null);
   const [canvasLabel, setCanvasLabel] = useState("");
   const [hintAbove, setHintAbove] = useState(false);
@@ -1101,9 +1108,7 @@ function EditorCanvas() {
   };
 
   const restoreCanvasFocus = () => {
-    restoringCanvas.current = document.activeElement?.matches(":focus-visible") ?? false;
     svgRef.current?.focus({ preventScroll: true });
-    restoringCanvas.current = false;
   };
 
   const closeConnCell = () => {
@@ -1288,8 +1293,17 @@ function EditorCanvas() {
         zoomBy(1 / 1.2);
       }
     };
+    // Tab may start outside the editor, and the iPad Tab walker moves focus
+    // during the key event. Record it before that happens.
+    const noteTab = (event: KeyboardEvent) => {
+      if (event.key === "Tab") keyboardNavigation.current = true;
+    };
+    document.addEventListener("keydown", noteTab, true);
     document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", noteTab, true);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
   useEffect(() => {
@@ -1738,7 +1752,7 @@ function EditorCanvas() {
           event.stopPropagation();
           setInsertIndex(index);
           setInsertParentId(parentId);
-          setMenuAnchor({ x: event.clientX, y: event.clientY });
+          setMenuAnchor(insertionAnchor(event.currentTarget as SVGGElement));
         });
       // The opaque backing extends past the outline so crossing lines
       // stop short of the rim. It doesn't enlarge the pointer target.
@@ -3103,7 +3117,7 @@ function EditorCanvas() {
   };
 
   const handleMenuClose = () => {
-    if (keyboardCanvas && !lastPointerIsTouch()) restoreCanvasFocus();
+    if (keyboardCanvas && (keyboardNavigation.current || !lastPointerIsTouch())) restoreCanvasFocus();
     setMenuAnchor(null);
     setInsertIndex(null);
     setInsertParentId(null);
@@ -3497,6 +3511,7 @@ function EditorCanvas() {
     const svg = svgRef.current;
     const layer = n2GroupRef.current;
     if (!svg || !layer || !keyboardCanvas) return;
+    keyboardNavigation.current = true;
     const matrix = toolMode === "connections";
     const elements = walkVisibleElements(dataRef.current.disciplines).map(({ el }) => el)
       .filter(el => !matrix || !CONTAINER_TYPES.has(el.type));
@@ -3574,12 +3589,20 @@ function EditorCanvas() {
     setCanvasLabel("No available pairs. Add two compatible elements or expand a group.");
   };
   useEffect(() => {
-    if (keyboardCanvas && document.activeElement === svgRef.current && svgRef.current?.matches(":focus-visible")) navigateCanvas();
+    if (keyboardCanvas && keyboardNavigation.current && document.activeElement === svgRef.current) navigateCanvas();
     else clearCanvasFocus();
   }, [keyboardCanvas, toolMode, n2Data, tokens]);
 
   return (
-    <div className="relative h-full w-full overflow-clip" data-native-editor={nativeEditor.active || undefined}>
+    <div className="relative h-full w-full overflow-clip" data-native-editor={nativeEditor.active || undefined}
+      onPointerDownCapture={() => {
+        // A search field can pass :focus-visible back to the canvas after a
+        // click. Keep the keyboard target, but hide its outline and hints.
+        if (!keyboardNavigation.current) return;
+        keyboardNavigation.current = false;
+        clearCanvasFocus();
+      }}
+    >
       <h1 className="sr-only">{toolMode === "export" ? "Export diagram" : "Diagram editor"}</h1>
       <svg
         ref={svgRef}
@@ -3587,7 +3610,7 @@ function EditorCanvas() {
         role={keyboardCanvas ? "application" : "img"}
         aria-label="Diagram canvas"
         aria-describedby={keyboardCanvas ? "canvas-instructions" : undefined}
-        onFocus={e => { if (restoringCanvas.current || e.currentTarget.matches(":focus-visible")) navigateCanvas(); }}
+        onFocus={() => { if (keyboardNavigation.current) navigateCanvas(); }}
         onBlur={clearCanvasFocus}
         onKeyDown={e => {
           if (!keyboardCanvas || e.altKey || e.metaKey || e.ctrlKey || e.defaultPrevented) return;
@@ -3627,10 +3650,9 @@ function EditorCanvas() {
             if (next) d3.select(svg).interrupt().call(zoom.transform, toZoomTransform(next));
           }}
           onClick={event => {
-            const rect = event.currentTarget.getBoundingClientRect();
             setInsertIndex(n2Data!.disciplines.length);
             setInsertParentId(null);
-            setMenuAnchor({ x: rect.left + rect.width / 2, y: rect.bottom });
+            setMenuAnchor(insertionAnchor(event.currentTarget));
           }}
           className="diagram-add absolute left-0 top-0 grid size-6 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-accent-500 [html[data-pointer=touch]_&]:size-11"
         >
@@ -3646,11 +3668,10 @@ function EditorCanvas() {
         <button
           title="Choose a type or create a custom element"
           onClick={(event) => {
-            const rect = event.currentTarget.getBoundingClientRect();
             setToolMode("select");
             setInsertIndex(0);
             setInsertParentId(null);
-            setMenuAnchor({ x: rect.left, y: rect.bottom + 8 });
+            setMenuAnchor(insertionAnchor(event.currentTarget));
           }}
           className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-lg bg-chrome-900 px-4 py-3 text-sm font-medium text-accent-400 shadow-float hover:bg-chrome-800"
         >
@@ -3741,7 +3762,7 @@ function EditorCanvas() {
           setEditingElement(null);
           setInsertIndex(null);
           setInsertParentId(null);
-          if (keyboardCanvas && !lastPointerIsTouch()) restoreCanvasFocus();
+          if (keyboardCanvas && (keyboardNavigation.current || !lastPointerIsTouch())) restoreCanvasFocus();
         }}
         onCommitted={(id) => { if (elementDraft.mode === "add") followNewElement(id); }}
         onDirtyChange={(dirty) => {

@@ -196,9 +196,12 @@ describe("hands-on tutorials", () => {
 describe("N2Diagram", () => {
   it("starts the first element with the keyboard and retires the empty action", async () => {
     renderDiagramWithData(new N2Data());
-    screen.getByRole("button", { name: "Add first element" }).focus();
+    const first = screen.getByRole("button", { name: "Add first element" });
+    first.getBoundingClientRect = () => new DOMRect(400, 328, 156, 44);
+    first.focus();
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(screen.getByTestId("template-search")).toHaveFocus());
+    expect(screen.getByTestId("add-element-menu").style.top).toBe("350px");
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(screen.getByLabelText("Name")).toHaveFocus());
     await userEvent.keyboard("Geometry{Enter}");
@@ -1028,6 +1031,67 @@ describe("N2Diagram", () => {
       await userEvent.keyboard("v");
       expect(append).not.toBeInTheDocument();
       expect(svg.querySelector(".diagram-add, .add-target-outline")).toBeNull();
+    });
+
+    it.each(["mouse", "touch", "pen"])("leaves a discipline added by %s without a keyboard outline", async pointerType => {
+      const { svg } = await renderTwoElementDiagram();
+      act(() => svg.focus());
+      await userEvent.keyboard("{End}");
+      expect(svg.querySelector(".keyboard-target")).toBeInTheDocument();
+      const add = screen.getByRole("button", { name: "Add element" });
+      fireEvent(add, pointerEvent("pointerdown", 100, 100, pointerType));
+      fireEvent.click(add);
+      const search = screen.getByTestId("template-search");
+      act(() => search.focus());
+      const type = BUILTIN_ELEMENT_TEMPLATES[0]!;
+      await userEvent.keyboard(type.name);
+      const result = screen.getAllByTestId("add-from-template")[0];
+      fireEvent(result, pointerEvent("pointerdown", 100, 150, pointerType));
+      fireEvent.click(result);
+      expect(svg.querySelectorAll(".edit-click-handle")).toHaveLength(3);
+      expect(svg.querySelector(".keyboard-target")).toBeNull();
+      expect(screen.getByRole("application")).not.toHaveAccessibleDescription(/Enter to edit/);
+      act(() => svg.focus());
+      await userEvent.keyboard("{ArrowLeft}");
+      expect(svg.querySelector(".keyboard-target rect")).toBeInTheDocument();
+      expect(svg).toHaveAccessibleDescription(/B\. Enter to edit/);
+    });
+
+    it("stops showing keyboard hints when the pointer takes over in the custom form", async () => {
+      const { svg } = await renderTwoElementDiagram();
+      act(() => svg.focus());
+      await userEvent.tab();
+      await userEvent.keyboard("{Enter}");
+      await waitFor(() => expect(screen.getByTestId("template-search")).toHaveFocus());
+      await userEvent.keyboard("{Enter}");
+      await waitFor(() => expect(screen.getByTestId("element-name-input")).toHaveFocus());
+      await userEvent.keyboard("Wing");
+      await userEvent.click(screen.getByRole("button", { name: "Add" }));
+      expect(svg).toHaveTextContent("Wing");
+      expect(svg.querySelector(".keyboard-target")).toBeNull();
+      expect(svg).not.toHaveAccessibleDescription(/Enter to edit/);
+    });
+
+    it("keeps the new discipline as the visible target after keyboard insertion", async () => {
+      const { svg } = await renderTwoElementDiagram();
+      act(() => svg.focus());
+      await userEvent.tab();
+      await userEvent.keyboard("{Enter}");
+      await waitFor(() => expect(screen.getByTestId("template-search")).toHaveFocus());
+      await userEvent.keyboard("{ArrowDown}{Enter}");
+      expect(svg).toHaveFocus();
+      expect(svg.querySelector(".keyboard-target rect")).toBeInTheDocument();
+      expect(svg).toHaveAccessibleDescription(expect.stringContaining(BUILTIN_ELEMENT_TEMPLATES[0]!.name));
+    });
+
+    it.each(["Insert before B", "Add element"])("anchors search at the centre of %s for an off-centre tap", async name => {
+      await renderTwoElementDiagram();
+      resetInputKind("touch");
+      const button = screen.getByRole("button", { name });
+      button.getBoundingClientRect = () => new DOMRect(300, 428, 44, 44);
+      fireEvent.click(button, { clientX: 322, clientY: 431 });
+      // jsdom gives the field itself zero height and no offset in the header.
+      expect(screen.getByTestId("add-element-menu").style.top).toBe("450px");
     });
 
     it("appends directly from the persistent + on touch and moves it after insertion", async () => {

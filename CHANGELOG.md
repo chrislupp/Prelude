@@ -22,11 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Adding a discipline with a mouse, trackpad, finger or Apple Pencil no longer leaves a keyboard outline around it.
 - In Edit, **+** buttons have opaque backgrounds and stay above diagram lines, labels and highlights.
 - Input and output chips now appear below their fields in the element inspector, keeping the field and **+** button steady as you add variables.
 - Practice tutorials now stay open after **Try it**, show the next action as you work and confirm completion. Saving a renamed discipline now prompts you to use Undo.
 - Long presses and drags no longer highlight text on the diagram or in menus. Text fields still support selection, copy and paste.
-- Filtering Add Element keeps the search field in place. The Library labels read-only built-in types as View and keeps editable copies separate.
+- Add Element keeps search level with the **+** as you filter. Tapping a result selects it before the on-screen keyboard closes.
+- The Library labels read-only built-in types as View and keeps editable copies separate.
 - Removed desktop subtitles and explanatory footnotes from navigation, settings, inspectors and dialogs. File locations and edit status appear alongside their labels.
 - More and element action menus support keyboard navigation and return focus on dismissal. Blocking dialogs keep Tab inside and focus Cancel before destructive actions.
 - Process steps and variables identify missing or invalid entries. Export explains linked font limits and accepts fractional measurements.

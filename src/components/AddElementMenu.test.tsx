@@ -314,56 +314,76 @@ describe("AddElementMenu on a touch host", () => {
 });
 
 describe("AddElementMenu placement", () => {
-  it("keeps the search field in place as the list shrinks", () => {
-    let resize = () => {};
-    vi.stubGlobal("ResizeObserver", class {
-      constructor(callback: () => void) { resize = callback; }
-      observe() {}
-      disconnect() {}
-    });
-    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(400);
+  it("aligns search with the button through filtering and selects VLM on the first tap", async () => {
+    const vlm = choice("vlm", "VLM", "saved");
+    const onSelectTemplate = vi.fn();
+    const viewport = Object.assign(new EventTarget(), { offsetLeft: 0, offsetTop: 0, width: 834, height: 800 });
+    vi.stubGlobal("visualViewport", viewport);
+    const inputTop = vi.spyOn(HTMLInputElement.prototype, "offsetTop", "get").mockReturnValue(42);
+    const inputHeight = vi.spyOn(HTMLInputElement.prototype, "offsetHeight", "get").mockReturnValue(34);
+    const height = vi.spyOn(HTMLDivElement.prototype, "offsetHeight", "get").mockReturnValue(84);
     try {
-      render(<AddElementMenu open choices={CHOICES} groups={[]} anchorX={320} anchorY={450}
-        onClose={vi.fn()} onSelectCustom={vi.fn()} onSelectTemplate={vi.fn()} onSelectGroup={vi.fn()} />);
+      resetInputKind("touch");
+      render(<AddElementMenu open choices={[...CHOICES, vlm]} groups={[]} anchorX={320} anchorY={450}
+        placement={{ index: 1, names: ["Wing"], onChange: vi.fn() }}
+        onClose={vi.fn()} onSelectCustom={vi.fn()} onSelectTemplate={onSelectTemplate} onSelectGroup={vi.fn()} />);
       const menu = screen.getByTestId("add-element-menu");
-      expect(menu.style.top).toBe("50px");
-      height.mockReturnValue(80);
-      fireEvent.change(screen.getByRole("textbox"), { target: { value: "SNOPT" } });
-      act(resize);
-      expect(menu.style.top).toBe("50px");
+      const search = screen.getByRole("textbox");
+      expect(menu.style.top).toBe("391px"); // 450 - 42 - half the field
+      expect(menu.style.transform).toBe("");
+      await userEvent.type(search, "vlm");
+      expect(menu.style.top).toBe("391px");
+      expect(rowNames()).toEqual(["VLM"]);
+      // The keyboard leaves too little room below. The list now grows up,
+      // with the same field centre (475 - 84 + 42 + 17 = 450).
+      viewport.height = 520;
+      act(() => { viewport.dispatchEvent(new Event("resize")); });
+      expect(menu.style.top).toBe("475px");
+      expect(menu.style.transform).toBe("translateY(-100%)");
+      await userEvent.clear(search);
+      await userEvent.type(search, "vlm");
+      expect(menu.style.top).toBe("475px");
+      const result = screen.getByText("VLM");
+      const user = userEvent.setup();
+      await user.pointer({ keys: "[TouchA>]", target: result });
+      expect(search).toHaveFocus();
+      await user.pointer({ keys: "[/TouchA]", target: result });
+      expect(onSelectTemplate).toHaveBeenCalledExactlyOnceWith(vlm.template);
     } finally {
-      vi.unstubAllGlobals();
       height.mockRestore();
+      inputTop.mockRestore();
+      inputHeight.mockRestore();
+      vi.unstubAllGlobals();
     }
   });
 
-  // The "+" used most is the one at the end of the diagonal: the corner of
-  // the window, where a menu opened at the point was mostly outside it.
-  it("flips back onto the screen when asked for near the far corner", () => {
-    Object.defineProperty(window, "innerWidth", { value: 834, configurable: true });
-    Object.defineProperty(window, "innerHeight", { value: 1210, configurable: true });
+  it("opens left and above near the far corner and keeps search above the keyboard", () => {
+    const viewport = Object.assign(new EventTarget(), { offsetTop: 0, offsetLeft: 0, width: 834, height: 1210 });
+    vi.stubGlobal("visualViewport", viewport);
     const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(224);
-    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(400);
-    render(
-      <AddElementMenu
-        open
-        onClose={vi.fn()}
-        onSelectCustom={vi.fn()}
-        onSelectTemplate={vi.fn()}
-        onSelectGroup={vi.fn()}
-        choices={CHOICES}
-        groups={[]}
-        anchorX={790}
-        anchorY={1100}
-      />,
-    );
-    const menu = screen.getByTestId("add-element-menu");
-    expect(menu.style.left).toBe("566px");
-    expect(menu.style.top).toBe("700px");
-    width.mockRestore();
-    height.mockRestore();
-    Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true });
-    Object.defineProperty(window, "innerHeight", { value: 768, configurable: true });
+    const height = vi.spyOn(HTMLDivElement.prototype, "offsetHeight", "get").mockReturnValue(50);
+    const inputTop = vi.spyOn(HTMLInputElement.prototype, "offsetTop", "get").mockReturnValue(8);
+    const inputHeight = vi.spyOn(HTMLInputElement.prototype, "offsetHeight", "get").mockReturnValue(34);
+    try {
+      render(<AddElementMenu open choices={CHOICES} groups={[]} anchorX={790} anchorY={1100}
+        onClose={vi.fn()} onSelectCustom={vi.fn()} onSelectTemplate={vi.fn()} onSelectGroup={vi.fn()} />);
+      const menu = screen.getByTestId("add-element-menu");
+      expect(menu.style.left).toBe("566px");
+      expect(menu.style.top).toBe("1125px");
+      expect(menu.style.transform).toBe("translateY(-100%)");
+      viewport.height = 720;
+      act(() => { viewport.dispatchEvent(new Event("resize")); });
+      expect(menu.style.top).toBe("704px");
+      viewport.offsetTop = 80;
+      act(() => { viewport.dispatchEvent(new Event("scroll")); });
+      expect(menu.style.top).toBe("784px");
+    } finally {
+      width.mockRestore();
+      height.mockRestore();
+      inputTop.mockRestore();
+      inputHeight.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   // The toolbar's strip on an iPhone Duo covers one edge: the menu flips and
