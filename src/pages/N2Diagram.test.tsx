@@ -1067,6 +1067,29 @@ describe("N2Diagram", () => {
       expect(svg.querySelector(".diagram-add, .add-target-outline")).toBeNull();
     });
 
+    it("keeps the final add button on the corner as the diagram slides back after a rename", async () => {
+      const { container } = renderDiagramWithData(tutorialById("start")!.diagram(), true);
+      await userEvent.keyboard("a");
+      const svg = container.querySelector("svg")!;
+      const before = zoomTransform(svg);
+      // Performance would sit 100px inside the inspector's clearance.
+      svg.querySelector<SVGRectElement>("g.element-group > rect#perf")!.getBoundingClientRect =
+        () => new DOMRect(window.innerWidth - 340, 100, 80, 44);
+      const handle = () => svg.querySelector('.edit-click-handle[data-element-id="perf"]')!;
+      fireEvent.click(handle());
+      await waitFor(() => expect(zoomTransform(svg).x).toBe(before.x - 100), { timeout: 2000 });
+      fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Wing Performance" } });
+      fireEvent.click(within(screen.getByTestId("element-inspector")).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(zoomTransform(svg).x).toBe(before.x), { timeout: 2000 });
+
+      expect(svg.querySelector("#n2")).toHaveAttribute("transform", before.toString());
+      const last = handle();
+      const x = Number(last.getAttribute("x")) + Number(last.getAttribute("width"));
+      const y = Number(last.getAttribute("y")) + Number(last.getAttribute("height"));
+      expect(screen.getByRole("button", { name: "Add element" }).style.transform)
+        .toBe(`translate(${before.applyX(x)}px, ${before.applyY(y)}px) translate(-50%, -50%) scale(${before.k})`);
+    });
+
     it.each(["mouse", "touch", "pen"])("leaves a discipline added by %s without a keyboard outline", async pointerType => {
       const { svg } = await renderTwoElementDiagram();
       act(() => svg.focus());

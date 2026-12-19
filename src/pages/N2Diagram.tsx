@@ -1391,7 +1391,9 @@ function EditorCanvas() {
         }
       })
       .on("zoom", (event: d3.D3ZoomEvent<SVGSVGElement, unknown>) => {
-        n2.attr("transform", event.transform.toString());
+        // Saving an edit can replace the diagram mid-glide. Move the live
+        // group and the HTML add button with the same camera on every frame.
+        n2GroupRef.current?.attr("transform", event.transform.toString());
         positionAppendButton(event.transform);
         showZoomLevel(event.transform.k);
 
