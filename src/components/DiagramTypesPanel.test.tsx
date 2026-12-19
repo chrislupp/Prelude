@@ -261,8 +261,11 @@ describe("Library › This Diagram", () => {
       await userEvent.clear(screen.getByTestId("template-name-input"));
       await userEvent.type(screen.getByTestId("template-name-input"), "structures");
 
+      await userEvent.tab();
       expect(screen.getByTestId("duplicate-name-error")).toBeInTheDocument();
-      expect(screen.getByTestId("save-diagram-type-btn")).toBeDisabled();
+      await userEvent.click(screen.getByTestId("save-diagram-type-btn"));
+      expect(screen.getByTestId("template-name-input")).toBeInvalid();
+      expect(screen.getByTestId("template-name-input")).toHaveFocus();
     });
 
     it("asks before dropping an edit for another row", async () => {
@@ -338,7 +341,9 @@ describe("Library › This Diagram", () => {
       expect(pane().getByTestId("inspector-title")).toHaveTextContent("New Type");
       expect(screen.getByTestId("template-name-input")).toHaveValue("");
       expect(screen.getByTestId("save-diagram-type-btn")).toHaveTextContent("Create");
-      expect(screen.getByTestId("save-diagram-type-btn")).toBeDisabled();
+      await userEvent.click(screen.getByTestId("save-diagram-type-btn"));
+      expect(screen.getByTestId("template-name-input")).toBeInvalid();
+      expect(screen.getByTestId("template-name-input")).toHaveFocus();
       expect(screen.queryByTestId("remove-from-diagram-btn")).toBeNull();
       expect(screen.queryByRole("dialog")).toBeNull();
     });

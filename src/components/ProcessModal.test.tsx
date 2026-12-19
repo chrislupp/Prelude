@@ -119,7 +119,7 @@ describe("ProcessModal", () => {
     const onUpdate = vi.fn();
     renderModal({ onUpdate });
 
-    await userEvent.click(screen.getByTestId("step-select-0"));
+    screen.getByRole("button", { name: "Save" }).focus();
     await userEvent.keyboard("{Enter}");
     expect(onUpdate).toHaveBeenCalledWith(0, ["aero", "structures"], true);
   });
@@ -175,7 +175,10 @@ describe("ProcessModal and containers", () => {
     const onUpdate = vi.fn();
     renderModal({ elements: withGroup(), onUpdate, initialValues: { index: 0, steps: ["aero", "mda"], arrow: true } });
     expect(screen.getByTestId("step-container-1")).toHaveTextContent("A process goes to the elements in a group");
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByTestId("step-select-1")).toHaveFocus();
+    expect(screen.getByTestId("step-select-1")).toBeInvalid();
+    expect(onUpdate).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByTestId("expand-step-1"));
     expect(screen.queryByTestId("step-container-1")).toBeNull();
@@ -192,7 +195,10 @@ describe("ProcessModal and missing elements", () => {
     // Shown as what it is rather than as an unset step
     expect(select.value).toBe("ghost");
     expect(screen.getByTestId("step-missing-1")).toHaveTextContent("No element has the id ghost");
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByTestId("step-select-1")).toHaveFocus();
+    expect(screen.getByTestId("step-select-1")).toBeInvalid();
+    expect(onUpdate).not.toHaveBeenCalled();
 
     await userEvent.selectOptions(select, "propulsion");
     expect(screen.queryByTestId("step-missing-1")).toBeNull();

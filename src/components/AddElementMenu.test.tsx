@@ -75,6 +75,25 @@ describe("AddElementMenu", () => {
     expect(onSelectCustom).toHaveBeenCalledOnce();
   });
 
+  it("finds Custom Element and announces the active result", async () => {
+    const { onSelectCustom } = renderMenu();
+    await userEvent.type(screen.getByTestId("template-search"), "custom");
+    expect(screen.queryByText("No matches")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Custom Element, 1 of 1");
+    await userEvent.keyboard("{Enter}");
+    expect(onSelectCustom).toHaveBeenCalledOnce();
+  });
+
+  it("activates the focused button even when the arrow highlight was elsewhere", async () => {
+    const { onSelectTemplate, onSelectCustom } = renderMenu();
+    screen.getByTestId("template-search").focus();
+    await userEvent.keyboard("{ArrowDown}{Tab}{Enter}");
+    expect(onSelectCustom).toHaveBeenCalledOnce();
+    expect(onSelectTemplate).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Tab}{Enter}");
+    expect(onSelectTemplate).toHaveBeenCalledExactlyOnceWith(CHOICES[0].template);
+  });
+
   it("renders nothing when closed", () => {
     render(
       <AddElementMenu

@@ -50,8 +50,11 @@ describe("SaveDiagramModal", () => {
   it("will not save without a name", async () => {
     const props = setup();
     await userEvent.clear(screen.getByTestId("save-diagram-name"));
-    expect(screen.getByTestId("save-diagram-cloud-icloud")).toBeDisabled();
-    expect(screen.getByTestId("save-diagram-file")).toBeDisabled();
+    await userEvent.click(screen.getByTestId("save-diagram-cloud-icloud"));
+    expect(screen.getByTestId("save-diagram-name")).toHaveFocus();
+    expect(screen.getByTestId("save-diagram-name")).toBeInvalid();
+    await userEvent.click(screen.getByTestId("save-diagram-file"));
+    expect(props.onSaveToFile).not.toHaveBeenCalled();
     await userEvent.keyboard("{Enter}");
     expect(props.onSaveToCloud).not.toHaveBeenCalled();
   });

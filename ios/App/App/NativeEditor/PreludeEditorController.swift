@@ -567,7 +567,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         "\(value.revision):\(value.editor.canvas.zoom.map { Int(($0 * 100).rounded()) } ?? 100):\(value.tools.group?.preview?.hashValue ?? 0)"
     }
     private func toolbarImage(_ title: String) -> UIImage? {
-        guard ["Home", "Home view", "Edit Mode", "Edit Connections", "Edit Processes", "Save", "Save changes", "Save As…"].contains(title) else { return nil }
+        guard ["Home", "Home view", "Pan", "Edit Mode", "Edit Connections", "Edit Processes", "Save", "Save changes", "Save As…"].contains(title) else { return nil }
         return UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { _ in
             UIColor.label.setStroke(); UIColor.label.setFill()
             let path = UIBezierPath(); path.lineWidth = 1.8; path.lineJoinStyle = .round; path.lineCapStyle = .round
@@ -593,7 +593,32 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
                 path.move(to: CGPoint(x: 7, y: 3)); path.addLine(to: CGPoint(x: 7, y: 9)); path.addLine(to: CGPoint(x: 16, y: 9)); path.addLine(to: CGPoint(x: 16, y: 3))
                 path.move(to: CGPoint(x: 7, y: 21)); path.addLine(to: CGPoint(x: 7, y: 14)); path.addLine(to: CGPoint(x: 17, y: 14)); path.addLine(to: CGPoint(x: 17, y: 21))
             }
-            else if title == "Edit Mode" { path.move(to: CGPoint(x: 3, y: 3)); for p in [CGPoint(x: 10.07, y: 19.97), CGPoint(x: 12.58, y: 12.58), CGPoint(x: 19.97, y: 10.07)] { path.addLine(to: p) }; path.close(); path.move(to: CGPoint(x: 13, y: 13)); path.addLine(to: CGPoint(x: 19, y: 19)) }
+            else if title == "Pan" {
+                // Match the slim, filled cursor in the React toolbar.
+                path.lineWidth = 1.05
+                path.move(to: CGPoint(x: 5.8, y: 2.1))
+                path.addLine(to: CGPoint(x: 6.1, y: 18.65))
+                path.addLine(to: CGPoint(x: 10.1, y: 14.55))
+                path.addLine(to: CGPoint(x: 13.4, y: 21.8))
+                path.addLine(to: CGPoint(x: 16.25, y: 20.45))
+                path.addLine(to: CGPoint(x: 12.9, y: 13.35))
+                path.addLine(to: CGPoint(x: 18.8, y: 13.1))
+                path.close()
+                path.fill()
+            }
+            else if title == "Edit Mode" {
+                path.lineWidth = 1.75
+                path.move(to: CGPoint(x: 3, y: 21))
+                path.addLine(to: CGPoint(x: 4.2, y: 15.5))
+                path.addLine(to: CGPoint(x: 16.5, y: 3.2))
+                path.addQuadCurve(to: CGPoint(x: 18.85, y: 3.2), controlPoint: CGPoint(x: 17.675, y: 2.025))
+                path.addLine(to: CGPoint(x: 20.8, y: 5.15))
+                path.addQuadCurve(to: CGPoint(x: 20.8, y: 7.5), controlPoint: CGPoint(x: 21.975, y: 6.325))
+                path.addLine(to: CGPoint(x: 8.5, y: 19.8))
+                path.close()
+                path.move(to: CGPoint(x: 14, y: 5.7))
+                path.addLine(to: CGPoint(x: 18.3, y: 10))
+            }
             else { path.move(to: CGPoint(x: 4, y: 8)); path.addLine(to: CGPoint(x: 14, y: 8)); path.addLine(to: CGPoint(x: 14, y: 20)); if title == "Edit Connections" { UIBezierPath(ovalIn: CGRect(x: 11.5, y: 5.5, width: 5, height: 5)).fill() } else { path.move(to: CGPoint(x: 11, y: 17)); path.addLine(to: CGPoint(x: 14, y: 20)); path.addLine(to: CGPoint(x: 17, y: 17)) } }
             path.stroke()
         }.withRenderingMode(.alwaysTemplate)
@@ -661,7 +686,7 @@ final class PreludeEditorController: UIViewController, UITableViewDataSource, UI
         let e = state.editor, ready = self.ready
         clear(contextStack)
         var topButtons: [UIView] = [], bottomButtons: [UIView] = [], zoomButtons: [UIView] = []
-        let definitions: [(String, String, String)] = [("pan", "Pan", "cursorarrow"), ("select", "Edit Mode", "cursorarrow.click"), ("connections", "Edit Connections", "point.3.connected.trianglepath.dotted"), ("processes", "Edit Processes", "arrow.triangle.branch"), ("export", "Export", "square.and.arrow.up")]
+        let definitions: [(String, String, String)] = [("pan", "Pan", "cursorarrow"), ("select", "Edit Mode", "pencil"), ("connections", "Edit Connections", "point.3.connected.trianglepath.dotted"), ("processes", "Edit Processes", "arrow.triangle.branch"), ("export", "Export", "square.and.arrow.up")]
         func tool(_ id: String) -> UIButton {
             if let d = definitions.first(where: { $0.0 == id }) { return icon(d.1, d.2, key: "tool." + id, enabled: ready && e.canSetMode, selected: e.mode == id, movingSelection: true) { [weak self] in self?.editor(["kind": "setMode", "mode": id]) } }
             switch id {

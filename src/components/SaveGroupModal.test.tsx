@@ -118,8 +118,11 @@ describe("SaveGroupModal", () => {
     await userEvent.clear(nameInput());
     await userEvent.type(nameInput(), "taken");
 
+    await userEvent.tab();
     expect(screen.getByTestId("duplicate-group-name-error")).toBeInTheDocument();
-    expect(screen.getByTestId("confirm-save-group-btn")).toBeDisabled();
+    await userEvent.click(screen.getByTestId("confirm-save-group-btn"));
+    expect(screen.getByTestId("save-group-name-input")).toBeInvalid();
+    expect(screen.getByTestId("save-group-name-input")).toHaveFocus();
     await userEvent.click(screen.getByTestId("confirm-save-group-btn"));
     expect(onSave).not.toHaveBeenCalled();
   });
@@ -129,7 +132,9 @@ describe("SaveGroupModal", () => {
 
     await userEvent.clear(nameInput());
 
-    expect(screen.getByTestId("confirm-save-group-btn")).toBeDisabled();
+    await userEvent.click(screen.getByTestId("confirm-save-group-btn"));
+    expect(screen.getByTestId("save-group-name-input")).toBeInvalid();
+    expect(screen.getByTestId("save-group-name-input")).toHaveFocus();
     expect(onSave).not.toHaveBeenCalled();
   });
 

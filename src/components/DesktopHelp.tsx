@@ -21,6 +21,14 @@ function Shortcuts() {
     return (
       <section key={group.placement} className="mb-5">
         <h3 className="label-section mb-1 text-chrome-400">{groups[group.placement]}</h3>
+        {group.placement === "mode" && (
+          <p className="mb-2 text-sm text-chrome-300">
+            In Edit, Connections or Processes, Tab to the diagram and use the arrow keys to move.
+            Enter opens an element or connection. In Edit, Space toggles selection.
+            In Processes, Space adds a step and Enter saves the sequence.
+            To insert another element, choose Add element and use Position above the search field.
+          </p>
+        )}
         {group.placement === "mode" && ["Undo", "Redo"].map((label, index) => (
           <div key={label} className="flex justify-between border-b border-chrome-700 py-1.5">
             {label}<kbd className="font-sans font-medium text-chrome-100">{formatActionShortcut("z", { shift: index === 1 })}</kbd>

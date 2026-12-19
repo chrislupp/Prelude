@@ -334,8 +334,11 @@ describe("LibraryEditor", () => {
       await userEvent.clear(screen.getByTestId("template-name-input"));
       await userEvent.type(screen.getByTestId("template-name-input"), "Mass");
 
+      await userEvent.tab();
       expect(screen.getByTestId("duplicate-name-error")).toBeInTheDocument();
-      expect(screen.getByTestId("save-library-type-btn")).toBeDisabled();
+      await userEvent.click(screen.getByTestId("save-library-type-btn"));
+      expect(screen.getByTestId("template-name-input")).toBeInvalid();
+      expect(screen.getByTestId("template-name-input")).toHaveFocus();
     });
 
     it("does not call its own name a duplicate", async () => {
@@ -535,7 +538,9 @@ describe("LibraryEditor", () => {
       expect(screen.getByTestId("template-name-input")).toHaveValue("");
       expect(screen.getByTestId("save-library-type-btn")).toHaveTextContent("Create");
       // A nameless draft cannot be created.
-      expect(screen.getByTestId("save-library-type-btn")).toBeDisabled();
+      await userEvent.click(screen.getByTestId("save-library-type-btn"));
+      expect(screen.getByTestId("template-name-input")).toBeInvalid();
+      expect(screen.getByTestId("template-name-input")).toHaveFocus();
 
       await userEvent.type(screen.getByTestId("template-name-input"), "Brand New");
       await userEvent.click(screen.getByTestId("save-library-type-btn"));
@@ -550,10 +555,13 @@ describe("LibraryEditor", () => {
       expect(screen.queryByTestId("delete-library-type-btn")).toBeNull();
     });
 
-    it("opens the blank form on N", () => {
+    it("focuses a blank Name on N and returns to New Type on Escape", async () => {
       renderPage();
-      fireEvent.keyDown(document, { key: "n" });
+      await userEvent.keyboard("n");
+      expect(screen.getByTestId("template-name-input")).toHaveFocus();
       expect(screen.getByTestId("template-name-input")).toHaveValue("");
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(screen.getByTestId("new-library-type-btn")).toHaveFocus());
     });
 
     // ⌘N belongs to Home's New Diagram. Arriving here with the key still down

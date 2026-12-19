@@ -46,7 +46,7 @@ Prelude implements the data-augmented N2 formalism from Lupp et al., *A Theoreti
 
 - **The diagram stays paper-faithful.** The N2's marks and default colors follow the paper: the type colors (navy explicit, blue implicit, purple driver, periwinkle solver, rust data block, teal partition), the data bands, coupling points, and process lines. A redesign changes the app around the diagram — chrome, controls, panels, screens — not the notation. (User, 2026-12-03.)
 - The name is Prelude; the mark is a half note in ocean blue, which is also the p of the wordmark (`assets/brand/`). The name stands alone, with no line under it. (User, 2026-12-04.)
-- Pan and Edit are a deliberate filled/outline arrow pair, as in Adobe's selection tools.
+- Pan uses a slim filled cursor for moving around and inspecting the model. Edit uses an outlined pencil for changing it.
 - Not wanted, by the user's own words: neon or glowing dark styling, glassy gradient SaaS, playful or toy-like styling, and austere enterprise or terminal grayness.
 
 ## Evidence on Hand

@@ -109,6 +109,12 @@ export default function ConnectionPopover({ controller, onClose, anchorX, anchor
     });
   });
 
+  useEffect(() => {
+    if (!open || nativeActive) return;
+    const panel = popoverRef.current;
+    (bayRef.current?.querySelector("button") ?? panel?.querySelector("button"))?.focus({ preventScroll: true });
+  }, [open, nativeActive, state.draftId]);
+
   // Close on outside click
   useEffect(() => {
     if (!open || nativeActive) return;
@@ -214,10 +220,12 @@ export default function ConnectionPopover({ controller, onClose, anchorX, anchor
   return (
     <div
       ref={popoverRef}
+      role="dialog" aria-label={`Connect ${source.name} to ${target.name}`}
       className="fixed z-50 w-[26rem] max-w-[calc(100vw-var(--strip-left,0px)-var(--strip-right,0px)-1rem)] rounded-xl bg-chrome-900 p-3 shadow-float"
       style={{ left: pos.x, top: pos.y }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
+          e.stopPropagation();
           const result = send({ kind: "escape" });
           if (!result.state.open) onClose();
         }
@@ -256,6 +264,8 @@ export default function ConnectionPopover({ controller, onClose, anchorX, anchor
                   ref={setRowRef(`out:${name}`)}
                   onClick={() => handleRowClick("out", name)}
                   className={rowClass("out", name)}
+                  aria-label={`Output ${name} of ${source.name}`}
+                  aria-pressed={selected?.side === "out" && selected.name === name}
                   title={rowTitle("out", name)}
                   data-undeclared={isUndeclared("out", name) || undefined}
                   data-testid={`output-item-${name}`}
@@ -280,6 +290,8 @@ export default function ConnectionPopover({ controller, onClose, anchorX, anchor
                   ref={setRowRef(`in:${name}`)}
                   onClick={() => handleRowClick("in", name)}
                   className={rowClass("in", name)}
+                  aria-label={`Input ${name} of ${target.name}`}
+                  aria-pressed={selected?.side === "in" && selected.name === name}
                   title={rowTitle("in", name)}
                   data-undeclared={isUndeclared("in", name) || undefined}
                   data-testid={`input-item-${name}`}
@@ -335,7 +347,7 @@ export default function ConnectionPopover({ controller, onClose, anchorX, anchor
       {/* Status, not instructions: the popover says what is in progress and
           leaves how to use it to the wires themselves. */}
       {selected && !driverSide && (
-        <p className="mt-2 text-[11px] text-chrome-300" data-testid="wiring-status">
+        <p className="mt-2 text-[11px] text-chrome-300" role="status" data-testid="wiring-status">
           Wiring <span className="font-mono text-accent-300">{selected.name}</span>
         </p>
       )}

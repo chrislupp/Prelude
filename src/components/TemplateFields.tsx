@@ -2,6 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { useState } from "react";
+import { Required, useFormFeedback } from "./FormFeedback";
 import { formatKey } from "../utils/shortcuts";
 import SelectField from "./SelectField";
 import { FieldLabel, inspectorField, inspectorFieldBad, inspectorFieldOk } from "./LibraryParts";
@@ -27,13 +28,42 @@ export type TemplateValues = TemplateFormValues;
 interface TemplateFieldsProps {
   values: TemplateValues;
   onChange: (values: TemplateValues) => void;
-  /** Shown under the name field when the name collides. */
-  duplicateName?: boolean;
+  feedback: ReturnType<typeof useTemplateFeedback>;
   nameInputRef?: React.Ref<HTMLInputElement>;
 }
 
+const lists = { input: "inputs", output: "outputs", version: "versions", author: "authors" } as const;
+type List = keyof typeof lists;
+
+export function useTemplateFeedback(session: unknown, values: TemplateValues, duplicate: boolean) {
+  const [pending, setPending] = useState<{ session: unknown; text: Partial<Record<List, string>> }>({ session, text: {} });
+  if (session !== pending.session) setPending({ session, text: {} });
+  const errors: Record<string, string | undefined> = {
+    "template-name": !values.name.trim() ? "Enter a type name." : duplicate ? "A type with that name already exists. Choose another name." : undefined,
+    "template-kind": TEMPLATE_TYPES.some(kind => kind.value === values.type) ? undefined : "Select an available kind.",
+  };
+  for (const key of Object.keys(lists) as List[]) {
+    const entries = values[lists[key]];
+    if ((key === "input" || key === "output") && (entries.some(entry => !entry.trim()) || new Set(entries).size !== entries.length)) {
+      errors["template-" + key] = `Remove blank or duplicate ${key} names.`;
+      continue;
+    }
+    const text = pending.text[key]?.trim();
+    if (text) errors["template-" + key] = values[lists[key]].includes(text)
+      ? `This ${key} already exists.`
+      : `Press ${formatKey("enter")} or + to add the ${key}, or clear the field.`;
+  }
+  const feedback = useFormFeedback(session, errors);
+  return {
+    ...feedback, pending: pending.text,
+    change: (key: List, value: string) => setPending(prev => ({ session, text: { ...prev.text, [key]: value } })),
+    hasPending: Object.values(pending.text).some(value => value.trim()),
+  };
+}
+
 interface PortEditorProps {
-  label: string;
+  feedback: ReturnType<typeof useTemplateFeedback>;
+  label: List;
   values: string[];
   onChange: (values: string[]) => void;
   testIds: { section: string; row: string; text: string; add: string };
@@ -49,12 +79,18 @@ interface PortEditorProps {
  * no pill around it, nothing to tell an input from an output but the label
  * over the list.
  */
-function PortEditor({ label, values, onChange, testIds, mono = true }: PortEditorProps) {
-  const [draft, setDraft] = useState("");
+function PortEditor({ feedback, label, values, onChange, testIds, mono = true }: PortEditorProps) {
+  const draft = feedback.pending[label] ?? "";
+  const id = "template-" + label;
+  const setDraft = (value: string) => feedback.change(label, value);
 
   const add = () => {
     const trimmed = draft.trim();
-    if (!trimmed || values.includes(trimmed)) return;
+    if (!trimmed || values.includes(trimmed)) {
+      feedback.touch(id);
+      document.getElementById(id)?.focus();
+      return;
+    }
     onChange([...values, trimmed]);
     setDraft("");
   };
@@ -91,10 +127,11 @@ function PortEditor({ label, values, onChange, testIds, mono = true }: PortEdito
         </button>
         <input
           type="text"
+          {...feedback.field(id)}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
               // Enter belongs to this list, not to any surrounding form that
               // would otherwise submit.
               e.preventDefault();
@@ -108,6 +145,7 @@ function PortEditor({ label, values, onChange, testIds, mono = true }: PortEdito
           data-testid={testIds.text}
         />
       </div>
+      {feedback.error(id)}
     </div>
   );
 }
@@ -120,7 +158,7 @@ function PortEditor({ label, values, onChange, testIds, mono = true }: PortEdito
 export default function TemplateFields({
   values,
   onChange,
-  duplicateName,
+  feedback,
   nameInputRef,
 }: TemplateFieldsProps) {
   const set = (patch: Partial<TemplateValues>) => onChange({ ...values, ...patch });
@@ -131,26 +169,22 @@ export default function TemplateFields({
 
   return (
     <>
-      <FieldLabel htmlFor="template-name">Name</FieldLabel>
+      <FieldLabel htmlFor="template-name">Name<Required /></FieldLabel>
       <input
-        id="template-name"
+        required {...feedback.field("template-name")}
         ref={nameInputRef}
         type="text"
         value={values.name}
         onChange={(e) => set({ name: e.target.value })}
         placeholder="e.g. Aero Solver"
-        className={`${inspectorField} ${duplicateName ? inspectorFieldBad : inspectorFieldOk}`}
+        className={`${inspectorField} ${feedback.message("template-name") ? inspectorFieldBad : inspectorFieldOk}`}
         data-testid="template-name-input"
       />
-      {duplicateName && (
-        <p className="mt-1 text-xs text-error-400" data-testid="duplicate-name-error">
-          A type with name "{values.name.trim()}" already exists
-        </p>
-      )}
+      {feedback.error("template-name", "duplicate-name-error")}
 
       <FieldLabel htmlFor="template-kind">Kind</FieldLabel>
       <SelectField
-        id="template-kind"
+        {...feedback.field("template-kind")}
         value={values.type}
         onChange={(e) => set({ type: e.target.value })}
         className={`${inspectorField} ${inspectorFieldOk}`}
@@ -163,8 +197,11 @@ export default function TemplateFields({
         ))}
       </SelectField>
 
+      {feedback.error("template-kind")}
+
       <FieldLabel count={values.inputs.length}>Inputs</FieldLabel>
       <PortEditor
+        feedback={feedback}
         label="input"
         values={values.inputs}
         onChange={(inputs) => set({ inputs })}
@@ -178,6 +215,7 @@ export default function TemplateFields({
 
       <FieldLabel count={values.outputs.length}>Outputs</FieldLabel>
       <PortEditor
+        feedback={feedback}
         label="output"
         values={values.outputs}
         onChange={(outputs) => set({ outputs })}
@@ -191,6 +229,7 @@ export default function TemplateFields({
 
       <FieldLabel count={values.versions.length}>Versions</FieldLabel>
       <PortEditor
+        feedback={feedback}
         label="version"
         values={values.versions}
         onChange={setVersions}
@@ -238,6 +277,7 @@ export default function TemplateFields({
 
       <FieldLabel count={values.authors.length}>Authors</FieldLabel>
       <PortEditor
+        feedback={feedback}
         label="author"
         mono={false}
         values={values.authors}

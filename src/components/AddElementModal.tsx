@@ -10,6 +10,7 @@ import { useNativeEditorForm } from "../hooks/useNativeEditorForms";
 import { formatKey } from "../utils/shortcuts";
 import TemplateMetadataView from "./TemplateMetadataView";
 import { defaultVersionOf, templateMetadata } from "../utils/templateMetadata";
+import { FormSummary, Required, useFormFeedback } from "./FormFeedback";
 import SelectField from "./SelectField";
 import { lastPointerIsTouch } from "../utils/inputKind";
 
@@ -68,14 +69,39 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
   const isTemplateActive = isLinked;
   const isEdit = mode === "edit";
   const trimmedId = id.trim();
-  const isDuplicateId = !!state.fieldErrors.id && !!trimmedId;
+  const duplicatePort = (ports: string[], text: string) =>
+    supportsIO && !isLinked && text.trim() && ports.includes(text.trim());
+  const feedback = useFormFeedback(state.draftId, {
+    "element-type-select": state.fieldErrors.type,
+    "element-name-input": state.fieldErrors.name,
+    "element-id-input": !state.fieldErrors.id ? undefined : trimmedId
+      ? `An element with ID "${trimmedId}" already exists. Choose another ID.`
+      : "Enter a unique ID, for example aero.",
+    "element-parent-select": state.fieldErrors.parentId,
+    "input-text": duplicatePort(inputs, inputText) ? `Input “${inputText.trim()}” already exists.` : undefined,
+    "output-text": duplicatePort(outputs, outputText) ? `Output “${outputText.trim()}” already exists.` : undefined,
+  });
   const nameInputRef = useRef<HTMLInputElement>(null);
   const send = (command: ElementDraftCommand) => controller.dispatch(controller.intent(command));
   const close = () => { send({ kind: "cancel" }); onClose(); };
   const handleTypeChange = (value: string) => send({ kind: "setKind", value: value as typeof ELEMENT_TYPES[number]["value"] });
   const handleUnlink = () => send({ kind: "unlink" });
-  const handleAddInput = () => send({ kind: "addPort", side: "input", name: inputText });
-  const handleAddOutput = () => send({ kind: "addPort", side: "output", name: outputText });
+  const handleAddInput = () => {
+    if (duplicatePort(inputs, inputText)) {
+      feedback.touch("input-text");
+      document.getElementById("input-text")?.focus();
+      return;
+    }
+    send({ kind: "addPort", side: "input", name: inputText });
+  };
+  const handleAddOutput = () => {
+    if (duplicatePort(outputs, outputText)) {
+      feedback.touch("output-text");
+      document.getElementById("output-text")?.focus();
+      return;
+    }
+    send({ kind: "addPort", side: "output", name: outputText });
+  };
   const handleRemoveInput = (name: string) => send({ kind: "removePort", side: "input", name });
   const handleRemoveOutput = (name: string) => send({ kind: "removePort", side: "output", name });
   const setInputText = (value: string) => send({ kind: "setInputText", value });
@@ -125,6 +151,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
   }, [open, nativeActive]);
 
   const handleSubmit = () => {
+    if (state.fieldErrors.document || !feedback.validate() || !canSubmit) return;
     const result = send({ kind: "commit" });
     if (result.status === "applied") { onCommitted?.(id.trim()); onClose(); }
   };
@@ -133,7 +160,8 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
       // Handled here; the document listener sees it as already handled.
       e.preventDefault();
       close();
-    } else if (e.key === "Enter" && e.target instanceof HTMLInputElement && !e.nativeEvent.isComposing && canSubmit) {
+    } else if (e.key === "Enter" && e.target instanceof HTMLInputElement && !e.nativeEvent.isComposing) {
+      e.preventDefault();
       handleSubmit();
     }
   };
@@ -149,7 +177,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
     <div
       role="dialog"
       aria-modal="false"
-      aria-label={isEdit ? "Edit element" : "Add element"}
+      aria-labelledby="element-inspector-title"
       onKeyDown={handleKeyDown}
       data-testid="element-inspector"
       className="safe-t safe-b safe-r fixed right-0 top-0 z-40 flex"
@@ -159,7 +187,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
     >
       <div className="m-4 flex w-80 flex-col overflow-hidden rounded-xl bg-chrome-900 shadow-float">
         <div className="flex shrink-0 items-center justify-between border-b border-chrome-700 px-5 py-3">
-          <h2 className="title-display text-sm text-chrome-100">{isEdit ? "Edit Element" : "Add Element"}</h2>
+          <h2 id="element-inspector-title" className="title-display text-sm text-chrome-100">{isEdit ? "Edit Element" : "Add Custom Element"}</h2>
           <button
             onClick={close}
             aria-label="Close"
@@ -199,7 +227,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
           onChange={(e) => handleTypeChange(e.target.value)}
           disabled={isLinked}
           className={`rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 ${isLinked ? "opacity-60" : ""}`}
-          id="element-type-select" data-testid="element-type-select"
+          {...feedback.field("element-type-select")} data-testid="element-type-select"
         >
           {ELEMENT_TYPES.filter(t => state.legalKinds.includes(t.value)).map((t) => (
             <option key={t.value} value={t.value}>
@@ -208,31 +236,31 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
           ))}
         </SelectField>
 
-        <label htmlFor="element-name-input" className="mb-1.5 block label-section text-chrome-400">Name</label>
+        {feedback.error("element-type-select")}
+        <label htmlFor="element-name-input" className="mb-1.5 block label-section text-chrome-400">Name<Required /></label>
         <input
           ref={nameInputRef}
           type="text"
           value={name}
           onChange={(e) => send({ kind: "setName", value: e.target.value })}
           placeholder="e.g. Aerodynamics"
-          className="mb-3 w-full rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-          id="element-name-input" data-testid="element-name-input"
+          className="w-full rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+          required {...feedback.field("element-name-input")} data-testid="element-name-input"
         />
 
-        <label htmlFor="element-id-input" className="mb-1.5 block label-section text-chrome-400">ID</label>
+        {feedback.error("element-name-input")}
+        <label htmlFor="element-id-input" className="mt-3 mb-1.5 block label-section text-chrome-400">ID<Required /></label>
         <input
           type="text"
           value={id}
           onChange={(e) => send({ kind: "setId", value: e.target.value })}
           placeholder="e.g. aero"
-          className={`w-full rounded-md border bg-chrome-950 px-3 py-2 font-mono text-sm text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${isDuplicateId ? "border-error-500/70 focus:border-error-500 focus:ring-error-500" : "border-chrome-500 focus:border-accent-500 focus:ring-accent-500"} ${isDuplicateId ? "mb-1" : "mb-4"}`}
-          id="element-id-input" data-testid="element-id-input"
+          className="w-full rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 font-mono text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+          required {...feedback.field("element-id-input", !isEdit ? "id-hint" : undefined)} data-testid="element-id-input"
         />
-        {isDuplicateId && (
-          <p className="mb-3 text-xs text-error-400" data-testid="duplicate-id-error">
-            An element with ID "{trimmedId}" already exists
-          </p>
-        )}
+        {feedback.error("element-id-input", trimmedId ? "duplicate-id-error" : undefined)}
+        {!isEdit && <p id="id-hint" className="mt-1 text-xs text-chrome-400">ID is suggested from the name. You can edit it.</p>}
+        <div className="h-4" />
 
         {linkedTemplate && (
           <>
@@ -266,7 +294,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
             shown here but edited only with the type, in the Library. */}
         {linkedTemplate && <TemplateMetadataView template={linkedTemplate} testIdPrefix="element" />}
 
-        {containers.length > 0 && (
+        {(containers.length > 0 || state.fieldErrors.parentId) && (
           <>
             <label htmlFor="element-parent-select" className="mb-1.5 block label-section text-chrome-400">Place inside</label>
             <SelectField
@@ -274,7 +302,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
               value={parentId}
               onChange={(e) => setParentId(e.target.value)}
               className="rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-              id="element-parent-select" data-testid="element-parent-select"
+              {...feedback.field("element-parent-select")} data-testid="element-parent-select"
             >
               <option value="">Top level</option>
               {containers.map((c) => (
@@ -283,6 +311,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
                 </option>
               ))}
             </SelectField>
+            {feedback.error("element-parent-select")}
           </>
         )}
 
@@ -355,6 +384,9 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
 
         {supportsIO && (
           <>
+            {!isLinked && <p id="port-hint" className="mb-3 text-xs text-chrome-400">
+              Press {formatKey("enter")} or + after each variable. {isEdit ? "Save" : "Add"} includes the last one you type.
+            </p>}
             <label htmlFor="input-text" className="mb-1.5 block label-section text-chrome-400">Inputs</label>
             {isTemplateActive ? (
               <div className="mb-3" data-testid="inputs-section">
@@ -404,7 +436,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
                     value={inputText}
                     onChange={(e) => setInputText(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") {
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                         e.preventDefault();
                         e.stopPropagation();
                         handleAddInput();
@@ -412,18 +444,20 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
                     }}
                     placeholder="Add input..."
                     className="flex-1 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                    id="input-text" data-testid="input-text"
+                    {...feedback.field("input-text", "port-hint")} data-testid="input-text"
                   />
                   <button
                     type="button"
                     onClick={handleAddInput}
                     title={`Add the typed input (${formatKey("enter")})`}
                     className="flex w-9 shrink-0 items-center justify-center rounded-md bg-chrome-800 text-chrome-200 hover:bg-chrome-700"
+                    aria-label="Add input"
                     data-testid="add-input-btn"
                   >
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-4 w-4"><path d="M12 5v14M5 12h14" /></svg>
                   </button>
                 </div>
+                {feedback.error("input-text")}
               </div>
             )}
 
@@ -476,7 +510,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
                     value={outputText}
                     onChange={(e) => setOutputText(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") {
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                         e.preventDefault();
                         e.stopPropagation();
                         handleAddOutput();
@@ -484,52 +518,47 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
                     }}
                     placeholder="Add output..."
                     className="flex-1 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                    id="output-text" data-testid="output-text"
+                    {...feedback.field("output-text", "port-hint")} data-testid="output-text"
                   />
                   <button
                     type="button"
                     onClick={handleAddOutput}
                     title={`Add the typed output (${formatKey("enter")})`}
                     className="flex w-9 shrink-0 items-center justify-center rounded-md bg-accent-500/15 text-accent-300 hover:bg-accent-500/25"
+                    aria-label="Add output"
                     data-testid="add-output-btn"
                   >
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-4 w-4"><path d="M12 5v14M5 12h14" /></svg>
                   </button>
                 </div>
+                {feedback.error("output-text")}
               </div>
             )}
           </>
         )}
 
-        {/* Only once the diagram has changed under the open panel */}
-        {state.fieldErrors.document && (
-          <p role="alert" className="mt-1 text-xs text-error-400" data-testid="element-stale">
-            {state.fieldErrors.document}
-          </p>
-        )}
         </div>
-        <div className="touch-roomy flex shrink-0 justify-end gap-2 border-t border-chrome-700 px-5 py-3">
-          <button
-            onClick={close}
-            title={`${isEdit ? "Close without saving" : "Close without adding"} (${formatKey("escape")})`}
-            className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={handleSubmit}
-            disabled={!canSubmit}
-            title={
-              canSubmit
-                ? `${isEdit ? "Save the changes to this element" : "Add this element to the diagram"} (${formatKey("enter")})`
-                : isDuplicateId
-                  ? "Choose an ID no other element uses"
-                  : "Enter a name and an ID first"
-            }
-            className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isEdit ? "Save" : "Add"}
-          </button>
+        <div className="shrink-0 border-t border-chrome-700 px-5 py-3">
+          {state.fieldErrors.document ? (
+            <p role="alert" className="text-xs text-error-400" data-testid="element-stale">{state.fieldErrors.document}</p>
+          ) : <FormSummary message={feedback.summary} />}
+          <div className={`touch-roomy flex justify-end gap-2 ${state.fieldErrors.document || feedback.summary ? "mt-2" : ""}`}>
+            <button
+              onClick={close}
+              title={`${isEdit ? "Close without saving" : "Close without adding"} (${formatKey("escape")})`}
+              className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleSubmit}
+              disabled={!!state.fieldErrors.document}
+              title={state.fieldErrors.document || `${isEdit ? "Save the changes to this element" : "Add this element to the diagram"} (${formatKey("enter")})`}
+              className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isEdit ? "Save" : "Add"}
+            </button>
+          </div>
         </div>
       </div>
     </div>

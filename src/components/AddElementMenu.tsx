@@ -13,6 +13,7 @@ import { uncoveredBounds } from "../utils/uncovered";
 
 interface AddElementMenuProps {
   open: boolean;
+  placement?: { index: number; names: string[]; onChange: (index: number) => void };
   onClose: () => void;
   onSelectCustom: () => void;
   /**
@@ -73,7 +74,7 @@ function versionsOf(choice: ElementTypeChoice): string[] {
   return templateMetadata(choice.template).versions;
 }
 
-export default function AddElementMenu({ open, onClose, onSelectCustom, onSelectTemplate, onSelectGroup, choices, groups, anchorX, anchorY }: AddElementMenuProps) {
+export default function AddElementMenu({ open, placement, onClose, onSelectCustom, onSelectTemplate, onSelectGroup, choices, groups, anchorX, anchorY }: AddElementMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -82,7 +83,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
   /** The type whose version list is open, by `choiceKey`. */
   const [expanded, setExpanded] = useState<string | null>(null);
 
-  const query = search.toLowerCase();
+  const query = search.trim().toLowerCase();
   const filtered = choices.filter(
     ({ template }) =>
       template.name.toLowerCase().includes(query) || template.type.toLowerCase().includes(query),
@@ -101,7 +102,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
       for (const version of versionsOf(choice)) items.push({ type: "version", choice, version });
     }
   };
-  if (!search) items.push({ type: "custom" });
+  if ("custom element".includes(query)) items.push({ type: "custom" });
   for (const choice of filtered.filter((c) => c.source === "diagram")) pushChoice(choice);
   for (const group of filteredGroups) items.push({ type: "group", group });
   for (const choice of filtered.filter((c) => c.source !== "diagram")) pushChoice(choice);
@@ -116,7 +117,12 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
       // on-screen keyboard over a list that is usually short enough to tap.
       // The menu takes the focus instead, so its arrow keys still work.
       const touch = lastPointerIsTouch();
-      requestAnimationFrame(() => (touch ? menuRef.current : searchRef.current)?.focus({ preventScroll: true }));
+      const frame = requestAnimationFrame(() => {
+        if (!menuRef.current?.contains(document.activeElement)) {
+          (touch ? menuRef.current : searchRef.current ?? menuRef.current)?.focus({ preventScroll: true });
+        }
+      });
+      return () => cancelAnimationFrame(frame);
     }
   }, [open]);
 
@@ -157,7 +163,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
   // The chooser can open under a stationary pointer. Enter must keep the
   // first choice until the pointer actually moves or the user presses an arrow.
   const followPointer = (index: number) => (event: React.PointerEvent) => {
-    if (event.pointerType !== "touch") setActiveIndex(index);
+    if (event.pointerType !== "touch" && !menuRef.current?.querySelector("button:focus")) setActiveIndex(index);
   };
 
   const selectItem = useCallback((item: Item) => {
@@ -179,11 +185,17 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
   }, [open, onClose]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing || e.defaultPrevented) return;
+    if (e.target instanceof HTMLSelectElement && e.key !== "Escape") return;
+    // Native buttons own Enter and Space, including the version disclosure.
+    if (e.target instanceof HTMLButtonElement && e.key === "Enter") return;
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") searchRef.current?.focus();
     if (e.key === "Escape") {
+      e.stopPropagation();
       onClose();
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
-      setActiveIndex((i) => Math.min(i + 1, items.length - 1));
+      setActiveIndex((i) => Math.max(0, Math.min(i + 1, items.length - 1)));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActiveIndex((i) => Math.max(i - 1, 0));
@@ -207,6 +219,10 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
   };
 
   if (!open) return null;
+  const active = items[activeIndex];
+  const activeLabel = !active ? "" : active.type === "custom" ? "Custom Element"
+    : active.type === "group" ? active.group.name
+    : active.type === "version" ? `${active.choice.template.name} ${active.version}` : active.choice.template.name;
 
   return (
     <div
@@ -217,6 +233,16 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
       data-testid="add-element-menu"
       onKeyDown={handleKeyDown}
     >
+      {placement && (
+        <label className="flex items-center gap-2 px-2 py-1 text-xs text-chrome-300">
+          Position
+          <select className="min-w-0 flex-1 rounded-md border border-chrome-500 bg-chrome-950 p-1 text-chrome-100"
+            value={placement.index} onChange={e => placement.onChange(Number(e.target.value))}>
+            {placement.names.map((name, index) => <option key={index} value={index}>Before {name}</option>)}
+            <option value={placement.names.length}>At the end</option>
+          </select>
+        </label>
+      )}
       {(choices.length > 0 || groups.length > 0) && (
         <div className="px-2 pt-1 pb-1">
           <input
@@ -226,10 +252,14 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
             onChange={(e) => setSearch(e.target.value)}
             placeholder={groups.length > 0 ? "Search types and groups..." : "Search types..."}
             className="w-full rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1.5 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+            aria-label="Search types, groups and Custom Element"
             data-testid="template-search"
           />
         </div>
       )}
+      <span className="sr-only" role="status" aria-atomic="true">
+        {activeLabel}{active && `, ${activeIndex + 1} of ${items.length}`}
+      </span>
       <div className="overflow-y-auto" ref={listRef}>
         {items.map((item, i) => {
           const isActive = i === activeIndex;
@@ -240,7 +270,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
                 key="__custom__"
                 onClick={onSelectCustom}
                 title="Create an element from scratch"
-                onPointerMove={followPointer(i)}
+                onFocus={() => setActiveIndex(i)} onPointerMove={followPointer(i)}
                 className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-chrome-200 hover:bg-chrome-800 ${bg}`}
                 data-testid="add-custom-element"
               >
@@ -273,7 +303,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
                 {headingEl}
                 <button
                   onClick={() => onSelectGroup(saved)}
-                  onPointerMove={followPointer(i)}
+                  onFocus={() => setActiveIndex(i)} onPointerMove={followPointer(i)}
                   title={saved.description || `Place the saved group ${saved.name}`}
                   className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm text-chrome-200 hover:bg-chrome-800 ${bg}`}
                   data-testid="add-from-group"
@@ -296,7 +326,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
               <div key={`${key}@${item.version}`}>
                 <button
                   onClick={() => onSelectTemplate(tmpl, item.version)}
-                  onPointerMove={followPointer(i)}
+                  onFocus={() => setActiveIndex(i)} onPointerMove={followPointer(i)}
                   title={`Add a new element of type ${tmpl.name} at version ${item.version}`}
                   className={`flex w-full items-center justify-between py-1.5 pl-7 pr-3 text-left font-mono text-xs text-chrome-200 hover:bg-chrome-800 ${bg}`}
                   data-testid="add-from-template-version"
@@ -313,7 +343,7 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
           return (
             <div key={key}>
               {headingEl}
-              <div className={`flex w-full items-stretch text-sm text-chrome-200 ${bg}`} onPointerMove={followPointer(i)}>
+              <div className={`flex w-full items-stretch text-sm text-chrome-200 ${bg}`} onFocus={() => setActiveIndex(i)} onPointerMove={followPointer(i)}>
                 <button
                   onClick={() => onSelectTemplate(tmpl)}
                   title={
@@ -345,8 +375,8 @@ export default function AddElementMenu({ open, onClose, onSelectCustom, onSelect
             </div>
           );
         })}
-        {search && filtered.length === 0 && filteredGroups.length === 0 && (
-          <p className="px-3 py-2 text-sm text-chrome-400">No matches</p>
+        {items.length === 0 && (
+          <p role="status" className="px-3 py-2 text-sm text-chrome-400">No matches</p>
         )}
       </div>
     </div>

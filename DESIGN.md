@@ -365,7 +365,7 @@ Corners are tight and come in two sizes that say what a thing is: a control is 6
 
 Borders are single 1px hairlines in `chrome-700`; a field's is the stronger `chrome-500`. An empty shelf is outlined with a dashed hairline. Nothing is outlined on one side only as decoration; a rule appears where one region ends and another begins.
 
-Icons are drawn inline as 24-unit outlines in the current text color with round caps and joins: 1.75 stroke at 20px on the toolbar, 1.5 at 18px on the view pill, 2 at 16px and smaller. Where a tool edits a part of the notation, its icon is drawn from that part: Connections is a data band turning down through a coupling ring, Processes a stepped process line ending in an arrow. Home is a closed house whose door is that same coupling ring, the open head the mark has; it is the one Home glyph on every device.
+Icons are drawn inline as 24-unit outlines in the current text color with round caps and joins: 1.75 stroke at 20px on the toolbar, 1.5 at 18px on the view pill, 2 at 16px and smaller. Where a tool edits a part of the notation, its icon is drawn from that part. Connections is a data band turning down through a coupling ring. Processes shows one feed-forward step, running right and then down with an arrowhead at the bottom. Home is a closed house whose door is that same coupling ring, the open head the mark has; it is the one Home glyph on every device.
 
 Inside the diagram, shape belongs to the notation: drivers and solvers are pills, other elements take the diagram style's corner radius, group boundaries are dashed.
 
@@ -392,7 +392,7 @@ The two standing plates of the editor: a vertical strip of tools on the left, a 
 - **Open panel:** tinted (`accent-500` at 15% under `accent-400`), never solid.
 - **Groups:** separated by a hairline rule, inset 6px; the pill uses a 1px by 20px divider.
 - **Indicators:** a 6px accent dot at the corner of Save when there are unsaved changes; a 16px pill on Problems counting errors and warnings, filled with the worst severity counted and ringed in the plate color.
-- **Pan and Edit:** the same arrow, filled for Pan and outlined for Edit. See the rule below.
+- **Pan and Edit:** a slim filled cursor for Pan and an outlined pencil for Edit.
 - **Zoom:** the percentage is an editable mono figure; actual size is the text "1:1", not a house, because the toolbar's house leaves the diagram.
 - **Short windows:** the strip is centered in a band that stops 92px short of the window's top and bottom, clear of the document chip and the view pill. When the whole strip does not fit that band, its least-used buttons move into a **More** button at its foot (three dots), in a fixed order: Settings, Types, Home, Save, Redo, Undo. More opens a menu plate beside the strip that lists them with their icons and names, top to bottom in the strip's order, and closes on a choice. A tool never moves into it, so the solid key is always on the strip. The strip is never wrapped into a second column and never runs under the pill.
 
@@ -445,6 +445,12 @@ How the Library lists what is saved, on all three of its tabs.
 ### Inspector
 An element is added and edited in a panel docked down the right side of the canvas, not in a dialog. Where an on-screen keyboard comes up, the panel stands on it rather than running under it, so the footer stays in reach; an element opened by a tap does not take the caret, and so does not raise the keyboard, until a field is tapped. It is a plate (320px wide, 16px from the window's edges, 10px radius, the float shadow) with three bands separated by hairlines: a header with the title in the expanded cut at 14px and a close button; a scrolling body of labelled fields (padded 20px at the sides, 16px above and below); a footer with a ghost Cancel and a primary action on the right. The canvas stays live beside it.
 
+### Field feedback
+Mark required fields in the label and on the control. When someone leaves an invalid field or tries to submit, explain the correction beside the field. Keep the focus ring distinct from the error border. In a scrolling inspector, repeat the first correction in the footer and announce it. Keep the primary action reachable so it can bring the first invalid control into view and focus it. When the document itself has changed underneath a draft, explain how to reopen it and block submission.
+
+### Keyboard editing on the canvas
+In Edit, **Add element** stays in the upper right when the diagram has content. The chooser offers a position along the diagonal. The canvas has one Tab stop in Edit, Connections and Processes. Arrows move an accent outline between visible elements or connection cells. A small plate names the target and gives the available keys. The outline and instructions leave with focus. These cues belong to the editor and stay out of the exported figure.
+
 ### Context menu
 A secondary click on an element in Edit mode selects it and opens a menu at the pointer: a plate 224px wide with the float shadow, rows padded 8px by 12px in body text with the shortcut at the right in caption, muted. It lists what the selection bar offers, in the bar's order, with a hairline between sections and Delete last in destructive text. It closes on a choice, on Escape, and on a press anywhere else, and it flips to the other side of the pointer rather than run off the window. A finger does not open it: a long press already means "select".
 
@@ -478,7 +484,7 @@ A tutorial is a walk across the editor's controls on a practice diagram of its o
 State only. Color transitions on hover and press. Home fades in over 150ms, all at once. A flyout grows from the plate it belongs to (scale 0.95 to 1, 200ms, `cubic-bezier(0.16, 1, 0.3, 1)`). A control on the canvas grows in over 140ms from 30% scale and fades out over 120ms. The camera glides for 700ms on `cubic-bezier(0.32, 0.72, 0, 1)`. The stylesheet's entrances are removed under `prefers-reduced-motion`.
 
 ### Named Rules
-**The Arrow Pair Rule.** Pan is a filled arrow and Edit is the same arrow in outline, as in Adobe's two selection tools. The fill is the difference, on purpose. Do not replace Pan with a hand or give Edit a different glyph.
+**Pan and Edit.** Keep the two tools distinct by silhouette. Pan's upright cursor has a slim stem and a 1.05-unit stroke around its fill. Edit's pencil uses the toolbar's usual 1.75-unit outline. The solid key still identifies the current tool.
 
 **The Finger Selects Rule.** A pointer reveals a control by hovering, and a finger cannot hover, so a finger is never given a hover-revealed control. In Edit mode a tap selects an element and the selection bar carries its actions; a tap on the element already selected opens it; once several are selected a tap adds or removes one; a tap on bare canvas lets the selection go. The corner discs (delete, save) are not drawn for a finger at all. The one control a finger still needs on the canvas is the "+", which belongs to a place rather than to an element: a tap near an insertion point pins it there, with a 44px target, until it is used or another tap moves it. Which input is in use is read from the pointer events themselves, never from a media query: an iPad with a trackpad gets the hover path, and the same iPad under a finger gets this one.
 

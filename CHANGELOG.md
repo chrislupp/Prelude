@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
+- In Edit, **Add element** lets you choose where to insert the next element. Tab to the canvas and use the arrow keys to edit elements, wire connections and build processes from the keyboard.
 - New diagrams offer **Add first element**. The Editor Tour explains its practice wing and offers a shortcut to Home or a hands-on edit.
 - Desktop File lists the commands available on Home and in the editor. Help includes offline keyboard shortcuts, release notes and feedback instructions.
 - Export fits the diagram to the page on entry. **Fit to page** restores the full figure after resizing or cropping. Desktop exports suggest the diagram name and confirm the saved filename.
@@ -16,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Searching for **Custom Element** finds it. Enter activates the focused choice, and pressing Enter on Cancel discards a draft process.
+- Forms explain missing or duplicate values and focus the first field to fix. Element drafts keep duplicate entries available for correction. Export, zoom and style controls explain invalid values.
+- Views, connection editing and New Type move keyboard focus into the panel and back on dismissal. Library filters are easier to read, and assistive technology can identify the selected tool and export format.
+- The toolbar distinguishes Pan and Edit with a slim cursor and pencil. The Processes arrow runs right then down, matching a feed-forward step in the diagram.
 - Enter respects the focused inspector button, Add and Save include typed variables, and the insertion menu keeps its initial choice until the pointer moves.
 - Returning Home on desktop offers Save, Don’t Save and Cancel. Discard clears recovery, and closing a window checks unfinished element edits.
 - SVG and PDF preserve group names and dashed boundaries. SVG uses the requested physical size and PDF keeps sans-serif labels. The preview stays clear of the controls and restores the editor view on exit.
@@ -29,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- Reviewed desktop keyboard navigation and accessibility, with [reproduction steps and screenshots](docs/desktop-accessibility-review.md) for Custom Element and process editing.
 - Reviewed the desktop app for external testing and recorded reproducible issues with editing, saving, and figure export in [the desktop release review](docs/desktop-release-review.md).
 - The release workflow merges `main` back into `develop` after a release again. GitHub skips a job when any job upstream of it was skipped, unless the job says otherwise, and the rebuild of an existing tag is skipped on every merged release PR, so the merge-back never ran: after 0.8.0, `develop` still listed that release's changes under Unreleased until it was merged by hand.
 - `bun run testflight [tag]` uploads a release tag's iOS build to TestFlight from a local Mac and hands it to the external Beta group. It builds the tag in a temporary worktree, so the working copy is left alone, and signs and uploads with an App Store Connect API key kept outside the repository, so Xcode needs no signed-in Apple Account. Once App Store Connect has processed the build, the script fills in TestFlight's "What to Test" from the release's changelog section, adds the build to the Beta group, and submits it for Beta App Review; `--distribute-only` finishes that for an upload whose distribution did not complete. The agent guidelines make this the step after every release. The app declares in its Info.plist that it uses no non-exempt encryption, so a build needs no export-compliance answer before testers can install it.

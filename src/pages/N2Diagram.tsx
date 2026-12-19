@@ -373,6 +373,10 @@ function EditorCanvas() {
    */
   const touchGapRef = useRef<{ index: number; parentId: string | null } | null>(null);
   const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
+  const restoringCanvas = useRef(false);
+  const canvasTarget = useRef<{ row: string; column: string } | null>(null);
+  const [canvasLabel, setCanvasLabel] = useState("");
+  const [hintAbove, setHintAbove] = useState(false);
   const dataRef = useRef<N2Data>(new N2Data());
   const [editingElement, setEditingElementState] = useState<{ id: string; values: ElementValues } | null>(null);
   const editingElementId = editingElement?.id ?? null;
@@ -412,6 +416,7 @@ function EditorCanvas() {
     else {
       if (!drafts.element.begin({ elementId: value.id })) return;
       began.current.element = true;
+      canvasTarget.current = { row: value.id, column: value.id };
     }
     setEditingElementState(value);
   };
@@ -428,6 +433,7 @@ function EditorCanvas() {
       if (!current(diagram, expected) || !drafts.connection.begin(value.sourceId, value.targetId)) return;
       began.current.connection = true;
     }
+    if (value) canvasTarget.current = { row: value.sourceId, column: value.targetId };
     setConnCellState(value);
   };
   const setEditingProcess = (value: { index: number } | null, expected = sceneVersion) => {
@@ -1058,9 +1064,16 @@ function EditorCanvas() {
     problemsPanelRef.current?.focus({ preventScroll: true });
   };
 
+  const restoreCanvasFocus = () => {
+    restoringCanvas.current = document.activeElement?.matches(":focus-visible") ?? false;
+    svgRef.current?.focus({ preventScroll: true });
+    restoringCanvas.current = false;
+  };
+
   const closeConnCell = () => {
     if (drafts.connection.getSnapshot().open) drafts.connection.dispatch(drafts.connection.intent({ kind: "cancel" }));
     setConnCell(null);
+    if (!openedFromPanelRef.current && toolMode === "connections") restoreCanvasFocus();
     returnFocusToPanel();
   };
 
@@ -2514,6 +2527,8 @@ function EditorCanvas() {
   useEffect(() => {
     if (toolMode !== "processes") return;
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing) return;
+      if (e.key !== "Escape" && e.target !== svgRef.current && e.target !== document.body && e.target !== document) return;
       if (
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement ||
@@ -3108,6 +3123,7 @@ function EditorCanvas() {
    * window leaves the camera where the user put it.
    */
   const followNewElement = (id: string) => {
+    canvasTarget.current = { row: id, column: id };
     if (!nativeEditorActive.current && !stripRef.current) return;
     pendingCameraRef.current = (data) => {
       const svg = svgRef.current;
@@ -3149,12 +3165,11 @@ function EditorCanvas() {
       version,
     );
     followNewElement(id);
-    setMenuAnchor(null);
-    setInsertIndex(null);
-    setInsertParentId(null);
+    handleMenuClose();
   };
 
   const handleMenuClose = () => {
+    if (keyboardCanvas && !lastPointerIsTouch()) restoreCanvasFocus();
     setMenuAnchor(null);
     setInsertIndex(null);
     setInsertParentId(null);
@@ -3515,13 +3530,131 @@ function EditorCanvas() {
     return () => observer.disconnect();
   }, []);
 
+  // One tab stop for the matrix. Resolve the target from the current layout
+  // each time, so undo, collapse and a redraw cannot leave a stale D3 node.
+  const keyboardCanvas = !nativeEditor.active && !!n2Data?.disciplines.length &&
+    (toolMode === "select" || toolMode === "connections" || toolMode === "processes");
+  const clearCanvasFocus = () => {
+    n2GroupRef.current?.selectAll(".keyboard-target").remove();
+    setCanvasLabel("");
+  };
+  const navigateCanvas = (key = "") => {
+    const svg = svgRef.current;
+    const layer = n2GroupRef.current;
+    if (!svg || !layer || !keyboardCanvas) return;
+    const matrix = toolMode === "connections";
+    const elements = walkVisibleElements(dataRef.current.disciplines).map(({ el }) => el)
+      .filter(el => !matrix || !CONTAINER_TYPES.has(el.type));
+    const previous = canvasTarget.current;
+    const n = elements.length;
+    const count = matrix ? n * n : n;
+    const row = Math.max(0, elements.findIndex(el => el.id === previous?.row));
+    const col = Math.max(0, elements.findIndex(el => el.id === previous?.column));
+    const vertical = matrix && (key === "ArrowUp" || key === "ArrowDown");
+    // Horizontal arrows scan in row order, vertical arrows in column order.
+    // Wrap across the diagonal and skip pairs that cannot carry variables.
+    let index = !matrix ? row : vertical ? col * n + row : row * n + col;
+    const direction = key === "ArrowUp" || key === "ArrowLeft" ? -1 : 1;
+    if (key.startsWith("Arrow")) index += direction;
+    if (key === "Home") index = 0;
+    if (key === "End") index = count - 1;
+    layer.selectAll(".keyboard-target").remove();
+    for (let attempt = 0; attempt < count; attempt++) {
+      index = (index + count) % count;
+      const major = matrix ? Math.floor(index / n) : index;
+      const minor = matrix ? index % n : index;
+      const src = elements[vertical ? minor : major];
+      const tgt = elements[vertical ? major : minor];
+      if (matrix && (src === tgt || (isDriverLike(src) && isDriverLike(tgt)))) {
+        index += key === "End" ? -1 : direction;
+        continue;
+      }
+      canvasTarget.current = { row: src.id, column: tgt.id };
+      const box = { x: tgt.x, y: src.y, width: tgt.width, height: src.height };
+      const zoom = zoomBehaviorRef.current;
+      if (zoom && svg.clientWidth && svg.clientHeight) {
+        const next = panIntoView(box, d3.zoomTransform(svg), { width: svg.clientWidth, height: svg.clientHeight },
+          { ...cameraInsets(panelInsets()), padding: 32 });
+        if (next) d3.select(svg).interrupt().call(zoom.transform, toZoomTransform(next));
+      }
+      const transform = d3.zoomTransform(svg);
+      const pad = 4 / transform.k;
+      layer.append("rect").attr("class", "keyboard-target").attr("pointer-events", "none")
+        .attr("x", box.x - pad).attr("y", box.y - pad).attr("width", box.width + 2 * pad)
+        .attr("height", box.height + 2 * pad).attr("fill", "none").attr("stroke", tokens.accent[500])
+        .attr("stroke-width", 2).attr("vector-effect", "non-scaling-stroke");
+      const label = (element: N2Element) => elements.some(other => other !== element && other.name === element.name)
+        ? `${element.name} (${element.id})` : element.name;
+      const action = matrix ? `${label(src)} to ${label(tgt)}. Enter to connect.`
+        : toolMode === "select" ? `${label(src)}. Enter to edit, Space to toggle selection.`
+        : `${label(src)}. Space adds a step. Enter saves a process with at least two steps.`;
+      setHintAbove(transform.applyY(box.y + box.height / 2) > svg.clientHeight / 2);
+      setCanvasLabel(action);
+      if (key === "Enter" || key === " ") {
+        if (matrix) {
+          const [x, y] = transform.apply([box.x + box.width / 2, box.y + box.height / 2]);
+          const rect = svg.getBoundingClientRect();
+          setConnCell({ sourceId: src.id, targetId: tgt.id, x: rect.left + x, y: rect.top + y });
+        } else if (toolMode === "processes") {
+          void dispatch({ kind: "addProcessStep", elementId: src.id });
+        } else if (key === " ") {
+          void dispatch({ kind: "toggleSelection", elementId: src.id });
+        } else {
+          const request = editRequestFor(src.id);
+          if (request) requestEdit(request);
+        }
+      }
+      return;
+    }
+    setCanvasLabel("No available pairs. Add two compatible elements or expand a group.");
+  };
+  useEffect(() => {
+    if (keyboardCanvas && document.activeElement === svgRef.current && svgRef.current?.matches(":focus-visible")) navigateCanvas();
+    else clearCanvasFocus();
+  }, [keyboardCanvas, toolMode, n2Data, tokens]);
+
   return (
     <div className="relative h-full w-full" data-native-editor={nativeEditor.active || undefined}>
+      <h1 className="sr-only">{toolMode === "export" ? "Export diagram" : "Diagram editor"}</h1>
       <svg
         ref={svgRef}
+        tabIndex={keyboardCanvas ? 0 : undefined}
+        role={keyboardCanvas ? "application" : "img"}
+        aria-label="Diagram canvas"
+        aria-describedby={keyboardCanvas ? "canvas-instructions" : undefined}
+        onFocus={e => { if (restoringCanvas.current || e.currentTarget.matches(":focus-visible")) navigateCanvas(); }}
+        onBlur={clearCanvasFocus}
+        onKeyDown={e => {
+          if (!keyboardCanvas || e.altKey || e.metaKey || e.ctrlKey || e.defaultPrevented) return;
+          if (e.key === "Enter" && toolMode === "processes") return;
+          if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "Enter", " "].includes(e.key)) {
+            e.preventDefault();
+            e.stopPropagation();
+            navigateCanvas(e.key);
+          }
+        }}
         className="touch-canvas h-full w-full select-none"
         style={{ cursor, background: toolMode === "export" ? tokens.chrome[800] : canvasColor(tokens, theme) }}
       />
+      {keyboardCanvas && <div id="canvas-instructions" role="status" aria-atomic="true"
+        className={canvasLabel ? `pointer-events-none absolute ${hintAbove ? "top-16" : "bottom-36"} left-1/2 max-w-[60%] -translate-x-1/2 rounded-md bg-chrome-900 px-3 py-2 text-xs text-chrome-100 shadow-float` : "sr-only"}>
+        Use arrow keys to move. {canvasLabel}
+        {canvasLabel && toolMode === "processes" && ` Steps: ${draftSteps.length}.`}
+      </div>}
+      {keyboardCanvas && toolMode === "select" && !elementDraft.open && !menuAnchor && !tourRun && !pendingDelete && (
+        <button
+          title="Choose where to add an element"
+          onClick={event => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            setInsertIndex(n2Data!.disciplines.length);
+            setInsertParentId(null);
+            setMenuAnchor({ x: rect.left, y: rect.bottom + 8 });
+          }}
+          className="absolute right-4 top-4 rounded-lg bg-chrome-900 px-3 py-2 text-sm font-medium text-accent-400 shadow-float hover:bg-chrome-800"
+        >
+          Add element
+        </button>
+      )}
       {!nativeEditor.active && n2Data?.disciplines.length === 0 && (toolMode === "pan" || toolMode === "select") &&
         !elementDraft.open && !menuAnchor && !tourRun && (
         <button
@@ -3606,6 +3739,9 @@ function EditorCanvas() {
         onSelectCustom={handleMenuSelectCustom}
         onSelectTemplate={handleMenuSelectTemplate}
         onSelectGroup={handleMenuSelectGroup}
+        placement={insertParentId === null && n2Data?.disciplines.length && insertIndex !== null ? {
+          index: insertIndex, names: n2Data.disciplines.map(el => el.name), onChange: setInsertIndex,
+        } : undefined}
         choices={typeChoices}
         groups={groups}
         anchorX={menuAnchor?.x ?? 0}
@@ -3613,7 +3749,12 @@ function EditorCanvas() {
       />}
       <AddElementModal
         controller={drafts.element}
-        onClose={() => { setEditingElement(null); setInsertIndex(null); setInsertParentId(null); }}
+        onClose={() => {
+          setEditingElement(null);
+          setInsertIndex(null);
+          setInsertParentId(null);
+          if (keyboardCanvas && !lastPointerIsTouch()) restoreCanvasFocus();
+        }}
         onCommitted={(id) => { if (elementDraft.mode === "add") followNewElement(id); }}
         onDirtyChange={(dirty) => {
           editorDirtyRef.current = dirty;

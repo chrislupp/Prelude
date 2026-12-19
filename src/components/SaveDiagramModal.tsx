@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { Required, useFormFeedback } from "./FormFeedback";
 import { useEffect, useRef, useState } from "react";
 import type { CloudProviderId } from "../utils/desktop";
 import { formatKey } from "../utils/shortcuts";
@@ -61,13 +62,13 @@ export default function SaveDiagramModal({
     nameRef.current?.select();
   }, [open, initialName]);
 
+  const feedback = useFormFeedback(open, { "save-diagram-name": name.trim() ? undefined : "Enter a diagram name." });
   if (!open) return null;
 
   const trimmed = name.trim();
-  const canSave = trimmed !== "" && saving === null;
 
   const run = async (destination: string, work: () => Promise<void>) => {
-    if (!canSave) return;
+    if (saving !== null || !feedback.validate()) return;
     setSaving(destination);
     try {
       await work();
@@ -83,7 +84,7 @@ export default function SaveDiagramModal({
     if (e.key === "Escape") {
       e.stopPropagation();
       onCancel();
-    } else if (e.key === "Enter" && !e.shiftKey) {
+    } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !(e.target instanceof HTMLButtonElement)) {
       e.preventDefault();
       if (primary) void run(primary.id, () => onSaveToCloud(primary.id, trimmed));
       else saveToFile();
@@ -107,10 +108,10 @@ export default function SaveDiagramModal({
         <h2 className="mb-4 title-display text-lg text-chrome-100">Save Diagram</h2>
 
         <label htmlFor="save-diagram-name" className="mb-1.5 block label-section text-chrome-400">
-          Name
+          Name<Required />
         </label>
         <input
-          id="save-diagram-name"
+          required {...feedback.field("save-diagram-name")}
           ref={nameRef}
           type="text"
           value={name}
@@ -119,8 +120,9 @@ export default function SaveDiagramModal({
           data-testid="save-diagram-name"
         />
 
+        <div role="status">{feedback.error("save-diagram-name")}</div>
         {error && (
-          <p className="mb-1 text-xs text-error-400" data-testid="save-diagram-error">
+          <p className="mb-1 text-xs text-error-400" role="alert" data-testid="save-diagram-error">
             {error}
           </p>
         )}
@@ -136,7 +138,7 @@ export default function SaveDiagramModal({
           </button>
           <button
             onClick={saveToFile}
-            disabled={!canSave}
+            disabled={saving !== null}
             title={primary ? "Choose a file to save the diagram to" : `Choose a file to save the diagram to (${formatKey("enter")})`}
             className={
               primary
@@ -151,7 +153,7 @@ export default function SaveDiagramModal({
             <button
               key={cloud.id}
               onClick={() => void run(cloud.id, () => onSaveToCloud(cloud.id, trimmed))}
-              disabled={!canSave}
+              disabled={saving !== null}
               title={
                 index === 0
                   ? `Save the diagram to ${cloud.label} (${formatKey("enter")})`

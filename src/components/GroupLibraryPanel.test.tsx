@@ -223,8 +223,11 @@ describe("GroupLibraryPanel", () => {
     await userEvent.clear(nameInput);
     await userEvent.type(nameInput, "Trim");
 
+    await userEvent.tab();
     expect(screen.getByTestId("duplicate-group-name")).toBeInTheDocument();
-    expect(screen.getByTestId("save-group-meta-btn")).toBeDisabled();
+    await userEvent.click(screen.getByTestId("save-group-meta-btn"));
+    expect(screen.getByTestId("group-name-input")).toBeInvalid();
+    expect(screen.getByTestId("group-name-input")).toHaveFocus();
   });
 
   it("keeps its own name available", async () => {
