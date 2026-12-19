@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import ModalSurface from "./ModalSurface";
 import { useEffect, useRef } from "react";
 import { formatKey } from "../utils/shortcuts";
 
@@ -51,10 +52,11 @@ export default function ErrorDialog({
       onClick={onDismiss}
       data-testid="error-dialog-backdrop"
     >
-      <div
+      <ModalSurface
+        onDismiss={onDismiss}
         role="alertdialog"
-        aria-modal="true"
         aria-label={title ?? message}
+        aria-describedby={title ? "error-message" : undefined}
         className="modal-fit w-80 rounded-xl bg-chrome-900 p-5 shadow-float"
         onClick={(e) => e.stopPropagation()}
         data-testid="error-dialog"
@@ -81,16 +83,18 @@ export default function ErrorDialog({
             </svg>
           </span>
           {title && <h3 className="mt-3 font-semibold text-chrome-100">{title}</h3>}
-          <p className={title ? "mt-1 text-sm text-chrome-300" : "mt-3 text-sm text-chrome-200"}>{message}</p>
+          <p id="error-message" className={title ? "mt-1 text-sm text-chrome-300" : "mt-3 text-sm text-chrome-200"}>{message}</p>
           {detail && (
             <p
               className="mt-3 max-h-24 w-full overflow-auto whitespace-pre-wrap break-words rounded-md border border-chrome-700 bg-chrome-950 px-2 py-1.5 font-mono text-[11px] text-chrome-400"
+              tabIndex={0}
               data-testid="error-dialog-detail"
             >
               {detail}
             </p>
           )}
           <button
+            data-initial-focus
             ref={dismissRef}
             onClick={onDismiss}
             title={`Close this message (${formatKey("enter")})`}
@@ -100,7 +104,7 @@ export default function ErrorDialog({
             {dismissLabel}
           </button>
         </div>
-      </div>
+      </ModalSurface>
     </div>
   );
 }

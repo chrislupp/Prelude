@@ -3,6 +3,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, Ref } from "react";
+import { useMoreMenu } from "./menuKeys";
 import { useNavigate } from "react-router";
 import type { BarStrip } from "../hooks/useBarStrip";
 import { ariaKeyShortcut, formatActionShortcut } from "../utils/shortcuts";
@@ -364,26 +365,10 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
   }, [hasProblems, inStrip]);
 
   const overflowed = new Set(OVERFLOW_ORDER.slice(0, overflowCount));
-  const [moreOpen, setMoreOpen] = useState(false);
-  const moreRef = useRef<HTMLDivElement>(null);
+  const { open: moreOpen, setOpen, dismiss, buttonProps, menuProps } = useMoreMenu();
   useEffect(() => {
-    if (overflowCount === 0) setMoreOpen(false);
-  }, [overflowCount]);
-  useEffect(() => {
-    if (!moreOpen) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMoreOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [moreOpen]);
+    if (overflowCount === 0 || inStrip) setOpen(false);
+  }, [overflowCount, inStrip, setOpen]);
 
   const shown = GROUPS.map((group) => group.map((id) => items[id]).filter((item): item is Item => item !== null && !overflowed.has(item.id))).filter((g) => g.length > 0);
   // In the menu the order is the strip's, top to bottom, not the order they left in.
@@ -425,9 +410,9 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
           )),
         ])}
         {inMenu.length > 0 && (
-          <div ref={moreRef} className="relative flex flex-col">
+          <div className="relative flex flex-col">
             <button
-              onClick={() => setMoreOpen((open) => !open)}
+              {...buttonProps}
               aria-label="More"
               aria-expanded={moreOpen}
               aria-haspopup="menu"
@@ -443,18 +428,21 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
             </button>
             {moreOpen && (
               <div
+                {...menuProps}
                 role="menu"
                 aria-label="More"
                 data-tooltip-side="below"
-                className="flyout-in absolute bottom-0 left-full ml-3 w-52 origin-bottom-left overflow-hidden rounded-xl bg-chrome-900 py-1 shadow-float"
+                className="flyout-in absolute bottom-0 left-full ml-3 w-52 origin-bottom-left max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-xl bg-chrome-900 py-1 shadow-float"
                 data-testid="toolbar-more-menu"
               >
                 {inMenu.map((item) => (
                   <button
                     key={item.id}
                     role="menuitem"
+                    tabIndex={-1}
+                    aria-keyshortcuts={item.keyshortcuts}
                     onClick={() => {
-                      setMoreOpen(false);
+                      dismiss();
                       item.onClick?.();
                     }}
                     aria-label={item.label}

@@ -311,7 +311,7 @@ export default function LibraryEditor() {
         <InspectorBody testId="edit-pane">
           <TemplateFields values={draft} onChange={setDraft} feedback={feedback} nameInputRef={nameRef} />
           {error && (
-            <p className="mt-3 text-xs text-error-400" data-testid="library-error">
+            <p role="alert" className="mt-3 text-xs text-error-400" data-testid="library-error">
               {error}
             </p>
           )}

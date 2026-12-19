@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import ModalSurface from "../components/ModalSurface";
 import { useNativeCanvas, canvasControl } from "../hooks/useNativeCanvas";
 import { createIdentity } from "../utils/identity";
 import { libraryMutations } from "../application/libraryMutations";
@@ -71,7 +72,7 @@ import { clearStripInsets, placeInView, setStripInsets } from "../utils/uncovere
 import { isProcessStep } from "../utils/processSteps";
 import type { Box, CameraTransform } from "../utils/camera";
 import { createWheelNavigationClassifier, wheelZoomFactor } from "../utils/wheelNavigation";
-import { formatActionShortcut, formatKey, isActionChord } from "../utils/shortcuts";
+import { formatActionShortcut, formatKey, formatShiftKey, isActionChord } from "../utils/shortcuts";
 import { lastPointerIsTouch } from "../utils/inputKind";
 import { currentTour, endTour, onTourChange } from "../utils/tour";
 import { tutorialById } from "../tutorials";
@@ -3586,11 +3587,15 @@ function EditorCanvas() {
       const label = (element: N2Element) => elements.some(other => other !== element && other.name === element.name)
         ? `${element.name} (${element.id})` : element.name;
       const action = matrix ? `${label(src)} to ${label(tgt)}. Enter to connect.`
-        : toolMode === "select" ? `${label(src)}. Enter to edit, Space to toggle selection.`
+        : toolMode === "select" ? `${label(src)}. Enter to edit, Space to toggle selection, ${formatShiftKey("F10")} for actions.`
         : `${label(src)}. Space adds a step. Enter saves a process with at least two steps.`;
       setHintAbove(transform.applyY(box.y + box.height / 2) > svg.clientHeight / 2);
       setCanvasLabel(action);
-      if (key === "Enter" || key === " ") {
+      if (key === "ContextMenu") {
+        if (!selectedIdsRef.current.includes(src.id)) selectOnlyRef.current(src.id);
+        const rect = svg.getBoundingClientRect();
+        setElementMenu({ x: rect.left + transform.applyX(box.x + box.width), y: rect.top + transform.applyY(box.y) });
+      } else if (key === "Enter" || key === " ") {
         if (matrix) {
           const [x, y] = transform.apply([box.x + box.width / 2, box.y + box.height / 2]);
           const rect = svg.getBoundingClientRect();
@@ -3626,6 +3631,12 @@ function EditorCanvas() {
         onBlur={clearCanvasFocus}
         onKeyDown={e => {
           if (!keyboardCanvas || e.altKey || e.metaKey || e.ctrlKey || e.defaultPrevented) return;
+          if (toolMode === "select" && (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) {
+            e.preventDefault();
+            e.stopPropagation();
+            navigateCanvas("ContextMenu");
+            return;
+          }
           if (e.key === "Enter" && toolMode === "processes") return;
           if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "Enter", " "].includes(e.key)) {
             e.preventDefault();
@@ -3836,7 +3847,10 @@ function EditorCanvas() {
       <ElementContextMenu
         anchor={!nativeEditor.active && toolMode === "select" && selectedElements.length > 0 ? elementMenu : null}
         sections={elementMenuSections}
-        onClose={() => setElementMenu(null)}
+        onClose={() => {
+          setElementMenu(null);
+          restoreCanvasFocus();
+        }}
       />
       <SaveDiagramModal
         open={choosingSaveTarget && !nativeEditor.active}
@@ -3863,8 +3877,11 @@ function EditorCanvas() {
           onClick={() => setPendingDelete(null)}
           data-testid="delete-choice-backdrop"
         >
-          <div
-            className="absolute w-64 rounded-xl bg-chrome-900 p-3 shadow-float"
+          <ModalSurface
+            onDismiss={() => setPendingDelete(null)}
+            aria-label={`Delete ${pendingDelete.name}?`}
+            aria-describedby="delete-contents"
+            className="absolute max-h-[calc(100%-2rem)] w-64 overflow-auto rounded-xl bg-chrome-900 p-3 shadow-float"
             style={(() => {
               // Asked from the selection bar it opens over the button; under
               // it there is only the bottom of the window.
@@ -3882,7 +3899,7 @@ function EditorCanvas() {
             onClick={(e) => e.stopPropagation()}
             data-testid="delete-choice-popover"
           >
-            <p className="mb-2 text-sm text-chrome-200">
+            <p id="delete-contents" className="mb-2 text-sm text-chrome-200">
               <strong>{pendingDelete.name}</strong> contains {pendingDelete.count} element{pendingDelete.count === 1 ? "" : "s"}
             </p>
             <button
@@ -3907,16 +3924,17 @@ function EditorCanvas() {
               data-testid="delete-all-btn"
             >
               Delete all
-              <span className="block text-xs text-error-400/70">Remove the wrapper and everything inside</span>
+              <span className="block text-xs text-error-400">Remove the wrapper and everything inside</span>
             </button>
             <button
+              data-initial-focus
               onClick={() => setPendingDelete(null)}
               title="Close without deleting anything"
               className="w-full rounded-md px-3 py-1.5 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
             >
               Cancel
             </button>
-          </div>
+          </ModalSurface>
         </div>
       )}
       {!nativeEditor.active && toolMode === "processes" && (
@@ -3945,12 +3963,12 @@ function EditorCanvas() {
           format={exportFormat}
           diagramScale={diagramScale}
           fontSize={displayFontPt}
+          baseFontSize={exportFontPt}
           linkFontToScale={linkFontToScale}
           onSizeChange={exportCanvas.resize}
           onUnitChange={(unit) => {
             // The figure keeps its size on paper, rounded as the fields show it
-            const digits = figureUnit === "mm" ? 0 : 2;
-            const convert = (v: number) => parseFloat((v * UNIT_TO_INCHES[figureUnit] / UNIT_TO_INCHES[unit]).toFixed(digits));
+            const convert = (v: number) => parseFloat((v * UNIT_TO_INCHES[figureUnit] / UNIT_TO_INCHES[unit]).toFixed(4));
             setFigureUnit(unit);
             handleExportSizeChange(convert(figureWidth), convert(figureHeight), unit);
           }}

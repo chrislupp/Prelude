@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import ModalSurface from "./ModalSurface";
 interface ConfirmDialogProps {
   title: string;
   message: React.ReactNode;
@@ -27,12 +28,15 @@ export default function ConfirmDialog({
       onClick={onCancel}
       data-testid={backdropTestId}
     >
-      <div
+      <ModalSurface
+        onDismiss={onCancel}
+        aria-label={title}
+        aria-describedby="confirm-message"
         className="modal-fit w-80 rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="mb-2 font-semibold text-chrome-100">{title}</h3>
-        <p className="mb-4 text-sm text-chrome-300">{message}</p>
+        <p id="confirm-message" className="mb-4 text-sm text-chrome-300">{message}</p>
         <div className="touch-roomy flex justify-end gap-2">
           <button
             onClick={onCancel}
@@ -50,7 +54,7 @@ export default function ConfirmDialog({
             {confirmLabel}
           </button>
         </div>
-      </div>
+      </ModalSurface>
     </div>
   );
 }

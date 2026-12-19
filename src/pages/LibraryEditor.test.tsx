@@ -341,6 +341,18 @@ describe("LibraryEditor", () => {
       expect(screen.getByTestId("template-name-input")).toHaveFocus();
     });
 
+    it("explains whitespace in optional list entries and clears the error when empty", async () => {
+      renderPage();
+      await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
+      await selectRow("Aero");
+      const field = screen.getByTestId("template-author-text");
+      await userEvent.type(field, "   {Enter}");
+      expect(field).toHaveAccessibleDescription(/nonblank author/);
+      expect(field).toBeInvalid();
+      await userEvent.clear(field);
+      expect(field).toBeValid();
+    });
+
     it("does not call its own name a duplicate", async () => {
       renderPage();
       await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());

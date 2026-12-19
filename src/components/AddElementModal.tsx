@@ -69,8 +69,14 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
   const isTemplateActive = isLinked;
   const isEdit = mode === "edit";
   const trimmedId = id.trim();
-  const duplicatePort = (ports: string[], text: string) =>
-    supportsIO && !isLinked && text.trim() && ports.includes(text.trim());
+  const portError = (side: "input" | "output", ports: string[], text: string) => {
+    if (!supportsIO || isLinked || !text) return;
+    const name = text.trim();
+    if (!name) return `Enter an ${side} name or clear the field.`;
+    if (ports.includes(name)) return `${side === "input" ? "Input" : "Output"} “${name}” already exists.`;
+  };
+  const inputError = portError("input", inputs, inputText);
+  const outputError = portError("output", outputs, outputText);
   const feedback = useFormFeedback(state.draftId, {
     "element-type-select": state.fieldErrors.type,
     "element-name-input": state.fieldErrors.name,
@@ -78,8 +84,8 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
       ? `An element with ID "${trimmedId}" already exists. Choose another ID.`
       : "Enter a unique ID, for example aero.",
     "element-parent-select": state.fieldErrors.parentId,
-    "input-text": duplicatePort(inputs, inputText) ? `Input “${inputText.trim()}” already exists.` : undefined,
-    "output-text": duplicatePort(outputs, outputText) ? `Output “${outputText.trim()}” already exists.` : undefined,
+    "input-text": inputError,
+    "output-text": outputError,
   });
   const nameInputRef = useRef<HTMLInputElement>(null);
   const send = (command: ElementDraftCommand) => controller.dispatch(controller.intent(command));
@@ -87,7 +93,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
   const handleTypeChange = (value: string) => send({ kind: "setKind", value: value as typeof ELEMENT_TYPES[number]["value"] });
   const handleUnlink = () => send({ kind: "unlink" });
   const handleAddInput = () => {
-    if (duplicatePort(inputs, inputText)) {
+    if (inputError || !inputText) {
       feedback.touch("input-text");
       document.getElementById("input-text")?.focus();
       return;
@@ -95,7 +101,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
     send({ kind: "addPort", side: "input", name: inputText });
   };
   const handleAddOutput = () => {
-    if (duplicatePort(outputs, outputText)) {
+    if (outputError || !outputText) {
       feedback.touch("output-text");
       document.getElementById("output-text")?.focus();
       return;

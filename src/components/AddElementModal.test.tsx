@@ -486,6 +486,10 @@ describe("AddElementModal", () => {
       await userEvent.type(screen.getByTestId("element-name-input"), "Test");
       const chipInput = screen.getByTestId("input-text");
       await userEvent.type(chipInput, "   {Enter}");
+      expect(chipInput).toHaveAccessibleDescription(/Enter an input name or clear/);
+      expect(chipInput).toBeInvalid();
+      await userEvent.clear(chipInput);
+      expect(chipInput).toBeValid();
 
       expect(screen.queryByTestId("input-chip")).not.toBeInTheDocument();
     });

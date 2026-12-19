@@ -227,7 +227,7 @@ export default function GroupLibraryPanel({
           )}
 
           {error && (
-            <p className="mt-3 text-xs text-error-400" data-testid="group-library-error">
+            <p role="alert" className="mt-3 text-xs text-error-400" data-testid="group-library-error">
               {error}
             </p>
           )}

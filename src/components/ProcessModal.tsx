@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import ModalSurface from "./ModalSurface";
 import { Required, FormSummary, useFormFeedback } from "./FormFeedback";
 import { useEffect, useRef } from "react";
 import type { ProcessDraftController, ProcessDraftCommand } from "../application/processDraft";
@@ -39,39 +40,54 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
   useEffect(() => {
     if (open && !nativeActive) firstSelectRef.current?.focus();
   }, [open, nativeActive, state.draftId]);
-  const expandStep = (occurrence: number) => send({ kind: "expandStep", occurrence });
-  const handleStepChange = (occurrence: number, elementId: string) => send({ kind: "setStep", occurrence, elementId });
-  const handleAddStep = () => send({ kind: "addStep" });
-  const handleRemoveStep = (occurrence: number) => send({ kind: "removeStep", occurrence });
+  const handleStepChange = (occurrence: number, elementId: string) => {
+    send({ kind: "setStep", occurrence, elementId });
+    // Changing a step can also invalidate its successor.
+    feedback.touch(`process-step-${occurrence}`);
+    if (steps[occurrence + 1]) feedback.touch(`process-step-${occurrence + 1}`);
+  };
+  const focusStep = (index: number) => requestAnimationFrame(() => {
+    (document.getElementById(`process-step-${index}`) ?? document.getElementById("process-add-step"))?.focus();
+  });
+  const expandStep = (occurrence: number) => {
+    const result = send({ kind: "expandStep", occurrence });
+    focusStep(Math.min(occurrence, result.state.steps.length - 1));
+  };
+  const handleAddStep = () => {
+    send({ kind: "addStep" });
+    focusStep(steps.length);
+  };
+  const handleRemoveStep = (occurrence: number) => {
+    send({ kind: "removeStep", occurrence });
+    focusStep(Math.min(occurrence, steps.length - 2));
+  };
   const handleSubmit = () => { if (feedback.validate() && canSubmit && send({ kind: "commit" }).status === "applied") onClose(); };
   const handleDelete = () => { if (send({ kind: "delete" }).status === "applied") onClose(); };
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") { e.stopPropagation(); close(); }
-  };
   if (!open || nativeActive) return null;
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
       onClick={close}
-      onKeyDown={handleKeyDown}
       data-testid="process-modal-backdrop"
     >
-      <div
+      <ModalSurface
+        onDismiss={close}
         // modal-fit holds it inside a screen shorter or narrower than the dialog
         // (a phone), clear of the toolbar's strip; it changes nothing where the
         // dialog already fits.
-        role="dialog" aria-modal="true" aria-label="Edit Process"
+        aria-label="Edit Process"
         className="modal-fit w-96 rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="mb-4 title-display text-lg text-chrome-100">Edit Process</h2>
 
-        <label className="mb-2 block text-sm font-medium text-chrome-300">Steps<Required /></label>
+        <p className="mb-2 block text-sm font-medium text-chrome-300">Steps<Required /></p>
         <div className="mb-3 space-y-2" data-testid="steps-list">
           {steps.map((step, i) => {
             const container = state.rows[i].container;
             const missing = state.rows[i].issue === "missing";
+            const detailId = container || missing ? `step-detail-${i}` : undefined;
             const members = container?.memberCount ?? 0;
             return (
               <div key={i}>
@@ -82,6 +98,7 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
                     ref={i === 0 ? firstSelectRef : undefined}
                     aria-label={`Step ${i + 1}`}
                     required {...feedback.field(`process-step-${i}`)}
+                    {...(detailId && { "aria-invalid": true, "aria-describedby": detailId })}
                     value={step}
                     onChange={(e) => handleStepChange(i, e.target.value)}
                     className={`rounded-md border bg-chrome-950 px-3 py-1.5 text-sm text-chrome-100 focus:outline-none focus:ring-1 ${
@@ -117,9 +134,9 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
                     </svg>
                   </button>
                 </div>
-                {feedback.error(`process-step-${i}`)}
+                {!detailId && feedback.error(`process-step-${i}`)}
                 {container && (
-                  <p className="ml-7 mt-1 text-xs text-error-400" data-testid={`step-container-${i}`}>
+                  <p id={detailId} className="ml-7 mt-1 text-xs text-error-400" data-testid={`step-container-${i}`}>
                     A process goes to the elements in a {container.type}, not to the {container.type} itself.{" "}
                     <button
                       onClick={() => expandStep(i)}
@@ -132,8 +149,8 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
                   </p>
                 )}
                 {missing && (
-                  <p className="ml-7 mt-1 text-xs text-error-400" data-testid={`step-missing-${i}`}>
-                    No element has the id <span className="font-mono">{step}</span>. Pick one, or remove the step.
+                  <p id={detailId} className="ml-7 mt-1 text-xs text-error-400" data-testid={`step-missing-${i}`}>
+                    No element has the id <span className="font-mono">{step}</span>. Choose an available element{steps.length > 2 ? " or remove the step" : ""}.
                   </p>
                 )}
               </div>
@@ -145,7 +162,7 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
           onClick={handleAddStep}
           title="Add another step to the process"
           className="mb-4 text-sm text-accent-400 hover:text-accent-300"
-          data-testid="add-step-btn"
+          id="process-add-step" data-testid="add-step-btn"
         >
           + Add Step
         </button>
@@ -194,7 +211,7 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
             </button>
           </div>
         </div>
-      </div>
+      </ModalSurface>
     </div>
   );
 }

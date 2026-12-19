@@ -153,6 +153,25 @@ describe("Toolbar overflow", () => {
     expect(screen.queryByTestId("toolbar-more-menu")).not.toBeInTheDocument();
   });
 
+  it("opens More from either end and returns focus without passing Escape to the editor", async () => {
+    layout(490);
+    render(<MemoryRouter><Toolbar onProblems={() => {}} /></MemoryRouter>);
+    vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    const trigger = screen.getByRole("button", { name: "More" });
+    trigger.focus();
+    await userEvent.keyboard("{ArrowUp}");
+    expect(screen.getByRole("menuitem", { name: "Settings" })).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(screen.getByRole("menuitem", { name: "Types" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(trigger).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(screen.getByRole("menuitem", { name: "Types" })).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.getByRole("button", { name: "Problems" })).toHaveFocus();
+  });
+
   it("closes the menu on Escape", async () => {
     layout(480);
     render(

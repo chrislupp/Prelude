@@ -74,6 +74,16 @@ describe("ProcessModal", () => {
     expect(screen.getByTestId("step-select-2")).toBeInTheDocument();
   });
 
+  it("identifies the affected step when changing its predecessor creates a repeat", async () => {
+    renderModal();
+    await userEvent.selectOptions(screen.getByTestId("step-select-0"), "structures");
+    const second = screen.getByTestId("step-select-1");
+    expect(second).toHaveAttribute("aria-invalid", "true");
+    expect(second).toHaveAccessibleDescription(/different element/);
+    await userEvent.selectOptions(second, "aero");
+    expect(second).not.toHaveAttribute("aria-invalid");
+  });
+
   it("can remove a step", async () => {
     renderModal();
     await userEvent.click(screen.getByTestId("add-step-btn"));
@@ -194,6 +204,7 @@ describe("ProcessModal and missing elements", () => {
     const select = screen.getByTestId("step-select-1") as HTMLSelectElement;
     // Shown as what it is rather than as an unset step
     expect(select.value).toBe("ghost");
+    expect(screen.getByTestId("step-select-1")).toHaveAccessibleDescription(/No element has the id ghost/);
     expect(screen.getByTestId("step-missing-1")).toHaveTextContent("No element has the id ghost");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(screen.getByTestId("step-select-1")).toHaveFocus();

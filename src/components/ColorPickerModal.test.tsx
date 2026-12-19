@@ -42,6 +42,29 @@ describe("ColorPickerModal", () => {
     ]).toEqual(["14", "75", "0", "49"]);
   });
 
+  it("describes color errors without changing field names, and announces keyboard adjustments", async () => {
+    render(<Host />);
+    const square = screen.getByTestId("color-picker-square");
+    expect(square).toHaveFocus();
+    expect(square).toHaveAccessibleDescription(/Left and right.*Saturation .*brightness/);
+    const red = screen.getByRole("textbox", { name: "R – Red" });
+    fireEvent.change(red, { target: { value: "no" } });
+    expect(red).toBeInvalid();
+    expect(red).toHaveAccessibleDescription(/0 to 255/);
+    fireEvent.change(red, { target: { value: "42" } });
+    expect(red).toBeValid();
+    expect(red).not.toHaveAttribute("aria-describedby");
+    const hex = field("color-picker-hex");
+    await userEvent.click(hex);
+    fireEvent.change(hex, { target: { value: "zzzz" } });
+    expect(hex).toBeInvalid();
+    expect(hex).toHaveAccessibleDescription(/2672af/);
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByRole("dialog")).toHaveFocus();
+    expect(hex).toBeValid();
+    expect(hex).toHaveAccessibleDescription(/restored/);
+  });
+
   it("typing a hex updates the color and every other notation", () => {
     render(<Host />);
     fireEvent.change(field("color-picker-hex"), { target: { value: "#ff0000" } });

@@ -49,7 +49,8 @@ export function useTemplateFeedback(session: unknown, values: TemplateValues, du
       continue;
     }
     const text = pending.text[key]?.trim();
-    if (text) errors["template-" + key] = values[lists[key]].includes(text)
+    if (pending.text[key] && !text) errors["template-" + key] = `Enter a nonblank ${key} or clear the field.`;
+    if (text) errors["template-" + key] = entries.includes(text)
       ? `This ${key} already exists.`
       : `Press ${formatKey("enter")} or + to add the ${key}, or clear the field.`;
   }
@@ -57,7 +58,7 @@ export function useTemplateFeedback(session: unknown, values: TemplateValues, du
   return {
     ...feedback, pending: pending.text,
     change: (key: List, value: string) => setPending(prev => ({ session, text: { ...prev.text, [key]: value } })),
-    hasPending: Object.values(pending.text).some(value => value.trim()),
+    hasPending: Object.values(pending.text).some(Boolean),
   };
 }
 

@@ -95,6 +95,31 @@ describe("export completion and unit ownership", () => {
     expect(handlers.onExport).toHaveBeenCalledOnce();
   });
 
+  it("identifies values the scale or unlinked font cannot apply", async () => {
+    const handlers = renderControls({ baseFontSize: 14 });
+    const font = screen.getByLabelText("Font size");
+    fireEvent.change(font, { target: { value: "29" } });
+    await userEvent.click(screen.getByTestId("export-btn"));
+    expect(font).toHaveFocus();
+    expect(font).toHaveAccessibleDescription(/at most 28 pt/);
+    expect(handlers.onFontSizeChange).not.toHaveBeenCalled();
+    expect(handlers.onExport).not.toHaveBeenCalled();
+  });
+
+  it("keeps converted dimensions valid and flags sizes below the unlinked minimum", async () => {
+    const handlers = renderControls({ figureWidth: 165, figureHeight: 114.3, unit: "mm", linkFontToScale: false });
+    expect(screen.getByLabelText("Figure width")).toBeValid();
+    expect(screen.getByLabelText("Figure height")).toBeValid();
+    fireEvent.keyDown(screen.getByLabelText("Figure height"), { key: "ArrowUp" });
+    expect(handlers.onSizeChange).toHaveBeenCalledWith(165, 115.3);
+    const font = screen.getByLabelText("Font size");
+    fireEvent.change(font, { target: { value: "2" } });
+    await userEvent.click(screen.getByTestId("export-btn"));
+    expect(font).toHaveAccessibleDescription(/at least 4 pt/);
+    expect(handlers.onFontSizeChange).not.toHaveBeenCalled();
+    expect(handlers.onExport).not.toHaveBeenCalled();
+  });
+
   it("changes units through one atomic parent callback", () => {
     const handlers = renderControls();
     fireEvent.change(screen.getByLabelText("Unit"), { target: { value: "mm" } });
