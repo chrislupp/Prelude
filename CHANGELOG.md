@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Input and output chips now appear below their fields in the element inspector, keeping the field and **+** button steady as you add variables.
 - Practice tutorials now stay open after **Try it**, show the next action as you work and confirm completion. Saving a renamed discipline now prompts you to use Undo.
 - Long presses and drags no longer highlight text on the diagram or in menus. Text fields still support selection, copy and paste.
 - Filtering Add Element keeps the search field in place. The Library labels read-only built-in types as View and keeps editable copies separate.

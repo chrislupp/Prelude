@@ -469,6 +469,21 @@ describe("AddElementModal", () => {
       expect((chipInput as HTMLInputElement).value).toBe("");
     });
 
+    it.each(["input", "output"])("keeps the %s field and add button above new chips", async (side) => {
+      renderModal();
+      const field = screen.getByTestId(`${side}-text`);
+      const add = screen.getByTestId(`add-${side}-btn`);
+      await userEvent.type(field, "lift{Enter}drag{Enter}");
+
+      expect(field).toHaveFocus();
+      const chips = screen.getAllByTestId(`${side}-chip`);
+      expect(chips).toHaveLength(2);
+      for (const chip of chips) {
+        expect(field).toAppearBefore(chip);
+        expect(add).toAppearBefore(chip);
+      }
+    });
+
     it("adds input chips via Enter key", async () => {
       renderModal();
       await userEvent.type(screen.getByTestId("element-name-input"), "Test");

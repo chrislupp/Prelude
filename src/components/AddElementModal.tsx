@@ -390,28 +390,6 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
               </div>
             ) : (
               <div className="mb-3" data-testid="inputs-section">
-                {inputs.length > 0 && (
-                  <div className="mb-1 flex flex-wrap gap-1">
-                    {inputs.map((val) => (
-                      <span
-                        key={val}
-                        className="inline-flex items-center gap-1 rounded-full bg-chrome-800 px-2 py-0.5 font-mono text-xs text-chrome-200"
-                        data-testid="input-chip"
-                      >
-                        {val}
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveInput(val)}
-                          className="text-chrome-300 hover:text-chrome-100"
-                          aria-label={`Remove input ${val}`}
-                          title={`Remove input ${val}`}
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-3 w-3"><path d="M18 6L6 18M6 6l12 12" /></svg>
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                )}
                 <div className="flex gap-1">
                   <input
                     type="text"
@@ -440,6 +418,28 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
                   </button>
                 </div>
                 {feedback.error("input-text")}
+                {inputs.length > 0 && (
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {inputs.map((val) => (
+                      <span
+                        key={val}
+                        className="inline-flex items-center gap-1 rounded-full bg-chrome-800 px-2 py-0.5 font-mono text-xs text-chrome-200"
+                        data-testid="input-chip"
+                      >
+                        {val}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveInput(val)}
+                          className="text-chrome-300 hover:text-chrome-100"
+                          aria-label={`Remove input ${val}`}
+                          title={`Remove input ${val}`}
+                        >
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-3 w-3"><path d="M18 6L6 18M6 6l12 12" /></svg>
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -464,28 +464,6 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
               </div>
             ) : (
               <div className="mb-4" data-testid="outputs-section">
-                {outputs.length > 0 && (
-                  <div className="mb-1 flex flex-wrap gap-1">
-                    {outputs.map((val) => (
-                      <span
-                        key={val}
-                        className="inline-flex items-center gap-1 rounded-full bg-accent-500/15 px-2 py-0.5 font-mono text-xs text-accent-300"
-                        data-testid="output-chip"
-                      >
-                        {val}
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveOutput(val)}
-                          className="text-accent-400 hover:text-accent-300"
-                          aria-label={`Remove output ${val}`}
-                          title={`Remove output ${val}`}
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-3 w-3"><path d="M18 6L6 18M6 6l12 12" /></svg>
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                )}
                 <div className="flex gap-1">
                   <input
                     type="text"
@@ -514,6 +492,28 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
                   </button>
                 </div>
                 {feedback.error("output-text")}
+                {outputs.length > 0 && (
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {outputs.map((val) => (
+                      <span
+                        key={val}
+                        className="inline-flex items-center gap-1 rounded-full bg-accent-500/15 px-2 py-0.5 font-mono text-xs text-accent-300"
+                        data-testid="output-chip"
+                      >
+                        {val}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveOutput(val)}
+                          className="text-accent-400 hover:text-accent-300"
+                          aria-label={`Remove output ${val}`}
+                          title={`Remove output ${val}`}
+                        >
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-3 w-3"><path d="M18 6L6 18M6 6l12 12" /></svg>
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </>

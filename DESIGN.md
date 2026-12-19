@@ -409,6 +409,7 @@ A plate centered at the bottom of the canvas (padding 8px by 10px, 10px gap) tha
 - **Placement:** the view pill owns the bottom-left corner. A bar that would run under it starts 12px past it instead; where there is no room beside the pill either, the bar sits one row above it, centered. A bar takes its content's width, up to the window less 16px a side, and is never wrapped onto two lines. A chip's name is cut with an ellipsis at 160px.
 
 ### Chips and badges
+- In the element inspector, editable variable chips wrap below their text field and its **+** button. Adding another row keeps the entry controls in place.
 - **Variable chip:** on the canvas's plates (the element inspector, the connection editor), a pill (2px by 8px) in mono at 12px. An input is neutral (`chrome-800` under `chrome-200`); an output is tinted (`accent-500` at 15% under `accent-300`). A removable chip carries a 12px cross.
 - **Selection chip:** a 6px-cornered neutral chip in body text inside an action bar. Clicking it removes that element from the selection, and its hover says so by turning to the error tint.
 - **Badge:** the badge label on a 4px-cornered `chrome-800` ground, or outlined with a hairline as a pill.
