@@ -569,6 +569,34 @@ final class PreludeHomePluginTests: XCTestCase {
         XCTAssertTrue(harness.webView.target(forAction: PreludeMenuModel.action, withSender: command) as? PreludeViewController === harness.content)
     }
 
+    func testIPadTabCommandsReachTheFocusedWebField() async throws {
+        let saved = PreludePresentationGate.idiom
+        defer { PreludePresentationGate.idiom = saved }
+        PreludePresentationGate.idiom = .pad
+        let host = try await harness()
+        defer { host.close() }
+        let web = host.webView
+        _ = try await web.evaluateJavaScript("""
+            document.body.innerHTML = '<input id="name"><input id="id">'
+            document.querySelector('#name').focus()
+            document.addEventListener('keydown', event => {
+                if (event.key !== 'Tab' || event.target !== document.activeElement || !event.cancelable) return
+                event.preventDefault()
+                document.querySelector(event.shiftKey ? '#name' : '#id').focus()
+            })
+            """)
+        for (modifiers, destination) in [(UIKeyModifierFlags(), "id"), (.shift, "name")] {
+            let command = try XCTUnwrap(web.keyCommands?.first { $0.input == "\t" && $0.modifierFlags == modifiers })
+            XCTAssertTrue(command.wantsPriorityOverSystemBehavior)
+            let action = try XCTUnwrap(command.action)
+            XCTAssertTrue(UIApplication.shared.sendAction(action, to: web, from: command, for: nil))
+            let focused = try await web.evaluateJavaScript("document.activeElement.id")
+            XCTAssertEqual(focused as? String, destination)
+        }
+        let count = try await web.evaluateJavaScript("window.keydowns")
+        XCTAssertEqual(count as? Int, 2)
+    }
+
     func testControllersDoNotShareOwnership() async throws {
         let first = try await harness()
         defer { first.close() }

@@ -9,20 +9,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
+- In Edit, drag elements along the diagonal or into and out of groups and partitions. The diagram previews the new order and invalid drops spring back. Dragging replaces **Place inside** in the desktop and iPad inspector.
 - On desktop and iPad, Home stays to the left of the diagram name, with Save, Undo and Redo on the right. The dot beside the name marks unsaved changes. Export joins the other tools directly below Processes.
 - In Edit, **+** buttons stay visible along the diagonal. Use the **+** inside a group or partition to add its last member. Add, Delete, Save Group and Collapse scale with the diagram.
 - Tab to the canvas and use the arrow keys to edit elements, wire connections and build processes from the keyboard.
 - New diagrams offer **Add first element**. The Editor Tour explains its practice wing and offers a shortcut to Home or a hands-on edit.
 - Desktop File lists the commands available on Home and in the editor. Help includes offline keyboard shortcuts, release notes and feedback instructions.
 - Export fits the diagram to the page on entry. **Fit to page** restores the full figure after resizing or cropping. Desktop exports suggest the diagram name and confirm the saved filename.
-- Getting Started offers a two-step first edit. Home also has short practice exercises for connections, solver loops, processes and export alongside the full Editor Tour on desktop and iPad.
+- Getting Started explains insertion points, reusable types and the Add Custom Element fields before you rename a discipline. Home also offers exercises for connections, solver loops, processes and export. On iPad, Getting Started and the Editor Tour explain touch, Apple Pencil, trackpad, mouse and keyboard controls.
 - Faint circles show available connections. Settings → Appearance can show small labels under toolbar icons.
 - Export warns about cropping and small type. Select **Auto-fit on page resize** to keep the diagram fitted while changing page size.
 
 ### Bug Fixes
 
+- The final **+** stays on the last element’s corner when the diagram slides back after an edit.
+- In the element inspector, Tab moves between fields and then to **Add** or **Save**. Shift+Tab reverses the order. On iPad, physical keyboards no longer miss Tab presses while typing.
+- In the element inspector, **Add** and **Save** stay in place during a tap with the on-screen keyboard open. Tapping **+** keeps the variable field focused for the next entry.
+- Tutorial diagrams stay temporary after the guide ends. Practice edits leave no unsaved dot or recovery entry, and returning Home or quitting skips the save prompt.
+- Adding a discipline with a mouse, trackpad, finger or Apple Pencil no longer leaves a keyboard outline around it.
+- In Edit, **+** buttons have opaque backgrounds and stay above diagram lines, labels and highlights.
+- Input and output chips now appear below their fields in the element inspector, keeping the field and **+** button steady as you add variables.
+- Practice tutorials now stay open after **Try it**, show the next action as you work and confirm completion. Saving a renamed discipline now prompts you to use Undo.
 - Long presses and drags no longer highlight text on the diagram or in menus. Text fields still support selection, copy and paste.
-- Filtering Add Element keeps the search field in place. The Library labels read-only built-in types as View and keeps editable copies separate.
+- Add Element keeps search level with the **+** as you filter. Tapping a result selects it before the on-screen keyboard closes.
+- The Library labels read-only built-in types as View and keeps editable copies separate.
 - Removed desktop subtitles and explanatory footnotes from navigation, settings, inspectors and dialogs. File locations and edit status appear alongside their labels.
 - More and element action menus support keyboard navigation and return focus on dismissal. Blocking dialogs keep Tab inside and focus Cancel before destructive actions.
 - Process steps and variables identify missing or invalid entries. Export explains linked font limits and accepts fractional measurements.

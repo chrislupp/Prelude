@@ -54,6 +54,26 @@ afterEach(() => {
 });
 
 describe("root navigation adapter", () => {
+  it("keeps practice through Settings, then releases it on Home without a save or discard question", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    vi.mocked(canAskNativeDialog).mockReturnValue(true);
+    mount();
+    act(() => {
+      document.openTutorial(new N2Data());
+      document.addElement("Wing", "wing", "explicit");
+    });
+    await act(async () => { await legacyNavigate("/settings"); });
+    await act(async () => { await navigation.request({ kind: "back" }); });
+    expect(document.n2Data?.findElement("wing")).toBeTruthy();
+    await act(async () => { await navigation.request({ kind: "back" }); });
+    expect(screen.getByText("home")).toBeInTheDocument();
+    expect(document.n2Data).toBeNull();
+    expect(document.isTutorial).toBe(false);
+    expect(askNativeDialog).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(saveDocumentSnapshot).not.toHaveBeenCalled();
+  });
+
   it("guards a dirty document without diagram DOM, using synchronous document metadata", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     mount();

@@ -119,7 +119,7 @@ const electronAPI = {
     ipcRenderer.invoke("updates:setSettings", patch),
   openReleasePage: (): Promise<void> => ipcRenderer.invoke("updates:openReleasePage"),
 
-  setFileMenuState: (home: boolean, diagram: boolean): Promise<void> => ipcRenderer.invoke("menu:fileState", home, diagram),
+  setFileMenuState: (home: boolean, diagram: boolean, canSave: boolean): Promise<void> => ipcRenderer.invoke("menu:fileState", home, diagram, canSave),
   onMenuCommand: (listener: (id: string) => void) => {
     const handler = (_event: IpcRendererEvent, id: unknown) => {
       if (typeof id === "string" && ["new", "open", "save", "save-as", "home", "shortcuts", "release-notes", "feedback"].includes(id)) listener(id);

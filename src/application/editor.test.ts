@@ -61,6 +61,17 @@ function deferred() {
 }
 
 describe("editor controller", () => {
+  it("blocks both document save commands for a tutorial", async () => {
+    const { service, deps, send } = setup();
+    const practice = { ...deps.getDocumentState()!, isTutorial: true };
+    vi.spyOn(deps, "getDocumentState").mockReturnValue(practice);
+    service.refresh();
+    expect(service.getSnapshot()).toMatchObject({ canSave: false, canSaveAs: false, canNavigate: true });
+    expect((await send({ kind: "save" })).status).toBe("blocked");
+    expect((await send({ kind: "saveAs" })).status).toBe("blocked");
+    expect(deps.saveDocument).not.toHaveBeenCalled();
+  });
+
   it("publishes camera readouts without invalidating otherwise current commands", async () => {
     const { service, adapter } = setup();
     const intent = service.intent({ kind: "setMode", mode: "select" });

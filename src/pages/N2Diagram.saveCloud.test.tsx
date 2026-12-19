@@ -61,6 +61,15 @@ describe("saving a new diagram beside a cloud", () => {
     expect(diagram.filePath).toBe("/d/saved.json");
   });
 
+  it("never opens the cloud chooser for a practice diagram", async () => {
+    cloud.accounts = { icloud: { status: "signedIn" } };
+    setup();
+    act(() => diagram.openTutorial(new N2Data()));
+    for (const shiftKey of [false, true]) fireEvent.keyDown(document, { key: "s", metaKey: true, shiftKey });
+    expect(screen.queryByTestId("save-diagram-backdrop")).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it("asks where to save once the cloud is connected", async () => {
     cloud.accounts = { icloud: { status: "signedIn" } };
     setup();

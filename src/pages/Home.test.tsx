@@ -398,6 +398,7 @@ describe("Home", () => {
     await userEvent.click(screen.getByRole("button", { name: "Editor Tour" }));
     expect(screen.getByTestId("diagram-page")).toBeInTheDocument();
     expect(currentTour()).toEqual({ id: "editor", automatic: false });
+    expect(context.isTutorial).toBe(true);
     const names = (capturedData as N2Data).disciplines.map((d) => d.name);
     expect(names).toEqual(["Optimizer", "Multidisciplinary Analysis", "Performance"]);
     expect(pageDiagram?.filePath).toBeNull();
@@ -1251,6 +1252,7 @@ describe("Home on first launch", () => {
     renderHome(() => {});
     expect(await screen.findByTestId("diagram-page")).toBeInTheDocument();
     expect(currentTour()).toEqual({ id: "start", automatic: true });
+    expect(context.isTutorial).toBe(true);
     expect(firstRunTutorialSeen()).toBe(true);
     cleanup();
     requestTour("editor");

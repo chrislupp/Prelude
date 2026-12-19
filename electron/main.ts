@@ -361,10 +361,11 @@ function registerIpc(): void {
     return join(...parts);
   });
 
-  ipcMain.handle("menu:fileState", (event, home: unknown, diagram: unknown) => {
+  ipcMain.handle("menu:fileState", (event, home: unknown, diagram: unknown, canSave: unknown) => {
     assertTrustedSender(event);
-    if (typeof home !== "boolean" || typeof diagram !== "boolean" || (home && diagram)) throw new Error("Invalid menu state");
-    setFileMenuState(home, diagram);
+    if (typeof home !== "boolean" || typeof diagram !== "boolean" || typeof canSave !== "boolean" ||
+        (home && diagram) || (canSave && !diagram)) throw new Error("Invalid menu state");
+    setFileMenuState(home, diagram, canSave);
   });
 
   ipcMain.handle("document:ask", async (event, kind: unknown, name: unknown) => {

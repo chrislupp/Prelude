@@ -89,10 +89,10 @@ export function setCheckForUpdatesEnabled(enabled: boolean): void {
 }
 
 /** Only enable commands that the current route handles. */
-export function setFileMenuState(home: boolean, diagram: boolean): void {
+export function setFileMenuState(home: boolean, diagram: boolean, canSave: boolean): void {
   const menu = Menu.getApplicationMenu();
   for (const id of ["new", "open", "save", "save-as", "home"]) {
     const item = menu?.getMenuItemById(id);
-    if (item) item.enabled = id === "new" || id === "open" ? home : diagram;
+    if (item) item.enabled = id === "home" ? diagram : id === "new" || id === "open" ? home : canSave;
   }
 }

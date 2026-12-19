@@ -65,6 +65,7 @@ import type { CloudProviderId } from "../utils/desktop";
 import { diagramFileLabel, saveDiagramFile, saveDiagramToCloud } from "../utils/diagramFile";
 import { setMenuChecked } from "../utils/appMenu";
 import { CONTAINER_TYPES, ancestorIds, walkElements, walkVisibleElements } from "../utils/elementTree";
+import { trackElementDrag } from "../utils/elementDrag";
 import { numberedElementId } from "../utils/elementNaming";
 import { anchoredTransform, fitTransform, panIntoView, panIntoViewAtZoom, unionBoxes } from "../utils/camera";
 import { clearStripInsets, placeInView, setStripInsets } from "../utils/uncovered";
@@ -74,7 +75,8 @@ import { createWheelNavigationClassifier, wheelZoomFactor } from "../utils/wheel
 import { formatActionShortcut, formatKey, formatShiftKey, isActionChord } from "../utils/shortcuts";
 import { lastPointerIsTouch } from "../utils/inputKind";
 import { currentTour, endTour, onTourChange } from "../utils/tour";
-import { tutorialById } from "../tutorials";
+import { tutorialById, type PracticeTask } from "../tutorials";
+import PracticeGuide from "../components/PracticeGuide";
 import TourLayer from "../components/TourLayer";
 import { CHROME_GAP, useResizeTick, type BarLanes } from "../hooks/useClearance";
 import { useBarStrip } from "../hooks/useBarStrip";
@@ -115,6 +117,13 @@ function gapAfter(element: N2Element) {
 }
 
 type Point = { x: number; y: number };
+
+/** A tap can land anywhere in the expanded hit area. Anchor the chooser to
+ * the visible button, including when it was activated from the keyboard. */
+function insertionAnchor(button: Element): Point {
+  const rect = button.getBoundingClientRect();
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+}
 
 /** Keep the append disc inside the boundary and clear of the diagonal.
  * A single child fills the interior, so use its unoccupied lower-left
@@ -328,11 +337,12 @@ function DraftCanvas() {
 }
 
 function EditorCanvas() {
-  // A tutorial asked for on Home runs over this editor until it is ended. It
-  // holds every key and pointer meanwhile, so the editor cannot be left
-  // with one still running.
+  // The spotlight holds the editor until Try it. The hands-on guide belongs
+  // to this canvas and leaves the editor live.
   const tourRun = useSyncExternalStore(onTourChange, currentTour, () => null);
   const tutorial = tourRun ? tutorialById(tourRun.id) : undefined;
+  const task = tutorial?.task;
+  const [practice, setPractice] = useState<PracticeTask>();
   const editor = useEditor();
   const drafts = useEditorDrafts();
   const diagram = useDiagram();
@@ -385,7 +395,7 @@ function EditorCanvas() {
   /** Where a secondary click opened the element menu, in window pixels. */
   const [elementMenu, setElementMenu] = useState<{ x: number; y: number } | null>(null);
   const n2GroupRef = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
-  const restoringCanvas = useRef(false);
+  const keyboardNavigation = useRef(false);
   const canvasTarget = useRef<{ row: string; column: string } | null>(null);
   const [canvasLabel, setCanvasLabel] = useState("");
   const [hintAbove, setHintAbove] = useState(false);
@@ -648,7 +658,7 @@ function EditorCanvas() {
   );
 
   const handleSave = async (saveAs = false) => {
-    if (!n2Data || editor.isNavigationBlocked()) return;
+    if (!n2Data || diagram.getDocumentState()?.isTutorial || editor.isNavigationBlocked()) return;
     if (drafts.element.hasChanges() && drafts.element.dispatch(drafts.element.intent({ kind: "commit" })).status !== "applied") {
       alert("Finish or cancel the element edit before saving.");
       return;
@@ -691,7 +701,7 @@ function EditorCanvas() {
   const handleSaveRef = useRef(handleSave);
   handleSaveRef.current = handleSave;
   const navigateFromEditor = (to: "home" | "settings" | "types") => {
-    if (drafts.element.hasChanges()) {
+    if (!diagram.isTutorial && drafts.element.hasChanges()) {
       // Keep the draft intact if the user backs out of navigation. The
       // inspector is non-modal, so its buttons and the toolbar can both act.
       alert("Finish or cancel the element edit before leaving the diagram.");
@@ -923,6 +933,7 @@ function EditorCanvas() {
     summary: () => canvasSummary.current,
     requestSaveGroup: snapshot => canvasCallbacks.current.presentSaveGroup(snapshot),
     reset: () => {
+      setPractice(undefined);
       drafts.refresh();
       setInsertIndex(null); setInsertParentId(null); setMenuAnchor(null); setEditingElement(null);
       setPendingEdit(null); editorDirtyRef.current = false; setElementMenu(null);
@@ -1097,9 +1108,7 @@ function EditorCanvas() {
   };
 
   const restoreCanvasFocus = () => {
-    restoringCanvas.current = document.activeElement?.matches(":focus-visible") ?? false;
     svgRef.current?.focus({ preventScroll: true });
-    restoringCanvas.current = false;
   };
 
   const closeConnCell = () => {
@@ -1284,8 +1293,17 @@ function EditorCanvas() {
         zoomBy(1 / 1.2);
       }
     };
+    // Tab may start outside the editor, and the iPad Tab walker moves focus
+    // during the key event. Record it before that happens.
+    const noteTab = (event: KeyboardEvent) => {
+      if (event.key === "Tab") keyboardNavigation.current = true;
+    };
+    document.addEventListener("keydown", noteTab, true);
     document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", noteTab, true);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
   useEffect(() => {
@@ -1373,7 +1391,9 @@ function EditorCanvas() {
         }
       })
       .on("zoom", (event: d3.D3ZoomEvent<SVGSVGElement, unknown>) => {
-        n2.attr("transform", event.transform.toString());
+        // Saving an edit can replace the diagram mid-glide. Move the live
+        // group and the HTML add button with the same camera on every frame.
+        n2GroupRef.current?.attr("transform", event.transform.toString());
         positionAppendButton(event.transform);
         showZoomLevel(event.transform.k);
 
@@ -1549,7 +1569,7 @@ function EditorCanvas() {
     const n2 = n2GroupRef.current;
     if (!n2) return;
 
-    n2.selectAll(".add-element-btn, .add-target-outline").remove();
+    n2.selectAll(".add-controls, .add-target-outline").remove();
     n2.selectAll(".delete-element-btn").remove();
     n2.selectAll(".save-group-btn").remove();
     n2.selectAll(".edit-click-handle").remove();
@@ -1569,6 +1589,8 @@ function EditorCanvas() {
 
     // Click-to-edit handles go in first so add/delete buttons stay clickable on
     // top of them; containers before their children so children stay clickable too
+    let stopDrag: (() => void) | undefined;
+    let dragged = false;
     const allElems = walkVisibleElements(data.disciplines);
     const toggleSelection = (id: string) => { void dispatch({ kind: "toggleSelection", elementId: id }); };
 
@@ -1598,20 +1620,32 @@ function EditorCanvas() {
 
       n2.append("rect")
         .attr("class", "edit-click-handle")
+        .attr("data-element-id", elem.id)
         .attr("x", elem.x)
         .attr("y", elem.y)
         .attr("width", elem.width)
         .attr("height", elem.height)
         .attr("fill", "transparent")
-        .style("cursor", "pointer")
+        .style("cursor", "grab")
         .on("pointerdown", (event: PointerEvent) => {
-          // Mouse and trackpad already have Cmd+click, and starting a timer for
-          // them would make a slow, ordinary click select instead of edit.
-          touchDown = event.pointerType !== "mouse";
-          if (!touchDown) return;
+          stopDrag?.();
+          dragged = false;
           longPressed = false;
-          cancelPress();
+          touchDown = event.pointerType !== "mouse";
+          if (event.button !== 0 || event.isPrimary === false || event.metaKey || event.ctrlKey) return;
+          if (!nativeEditorActive.current && editor.getSnapshot().enabled && !editorDirtyRef.current) {
+            stopDrag = trackElementDrag(event, n2, data, elem, tokens.accent[500], moved => {
+              cancelPress();
+              if (moved) dragged = true;
+            }, slot => {
+              if (!current(diagram, sceneVersion) || !editor.getSnapshot().enabled || editorDirtyRef.current) return;
+              if (drafts.element.getSnapshot().open) setEditingElement(null);
+              diagram.moveElement(elem.id, slot.parentId, slot.index);
+            });
+          }
+          if (!touchDown) return;
           pressTimer = setTimeout(() => {
+            stopDrag?.();
             longPressed = true;
             selectionFeedback();
             toggleSelection(elem.id);
@@ -1621,9 +1655,8 @@ function EditorCanvas() {
         .on("click", (event: MouseEvent) => {
           event.stopPropagation();
           cancelPress();
-          // The press already toggled the selection; opening the editor now
-          // would bury the thing the user was selecting.
-          if (longPressed) {
+          // WebKit can send a synthetic click after the completed gesture.
+          if (dragged || longPressed) {
             longPressed = false;
             return;
           }
@@ -1699,6 +1732,9 @@ function EditorCanvas() {
       .attr("pointer-events", "none")
       .style("display", "none");
 
+    // SVG paints in document order. Keep insertion points together above
+    // the artwork, corner controls and any later focus or problem outlines.
+    const addControls = n2.append("g").attr("class", "add-controls");
     const drawAdd = (
       point: { x: number; y: number }, index: number, parent: N2Element | null,
     ) => {
@@ -1706,7 +1742,7 @@ function EditorCanvas() {
       const before = siblings[index];
       const label = before ? `Insert before ${before.name}` : parent ? `Add element to ${parent.name}` : "Add element";
       const parentId = parent?.id ?? null;
-      const button = n2.append("g")
+      const button = addControls.append("g")
         .attr("class", "diagram-add add-element-btn")
         .attr("role", "button").attr("aria-label", label).attr("aria-haspopup", "dialog")
         .attr("data-native-control", canvasControl(JSON.stringify(["insert", parentId, index]), "insert", label,
@@ -1718,8 +1754,13 @@ function EditorCanvas() {
           event.stopPropagation();
           setInsertIndex(index);
           setInsertParentId(parentId);
-          setMenuAnchor({ x: event.clientX, y: event.clientY });
+          setMenuAnchor(insertionAnchor(event.currentTarget as SVGGElement));
         });
+      // The opaque backing extends past the outline so crossing lines
+      // stop short of the rim. It doesn't enlarge the pointer target.
+      button.append("circle").attr("r", CONTROL_SIZE.add / 2)
+        .attr("fill", tokens.chrome[900]).attr("stroke", tokens.chrome[900])
+        .attr("stroke-width", 4).attr("pointer-events", "none");
       button.append("circle").attr("r", CONTROL_SIZE.add / 2).attr("stroke-width", 1.5);
       button.append("path").attr("d", "M-5 0H5 M0 -5V5").attr("stroke-width", 1.75).attr("stroke-linecap", "round");
       button.append("circle").attr("class", "add-element-hit").attr("r", CONTROL_SIZE.touch / 2);
@@ -1924,6 +1965,8 @@ function EditorCanvas() {
         removeElementById(elem.id);
       });
     }
+    addControls.raise();
+    return () => stopDrag?.();
   }, [toolMode, n2Data, removeElementById, selectedIds, editingElementId, tokens, theme, canUseGroupLibrary, diagramStyleInput, styleBoundary]);
 
   // Connections mode: every off-diagonal cell is a click target. Clicking one
@@ -2066,6 +2109,7 @@ function EditorCanvas() {
               .duration(120)
               .ease(appleEase)
               .style("opacity", 1);
+            n2.select(".add-controls").raise();
           }
         })
         .on("end", function () {
@@ -2682,7 +2726,7 @@ function EditorCanvas() {
     // A note is advice, not a fault, and the accent on the canvas already means
     // a selection — so it is drawn in the neutral secondary ink.
     const color = problem.severity === "note" ? tokens.chrome[300] : SEVERITY_COLORS[theme][problem.severity][500];
-    const layer = n2.append("g").attr("class", "problem-highlight").attr("pointer-events", "none");
+    const layer = n2.insert("g", ".add-controls").attr("class", "problem-highlight").attr("pointer-events", "none");
 
     // Each outline sits in a group centered on its box, so it can grow from
     // the middle like the canvas's other affordances
@@ -3022,6 +3066,8 @@ function EditorCanvas() {
    * reachable. Preserve zoom and leave other insertions where they are.
    */
   const followNewElement = (id: string) => {
+    // Custom elements, types and saved groups all reach here after insertion.
+    if (practice === "add") setPractice("edit");
     canvasTarget.current = { row: id, column: id };
     pendingCameraRef.current = (data) => {
       const svg = svgRef.current;
@@ -3073,7 +3119,7 @@ function EditorCanvas() {
   };
 
   const handleMenuClose = () => {
-    if (keyboardCanvas && !lastPointerIsTouch()) restoreCanvasFocus();
+    if (keyboardCanvas && (keyboardNavigation.current || !lastPointerIsTouch())) restoreCanvasFocus();
     setMenuAnchor(null);
     setInsertIndex(null);
     setInsertParentId(null);
@@ -3435,11 +3481,17 @@ function EditorCanvas() {
     return () => observer.disconnect();
   }, []);
 
-  const practiceEdit = () => {
+  const startPractice = (task: PracticeTask) => {
     endTour();
-    setToolMode("select");
-    const aero = n2Data?.findElement("aero");
-    if (aero) setEditingElement({ id: aero.id, values: aero });
+    setPractice(task);
+    if (task === "add" || task === "edit") {
+      setToolMode("select");
+      if (task === "add") return;
+      const aero = n2Data?.findElement("aero");
+      if (aero) setEditingElement({ id: aero.id, values: aero });
+    } else if (task === "problems") {
+      if (!problemsOpen) toggleProblems();
+    } else setToolMode(task);
   };
 
   // One tab stop for the matrix. Resolve the target from the current layout
@@ -3461,6 +3513,7 @@ function EditorCanvas() {
     const svg = svgRef.current;
     const layer = n2GroupRef.current;
     if (!svg || !layer || !keyboardCanvas) return;
+    keyboardNavigation.current = true;
     const matrix = toolMode === "connections";
     const elements = walkVisibleElements(dataRef.current.disciplines).map(({ el }) => el)
       .filter(el => !matrix || !CONTAINER_TYPES.has(el.type));
@@ -3498,7 +3551,7 @@ function EditorCanvas() {
       }
       const transform = d3.zoomTransform(svg);
       const pad = 4 / transform.k;
-      const focus = layer.append("g").attr("class", "keyboard-target").attr("pointer-events", "none");
+      const focus = layer.insert("g", ".add-controls").attr("class", "keyboard-target").attr("pointer-events", "none");
       if (matrix) {
         focus.append("circle").attr("cx", box.x + box.width / 2).attr("cy", box.y + box.height / 2)
           .attr("r", dataRef.current.getResolvedStyle().couplingPoint.radius + pad);
@@ -3538,12 +3591,20 @@ function EditorCanvas() {
     setCanvasLabel("No available pairs. Add two compatible elements or expand a group.");
   };
   useEffect(() => {
-    if (keyboardCanvas && document.activeElement === svgRef.current && svgRef.current?.matches(":focus-visible")) navigateCanvas();
+    if (keyboardCanvas && keyboardNavigation.current && document.activeElement === svgRef.current) navigateCanvas();
     else clearCanvasFocus();
   }, [keyboardCanvas, toolMode, n2Data, tokens]);
 
   return (
-    <div className="relative h-full w-full overflow-clip" data-native-editor={nativeEditor.active || undefined}>
+    <div className="relative h-full w-full overflow-clip" data-native-editor={nativeEditor.active || undefined}
+      onPointerDownCapture={() => {
+        // A search field can pass :focus-visible back to the canvas after a
+        // click. Keep the keyboard target, but hide its outline and hints.
+        if (!keyboardNavigation.current) return;
+        keyboardNavigation.current = false;
+        clearCanvasFocus();
+      }}
+    >
       <h1 className="sr-only">{toolMode === "export" ? "Export diagram" : "Diagram editor"}</h1>
       <svg
         ref={svgRef}
@@ -3551,7 +3612,7 @@ function EditorCanvas() {
         role={keyboardCanvas ? "application" : "img"}
         aria-label="Diagram canvas"
         aria-describedby={keyboardCanvas ? "canvas-instructions" : undefined}
-        onFocus={e => { if (restoringCanvas.current || e.currentTarget.matches(":focus-visible")) navigateCanvas(); }}
+        onFocus={() => { if (keyboardNavigation.current) navigateCanvas(); }}
         onBlur={clearCanvasFocus}
         onKeyDown={e => {
           if (!keyboardCanvas || e.altKey || e.metaKey || e.ctrlKey || e.defaultPrevented) return;
@@ -3591,14 +3652,14 @@ function EditorCanvas() {
             if (next) d3.select(svg).interrupt().call(zoom.transform, toZoomTransform(next));
           }}
           onClick={event => {
-            const rect = event.currentTarget.getBoundingClientRect();
             setInsertIndex(n2Data!.disciplines.length);
             setInsertParentId(null);
-            setMenuAnchor({ x: rect.left + rect.width / 2, y: rect.bottom });
+            setMenuAnchor(insertionAnchor(event.currentTarget));
           }}
           className="diagram-add absolute left-0 top-0 grid size-6 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-accent-500 [html[data-pointer=touch]_&]:size-11"
         >
           <svg aria-hidden width="24" height="24" viewBox="-12 -12 24 24">
+            <circle r={CONTROL_SIZE.add / 2} fill={tokens.chrome[900]} stroke={tokens.chrome[900]} strokeWidth="4" pointerEvents="none" />
             <circle r={CONTROL_SIZE.add / 2} strokeWidth="1.5" />
             <path d="M-5 0H5 M0 -5V5" strokeWidth="1.75" strokeLinecap="round" />
           </svg>
@@ -3609,11 +3670,10 @@ function EditorCanvas() {
         <button
           title="Choose a type or create a custom element"
           onClick={(event) => {
-            const rect = event.currentTarget.getBoundingClientRect();
             setToolMode("select");
             setInsertIndex(0);
             setInsertParentId(null);
-            setMenuAnchor({ x: rect.left, y: rect.bottom + 8 });
+            setMenuAnchor(insertionAnchor(event.currentTarget));
           }}
           className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-lg bg-chrome-900 px-4 py-3 text-sm font-medium text-accent-400 shadow-float hover:bg-chrome-800"
         >
@@ -3624,8 +3684,8 @@ function EditorCanvas() {
         activeMode={toolMode}
         onModeChange={setToolMode}
         strip={strip}
-        onSave={() => handleSave(false)}
-        documentName={saveTargetName}
+        onSave={diagram.isTutorial ? null : () => handleSave(false)}
+        documentName={diagram.isTutorial ? "Practice Diagram" : saveTargetName}
         data={n2Data}
         dirty={dirty}
         documentBarRef={documentBarRef}
@@ -3704,7 +3764,7 @@ function EditorCanvas() {
           setEditingElement(null);
           setInsertIndex(null);
           setInsertParentId(null);
-          if (keyboardCanvas && !lastPointerIsTouch()) restoreCanvasFocus();
+          if (keyboardCanvas && (keyboardNavigation.current || !lastPointerIsTouch())) restoreCanvasFocus();
         }}
         onCommitted={(id) => { if (elementDraft.mode === "add") followNewElement(id); }}
         onDirtyChange={(dirty) => {
@@ -3934,13 +3994,18 @@ function EditorCanvas() {
       {tourRun && tutorial && !nativeEditor.active && !strip && (
         <TourLayer key={tourRun.id} steps={tutorial.steps} automatic={tourRun.automatic} onEnd={endTour}
           onHome={() => { endTour(); handleHome(); }}
-          onPractice={practiceEdit}
-          onTask={tutorial.task ? () => {
-            if (tutorial.task === "edit") return practiceEdit();
-            endTour();
-            if (tutorial.task === "problems") toggleProblems();
-            else if (tutorial.task) setToolMode(tutorial.task);
-          } : undefined}
+          onPractice={() => startPractice("edit")}
+          onTask={task ? () => startPractice(task) : undefined}
+        />
+      )}
+      {practice && !nativeEditor.active && !strip && (
+        <PracticeGuide
+          task={practice}
+          menuAnchor={menuAnchor}
+          problems={problems}
+          activeProblem={activeProblem}
+          figure={{ format: exportFormat, width: figureWidth, unit: figureUnit, clipped, autoFit }}
+          onEnd={() => setPractice(undefined)}
         />
       )}
     </div>

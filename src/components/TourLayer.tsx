@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTouchPointer } from "../hooks/useInputKind";
+import { hasRendererMenu } from "../utils/desktop";
 import { formatKey } from "../utils/shortcuts";
 import { clipToViewport, placePlate, unionRect } from "../utils/tour";
 import type { Rect, TourContext, TourStep } from "../utils/tour";
@@ -59,7 +60,7 @@ function locate(step: TourStep): { rect: Rect; inMore: boolean } | null {
  */
 export default function TourLayer({ steps: stepsFor, automatic = false, onEnd, onHome, onPractice, onTask }: TourLayerProps) {
   const touch = useTouchPointer();
-  const steps = useMemo(() => stepsFor({ touch }), [stepsFor, touch]);
+  const steps = useMemo(() => stepsFor({ touch, rendererMenu: hasRendererMenu() }), [stepsFor, touch]);
   const [lit, setLit] = useState<Lit[] | null>(null);
   const [index, setIndex] = useState(0);
   const [size, setSize] = useState(viewport);
@@ -202,12 +203,12 @@ export default function TourLayer({ steps: stepsFor, automatic = false, onEnd, o
         aria-labelledby="tour-title"
         aria-describedby="tour-body"
         tabIndex={-1}
-        className="absolute rounded-xl bg-chrome-900 shadow-float outline-none"
+        className="absolute flex max-h-[calc(100dvh-2rem)] flex-col rounded-xl bg-chrome-900 shadow-float outline-none"
         style={{ left: place.left, top: place.top, width }}
         data-tooltip-side="below"
         data-testid="tour-plate"
       >
-        <div className="px-4 pb-3 pt-3.5">
+        <div key={step.id} className="min-h-0 overflow-y-auto px-4 pb-3 pt-3.5">
           <h2 id="tour-title" className="title-display flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-chrome-100">
             <span>{step.title}</span>
             {step.keys?.map((key) => (
@@ -216,7 +217,7 @@ export default function TourLayer({ steps: stepsFor, automatic = false, onEnd, o
               </kbd>
             ))}
           </h2>
-          <p id="tour-body" className="mt-1.5 text-sm leading-relaxed text-chrome-300">
+          <p id="tour-body" className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-chrome-300">
             {step.id === "document" && `${automatic ? "Skip" : "End"} Tour keeps the practice wing open. `}
             {step.body}
             {at.inMore && " The window is too short to show it on the toolbar, so it is under More."}
@@ -227,12 +228,12 @@ export default function TourLayer({ steps: stepsFor, automatic = false, onEnd, o
             </button>
           )}
           {step.id === "edit" && onPractice && (
-            <button onClick={onPractice} title="End the tour and open Aerodynamics in Edit" className="mt-2 rounded-md text-sm font-medium text-accent-400 hover:underline">
+            <button onClick={onPractice} title="Start a guided edit of Aerodynamics" className="mt-2 rounded-md text-sm font-medium text-accent-400 hover:underline">
               Try editing Aerodynamics
             </button>
           )}
         </div>
-        <div className="flex items-center gap-1 border-t border-chrome-700 px-2 py-2">
+        <div className="flex shrink-0 items-center gap-1 border-t border-chrome-700 px-2 py-2">
           <button
             onClick={onEnd}
             title={`${automatic ? "Skip" : "End"} the tour (${formatKey("escape")})`}
@@ -244,7 +245,7 @@ export default function TourLayer({ steps: stepsFor, automatic = false, onEnd, o
           {/* A count, so in mono, and in the footer: a small caps label above
               the title would head the plate, which a label never does. */}
           <span className="flex-1 text-center font-mono text-[11px] tabular-nums text-chrome-400" data-testid="tour-count">
-            {position} / {count}
+            {onTask && "Intro "}{position} / {count}
           </span>
           <button
             onClick={back}

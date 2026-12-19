@@ -9,6 +9,8 @@ export interface DocumentVersion {
 
 /** Synchronous metadata, independent of React's last rendered context value. */
 export interface DocumentState extends DocumentVersion {
+  /** Practice copies keep their history but never participate in document saves or recovery. */
+  readonly isTutorial?: boolean;
   readonly filePath: string | null;
   readonly dirty: boolean;
   readonly savedRevision: number | null;

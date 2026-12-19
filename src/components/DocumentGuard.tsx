@@ -29,7 +29,7 @@ export const RECOVERY_DELAY_MS = 1000;
  * Renders nothing.
  */
 export default function DocumentGuard() {
-  const { n2Data, dirty, filePath, revision, getDocumentState, captureDocumentSnapshot, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves } = useDiagram();
+  const { n2Data, isTutorial, dirty, filePath, revision, getDocumentState, captureDocumentSnapshot, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves } = useDiagram();
   const element = useOptionalEditorDrafts()?.element;
   const draftDirty = useSyncExternalStore(element?.subscribe ?? noSubscription, element?.hasChanges ?? noChanges);
   const closePending = useRef(false);
@@ -64,7 +64,8 @@ export default function DocumentGuard() {
 
   const edited = dirty && !!n2Data;
   const name = filePath ? diagramFileLabel(filePath).name : "Untitled";
-  useEffect(() => setDocumentState(edited || draftDirty, name), [edited, draftDirty, name]);
+  const needsPrompt = edited || (!isTutorial && draftDirty);
+  useEffect(() => setDocumentState(needsPrompt, name), [needsPrompt, name]);
   useEffect(() => () => setDocumentState(false, ""), []);
 
   useEffect(() => {
@@ -95,6 +96,7 @@ export default function DocumentGuard() {
         if (closePending.current) return false;
         closePending.current = true;
         try {
+          if (getDocumentState()?.isTutorial) return !hasPendingDocumentSaves();
           if (choice === "save" && element?.hasChanges()) {
             if (element.dispatch(element.intent({ kind: "commit" })).status !== "applied") {
               alert("Finish or cancel the element edit before saving.");

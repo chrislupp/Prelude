@@ -486,6 +486,15 @@ pre {
   touch-action: none;
 }
 
+.touch-canvas.dragging-element,
+.touch-canvas.dragging-element * {
+  cursor: grabbing !important;
+}
+
+.touch-canvas.dragging-element ~ .diagram-add {
+  visibility: hidden;
+}
+
 /* Coarse pointers want roughly a 44pt target; these controls are ~36pt with a
    4pt gap. Growing the buttons alone would make neighbours overlap and cause
    more mis-taps than it prevents, so the gap grows with them.

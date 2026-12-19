@@ -76,6 +76,7 @@ function versionsOf(choice: ElementTypeChoice): string[] {
 
 export default function AddElementMenu({ open, placement, onClose, onSelectCustom, onSelectTemplate, onSelectGroup, choices, groups, anchorX, anchorY }: AddElementMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState("");
@@ -126,32 +127,48 @@ export default function AddElementMenu({ open, placement, onClose, onSelectCusto
     }
   }, [open]);
 
-  // Keep the whole menu on screen. It is asked for at the "+", and the "+"
-  // used most is the one at the end of the diagonal, in the corner of the
-  // window where a menu opened down and to the right is mostly outside it.
-  const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
+  // Anchor the search field itself to the centre of the insertion button.
+  // Only the header and viewport determine placement. A changing result count
+  // must never move the field or flip the list to the other side.
+  const [position, setPosition] = useState<{ left: number; top: number; above: boolean; maxHeight: number } | null>(null);
   useLayoutEffect(() => {
     const menu = menuRef.current;
-    if (!open || !menu) {
+    const header = headerRef.current;
+    if (!open || !menu || !header) {
       setPosition(null);
       return;
     }
-    // Filtering can shrink the results to one row. Reserve the original
-    // height so typing never flips the search field across the anchor.
-    let height = 0;
     const place = () => {
-      height = Math.max(height, menu.offsetHeight);
-      setPosition(placeAtPoint({ x: anchorX, y: anchorY }, { width: menu.offsetWidth, height }, menuArea()));
+      const area = menuArea();
+      const margin = 16;
+      const { left } = placeAtPoint({ x: anchorX, y: anchorY }, { width: menu.offsetWidth, height: 0 }, area, margin);
+      const search = searchRef.current;
+      const center = search ? search.offsetTop + search.offsetHeight / 2 : header.offsetHeight / 2;
+      const first = area.top + margin;
+      const last = area.top + area.height - margin;
+      const top = Math.max(first, Math.min(anchorY - center, last - header.offsetHeight));
+      const roomAbove = top - first;
+      const roomBelow = last - top - header.offsetHeight;
+      // Leave room for a section title and three choices below the field.
+      const above = roomBelow < 136 && roomAbove > roomBelow;
+      setPosition({
+        left, above,
+        top: above ? top + header.offsetHeight : top,
+        maxHeight: header.offsetHeight + (above ? roomAbove : roomBelow),
+      });
     };
     place();
-    // The list grows and shrinks with the search, and the on-screen keyboard
-    // takes the bottom of the window when the search is tapped.
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
-    observer?.observe(menu);
-    window.visualViewport?.addEventListener("resize", place);
+    observer?.observe(header);
+    const viewport = window.visualViewport;
+    window.addEventListener("resize", place);
+    viewport?.addEventListener("resize", place);
+    viewport?.addEventListener("scroll", place);
     return () => {
       observer?.disconnect();
-      window.visualViewport?.removeEventListener("resize", place);
+      window.removeEventListener("resize", place);
+      viewport?.removeEventListener("resize", place);
+      viewport?.removeEventListener("scroll", place);
     };
   }, [open, anchorX, anchorY]);
 
@@ -237,39 +254,54 @@ export default function AddElementMenu({ open, placement, onClose, onSelectCusto
       role="dialog"
       aria-label="Add element"
       tabIndex={-1}
-      className="fixed z-50 flex w-56 flex-col rounded-xl bg-chrome-900 py-1 shadow-float outline-none"
-      style={{ left: position?.left ?? anchorX, top: position?.top ?? anchorY, maxHeight: "min(400px, 60vh)" }}
+      className={`fixed z-50 flex w-56 rounded-xl bg-chrome-900 shadow-float outline-none ${position?.above ? "flex-col-reverse" : "flex-col"}`}
+      style={{
+        left: position?.left ?? anchorX, top: position?.top ?? anchorY,
+        transform: position?.above ? "translateY(-100%)" : undefined,
+        maxHeight: `min(400px, 60vh, ${position?.maxHeight ?? 400}px)`,
+      }}
       data-testid="add-element-menu"
       onKeyDown={handleKeyDown}
     >
-      {placement && (
-        <label className="flex items-center gap-2 px-2 py-1 text-xs text-chrome-300">
-          Position
-          <select className="min-w-0 flex-1 rounded-md border border-chrome-500 bg-chrome-950 p-1 text-chrome-100"
-            value={placement.index} onChange={e => placement.onChange(Number(e.target.value))}>
-            {placement.names.map((name, index) => <option key={index} value={index}>Before {name}</option>)}
-            <option value={placement.names.length}>{placement.parentName ? `At end of ${placement.parentName}` : "At the end"}</option>
-          </select>
-        </label>
-      )}
-      {(choices.length > 0 || groups.length > 0) && (
-        <div className="px-2 pt-1 pb-1">
-          <input
-            ref={searchRef}
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={groups.length > 0 ? "Search types and groups..." : "Search types..."}
-            className="w-full rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1.5 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-            aria-label="Search types, groups and Custom Element"
-            data-testid="template-search"
-          />
-        </div>
-      )}
+      <div ref={headerRef} className="relative shrink-0 py-1">
+        {placement && (
+          <label className="flex items-center gap-2 px-2 py-1 text-xs text-chrome-300">
+            Position
+            <select className="min-w-0 flex-1 rounded-md border border-chrome-500 bg-chrome-950 p-1 text-chrome-100"
+              value={placement.index} onChange={e => placement.onChange(Number(e.target.value))}>
+              {placement.names.map((name, index) => <option key={index} value={index}>Before {name}</option>)}
+              <option value={placement.names.length}>{placement.parentName ? `At end of ${placement.parentName}` : "At the end"}</option>
+            </select>
+          </label>
+        )}
+        {(choices.length > 0 || groups.length > 0) && (
+          <div className="px-2 pt-1">
+            <input
+              ref={searchRef}
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={groups.length > 0 ? "Search types and groups..." : "Search types..."}
+              className="w-full rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1.5 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+              aria-label="Search types, groups and Custom Element"
+              data-testid="template-search"
+            />
+          </div>
+        )}
+      </div>
       <span className="sr-only" role="status" aria-atomic="true">
         {activeLabel}{active && `, ${activeIndex + 1} of ${items.length}`}
       </span>
-      <div className="overflow-y-auto" ref={listRef}>
+      <div
+        ref={listRef}
+        className={`overflow-y-auto ${position?.above ? "pt-1" : "pb-1"}`}
+        onPointerDown={event => {
+          // Keep the keyboard open until click selects the result. Blurring
+          // on press can move the row out from under a finger before release.
+          if (event.button === 0 && document.activeElement === searchRef.current &&
+              event.target instanceof Element && event.target.closest("button")) event.preventDefault();
+        }}
+      >
         {items.map((item, i) => {
           const isActive = i === activeIndex;
           const bg = isActive ? "bg-accent-500/15 text-accent-300" : "";

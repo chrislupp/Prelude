@@ -228,8 +228,10 @@ describe("electron bridge", () => {
     expect(bridge.nativeDialog?.available()).toBe(true);
     expect(await bridge.nativeDialog?.ask({ kind: "unsavedChanges", name: "Wing" })).toBe("discard");
     expect(api.askDocument).toHaveBeenCalledWith("unsavedChanges", "Wing");
-    bridge.setAppMenuState({ enabled: ["save", "save-as"], checked: [], editingText: false });
-    expect(api.setFileMenuState).toHaveBeenCalledWith(false, true);
+    bridge.setAppMenuState({ enabled: ["home", "save", "save-as"], checked: [], editingText: false });
+    expect(api.setFileMenuState).toHaveBeenCalledWith(false, true, true);
+    bridge.setAppMenuState({ enabled: ["home"], checked: [], editingText: false });
+    expect(api.setFileMenuState).toHaveBeenLastCalledWith(false, true, false);
   });
 
   it("reports unsaved changes to the main process", () => {

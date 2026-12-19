@@ -57,11 +57,10 @@ interface AddElementModalProps {
 export default function AddElementModal({ controller, onClose, onCommitted, templates = [], onDirtyChange }: AddElementModalProps) {
   const state = useDraftSnapshot(controller);
   const nativeActive = useNativeEditorForm("element", state, onClose, onCommitted);
-  const { open, mode, inputText, outputText, memberToAdd, supportsIO, parents: containers, canCommit: canSubmit } = state;
+  const { open, mode, inputText, outputText, memberToAdd, supportsIO, canCommit: canSubmit } = state;
   const values = state.values;
   // The version of its type a linked element uses; "" follows the type's default.
   const { name, id, type, inputs, outputs, version } = values;
-  const parentId = values.parentId ?? "";
   // A linked element's type owns its I/O, so the fields are read-only until it
   // is unlinked. Adding never lands here: a type is chosen from the add menu,
   // which places the element outright.
@@ -69,6 +68,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
   const isTemplateActive = isLinked;
   const isEdit = mode === "edit";
   const trimmedId = id.trim();
+  const stale = state.fieldErrors.document ?? state.fieldErrors.parentId;
   const portError = (side: "input" | "output", ports: string[], text: string) => {
     if (!supportsIO || isLinked || !text) return;
     const name = text.trim();
@@ -83,7 +83,6 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
     "element-id-input": !state.fieldErrors.id ? undefined : trimmedId
       ? `An element with ID "${trimmedId}" already exists. Choose another ID.`
       : "Enter a unique ID, for example aero.",
-    "element-parent-select": state.fieldErrors.parentId,
     "input-text": inputError,
     "output-text": outputError,
   });
@@ -113,7 +112,6 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
   const setInputText = (value: string) => send({ kind: "setInputText", value });
   const setOutputText = (value: string) => send({ kind: "setOutputText", value });
   const setMemberToAdd = (value: string) => send({ kind: "setMemberToAdd", value });
-  const setParentId = (parentId: string) => send({ kind: "setParent", parentId: parentId || null });
   const setVersion = (value: string) => send({ kind: "setVersion", value });
   const memberEditing = state.isContainer ? {
     members: state.members, addable: state.addableMembers,
@@ -156,13 +154,35 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
     return () => document.removeEventListener("keydown", onKey);
   }, [open, nativeActive]);
 
+  // Moving focus to a button can dismiss the iPad keyboard and move the
+  // footer before the click lands. Leave activation on click so a cancelled
+  // press never adds an element.
+  const keepFieldFocus = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const field = document.activeElement;
+    if (event.button === 0 && field instanceof HTMLInputElement &&
+        event.currentTarget.closest('[role="dialog"]')?.contains(field)) event.preventDefault();
+  };
   const handleSubmit = () => {
     if (state.fieldErrors.document || !feedback.validate() || !canSubmit) return;
     const result = send({ kind: "commit" });
     if (result.status === "applied") { onCommitted?.(id.trim()); onClose(); }
   };
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Tab" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.defaultPrevented && !e.nativeEvent.isComposing) {
+      // Keep the fields and Add/Save together regardless of how many chips
+      // there are. Leave Close first and Cancel last in both orders so Tab
+      // can still enter and leave this non-modal panel normally.
+      const stops = [
+        ...e.currentTarget.querySelectorAll<HTMLElement>(":is(input, select, button[data-field-order]):enabled"),
+        ...e.currentTarget.querySelectorAll<HTMLElement>("button:not([data-field-order]):enabled"),
+      ];
+      const index = stops.indexOf(e.target as HTMLElement);
+      const next = stops[index + (e.shiftKey ? -1 : 1)];
+      if (index >= 0 && next) {
+        e.preventDefault();
+        next.focus();
+      }
+    } else if (e.key === "Escape") {
       // Handled here; the document listener sees it as already handled.
       e.preventDefault();
       close();
@@ -195,6 +215,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
         <div className="flex shrink-0 items-center justify-between border-b border-chrome-700 px-5 py-3">
           <h2 id="element-inspector-title" className="title-display text-sm text-chrome-100">{isEdit ? "Edit Element" : "Add Custom Element"}</h2>
           <button
+            data-field-order
             onClick={close}
             aria-label="Close"
             title={`${isEdit ? "Close without saving" : "Close without adding"} (${formatKey("escape")})`}
@@ -215,6 +236,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
               Linked to <strong>{linkedTemplateName}</strong>
             </span>
             <button
+              data-field-order
               onClick={handleUnlink}
               title={`Detach from ${linkedTemplateName} to edit its variables`}
               className="rounded px-2 py-1 text-xs text-accent-300 hover:bg-accent-500/20"
@@ -299,27 +321,6 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
         {/* Where the element comes from is a fact about its type, so it is
             shown here but edited only with the type, in the Library. */}
         {linkedTemplate && <TemplateMetadataView template={linkedTemplate} testIdPrefix="element" />}
-
-        {(containers.length > 0 || state.fieldErrors.parentId) && (
-          <>
-            <label htmlFor="element-parent-select" className="mb-1.5 block label-section text-chrome-400">Place inside</label>
-            <SelectField
-              wrapperClassName="mb-3"
-              value={parentId}
-              onChange={(e) => setParentId(e.target.value)}
-              className="rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-              {...feedback.field("element-parent-select")} data-testid="element-parent-select"
-            >
-              <option value="">Top level</option>
-              {containers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </SelectField>
-            {feedback.error("element-parent-select")}
-          </>
-        )}
 
         {memberEditing && (
           <>
@@ -413,8 +414,37 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
               </div>
             ) : (
               <div className="mb-3" data-testid="inputs-section">
+                <div className="flex gap-1">
+                  <input
+                    type="text"
+                    value={inputText}
+                    onChange={(e) => setInputText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleAddInput();
+                      }
+                    }}
+                    placeholder="Add input..."
+                    className="flex-1 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+                    {...feedback.field("input-text", "port-hint")} data-testid="input-text"
+                  />
+                  <button
+                    type="button"
+                    onPointerDown={keepFieldFocus}
+                    onClick={handleAddInput}
+                    title={`Add the typed input (${formatKey("enter")})`}
+                    className="flex w-9 shrink-0 items-center justify-center rounded-md bg-chrome-800 text-chrome-200 hover:bg-chrome-700"
+                    aria-label="Add input"
+                    data-testid="add-input-btn"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-4 w-4"><path d="M12 5v14M5 12h14" /></svg>
+                  </button>
+                </div>
+                {feedback.error("input-text")}
                 {inputs.length > 0 && (
-                  <div className="mb-1 flex flex-wrap gap-1">
+                  <div className="mt-1 flex flex-wrap gap-1">
                     {inputs.map((val) => (
                       <span
                         key={val}
@@ -435,34 +465,6 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
                     ))}
                   </div>
                 )}
-                <div className="flex gap-1">
-                  <input
-                    type="text"
-                    value={inputText}
-                    onChange={(e) => setInputText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        handleAddInput();
-                      }
-                    }}
-                    placeholder="Add input..."
-                    className="flex-1 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                    {...feedback.field("input-text", "port-hint")} data-testid="input-text"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddInput}
-                    title={`Add the typed input (${formatKey("enter")})`}
-                    className="flex w-9 shrink-0 items-center justify-center rounded-md bg-chrome-800 text-chrome-200 hover:bg-chrome-700"
-                    aria-label="Add input"
-                    data-testid="add-input-btn"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-4 w-4"><path d="M12 5v14M5 12h14" /></svg>
-                  </button>
-                </div>
-                {feedback.error("input-text")}
               </div>
             )}
 
@@ -487,8 +489,37 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
               </div>
             ) : (
               <div className="mb-4" data-testid="outputs-section">
+                <div className="flex gap-1">
+                  <input
+                    type="text"
+                    value={outputText}
+                    onChange={(e) => setOutputText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleAddOutput();
+                      }
+                    }}
+                    placeholder="Add output..."
+                    className="flex-1 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+                    {...feedback.field("output-text", "port-hint")} data-testid="output-text"
+                  />
+                  <button
+                    type="button"
+                    onPointerDown={keepFieldFocus}
+                    onClick={handleAddOutput}
+                    title={`Add the typed output (${formatKey("enter")})`}
+                    className="flex w-9 shrink-0 items-center justify-center rounded-md bg-accent-500/15 text-accent-300 hover:bg-accent-500/25"
+                    aria-label="Add output"
+                    data-testid="add-output-btn"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-4 w-4"><path d="M12 5v14M5 12h14" /></svg>
+                  </button>
+                </div>
+                {feedback.error("output-text")}
                 {outputs.length > 0 && (
-                  <div className="mb-1 flex flex-wrap gap-1">
+                  <div className="mt-1 flex flex-wrap gap-1">
                     {outputs.map((val) => (
                       <span
                         key={val}
@@ -509,34 +540,6 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
                     ))}
                   </div>
                 )}
-                <div className="flex gap-1">
-                  <input
-                    type="text"
-                    value={outputText}
-                    onChange={(e) => setOutputText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        handleAddOutput();
-                      }
-                    }}
-                    placeholder="Add output..."
-                    className="flex-1 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                    {...feedback.field("output-text", "port-hint")} data-testid="output-text"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddOutput}
-                    title={`Add the typed output (${formatKey("enter")})`}
-                    className="flex w-9 shrink-0 items-center justify-center rounded-md bg-accent-500/15 text-accent-300 hover:bg-accent-500/25"
-                    aria-label="Add output"
-                    data-testid="add-output-btn"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-4 w-4"><path d="M12 5v14M5 12h14" /></svg>
-                  </button>
-                </div>
-                {feedback.error("output-text")}
               </div>
             )}
           </>
@@ -544,24 +547,27 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
 
         </div>
         <div className="shrink-0 border-t border-chrome-700 px-5 py-3">
-          {state.fieldErrors.document ? (
-            <p role="alert" className="text-xs text-error-400" data-testid="element-stale">{state.fieldErrors.document}</p>
+          {stale ? (
+            <p role="alert" className="text-xs text-error-400" data-testid="element-stale">{stale}</p>
           ) : <FormSummary message={feedback.summary} />}
-          <div className={`touch-roomy flex justify-end gap-2 ${state.fieldErrors.document || feedback.summary ? "mt-2" : ""}`}>
+          <div className={`touch-roomy flex justify-end gap-2 ${stale || feedback.summary ? "mt-2" : ""}`}>
             <button
+              data-field-order
+              onPointerDown={keepFieldFocus}
+              onClick={handleSubmit}
+              disabled={!!stale}
+              title={stale || `${isEdit ? "Save the changes to this element" : "Add this element to the diagram"} (${formatKey("enter")})`}
+              className="order-last rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isEdit ? "Save" : "Add"}
+            </button>
+            <button
+              onPointerDown={keepFieldFocus}
               onClick={close}
               title={`${isEdit ? "Close without saving" : "Close without adding"} (${formatKey("escape")})`}
               className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
             >
               Cancel
-            </button>
-            <button
-              onClick={handleSubmit}
-              disabled={!!state.fieldErrors.document}
-              title={state.fieldErrors.document || `${isEdit ? "Save the changes to this element" : "Add this element to the diagram"} (${formatKey("enter")})`}
-              className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isEdit ? "Save" : "Add"}
             </button>
           </div>
         </div>

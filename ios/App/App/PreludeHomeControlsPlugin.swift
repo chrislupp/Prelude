@@ -357,6 +357,28 @@ private final class PreludeHomeMessageHandler: NSObject, WKScriptMessageHandler 
 /// handler calls reload(); observing that public call cancels before a new page
 /// can run, even when WebKit is unable to start another load. Delegates stay intact.
 final class PreludeHomeWebView: WKWebView {
+    // iPadOS can take Tab as a text-editing command before WebKit sends a
+    // keydown. Claim just Tab and Shift+Tab on the web view's responder
+    // chain. The focused field and the page still decide where focus goes.
+    override var keyCommands: [UIKeyCommand]? {
+        guard PreludePresentationGate.idiom == .pad else { return super.keyCommands }
+        let tabs = [UIKeyModifierFlags(), .shift].map { flags in
+            let command = UIKeyCommand(input: "\t", modifierFlags: flags, action: #selector(forwardTab(_:)))
+            command.wantsPriorityOverSystemBehavior = true
+            return command
+        }
+        return tabs + (super.keyCommands ?? [])
+    }
+
+    @objc private func forwardTab(_ command: UIKeyCommand) {
+        let backwards = command.modifierFlags.contains(.shift)
+        evaluateJavaScript("""
+            document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', {
+                key: 'Tab', code: 'Tab', shiftKey: \(backwards), bubbles: true, cancelable: true
+            }))
+            """)
+    }
+
     var onReload: (() -> Void)?
     override func reload() -> WKNavigation? {
         onReload?()

@@ -13,7 +13,9 @@ import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import { findPalette } from "../theme/palette";
-import { TUTORIALS } from "../tutorials";
+import { TUTORIALS, tutorialById } from "../tutorials";
+import { requestTour } from "../utils/tour";
+import * as desktop from "../utils/desktop";
 import N2Diagram from "./N2Diagram";
 import { runMenuCommand } from "../utils/appMenu";
 import { resetInputKind } from "../utils/inputKind";
@@ -33,19 +35,20 @@ function renderDiagram() {
   );
 }
 
-function LoadDiagram({ data }: { data: N2Data }) {
-  const { setN2Data } = useDiagram();
-  useLayoutEffect(() => setN2Data(data), [data, setN2Data]);
+function LoadDiagram({ data, tutorial = false }: { data: N2Data; tutorial?: boolean }) {
+  const { setN2Data, openTutorial } = useDiagram();
+  const load = tutorial ? openTutorial : setN2Data;
+  useLayoutEffect(() => load(data), [data, load]);
   return null;
 }
 
-function renderDiagramWithData(data: N2Data) {
+function renderDiagramWithData(data: N2Data, tutorial = false) {
   return render(
     <MemoryRouter><NavigationProvider>
       <ThemeProvider>
         <DiagramStyleProvider>
           <DiagramProvider><NavigationDocumentGuard />
-            <LoadDiagram data={data} />
+            <LoadDiagram data={data} tutorial={tutorial} />
             <N2Diagram />
           </DiagramProvider>
         </DiagramStyleProvider>
@@ -54,12 +57,185 @@ function renderDiagramWithData(data: N2Data) {
   );
 }
 
+describe("hands-on tutorials", () => {
+  async function start(id: string, rendererMenu = false) {
+    const tutorial = tutorialById(id)!;
+    requestTour(id, !!tutorial.firstRun);
+    const { container } = renderDiagramWithData(tutorial.diagram(), true);
+    // jsdom doesn't lay out the spotlight targets.
+    for (const step of tutorial.steps({ touch: false, rendererMenu })) {
+      container.querySelector(step.targets[0])!.getBoundingClientRect = () => new DOMRect(40, 80, 60, 40);
+    }
+    fireEvent.click(await screen.findByText("Next"));
+    if (rendererMenu) {
+      const intro = screen.getByRole("dialog", { name: "Editing on iPad" });
+      for (const input of ["Apple Pencil", "trackpad", "keyboard", "Mode menu"]) expect(intro).toHaveTextContent(input);
+      fireEvent.click(screen.getByText("Next"));
+    }
+    fireEvent.click(screen.getByText("Try it"));
+    expect(screen.queryByTestId("tour")).toBeNull();
+    return container;
+  }
+
+  const guide = () => screen.getByRole("region", { name: "Tutorial" });
+
+  it("leaves an unfinished practice edit on Home without prompting", async () => {
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    try {
+      render(<MemoryRouter initialEntries={["/diagram"]}><NavigationProvider>
+        <ThemeProvider><DiagramStyleProvider><DiagramProvider>
+          <NavigationDocumentGuard />
+          <Routes>
+            <Route path="/diagram" element={<>
+              <LoadDiagram data={tutorialById("start")!.diagram()} tutorial />
+              <N2Diagram />
+            </>} />
+            <Route path="/" element={<p>Back home</p>} />
+          </Routes>
+        </DiagramProvider></DiagramStyleProvider></ThemeProvider>
+      </NavigationProvider></MemoryRouter>);
+      await userEvent.keyboard("a");
+      fireEvent.click(document.querySelector('.edit-click-handle[data-element-id="aero"]')!);
+      fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Unfinished" } });
+      fireEvent.click(screen.getByRole("button", { name: "Home" }));
+      expect(await screen.findByText("Back home")).toBeInTheDocument();
+      expect(alert).not.toHaveBeenCalled();
+      expect(confirm).not.toHaveBeenCalled();
+    } finally {
+      alert.mockRestore();
+      confirm.mockRestore();
+    }
+  });
+
+  it("guides a custom addition, then a rename and Undo on touch", async () => {
+    resetInputKind("touch", false);
+    const menu = vi.spyOn(desktop, "hasRendererMenu").mockReturnValue(true);
+    const container = await start("start", true).finally(() => menu.mockRestore());
+    expect(guide()).toHaveTextContent("tap the +");
+    expect(guide()).not.toHaveTextContent(/tab/i);
+    act(() => resetInputKind("mouse", true));
+    expect(guide()).toHaveTextContent("click the +");
+    expect(guide()).toHaveTextContent(/tab/i);
+    act(() => resetInputKind("touch", true));
+    expect(guide()).toHaveTextContent("tap the +");
+    expect(guide()).toHaveTextContent(/tab/i);
+    expect(guide()).toHaveTextContent("Performance");
+    expect(guide()).toHaveTextContent("group or partition");
+    expect(screen.queryByTestId("element-inspector")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add element" }));
+    expect(guide()).toHaveTextContent("Position");
+    for (const choice of ["Custom Element", "In this diagram", "Library", "Groups"]) {
+      expect(guide()).toHaveTextContent(choice);
+    }
+    fireEvent.click(screen.getByTestId("add-custom-element"));
+    for (const field of ["Type", "Name", "ID", "Inputs", "Outputs"]) {
+      expect(guide()).toHaveTextContent(field);
+    }
+    fireEvent.change(screen.getByLabelText("Type"), { target: { value: "group" } });
+    expect(guide()).toHaveTextContent("solid boundary");
+    expect(guide()).not.toHaveTextContent("Inputs");
+    fireEvent.change(screen.getByLabelText("Type"), { target: { value: "explicit" } });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Efficiency" } });
+    expect(screen.getByLabelText("ID")).toHaveValue("efficiency");
+    fireEvent.change(screen.getByLabelText("Inputs"), { target: { value: "lift" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add input" }));
+    fireEvent.change(screen.getByLabelText("Inputs"), { target: { value: "drag" } });
+    fireEvent.change(screen.getByLabelText("Outputs"), { target: { value: "ratio" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(container.querySelector("#efficiency")).toBeInTheDocument();
+    expect(guide()).toHaveTextContent("Tap Aerodynamics");
+    const tapAero = () => fireEvent.click(container.querySelector('.edit-click-handle[data-element-id="aero"]')!);
+    tapAero();
+    expect(guide()).toHaveTextContent("Tap Aerodynamics again");
+    tapAero();
+    const inspector = within(screen.getByTestId("element-inspector"));
+    fireEvent.change(inspector.getByLabelText("Name"), { target: { value: "Wing Aerodynamics" } });
+    expect(guide()).toHaveTextContent("Rename a discipline");
+    fireEvent.click(inspector.getByRole("button", { name: "Save" }));
+    expect(guide()).toHaveTextContent("Undo");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(guide()).toHaveTextContent("Undo restored Aerodynamics");
+    expect(container.querySelector("#efficiency")).toBeInTheDocument();
+    fireEvent.click(within(guide()).getByText("Done"));
+    expect(screen.queryByRole("region", { name: "Tutorial" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Redo" })).toBeEnabled();
+    const chip = within(screen.getByTestId("document-chip"));
+    expect(chip.getByText("Practice Diagram")).toBeVisible();
+    expect(chip.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(chip.queryByLabelText("Unsaved changes")).toBeNull();
+  });
+
+  it("waits through an invalid or cancelled add and accepts a type inserted inside a group", async () => {
+    await start("start");
+    const insert = () => fireEvent.click(screen.getByRole("button", { name: "Add element to Multidisciplinary Analysis" }));
+    insert();
+    fireEvent.click(screen.getByTestId("add-custom-element"));
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(guide()).toHaveTextContent("Define Efficiency");
+    fireEvent.click(within(screen.getByTestId("element-inspector")).getByText("Cancel"));
+    expect(guide()).toHaveTextContent("Performance");
+    insert();
+    fireEvent.click(screen.getAllByTestId("add-from-template")[0]);
+    expect(guide()).toHaveTextContent("Click Aerodynamics");
+    fireEvent.click(within(guide()).getByText("End Tour"));
+    expect(screen.queryByRole("region", { name: "Tutorial" })).toBeNull();
+  });
+
+  it("follows the connection from the cell through both ports", async () => {
+    const container = await start("connect");
+    fireEvent.click(container.querySelector(".connection-cell")!);
+    expect(guide()).toHaveTextContent("Outputs");
+    fireEvent.click(screen.getByRole("button", { name: "Output lift of Aerodynamics" }));
+    expect(guide()).toHaveTextContent("Inputs");
+    fireEvent.click(screen.getByRole("button", { name: "Input lift of Structures" }));
+    expect(guide()).toHaveTextContent("Done");
+  });
+
+  it("recognizes the solver applied from Problems", async () => {
+    await start("loop");
+    fireEvent.click(screen.getByTestId("problem-row"));
+    expect(guide()).toHaveTextContent("wand");
+    fireEvent.click(screen.getByRole("button", { name: /Apply the fix: Add a solver/ }));
+    expect(guide()).toHaveTextContent("Done");
+  });
+
+  it("checks process order and waits for Add process", async () => {
+    const container = await start("process");
+    const hit = (id: string) => fireEvent.click(container.querySelector(`.process-step-target[data-element-id="${id}"]`)!);
+    hit("struct");
+    expect(guide()).toHaveTextContent("Cancel");
+    fireEvent.click(screen.getByTestId("draft-cancel-btn"));
+    hit("aero");
+    expect(guide()).toHaveTextContent("Structures");
+    hit("struct");
+    expect(guide()).toHaveTextContent("Add process");
+    expect(guide()).not.toHaveTextContent("Done");
+    fireEvent.click(screen.getByTestId("draft-commit-btn"));
+    expect(guide()).toHaveTextContent("Done");
+  });
+
+  it("finishes export practice with a fitted four-inch PDF preview without writing a file", async () => {
+    await start("figure");
+    fireEvent.click(screen.getByText("PDF"));
+    fireEvent.change(screen.getByLabelText("Figure width"), { target: { value: "4" } });
+    expect(guide()).toHaveTextContent("Fit to page");
+    fireEvent.click(screen.getByText("Fit to page"));
+    expect(guide()).toHaveTextContent("Auto-fit on page resize");
+    fireEvent.click(screen.getByLabelText("Auto-fit on page resize"));
+    expect(guide()).toHaveTextContent("Done");
+  });
+});
+
 describe("N2Diagram", () => {
   it("starts the first element with the keyboard and retires the empty action", async () => {
     renderDiagramWithData(new N2Data());
-    screen.getByRole("button", { name: "Add first element" }).focus();
+    const first = screen.getByRole("button", { name: "Add first element" });
+    first.getBoundingClientRect = () => new DOMRect(400, 328, 156, 44);
+    first.focus();
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(screen.getByTestId("template-search")).toHaveFocus());
+    expect(screen.getByTestId("add-element-menu").style.top).toBe("350px");
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(screen.getByLabelText("Name")).toHaveFocus());
     await userEvent.keyboard("Geometry{Enter}");
@@ -350,13 +526,22 @@ describe("N2Diagram", () => {
 
   it("uses the themed insertion controls and highlights the destination in the active accent", async () => {
     localStorage.setItem("prelude-palette", "ember");
-    const { container } = renderDiagram();
+    const data = new N2Data();
+    data.disciplines.push(new N2Element("Wing", "wing", "explicit"));
+    const { container } = renderDiagramWithData(data);
     await act(async () => {
       await userEvent.keyboard("a");
     });
     const ember = findPalette("ember").modes.dark;
     expect(container.querySelector(".add-element-btn")).toHaveClass("diagram-add");
     expect(container.querySelector(".add-target-outline")).toHaveAttribute("stroke", ember.accent[500]);
+    for (const name of ["Insert before Wing", "Add element"]) {
+      const button = screen.getByRole("button", { name });
+      const backing = button.querySelector("circle");
+      expect(backing).toHaveAttribute("fill", ember.chrome[900]);
+      expect(backing).toHaveAttribute("stroke", ember.chrome[900]);
+      expect(backing).toHaveAttribute("pointer-events", "none");
+    }
   });
 
   it("'+' button does not appear in pan mode", () => {
@@ -880,6 +1065,90 @@ describe("N2Diagram", () => {
       await userEvent.keyboard("v");
       expect(append).not.toBeInTheDocument();
       expect(svg.querySelector(".diagram-add, .add-target-outline")).toBeNull();
+    });
+
+    it("keeps the final add button on the corner as the diagram slides back after a rename", async () => {
+      const { container } = renderDiagramWithData(tutorialById("start")!.diagram(), true);
+      await userEvent.keyboard("a");
+      const svg = container.querySelector("svg")!;
+      const before = zoomTransform(svg);
+      // Performance would sit 100px inside the inspector's clearance.
+      svg.querySelector<SVGRectElement>("g.element-group > rect#perf")!.getBoundingClientRect =
+        () => new DOMRect(window.innerWidth - 340, 100, 80, 44);
+      const handle = () => svg.querySelector('.edit-click-handle[data-element-id="perf"]')!;
+      fireEvent.click(handle());
+      await waitFor(() => expect(zoomTransform(svg).x).toBe(before.x - 100), { timeout: 2000 });
+      fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Wing Performance" } });
+      fireEvent.click(within(screen.getByTestId("element-inspector")).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(zoomTransform(svg).x).toBe(before.x), { timeout: 2000 });
+
+      expect(svg.querySelector("#n2")).toHaveAttribute("transform", before.toString());
+      const last = handle();
+      const x = Number(last.getAttribute("x")) + Number(last.getAttribute("width"));
+      const y = Number(last.getAttribute("y")) + Number(last.getAttribute("height"));
+      expect(screen.getByRole("button", { name: "Add element" }).style.transform)
+        .toBe(`translate(${before.applyX(x)}px, ${before.applyY(y)}px) translate(-50%, -50%) scale(${before.k})`);
+    });
+
+    it.each(["mouse", "touch", "pen"])("leaves a discipline added by %s without a keyboard outline", async pointerType => {
+      const { svg } = await renderTwoElementDiagram();
+      act(() => svg.focus());
+      await userEvent.keyboard("{End}");
+      expect(svg.querySelector(".keyboard-target")).toBeInTheDocument();
+      const add = screen.getByRole("button", { name: "Add element" });
+      fireEvent(add, pointerEvent("pointerdown", 100, 100, pointerType));
+      fireEvent.click(add);
+      const search = screen.getByTestId("template-search");
+      act(() => search.focus());
+      const type = BUILTIN_ELEMENT_TEMPLATES[0]!;
+      await userEvent.keyboard(type.name);
+      const result = screen.getAllByTestId("add-from-template")[0];
+      fireEvent(result, pointerEvent("pointerdown", 100, 150, pointerType));
+      fireEvent.click(result);
+      expect(svg.querySelectorAll(".edit-click-handle")).toHaveLength(3);
+      expect(svg.querySelector(".keyboard-target")).toBeNull();
+      expect(screen.getByRole("application")).not.toHaveAccessibleDescription(/Enter to edit/);
+      act(() => svg.focus());
+      await userEvent.keyboard("{ArrowLeft}");
+      expect(svg.querySelector(".keyboard-target rect")).toBeInTheDocument();
+      expect(svg).toHaveAccessibleDescription(/B\. Enter to edit/);
+    });
+
+    it("stops showing keyboard hints when the pointer takes over in the custom form", async () => {
+      const { svg } = await renderTwoElementDiagram();
+      act(() => svg.focus());
+      await userEvent.tab();
+      await userEvent.keyboard("{Enter}");
+      await waitFor(() => expect(screen.getByTestId("template-search")).toHaveFocus());
+      await userEvent.keyboard("{Enter}");
+      await waitFor(() => expect(screen.getByTestId("element-name-input")).toHaveFocus());
+      await userEvent.keyboard("Wing");
+      await userEvent.click(screen.getByRole("button", { name: "Add" }));
+      expect(svg).toHaveTextContent("Wing");
+      expect(svg.querySelector(".keyboard-target")).toBeNull();
+      expect(svg).not.toHaveAccessibleDescription(/Enter to edit/);
+    });
+
+    it("keeps the new discipline as the visible target after keyboard insertion", async () => {
+      const { svg } = await renderTwoElementDiagram();
+      act(() => svg.focus());
+      await userEvent.tab();
+      await userEvent.keyboard("{Enter}");
+      await waitFor(() => expect(screen.getByTestId("template-search")).toHaveFocus());
+      await userEvent.keyboard("{ArrowDown}{Enter}");
+      expect(svg).toHaveFocus();
+      expect(svg.querySelector(".keyboard-target rect")).toBeInTheDocument();
+      expect(svg).toHaveAccessibleDescription(expect.stringContaining(BUILTIN_ELEMENT_TEMPLATES[0]!.name));
+    });
+
+    it.each(["Insert before B", "Add element"])("anchors search at the centre of %s for an off-centre tap", async name => {
+      await renderTwoElementDiagram();
+      resetInputKind("touch");
+      const button = screen.getByRole("button", { name });
+      button.getBoundingClientRect = () => new DOMRect(300, 428, 44, 44);
+      fireEvent.click(button, { clientX: 322, clientY: 431 });
+      // jsdom gives the field itself zero height and no offset in the header.
+      expect(screen.getByTestId("add-element-menu").style.top).toBe("450px");
     });
 
     it("appends directly from the persistent + on touch and moves it after insertion", async () => {
@@ -1448,6 +1717,145 @@ describe("collapse/expand", () => {
   });
 });
 
+describe("moving elements in Edit", () => {
+  function setup(pointerType = "mouse") {
+    const data = new N2Data();
+    const a = new N2Element("A", "a", "explicit");
+    const b = new N2Element("B", "b", "explicit");
+    const group = new N2Element("Group", "g", "group");
+    const c = new N2Element("C", "c", "explicit");
+    group.children.push(c);
+    a.addOutput("lift");
+    b.addInput("lift");
+    a.addConnection("b", "lift", "lift");
+    data.disciplines.push(a, b, group);
+    data.addProcess(["a", "b"]);
+    const { container } = renderDiagramWithData(data);
+    fireEvent.keyDown(document, { key: "a" });
+    const svg = container.querySelector("svg")!;
+    const handle = (id: string) => svg.querySelector(`.edit-click-handle[data-element-id="${id}"]`)!;
+    const point = (id: string) => {
+      const el = handle(id);
+      return zoomTransform(svg).apply([
+        Number(el.getAttribute("x")) + Number(el.getAttribute("width")) / 2,
+        Number(el.getAttribute("y")) + Number(el.getAttribute("height")) / 2,
+      ]);
+    };
+    const send = (type: string, target: EventTarget, [clientX, clientY]: number[]) => {
+      const event = new MouseEvent(type, { bubbles: true, clientX, clientY });
+      Object.defineProperties(event, { pointerType: { value: pointerType }, pointerId: { value: 1 } });
+      act(() => { target.dispatchEvent(event); });
+    };
+    const start = (id: string) => send("pointerdown", handle(id), point(id));
+    const move = (xy: number[]) => send("pointermove", window, xy);
+    const drop = (xy: number[]) => send("pointerup", window, xy);
+    const order = () => Array.from(svg.querySelectorAll(".edit-click-handle"), el => el.getAttribute("data-element-id"));
+    const undo = () => screen.getByRole("button", { name: "Undo" });
+    return { data, svg, handle, point, start, move, drop, order, undo, send };
+  }
+
+  it("reflows the preview, including wires and process paths, and commits only the final slot", async () => {
+    const { svg, data, start, move, point, drop, order, undo } = setup();
+    const original = data.findElement("b")!.x;
+    start("a");
+    move(point("c"));
+    move(point("b"));
+    const preview = svg.querySelector(".move-preview")!;
+    expect(preview.querySelector(".move-slot")).toBeInTheDocument();
+    expect(preview.querySelector("polyline")).toBeInTheDocument();
+    expect(preview.querySelector("path[marker-end]")).toBeInTheDocument();
+    expect(preview.querySelector("[id]")).toBeNull();
+    expect(data.findElement("b")!.x).toBe(original);
+    expect(order()).toEqual(["a", "b", "g", "c"]);
+    expect(undo()).toBeDisabled();
+    await waitFor(() => expect(preview.querySelector('[data-element-id="b"] rect')).toHaveAttribute("x", "0"));
+    drop(point("b"));
+    expect(order()).toEqual(["b", "a", "g", "c"]);
+    expect(svg.querySelector(".element-drag")).toBeNull();
+    fireEvent.click(undo());
+    expect(order()).toEqual(["a", "b", "g", "c"]);
+    expect(undo()).toBeDisabled();
+  });
+
+  it.each(["touch", "pen", "mouse"])("moves into and back out of a group by %s at a changed zoom", pointer => {
+    const { svg, data, start, move, point, drop, order } = setup(pointer);
+    fireEvent.wheel(svg, { deltaY: -100, clientX: 0, clientY: 0 });
+    start("a");
+    move(point("c"));
+    drop(point("c"));
+    expect(data.findElement("g")!.children.map(el => el.id)).toEqual(["c", "a"]);
+    start("a");
+    move(point("b"));
+    drop(point("b"));
+    expect(order()).toEqual(["a", "b", "g", "c"]);
+    expect(data.findElement("g")!.children.map(el => el.id)).toEqual(["c"]);
+    expect(screen.queryByTestId("element-inspector")).toBeNull();
+  });
+
+  it("springs back from an invalid drop without committing the last valid preview", async () => {
+    const { svg, start, move, point, drop, order, undo, handle } = setup();
+    start("a");
+    move(point("b"));
+    move([800, 10]);
+    expect(svg.querySelector(".move-slot")).toBeNull();
+    drop([800, 10]);
+    expect(svg.querySelector(".moving-element.returning")).toBeInTheDocument();
+    fireEvent.click(handle("a"));
+    expect(screen.queryByTestId("element-inspector")).toBeNull();
+    await waitFor(() => expect(svg.querySelector(".element-drag")).toBeNull());
+    expect(order()).toEqual(["a", "b", "g", "c"]);
+    expect(undo()).toBeDisabled();
+    expect(svg.querySelector("#n2")).not.toHaveAttribute("opacity");
+  });
+
+  it("cancels a valid preview on Escape or pointer cancellation", () => {
+    const { svg, start, move, point, drop, undo, send } = setup();
+    start("b");
+    move(point("a"));
+    fireEvent.keyDown(document, { key: "Escape" });
+    drop(point("a"));
+    expect(svg.querySelector(".move-slot")).toBeNull();
+    expect(undo()).toBeDisabled();
+    start("a");
+    move(point("c"));
+    send("pointercancel", svg, point("c"));
+    expect(svg.querySelector(".element-drag")).toBeNull();
+    expect(undo()).toBeDisabled();
+  });
+
+  it("moves a whole group with its contents and never into itself", () => {
+    const { svg, start, move, point, drop, order, undo } = setup();
+    start("g");
+    move(point("a"));
+    expect(svg.querySelectorAll(".moving-element .element-group")).toHaveLength(2);
+    move(point("c"));
+    expect(svg.querySelector(".move-slot")).toBeNull();
+    move(point("a"));
+    drop(point("a"));
+    expect(order()).toEqual(["g", "c", "a", "b"]);
+    fireEvent.click(undo());
+    expect(order()).toEqual(["a", "b", "g", "c"]);
+  });
+
+  it("leaves a small movement as a click and cancels a drag on a second contact", () => {
+    const { svg, start, move, handle, point, drop, undo, send } = setup();
+    start("a");
+    const [x, y] = point("a");
+    move([x + 2, y + 1]);
+    drop([x + 2, y + 1]);
+    fireEvent.click(handle("a"));
+    expect(screen.getByLabelText("Name")).toHaveValue("A");
+    fireEvent.click(screen.getByText("Cancel"));
+    start("a");
+    move(point("b"));
+    expect(svg.querySelector(".move-slot")).toBeInTheDocument();
+    send("pointerdown", svg, point("c"));
+    drop(point("b"));
+    expect(svg.querySelector(".element-drag")).toBeNull();
+    expect(undo()).toBeDisabled();
+  });
+});
+
 describe("group name tabs", () => {
   function makeGrouped() {
     const data = new N2Data();
@@ -1487,6 +1895,21 @@ describe("group name tabs", () => {
     expect(screen.getAllByRole("option").map(o => o.textContent)).toEqual([`Before ${name}`, "Before C", "At the end"]);
   });
 
+  it("keeps insertion points above corner controls and keyboard outlines", async () => {
+    const { container } = renderDiagramWithData(makeGrouped());
+    await userEvent.keyboard("a");
+    const canvas = screen.getByRole("application");
+    act(() => canvas.focus());
+    await userEvent.keyboard("{ArrowRight}");
+    const diagram = container.querySelector("#n2")!;
+    expect(diagram.querySelector(".keyboard-target")).toBeInTheDocument();
+    expect(diagram.querySelector(".delete-element-btn")).toBeInTheDocument();
+    expect(diagram.lastElementChild).toHaveClass("add-controls");
+    expect(diagram.lastElementChild).toContainElement(screen.getByRole("button", { name: "Add element to Group" }));
+    expect(diagram.lastElementChild).toContainElement(screen.getByRole("button", { name: "Insert before C" }));
+    expect(canvas).toAppearBefore(screen.getByRole("button", { name: "Add element" }));
+  });
+
   it("targets nested containers independently and hides their controls when collapsed", async () => {
     const data = makeGrouped();
     const part = makePartitioned().disciplines[0];
@@ -1498,7 +1921,7 @@ describe("group name tabs", () => {
     expect(outer.getAttribute("transform")).not.toBe(screen.getByRole("button", { name: "Add element to Partition" }).getAttribute("transform"));
     fireEvent.click(screen.getByRole("button", { name: "Add element to Partition" }));
     fireEvent.click(screen.getByTestId("add-custom-element"));
-    expect(screen.getByLabelText("Place inside")).toHaveValue("part");
+    expect(screen.queryByLabelText("Place inside")).toBeNull();
     await userEvent.type(screen.getByTestId("element-name-input"), "Nested{Enter}");
     fireEvent.click(screen.getByRole("button", { name: "Add element to Partition" }));
     expect(screen.getByLabelText("Position")).toHaveValue("1");

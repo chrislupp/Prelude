@@ -66,6 +66,34 @@ beforeEach(() => {
 });
 
 describe("DocumentGuard", () => {
+  it("keeps practice edits and unfinished drafts out of close prompts and recovery", async () => {
+    let element!: ReturnType<typeof useEditorDrafts>["element"];
+    function Draft() { element = useEditorDrafts().element; return null; }
+    render(<MemoryRouter><DiagramProvider><NavigationProvider><EditorDraftProvider>
+      <Capture /><Draft /><DocumentGuard />
+    </EditorDraftProvider></NavigationProvider></DiagramProvider></MemoryRouter>);
+    act(() => diagram.openTutorial(new N2Data()));
+    act(() => diagram.addElement("Wing", "wing", "explicit"));
+    act(() => diagram.undo());
+    act(() => diagram.redo());
+    act(() => {
+      element.begin({ elementId: "wing" });
+      element.dispatch(element.intent({ kind: "setName", value: "Practice" }));
+    });
+    expect(element.hasChanges()).toBe(true);
+    expect(diagram.getDocumentState()?.dirty).toBe(false);
+    expect(host.setDocumentState).not.toHaveBeenCalledWith(true, expect.anything());
+    await act(async () => { window.dispatchEvent(new Event("pagehide")); });
+    expect(host.writeRecovery).not.toHaveBeenCalled();
+    expect(host.clearRecovery).not.toHaveBeenCalled();
+    await expect(diagram.saveDocument(true)).resolves.toBeNull();
+    expect(host.saveDocumentSnapshot).not.toHaveBeenCalled();
+    act(() => diagram.setN2Data(new N2Data()));
+    act(() => diagram.addElement("Real", "real", "explicit"));
+    expect(diagram.dirty).toBe(true);
+    expect(host.setDocumentState).toHaveBeenLastCalledWith(true, "Untitled");
+  });
+
   it("guards an unfinished inspector edit and includes it in Save on close", async () => {
     let element!: ReturnType<typeof useEditorDrafts>["element"];
     function Draft() {

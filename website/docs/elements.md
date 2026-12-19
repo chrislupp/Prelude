@@ -56,8 +56,7 @@ boundary. [Diagram styles](./styling.md) control what each type looks like.
 ## Editing one
 
 Press <kbd>A</kbd> for **Edit mode** and click an element. The editor opens with
-its name, id, type, inputs, outputs, and — for a nested element — which
-container it sits inside. An element that follows a type also shows the type's
+its name, id, type, inputs and outputs. An element that follows a type also shows the type's
 version it uses, which can be changed here, and where the type comes from.
 
 On a touchscreen the first tap selects the element, and a bar at the bottom of
@@ -68,6 +67,17 @@ Right-clicking an element opens a menu with the same choices.
 Renaming a variable here keeps the connections that use it. Removing one removes
 the connections that depended on it, because a coupling with no variable behind
 it would be a claim the model cannot support.
+
+## Moving one
+
+In **Edit**, drag an element along the diagonal. The other elements and their
+connections shift to preview the new order. Release when the dashed outline
+marks the position you want. If there’s no outline, the element springs back.
+Press <kbd>Esc</kbd> to cancel a drag or use **Undo** after a move.
+
+Drag inside an expanded group or partition to make the element a member.
+To move it out, drag to a position outside the boundary, such as the
+bottom-right corner. To move a whole group, drag its boundary.
 
 ## Deleting one
 
@@ -91,9 +101,8 @@ On a touchscreen, a long press on an element does the same as
 <kbd>Ctrl/⌘</kbd>-click; once two or more are selected, a tap adds or removes
 one.
 
-To move an element in or out of an existing container afterwards, open the
-container in the element editor: its members are listed there, with everything
-else in the diagram available to add.
+You can also change membership with the keyboard. Open the container in
+the element editor and use **Members** to add or remove elements.
 
 A group's **name tab** can be dragged onto a different edge of its boundary in
 Edit mode, for when the default corner collides with something.
