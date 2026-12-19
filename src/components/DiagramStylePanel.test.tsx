@@ -18,6 +18,12 @@ beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); persistence.save.mo
 function mount() { render(<SettingsTestProviders><DiagramStylePanel /></SettingsTestProviders>); }
 
 describe("Diagram Style through the shared controller", () => {
+  it("shows the box controls without explanatory footnotes", () => {
+    mount();
+    expect(screen.getByTestId("style-padding-horizontal")).toBeInTheDocument();
+    expect(screen.queryByText(/A box is its label|Changes apply to the open diagram/)).toBeNull();
+  });
+
   it("names every hex input by its color role", () => {
     mount();
     const fields = screen.getAllByTestId(/^style-color-.*-hex$/);

@@ -28,11 +28,6 @@ function CloudGlyph() {
   );
 }
 
-/**
- * One account as a settings row: what it is and where it stands on the left,
- * the one thing that can be done about it on the right, and under the rule a
- * sentence on what that means. A line between two hairlines, not a card.
- */
 function AccountRow({
   provider,
   name,
@@ -45,7 +40,7 @@ function AccountRow({
   name: string;
   status: string;
   action?: ReactNode;
-  note: string;
+  note?: string;
   error?: string | null;
 }) {
   return (
@@ -65,9 +60,11 @@ function AccountRow({
           {error}
         </p>
       )}
-      <p className="mt-3 max-w-xl text-xs leading-relaxed text-chrome-400" data-testid={`cloud-account-note-${provider}`}>
-        {note}
-      </p>
+      {note && (
+        <p className="mt-3 max-w-xl text-xs leading-relaxed text-chrome-400" data-testid={`cloud-account-note-${provider}`}>
+          {note}
+        </p>
+      )}
     </div>
   );
 }
@@ -122,17 +119,12 @@ function AppAccountRow({ provider, account }: { provider: CloudProviderId; accou
       name={store.label}
       status={status}
       error={error}
-      note={
-        signedIn
-          ? `Diagrams you save to ${store.label} are kept in your own ${store.label} storage and open on every device where Prelude uses the same Apple Account. Signing out leaves them in ${store.label} and takes them off this computer’s home screen.`
-          : `Sign in to save diagrams to ${store.label} and open them on your other devices. You sign in on Apple’s own page, in a separate window, so Prelude never sees your password.`
-      }
       action={
         signedIn ? (
           <button
             onClick={() => void signOut()}
             disabled={busy !== null}
-            title={`Sign out of ${store.label} on this computer`}
+            title={`Sign out on this computer and keep your diagrams in ${store.label}`}
             className="shrink-0 rounded-md bg-chrome-800 px-3 py-1.5 text-sm text-chrome-200 hover:bg-chrome-700 hover:text-chrome-100 disabled:opacity-50"
             data-testid={`cloud-sign-out-${provider}`}
           >
@@ -196,7 +188,6 @@ function UnconfiguredCloudRow({ provider }: { provider: CloudProviderId }) {
         provider={provider}
         name={CLOUD_PROVIDER_LABELS[provider]}
         status="Not set up"
-        note="This build of Prelude was made without a CloudKit API token, so it cannot reach iCloud."
       />
     </div>
   );

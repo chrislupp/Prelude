@@ -45,14 +45,14 @@ beforeEach(() => {
 const status = () => screen.getByTestId("cloud-account-status-icloud");
 
 describe("CloudPanel, where Prelude signs in itself", () => {
-  it("offers a Sign In button, and says what signing in is for", async () => {
+  it("offers Sign In alongside the account status without a caption", async () => {
     host.store.account.mockResolvedValue({ status: "signedOut" });
     render(<CloudPanel />);
 
     const button = await screen.findByTestId("cloud-sign-in-icloud");
     expect(button).toHaveTextContent(/^Sign In$/);
     expect(status()).toHaveTextContent("Not signed in");
-    expect(screen.getByTestId("cloud-account-note-icloud")).toHaveTextContent(/open them on your other devices/);
+    expect(screen.queryByTestId("cloud-account-note-icloud")).toBeNull();
     expect(screen.queryByTestId("cloud-sign-out-icloud")).toBeNull();
   });
 

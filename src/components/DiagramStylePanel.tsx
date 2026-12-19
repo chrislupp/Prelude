@@ -542,11 +542,6 @@ export default function DiagramStylePanel() {
               testId="style-stroke-width"
             />
           </div>
-          <p className="mt-3 text-[11px] leading-snug text-chrome-400">
-            A box is its label plus this padding, held between the two widths — the padding is the
-            total, so half of it lands on each side. Raising any of them spreads the whole diagram,
-            since every box sits on the diagonal.
-          </p>
         </section>
 
         <div className="flex flex-col gap-10">
@@ -628,10 +623,6 @@ export default function DiagramStylePanel() {
           </section>
         </div>
       </div>
-
-      <p className={`text-xs text-chrome-400 ${MEASURE}`}>
-        Changes apply to the open diagram immediately and are used for exports and new diagrams.
-      </p>
     </div>
   );
 }

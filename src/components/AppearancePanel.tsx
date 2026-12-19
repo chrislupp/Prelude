@@ -20,12 +20,6 @@ const APP_ICONS: { value: AppIcon; label: string; src: string }[] = [
   { value: "dark", label: "Dark", src: darkAppIcon },
 ];
 
-/** What the choice reaches, which depends on how far the host lets it go. */
-const APP_ICON_NOTES = {
-  running: "Shown in the Dock or taskbar while Prelude is open. Once it quits, the installed light icon returns.",
-  installed: "Used wherever the system shows Prelude's icon, and kept after it quits.",
-} as const;
-
 /**
  * A palette's own colors, laid out the way the app lays them out: page,
  * panel, text, accent. Everything is an inline style because these swatches
@@ -100,7 +94,7 @@ function AppIconSection() {
             onClick={() => void choose(option.value)}
             data-testid={`app-icon-${option.value}-btn`}
             aria-pressed={icon === option.value}
-            title={`Use the ${option.label.toLowerCase()} app icon`}
+            title={`Use the ${option.label.toLowerCase()} app icon${scope === "running" ? " while Prelude is open" : ""}`}
             className={choiceClasses(icon === option.value)}
           >
             <img src={option.src} alt="" draggable={false} className="h-16 w-16" />
@@ -108,9 +102,6 @@ function AppIconSection() {
           </button>
         ))}
       </div>
-      <p className="mt-3 max-w-2xl text-xs text-chrome-400" data-testid="app-icon-note">
-        {APP_ICON_NOTES[scope]}
-      </p>
     </div>
   );
 }
@@ -172,12 +163,6 @@ export default function AppearancePanel() {
       </div>
 
       <AppIconSection />
-
-      <p className="max-w-2xl text-xs text-chrome-400">
-        Your choice is saved as the default for future launches. Themes cover the app and the
-        editor&rsquo;s on-canvas controls; the colors of the elements themselves live under Diagram
-        Style.
-      </p>
     </div>
   );
 }

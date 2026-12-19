@@ -171,6 +171,8 @@ describe("Home recovery", () => {
     recovery.list = [snapshot("/d/wing.json")];
     renderHome();
     expect(await screen.findByTestId("recovered-diagram")).toHaveTextContent("wing.json");
+    expect(screen.getByTestId("recovered-diagrams")).toHaveAccessibleName("Unsaved changes");
+    expect(screen.queryByText(/Prelude closed before/)).toBeNull();
   });
 
   it("restores into the file it came from, with the changes still unsaved", async () => {

@@ -59,6 +59,14 @@ describe("AddElementModal", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it("keeps ID and variable hints available to screen readers without visible captions", () => {
+    renderModal();
+    expect(screen.getByLabelText("ID")).toHaveAccessibleDescription(/suggested from the name/);
+    expect(screen.getByLabelText("Inputs")).toHaveAccessibleDescription(/after each variable/);
+    expect(screen.getByText(/ID is suggested/)).toHaveClass("sr-only");
+    expect(screen.getByText(/after each variable/)).toHaveClass("sr-only");
+  });
+
   it("blocks pending duplicates without losing other typed variables", async () => {
     const onSubmit = vi.fn();
     renderModal({ onSubmit });
@@ -743,7 +751,7 @@ describe("AddElementModal", () => {
         initialValues: groupValues,
         memberEditing: { ...memberEditing, members: [] },
       });
-      expect(screen.getByText("Empty — add elements below")).toBeInTheDocument();
+      expect(screen.getByText("No members")).toBeInTheDocument();
       expect(screen.queryByTestId("member-chip")).not.toBeInTheDocument();
     });
 

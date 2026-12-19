@@ -265,7 +265,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
           required {...feedback.field("element-id-input", !isEdit ? "id-hint" : undefined)} data-testid="element-id-input"
         />
         {feedback.error("element-id-input", trimmedId ? "duplicate-id-error" : undefined)}
-        {!isEdit && <p id="id-hint" className="mt-1 text-xs text-chrome-400">ID is suggested from the name. You can edit it.</p>}
+        {!isEdit && <p id="id-hint" className="sr-only">ID is suggested from the name. You can edit it.</p>}
         <div className="h-4" />
 
         {linkedTemplate && (
@@ -339,7 +339,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
                         onClick={() => memberEditing.onRemove(m.id)}
                         className="text-chrome-300 hover:text-chrome-100"
                         aria-label={`Remove member ${m.name}`}
-                        title={`Remove ${m.name} from this ${type}`}
+                        title={`Remove ${m.name} from this ${type} immediately`}
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-3 w-3"><path d="M18 6L6 18M6 6l12 12" /></svg>
                       </button>
@@ -347,7 +347,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
                   ))}
                 </div>
               ) : (
-                <p className="mb-1 text-xs text-chrome-400">Empty — add elements below</p>
+                <p className="mb-1 text-xs text-chrome-400">No members</p>
               )}
               {memberEditing.addable.length > 0 && (
                 <div className="flex gap-1">
@@ -375,7 +375,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
                       }
                     }}
                     disabled={!memberToAdd}
-                    title={memberToAdd ? `Add the chosen element to this ${type}` : "Choose an element to add first"}
+                    title={memberToAdd ? `Add the chosen element to this ${type} immediately` : "Choose an element to add first"}
                     className="flex w-9 shrink-0 items-center justify-center rounded-md bg-chrome-800 text-chrome-200 hover:bg-chrome-700 disabled:cursor-not-allowed disabled:opacity-40"
                     data-testid="member-add-btn"
                   >
@@ -383,14 +383,13 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
                   </button>
                 </div>
               )}
-              <p className="mt-1 text-[10px] text-chrome-400">Membership changes apply immediately</p>
             </div>
           </>
         )}
 
         {supportsIO && (
           <>
-            {!isLinked && <p id="port-hint" className="mb-3 text-xs text-chrome-400">
+            {!isLinked && <p id="port-hint" className="sr-only">
               Press {formatKey("enter")} or + after each variable. {isEdit ? "Save" : "Add"} includes the last one you type.
             </p>}
             <label htmlFor="input-text" className="mb-1.5 block label-section text-chrome-400">Inputs</label>

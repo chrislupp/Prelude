@@ -41,9 +41,8 @@ export default function UpdatesPanel() {
             data-testid="update-allow-prerelease"
             className="h-3.5 w-3.5 shrink-0 accent-accent-solid"
           />
-          Include prerelease versions
+          Include prerelease versions (may be unstable)
         </label>
-        <p className="ml-5.5 text-xs text-chrome-400">Prereleases are early builds and may be unstable.</p>
       </div>
 
       {error && <p role="alert" className="mt-3 text-xs text-error-400">{error.message}</p>}

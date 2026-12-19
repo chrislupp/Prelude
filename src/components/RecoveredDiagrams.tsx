@@ -48,12 +48,9 @@ export default function RecoveredDiagrams({ entries, onRestore, onDiscard }: Rec
     <section className="mb-8 max-w-[62rem]" data-testid="recovered-diagrams" aria-labelledby="recovered-heading">
       <p
         id="recovered-heading"
-        className="rise-in mb-1 label-section text-warning-400"
+        className="rise-in mb-4 label-section text-warning-400"
       >
         Unsaved changes
-      </p>
-      <p className="rise-in mb-4 text-xs text-chrome-400">
-        Prelude closed before {entries.length === 1 ? "this diagram was" : "these diagrams were"} saved.
       </p>
       <ul className="flex flex-col gap-3">
         {entries.map((entry) => {
@@ -73,7 +70,7 @@ export default function RecoveredDiagrams({ entries, onRestore, onDiscard }: Rec
                   <img src={previewDataUrl(preview)} alt="" draggable={false} className="h-full w-full object-contain" />
                 )}
               </span>
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex min-w-0 flex-1 items-baseline gap-3">
                 <span className="truncate text-sm font-medium text-chrome-100">{name}</span>
                 <span className="truncate text-xs text-chrome-400">Last changed {savedAtLabel(entry.savedAt)}</span>
               </span>
