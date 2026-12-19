@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Tutorial diagrams stay temporary after the guide ends. Practice edits leave no unsaved dot or recovery entry, and returning Home or quitting skips the save prompt.
 - Adding a discipline with a mouse, trackpad, finger or Apple Pencil no longer leaves a keyboard outline around it.
 - In Edit, **+** buttons have opaque backgrounds and stay above diagram lines, labels and highlights.
 - Input and output chips now appear below their fields in the element inspector, keeping the field and **+** button steady as you add variables.

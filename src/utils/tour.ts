@@ -6,7 +6,7 @@
  * at a time, with a plate beside each that says what it is for. A tutorial is
  * started from Home's Tutorials section (the first one also by itself, the
  * first time the app is opened), runs on a practice diagram of its own, and
- * never changes it. The tutorials themselves are in `src/tutorials/`.
+ * keeps edits in memory until the diagram closes. The tutorials live in `src/tutorials/`.
  *
  * The plate is instruction text in the editor, which the No Standing
  * Instruction Rule otherwise forbids. It is allowed here because it is drawn

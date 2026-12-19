@@ -40,6 +40,9 @@ export interface DiagramContextValue {
    * never send this model over a native wire. This is not a detached snapshot.
    */
   getCurrentModel: () => N2Data | null;
+  /** Stays temporary after the guide closes, until the document is replaced. */
+  openTutorial: (data: N2Data) => void;
+  isTutorial: boolean;
   /**
    * Replaces the diagram and resets the dirty flag (use for new/open).
    * `openWarnings` are what mdo-n2 reported while converting the file.
@@ -295,13 +298,14 @@ function dropReferences(data: N2Data, removed: Set<string>) {
 export function DiagramProvider({ children }: { children: ReactNode }) {
   const [n2Data, _setN2Data] = useState<N2Data | null>(null);
   const [filePath, _setFilePath] = useState<string | null>(null);
+  const [isTutorial, setIsTutorial] = useState(false);
   const [dirty, _setDirty] = useState(false);
   const [documentId, setDocumentId] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [savedRevision, setSavedRevision] = useState<number | null>(null);
   const currentRef = useRef<N2Data | null>(null);
   const getCurrentModel = useCallback(() => currentRef.current, []);
-  const stateRef = useRef({ documentId: null as string | null, revision: 0, savedRevision: null as number | null, filePath: null as string | null, dirty: false });
+  const stateRef = useRef({ documentId: null as string | null, revision: 0, savedRevision: null as number | null, filePath: null as string | null, dirty: false, isTutorial: false });
   const lastDirtyRevision = useRef(0);
 
   const advanceRevision = useCallback(() => {
@@ -309,6 +313,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     setRevision(stateRef.current.revision);
   }, []);
   const setDirty = useCallback((value: boolean) => {
+    if (value && stateRef.current.isTutorial) return;
     stateRef.current.dirty = value;
     _setDirty(value);
   }, []);
@@ -338,7 +343,9 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     setDismissedOpenWarnings((d) => (d.includes(index) ? d : [...d, index]));
   }, []);
 
-  const setN2Data = useCallback((data: N2Data | null, warnings: string[] = [], dropped: DroppedConnection[] = []) => {
+  const setN2Data = useCallback((data: N2Data | null, warnings: string[] = [], dropped: DroppedConnection[] = [], tutorial = false) => {
+    stateRef.current.isTutorial = tutorial;
+    setIsTutorial(tutorial);
     currentRef.current = data;
     const id = data ? createIdentity() : null;
     stateRef.current.documentId = id;
@@ -357,6 +364,11 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     snapshotRef.current = data ? serializeSnapshot(data) : null;
   }, [advanceRevision, setDirty]);
 
+  const openTutorial = useCallback((data: N2Data) => {
+    setFilePath(null);
+    setN2Data(data, [], [], true);
+  }, [setFilePath, setN2Data]);
+
   const getDocumentState = useCallback((): DocumentState | null => {
     const state = stateRef.current;
     return state.documentId ? { ...state, documentId: state.documentId } : null;
@@ -370,7 +382,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   const captureDocumentSnapshot = useCallback((): DocumentSnapshot | null => {
     const state = getDocumentState();
     const data = currentRef.current;
-    if (!state || !data) return null;
+    if (!state || state.isTutorial || !data) return null;
     return Object.freeze({ documentId: state.documentId, revision: state.revision, filePath: state.filePath, content: JSON.stringify(serializeN2Data(data), null, 2) });
   }, [getDocumentState]);
 
@@ -1050,7 +1062,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, getCurrentModel, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, documentId, revision, savedRevision, getDocumentState, isDocumentCurrent, captureDocumentSnapshot, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves, subscribeDocumentSaves, markSaved, markUnsaved, addElement, removeElementById, removeElementsById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, loopThroughSolver, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo, getHistoryState }}>
+    <DiagramContext.Provider value={{ n2Data, getCurrentModel, openTutorial, isTutorial, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, documentId, revision, savedRevision, getDocumentState, isDocumentCurrent, captureDocumentSnapshot, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves, subscribeDocumentSaves, markSaved, markUnsaved, addElement, removeElementById, removeElementsById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, loopThroughSolver, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo, getHistoryState }}>
       {children}
     </DiagramContext.Provider>
   );

@@ -2,6 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { lazy, Suspense, useEffect, useState } from "react";
+import { useDiagram } from "../context/DiagramContext";
 import { useLocation } from "react-router";
 import {
   enabledCommands,
@@ -25,6 +26,7 @@ const DesktopHelp = lazy(() => import("./DesktopHelp"));
 export default function AppMenuBridge() {
   const [help, setHelp] = useState<"shortcuts" | "release-notes" | "feedback" | null>(null);
   const { pathname } = useLocation();
+  const { isTutorial } = useDiagram();
   const [checked, setChecked] = useState(menuChecked);
   const [editingText, setEditingText] = useState(() => isEditingText(document.activeElement));
 
@@ -53,9 +55,12 @@ export default function AppMenuBridge() {
   const route = menuRoute(pathname);
   useEffect(() => {
     const singleKey = singleKeyCommands();
-    const enabled = enabledCommands(route).filter((id) => !(editingText && singleKey.includes(id)));
+    const enabled = enabledCommands(route).filter((id) => {
+      if (isTutorial && (id === "save" || id === "save-as")) return false;
+      return !(editingText && singleKey.includes(id));
+    });
     setAppMenuState({ enabled, checked: route === "diagram" ? checked : [], editingText });
-  }, [route, checked, editingText]);
+  }, [route, checked, editingText, isTutorial]);
 
   return help && <Suspense><DesktopHelp topic={help} onClose={() => setHelp(null)} /></Suspense>;
 }

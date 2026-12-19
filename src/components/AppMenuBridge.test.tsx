@@ -3,6 +3,8 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, fireEvent } from "@testing-library/react";
+import { N2Data } from "mdo-n2";
+import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 import { MemoryRouter } from "react-router";
 import { setMenuChecked } from "../utils/appMenu";
 
@@ -29,7 +31,7 @@ import AppMenuBridge from "./AppMenuBridge";
 function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <AppMenuBridge />
+      <DiagramProvider><AppMenuBridge /></DiagramProvider>
     </MemoryRouter>,
   );
 }
@@ -46,6 +48,20 @@ describe("AppMenuBridge", () => {
     renderAt("/");
     expect(host.setAppMenu).toHaveBeenCalledTimes(1);
     expect(lastState()).toEqual({ enabled: ["settings", "new", "open", "library"], checked: [], editingText: false });
+  });
+
+  it("keeps Close Diagram available without Save or Save As for a practice copy", () => {
+    let diagram!: ReturnType<typeof useDiagram>;
+    function Probe() { diagram = useDiagram(); return null; }
+    render(<MemoryRouter initialEntries={["/diagram"]}>
+      <DiagramProvider><Probe /><AppMenuBridge /></DiagramProvider>
+    </MemoryRouter>);
+    act(() => diagram.openTutorial(new N2Data()));
+    expect(lastState().enabled).toContain("home");
+    expect(lastState().enabled).not.toContain("save");
+    expect(lastState().enabled).not.toContain("save-as");
+    act(() => diagram.setN2Data(new N2Data()));
+    expect(lastState().enabled).toEqual(expect.arrayContaining(["home", "save", "save-as"]));
   });
 
   it("shows the editor's checkmarks only in the editor", () => {

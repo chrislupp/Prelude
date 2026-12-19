@@ -35,19 +35,20 @@ function renderDiagram() {
   );
 }
 
-function LoadDiagram({ data }: { data: N2Data }) {
-  const { setN2Data } = useDiagram();
-  useLayoutEffect(() => setN2Data(data), [data, setN2Data]);
+function LoadDiagram({ data, tutorial = false }: { data: N2Data; tutorial?: boolean }) {
+  const { setN2Data, openTutorial } = useDiagram();
+  const load = tutorial ? openTutorial : setN2Data;
+  useLayoutEffect(() => load(data), [data, load]);
   return null;
 }
 
-function renderDiagramWithData(data: N2Data) {
+function renderDiagramWithData(data: N2Data, tutorial = false) {
   return render(
     <MemoryRouter><NavigationProvider>
       <ThemeProvider>
         <DiagramStyleProvider>
           <DiagramProvider><NavigationDocumentGuard />
-            <LoadDiagram data={data} />
+            <LoadDiagram data={data} tutorial={tutorial} />
             <N2Diagram />
           </DiagramProvider>
         </DiagramStyleProvider>
@@ -60,7 +61,7 @@ describe("hands-on tutorials", () => {
   async function start(id: string, rendererMenu = false) {
     const tutorial = tutorialById(id)!;
     requestTour(id, !!tutorial.firstRun);
-    const { container } = renderDiagramWithData(tutorial.diagram());
+    const { container } = renderDiagramWithData(tutorial.diagram(), true);
     // jsdom doesn't lay out the spotlight targets.
     for (const step of tutorial.steps({ touch: false, rendererMenu })) {
       container.querySelector(step.targets[0])!.getBoundingClientRect = () => new DOMRect(40, 80, 60, 40);
@@ -77,6 +78,35 @@ describe("hands-on tutorials", () => {
   }
 
   const guide = () => screen.getByRole("region", { name: "Tutorial" });
+
+  it("leaves an unfinished practice edit on Home without prompting", async () => {
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    try {
+      render(<MemoryRouter initialEntries={["/diagram"]}><NavigationProvider>
+        <ThemeProvider><DiagramStyleProvider><DiagramProvider>
+          <NavigationDocumentGuard />
+          <Routes>
+            <Route path="/diagram" element={<>
+              <LoadDiagram data={tutorialById("start")!.diagram()} tutorial />
+              <N2Diagram />
+            </>} />
+            <Route path="/" element={<p>Back home</p>} />
+          </Routes>
+        </DiagramProvider></DiagramStyleProvider></ThemeProvider>
+      </NavigationProvider></MemoryRouter>);
+      await userEvent.keyboard("a");
+      fireEvent.click(document.querySelector('.edit-click-handle[data-element-id="aero"]')!);
+      fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Unfinished" } });
+      fireEvent.click(screen.getByRole("button", { name: "Home" }));
+      expect(await screen.findByText("Back home")).toBeInTheDocument();
+      expect(alert).not.toHaveBeenCalled();
+      expect(confirm).not.toHaveBeenCalled();
+    } finally {
+      alert.mockRestore();
+      confirm.mockRestore();
+    }
+  });
 
   it("guides a custom addition, then a rename and Undo on touch", async () => {
     resetInputKind("touch", false);
@@ -130,6 +160,10 @@ describe("hands-on tutorials", () => {
     fireEvent.click(within(guide()).getByText("Done"));
     expect(screen.queryByRole("region", { name: "Tutorial" })).toBeNull();
     expect(screen.getByRole("button", { name: "Redo" })).toBeEnabled();
+    const chip = within(screen.getByTestId("document-chip"));
+    expect(chip.getByText("Practice Diagram")).toBeVisible();
+    expect(chip.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(chip.queryByLabelText("Unsaved changes")).toBeNull();
   });
 
   it("waits through an invalid or cancelled add and accepts a type inserted inside a group", async () => {

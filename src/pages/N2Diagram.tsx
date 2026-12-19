@@ -658,7 +658,7 @@ function EditorCanvas() {
   );
 
   const handleSave = async (saveAs = false) => {
-    if (!n2Data || editor.isNavigationBlocked()) return;
+    if (!n2Data || diagram.getDocumentState()?.isTutorial || editor.isNavigationBlocked()) return;
     if (drafts.element.hasChanges() && drafts.element.dispatch(drafts.element.intent({ kind: "commit" })).status !== "applied") {
       alert("Finish or cancel the element edit before saving.");
       return;
@@ -701,7 +701,7 @@ function EditorCanvas() {
   const handleSaveRef = useRef(handleSave);
   handleSaveRef.current = handleSave;
   const navigateFromEditor = (to: "home" | "settings" | "types") => {
-    if (drafts.element.hasChanges()) {
+    if (!diagram.isTutorial && drafts.element.hasChanges()) {
       // Keep the draft intact if the user backs out of navigation. The
       // inspector is non-modal, so its buttons and the toolbar can both act.
       alert("Finish or cancel the element edit before leaving the diagram.");
@@ -3682,8 +3682,8 @@ function EditorCanvas() {
         activeMode={toolMode}
         onModeChange={setToolMode}
         strip={strip}
-        onSave={() => handleSave(false)}
-        documentName={saveTargetName}
+        onSave={diagram.isTutorial ? null : () => handleSave(false)}
+        documentName={diagram.isTutorial ? "Practice Diagram" : saveTargetName}
         data={n2Data}
         dirty={dirty}
         documentBarRef={documentBarRef}

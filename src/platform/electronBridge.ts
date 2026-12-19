@@ -94,7 +94,7 @@ export function createElectronBridge(api: ElectronAPI): PlatformBridge {
     // Electron owns the menu labels and accelerators. Only availability
     // crosses from the renderer, and command IDs return through AppMenuBridge.
     setAppMenu: () => {},
-    setAppMenuState: ({ enabled }) => void api.setFileMenuState(enabled.includes("new"), enabled.includes("save")).catch(() => {}),
+    setAppMenuState: ({ enabled }) => void api.setFileMenuState(enabled.includes("new"), enabled.includes("home"), enabled.includes("save")).catch(() => {}),
     onAppMenuCommand: (listener) => api.onMenuCommand(listener),
 
     selectionFeedback: () => {},

@@ -38,7 +38,7 @@ export function editorTourSteps({ touch, rendererMenu }: TourContext): TourStep[
       targets: ['[data-testid="document-chip"]'],
       title: "The open model",
       body:
-        "This is a practice copy. The matrix beside the name highlights feedback. A dot marks unsaved changes. Home on the left returns you to your diagrams.",
+        "This practice copy stays open after the tour. Home closes it without saving. The matrix beside the name highlights feedback.",
     },
     {
       id: "diagram",
@@ -98,12 +98,12 @@ export function editorTourSteps({ touch, rendererMenu }: TourContext): TourStep[
     },
     {
       id: "save",
-      targets: [action("Save")],
+      targets: ['[data-testid="document-chip"]'],
       title: "Save",
       keys: [formatActionShortcut("s")],
       body:
-        "Writes the model to a JSON file, or to a cloud connected in Settings. " +
-        "This practice diagram is yours to change; nothing is written until you save it.",
+        "On your own diagrams, Save appears beside Undo. A dot marks unsaved changes. " +
+        "Save writes to a JSON file or a cloud connected in Settings. Practice diagrams stay temporary.",
     },
     {
       id: "export",

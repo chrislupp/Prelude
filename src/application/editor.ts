@@ -174,11 +174,12 @@ export function createEditorService(deps: EditorDependencies): EditorService {
       const selected = entries.filter(el => selection.includes(el.id)).map(el => ({ id: el.id, name: el.name }));
       const groupId = selection.length === 1 && entries.some(el => el.id === selection[0] && CONTAINER_TYPES.has(el.type)) ? selection[0] : null;
       const history = deps.history();
+      const canSave = enabled && !!state && !state.isTutorial;
       const body = {
         schemaVersion: 1 as const,
         document: state ? { ...versionOf(state)!, label: state.filePath?.split(/[\\/]/).pop() || "Untitled", dirty: state.dirty, savedRevision: state.savedRevision } : null,
         mode, enabled, canvasAttached: attached, modal, busy, error,
-        canSave: enabled && !!state, canSaveAs: enabled && !!state,
+        canSave, canSaveAs: canSave,
         canUndo: enabled && (mode === "processes" && steps.length > 0 || history.canUndo),
         canRedo: enabled && history.canRedo,
         canSetMode: enabled && attached,

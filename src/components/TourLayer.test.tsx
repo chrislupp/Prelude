@@ -24,7 +24,7 @@ function Editor({ overflow = false }: { overflow?: boolean }) {
     <div>
       <div data-testid="document-chip" ref={(el) => placed(el, 16, 16, 300, 44)}>
         <button aria-label="Home" title="Home" ref={(el) => placed(el, 20, 20, 36, 36)} />
-        {["Save", "Undo", "Redo"].map((label, i) => (
+        {["Undo", "Redo"].map((label, i) => (
           <button key={label} aria-label={label} title={label} ref={(el) => placed(el, 200 + i * 38, 20, 36, 36)} />
         ))}
       </div>
@@ -116,8 +116,9 @@ describe("TourLayer", () => {
       fireEvent.click(screen.getByTestId("tour-next"));
     }
     expect(screen.getByRole("heading")).toHaveTextContent(/^Save/);
+    expect(screen.getByRole("dialog")).toHaveTextContent("Practice diagrams stay temporary");
     expect(screen.getByRole("dialog")).not.toHaveTextContent("it is under More");
-    expect(screen.getByTestId("tour-spotlight").getAttribute("y")).toBe(String(20 - 6));
+    expect(screen.getByTestId("tour-spotlight").getAttribute("y")).toBe(String(16 - 6));
     for (let i = 0; i < 3; i++) fireEvent.click(screen.getByTestId("tour-next"));
     expect(screen.getByRole("heading")).toHaveTextContent(/^Types/);
     expect(screen.getByRole("dialog")).toHaveTextContent("it is under More");

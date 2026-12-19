@@ -62,7 +62,7 @@ export const TUTORIALS: Tutorial[] = [
     steps: ({ rendererMenu }) => [
       {
         id: "goal", title: "Explore a practice wing", targets: ["svg.touch-canvas #n2"],
-        body: "The diagonal shows the elements of the model. Circles show where data flows between them. You can safely edit this practice copy.",
+        body: "The diagonal shows the elements of the model. Circles show where data flows between them. Practice edits last until you return Home.",
       },
       ...(rendererMenu ? [iPadControls] : []),
       {

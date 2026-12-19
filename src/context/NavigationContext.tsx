@@ -119,7 +119,13 @@ export function NavigationDocumentGuard() {
       const leaves = (from === "/diagram" || from === "/types" || from === "/settings" && navigation.getSnapshot().settingsOrigin === "/diagram" ||
         from === "/library" && navigation.getSnapshot().libraryOrigin === "/diagram") &&
         !(to === "/diagram" || to === "/settings" || to === "/types" || to === "/library");
-      if (!leaves || !getDocumentState()?.dirty) return true;
+      if (!leaves) return true;
+      const state = getDocumentState();
+      if (state?.isTutorial) {
+        decision.onCommit(() => setN2Data(null));
+        return true;
+      }
+      if (!state?.dirty) return true;
       // Only discard can commit this transition. Save retries with a clean
       // document. Cancel, a stale decision or another guard's veto does nothing.
       decision.onCommit(() => {

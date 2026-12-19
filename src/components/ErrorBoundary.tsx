@@ -22,14 +22,15 @@ interface FallbackProps {
  */
 function CrashFallback({ error }: FallbackProps) {
   const navigate = useNavigate();
-  const { n2Data, dirty } = useDiagram();
+  const { n2Data, dirty, isTutorial } = useDiagram();
+  const canSave = !!n2Data && !isTutorial;
   const [surfaceId] = useState(createIdentity);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const saveCopy = async () => {
-    if (!n2Data || busy) return;
+    if (!canSave || busy) return;
     setBusy(true); setSaveError(null);
     try {
       const path = await saveDiagramFile(n2Data, null);
@@ -40,7 +41,7 @@ function CrashFallback({ error }: FallbackProps) {
   };
 
   const native = useNativeHomeShelf(true, { surfaceId, appearance: "system", recent: [], recovery: [], loading: false, busy, error: null,
-    crash: { message: error.message || String(error), canSave: !!n2Data, saved, saveError },
+    crash: { message: error.message || String(error), canSave, saved, saveError },
   }, async ({ action }) => {
     if (busy) return { status: "blocked", error: null };
     if (action.kind === "saveCopy") await saveCopy();
@@ -79,7 +80,7 @@ function CrashFallback({ error }: FallbackProps) {
           >
             Home
           </button>
-          {n2Data && (
+          {canSave && (
             <button
               onClick={saveCopy}
               title="Save the diagram to a new file"

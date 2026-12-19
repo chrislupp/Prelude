@@ -34,6 +34,20 @@ function setup(path: string | null = "/d/original.json") {
 beforeEach(() => save.mockReset());
 
 describe("editor document saves", () => {
+  it("ignores Save and Save As for practice copies, then saves the next normal diagram", async () => {
+    setup();
+    act(() => diagram.openTutorial(new N2Data()));
+    act(() => diagram.addElement("Wing", "wing", "explicit"));
+    for (const shiftKey of [false, true]) fireEvent.keyDown(document, { key: "s", ctrlKey: true, shiftKey });
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.queryByLabelText("Unsaved changes")).toBeNull();
+    act(() => diagram.setN2Data(new N2Data()));
+    save.mockResolvedValueOnce("/d/normal.json");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save" })); });
+    expect(save).toHaveBeenCalledOnce();
+  });
+
   it.each([false, true])("keeps edits made during delayed Save (Save As: %s)", async (saveAs) => {
     setup();
     let finish!: (path: string) => void;

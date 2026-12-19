@@ -222,7 +222,7 @@ const discardPrompt = (entry: RecoveryEntry) => `Discard the unsaved changes to 
 
 export default function Home() {
   const navigation = useNavigation();
-  const { filePath, dirty, setN2Data, setFilePath, markUnsaved } = useDiagram();
+  const { filePath, dirty, setN2Data, openTutorial, setFilePath, markUnsaved } = useDiagram();
   const { appearanceMode } = useTheme();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [recentFiles, setRecentFiles] = useState<string[]>([]);
@@ -517,15 +517,13 @@ export default function Home() {
   };
 
   /**
-   * A tutorial, on its practice diagram: untitled and unchanged, so leaving
-   * it afterwards asks nothing. Not a Home command, because the phone
-   * presents its own controls and has no tutorials. Answers whether it began.
+   * Both first launch and a tutorial chosen on Home use a temporary diagram.
+   * The phone presents its own controls and has no tutorials.
    */
   const startTutorial = (tutorial: Tutorial, automatic = false): boolean => {
     const operation = begin();
     if (!operation) return false;
-    setN2Data(tutorial.diagram());
-    setFilePath(null);
+    openTutorial(tutorial.diagram());
     requestTour(tutorial.id, automatic);
     leave(operation, "/diagram", endTour);
     return true;

@@ -21,7 +21,8 @@ interface ToolbarProps {
   documentName?: string;
   data?: N2Data | null;
   documentBarRef?: Ref<HTMLDivElement>;
-  onSave?: () => void;
+  /** A practice diagram has no document Save action. */
+  onSave?: (() => void) | null;
   dirty?: boolean;
   onHome?: () => void;
   onUndo?: () => void;
@@ -241,7 +242,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, documentName
         </svg>
       ),
     },
-    save: {
+    save: onSave === null ? null : {
       id: "save",
       label: "Save",
       title: `Save (${formatActionShortcut("s")})`,
