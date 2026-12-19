@@ -410,6 +410,7 @@ A plate centered at the bottom of the canvas (padding 8px by 10px, 10px gap) tha
 
 ### Chips and badges
 - In the element inspector, editable variable chips wrap below their text field and its **+** button. Adding another row keeps the entry controls in place.
+- Tab moves through the inspector’s enabled fields in reading order, then to **Add** or **Save**, then through the inline buttons and **Cancel**. Shift+Tab moves back through the same controls. Focus can leave the inspector in either direction.
 - **Variable chip:** on the canvas's plates (the element inspector, the connection editor), a pill (2px by 8px) in mono at 12px. An input is neutral (`chrome-800` under `chrome-200`); an output is tinted (`accent-500` at 15% under `accent-300`). A removable chip carries a 12px cross.
 - **Selection chip:** a 6px-cornered neutral chip in body text inside an action bar. Clicking it removes that element from the selection, and its hover says so by turning to the error tint.
 - **Badge:** the badge label on a 4px-cornered `chrome-800` ground, or outlined with a hairline as a pill.

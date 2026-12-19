@@ -8,6 +8,7 @@ import { N2Template, N2Data, N2Element } from "mdo-n2";
 import AddElementModal from "./AddElementModal";
 import { setTemplateMetadata } from "../utils/templateMetadata";
 import { resetInputKind } from "../utils/inputKind";
+import { installTabFocus } from "../utils/tabFocus";
 import { createElementDraft } from "../application/elementDraft";
 import type { ElementValues } from "./AddElementModal";
 import { renderDraft } from "./editorDraftTestHarness";
@@ -49,6 +50,58 @@ function renderModal(props: FixtureProps = {}) {
 }
 
 describe("AddElementModal", () => {
+  it("tabs through fields and Add before variable buttons, in both directions", async () => {
+    const onSubmit = vi.fn();
+    renderModal({ onSubmit });
+    await userEvent.type(screen.getByLabelText("Name"), "Wing");
+    await userEvent.tab({ shift: true });
+    expect(screen.getByLabelText("Type")).toHaveFocus();
+    for (const label of ["Name", "ID", "Inputs"]) {
+      await userEvent.tab();
+      expect(screen.getByLabelText(label)).toHaveFocus();
+    }
+    await userEvent.keyboard("mass{Enter}drag{Tab}");
+    expect(screen.getByLabelText("Outputs")).toHaveFocus();
+    await userEvent.keyboard("lift{Tab}");
+    const add = screen.getByRole("button", { name: "Add" });
+    expect(add).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: "Add input" })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: "Remove input mass" })).toHaveFocus();
+    await userEvent.keyboard("{Shift>}{Tab}{Tab}{/Shift}");
+    expect(add).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(screen.getByLabelText("Outputs")).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(screen.getByLabelText("Inputs")).toHaveFocus();
+    await userEvent.keyboard("{Tab}{Tab}{Enter}");
+    expect(onSubmit.mock.calls[0].slice(3, 5)).toEqual([["mass", "drag"], ["lift"]]);
+  });
+
+  it("moves one field per Tab on iPad and lets focus leave the inspector", async () => {
+    renderModal({ mode: "edit", initialValues: { name: "Wing", id: "wing", type: "explicit" } });
+    const after = document.body.appendChild(document.createElement("button"));
+    const stop = installTabFocus();
+    try {
+      for (const el of document.querySelectorAll("input, button, select")) {
+        el.getClientRects = () => [new DOMRect()] as unknown as DOMRectList;
+      }
+      await userEvent.click(screen.getByLabelText("Inputs"));
+      await userEvent.tab();
+      expect(screen.getByLabelText("Outputs")).toHaveFocus();
+      await userEvent.tab();
+      expect(screen.getByRole("button", { name: "Save" })).toHaveFocus();
+      await userEvent.keyboard("{Tab}{Tab}{Tab}");
+      expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+      await userEvent.tab();
+      expect(after).toHaveFocus();
+    } finally {
+      stop();
+      after.remove();
+    }
+  });
+
   it.each(["Cancel", "Close"])("respects Enter on %s with a valid draft", async (name) => {
     const onSubmit = vi.fn(), onClose = vi.fn();
     renderModal({ onSubmit, onClose });
@@ -274,6 +327,17 @@ describe("AddElementModal", () => {
         templates: [template],
         ...props,
       });
+
+    it("tabs through the linked version and skips disabled Type and read-only variables", async () => {
+      editLinked(linked(["7.6", "7.7"]));
+      await userEvent.click(screen.getByLabelText("Name"));
+      await userEvent.tab({ shift: true });
+      expect(screen.getByRole("button", { name: "Unlink" })).toHaveFocus();
+      await userEvent.keyboard("{Tab}{Tab}{Tab}");
+      expect(screen.getByLabelText("Version")).toHaveFocus();
+      await userEvent.tab();
+      expect(screen.getByRole("button", { name: "Save" })).toHaveFocus();
+    });
 
     it("offers the type's versions, led by its default", () => {
       editLinked(linked(["7.6", "7.7"], "7.6"));
@@ -795,6 +859,35 @@ describe("AddElementModal", () => {
 // the element was just picked from.
 describe("AddElementModal focus under a finger", () => {
   const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+
+  it.each(["Add", "Save"])("keeps the keyboard up until one tap on %s commits the last field", async action => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn(() => document.activeElement);
+    const onClose = vi.fn();
+    renderModal(action === "Add" ? { onSubmit, onClose } : {
+      mode: "edit", initialValues: { name: "Aero", id: "aero", type: "explicit" }, onSubmit, onClose,
+    });
+    if (action === "Add") await user.type(screen.getByLabelText("Name"), "Aero");
+    const field = screen.getByLabelText("Outputs");
+    await user.type(field, "lift");
+    const button = screen.getByRole("button", { name: action });
+    await user.pointer({ keys: "[TouchA>]", target: button });
+    expect(onSubmit).not.toHaveBeenCalled();
+    await user.pointer({ keys: "[/TouchA]", target: button });
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(onSubmit).toHaveReturnedWith(field);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the caret in the variable field when adding another chip", async () => {
+    const user = userEvent.setup();
+    renderModal();
+    const field = screen.getByLabelText("Inputs");
+    await user.type(field, "mass");
+    await user.pointer({ keys: "[TouchA]", target: screen.getByRole("button", { name: "Add input" }) });
+    expect(screen.getByTestId("input-chip")).toHaveTextContent("mass");
+    expect(field).toHaveFocus();
+  });
 
   it("does not put the caret in the name when an element is opened by a tap", async () => {
     resetInputKind("touch");

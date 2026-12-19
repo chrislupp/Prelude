@@ -154,13 +154,35 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
     return () => document.removeEventListener("keydown", onKey);
   }, [open, nativeActive]);
 
+  // Moving focus to a button can dismiss the iPad keyboard and move the
+  // footer before the click lands. Leave activation on click so a cancelled
+  // press never adds an element.
+  const keepFieldFocus = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const field = document.activeElement;
+    if (event.button === 0 && field instanceof HTMLInputElement &&
+        event.currentTarget.closest('[role="dialog"]')?.contains(field)) event.preventDefault();
+  };
   const handleSubmit = () => {
     if (state.fieldErrors.document || !feedback.validate() || !canSubmit) return;
     const result = send({ kind: "commit" });
     if (result.status === "applied") { onCommitted?.(id.trim()); onClose(); }
   };
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Tab" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.defaultPrevented && !e.nativeEvent.isComposing) {
+      // Keep the fields and Add/Save together regardless of how many chips
+      // there are. Leave Close first and Cancel last in both orders so Tab
+      // can still enter and leave this non-modal panel normally.
+      const stops = [
+        ...e.currentTarget.querySelectorAll<HTMLElement>(":is(input, select, button[data-field-order]):enabled"),
+        ...e.currentTarget.querySelectorAll<HTMLElement>("button:not([data-field-order]):enabled"),
+      ];
+      const index = stops.indexOf(e.target as HTMLElement);
+      const next = stops[index + (e.shiftKey ? -1 : 1)];
+      if (index >= 0 && next) {
+        e.preventDefault();
+        next.focus();
+      }
+    } else if (e.key === "Escape") {
       // Handled here; the document listener sees it as already handled.
       e.preventDefault();
       close();
@@ -193,6 +215,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
         <div className="flex shrink-0 items-center justify-between border-b border-chrome-700 px-5 py-3">
           <h2 id="element-inspector-title" className="title-display text-sm text-chrome-100">{isEdit ? "Edit Element" : "Add Custom Element"}</h2>
           <button
+            data-field-order
             onClick={close}
             aria-label="Close"
             title={`${isEdit ? "Close without saving" : "Close without adding"} (${formatKey("escape")})`}
@@ -213,6 +236,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
               Linked to <strong>{linkedTemplateName}</strong>
             </span>
             <button
+              data-field-order
               onClick={handleUnlink}
               title={`Detach from ${linkedTemplateName} to edit its variables`}
               className="rounded px-2 py-1 text-xs text-accent-300 hover:bg-accent-500/20"
@@ -408,6 +432,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
                   />
                   <button
                     type="button"
+                    onPointerDown={keepFieldFocus}
                     onClick={handleAddInput}
                     title={`Add the typed input (${formatKey("enter")})`}
                     className="flex w-9 shrink-0 items-center justify-center rounded-md bg-chrome-800 text-chrome-200 hover:bg-chrome-700"
@@ -482,6 +507,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
                   />
                   <button
                     type="button"
+                    onPointerDown={keepFieldFocus}
                     onClick={handleAddOutput}
                     title={`Add the typed output (${formatKey("enter")})`}
                     className="flex w-9 shrink-0 items-center justify-center rounded-md bg-accent-500/15 text-accent-300 hover:bg-accent-500/25"
@@ -526,19 +552,22 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
           ) : <FormSummary message={feedback.summary} />}
           <div className={`touch-roomy flex justify-end gap-2 ${stale || feedback.summary ? "mt-2" : ""}`}>
             <button
+              data-field-order
+              onPointerDown={keepFieldFocus}
+              onClick={handleSubmit}
+              disabled={!!stale}
+              title={stale || `${isEdit ? "Save the changes to this element" : "Add this element to the diagram"} (${formatKey("enter")})`}
+              className="order-last rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isEdit ? "Save" : "Add"}
+            </button>
+            <button
+              onPointerDown={keepFieldFocus}
               onClick={close}
               title={`${isEdit ? "Close without saving" : "Close without adding"} (${formatKey("escape")})`}
               className="rounded-md px-4 py-2 text-sm text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
             >
               Cancel
-            </button>
-            <button
-              onClick={handleSubmit}
-              disabled={!!stale}
-              title={stale || `${isEdit ? "Save the changes to this element" : "Add this element to the diagram"} (${formatKey("enter")})`}
-              className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isEdit ? "Save" : "Add"}
             </button>
           </div>
         </div>
