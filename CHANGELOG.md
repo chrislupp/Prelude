@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The element inspector and diagram color fields expose their labels to assistive technology. Home has one main landmark.
 - On an iPhone, selecting an element the selection bar comes up over no longer leaves the diagram slightly zoomed out. The bar says how much it covers a moment after it appears, often once the camera has started gliding the element clear, and a glide briefly pulls back as it pans; the second move started from that pulled-back zoom and kept it. It now starts from where the first glide was going.
 
+### Security
+
+- Updated the website’s CSS selector parser, `css-what`, to 8.1.0 to resolve three security advisories.
+
 ### Documentation & Infrastructure
 
 - Reviewed the desktop app for external testing and recorded reproducible issues with editing, saving, and figure export in [the desktop release review](docs/desktop-release-review.md).
