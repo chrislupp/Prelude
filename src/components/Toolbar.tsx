@@ -151,13 +151,9 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       title: "Pan (V)",
       onClick: () => onModeChange?.("pan"),
       className: activeMode === "pan" ? btnActive : btn,
-      // Filled, beside Edit's outline: the pair reads like Adobe's two
-      // selection tools — this one inspects and moves the view, the outline
-      // one edits. The fill is the difference, on purpose.
       icon: (
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-          <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z" />
-          <path d="M13 13l6 6" fill="none" />
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth={1.05} strokeLinejoin="round" className="h-5 w-5">
+          <path d="M5.8 2.1L6.1 18.65 10.1 14.55 13.4 21.8 16.25 20.45 12.9 13.35 18.8 13.1Z" />
         </svg>
       ),
     },
@@ -169,8 +165,8 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       className: activeMode === "select" ? btnActive : btn,
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-          <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z" />
-          <path d="M13 13l6 6" />
+          <path d="M3 21l1.2-5.5L16.5 3.2a1.65 1.65 0 0 1 2.35 0l1.95 1.95a1.65 1.65 0 0 1 0 2.35L8.5 19.8Z" />
+          <path d="M14 5.7l4.3 4.3" />
         </svg>
       ),
     },
@@ -198,9 +194,9 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       className: activeMode === "processes" ? btnActive : btn,
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
-          {/* A process line: steps along, down, and along again to an arrow */}
-          <path d="M3 6h7v12h9" />
-          <path d="M16 15l3 3-3 3" />
+          {/* One feed-forward step, as drawn between diagonal elements. */}
+          <path d="M3 5H16V20" />
+          <path d="M11.5 15.5 16 20l4.5-4.5" />
         </svg>
       ),
     },

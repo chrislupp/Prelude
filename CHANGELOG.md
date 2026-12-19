@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- The toolbar distinguishes Pan and Edit with a slim cursor and pencil. The Processes arrow runs right then down, matching a feed-forward step in the diagram.
 - Enter respects the focused inspector button, Add and Save include typed variables, and the insertion menu keeps its initial choice until the pointer moves.
 - Returning Home on desktop offers Save, Don’t Save and Cancel. Discard clears recovery, and closing a window checks unfinished element edits.
 - SVG and PDF preserve group names and dashed boundaries. SVG uses the requested physical size and PDF keeps sans-serif labels. The preview stays clear of the controls and restores the editor view on exit.
