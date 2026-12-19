@@ -158,12 +158,9 @@ export default function GroupLibraryPanel({
       return (
         <InspectorBody>
           <p className="text-sm text-chrome-300" data-testid="group-empty-pane">
-            {groups.length === 0 ? "No saved groups yet" : "Select a group to see it"}
-          </p>
-          <p className="mt-1 text-xs text-chrome-400">
-            {editable
-              ? "Select a group in a diagram and choose Save Group. Saved groups can be placed in any diagram from the + menu."
-              : "Your group library needs the desktop app."}
+            {!editable ? "Your group library needs the desktop app." : groups.length === 0
+              ? "Select a group in a diagram and choose Save Group."
+              : "Select a group to see it"}
           </p>
         </InspectorBody>
       );
@@ -184,12 +181,7 @@ export default function GroupLibraryPanel({
         >
           <GroupPreview content={selected.content} className="h-full w-full" />
         </div>
-        <InspectorHeader title={baseline.name} unsaved={dirty} unsavedTestId="group-unsaved-indicator">
-          <span data-testid="group-connection-count">
-            {inside} {inside === 1 ? "element" : "elements"} · {connections}{" "}
-            {connections === 1 ? "connection" : "connections"}
-          </span>
-        </InspectorHeader>
+        <InspectorHeader title={baseline.name} unsaved={dirty} unsavedTestId="group-unsaved-indicator" />
         <InspectorBody testId="group-pane">
           <FieldLabel htmlFor="group-name">Name<Required /></FieldLabel>
           <input
@@ -215,7 +207,12 @@ export default function GroupLibraryPanel({
             data-testid="group-description-input"
           />
 
-          <FieldLabel>Contents</FieldLabel>
+          <FieldLabel count={
+            <span data-testid="group-connection-count">
+              {inside} {inside === 1 ? "element" : "elements"} · {connections}{" "}
+              {connections === 1 ? "connection" : "connections"}
+            </span>
+          }>Contents</FieldLabel>
           {members.length === 0 ? (
             <p className="border-y border-chrome-700 py-1.5 text-[13px] text-chrome-400" data-testid="group-members">
               Empty

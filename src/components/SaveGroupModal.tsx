@@ -100,10 +100,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
         className="modal-fit w-96 rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="mb-1 title-display text-lg text-chrome-100">Save Group</h2>
-        <p className="mb-4 text-xs text-chrome-400">
-          Saved to your library, ready to place in any diagram.
-        </p>
+        <h2 className="mb-4 title-display text-lg text-chrome-100">Save Group</h2>
 
         <div
           className="mb-4 flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg border border-chrome-700 bg-chrome-950"

@@ -160,12 +160,12 @@ export default function AppearancePanel() {
               onClick={() => setPaletteId(option.id)}
               data-testid={`palette-${option.id}-btn`}
               aria-pressed={palette.id === option.id}
-              title={`Use the ${option.label} theme`}
+              title={`Use the ${option.label} theme — ${option.description}`}
+              aria-description={option.description}
               className={choiceClasses(palette.id === option.id)}
             >
               <PalettePreview tokens={option.modes[theme]} />
               <span className="text-sm font-medium text-chrome-100">{option.label}</span>
-              <span className={`text-xs ${palette.id === option.id ? "text-chrome-300" : "text-chrome-400"}`}>{option.description}</span>
             </button>
           ))}
         </div>

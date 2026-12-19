@@ -4,7 +4,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useLocation } from "react-router";
 import { FormSummary } from "../components/FormFeedback";
-import TemplateFields, { templateTypeLabel, useTemplateFeedback } from "../components/TemplateFields";
+import TemplateFields, { useTemplateFeedback } from "../components/TemplateFields";
 import type { TemplateValues } from "../components/TemplateFields";
 import ConfirmDialog from "../components/ConfirmDialog";
 import KindFilter, { countKinds } from "../components/KindFilter";
@@ -43,7 +43,6 @@ import { EMPTY_TEMPLATE_VALUES } from "../application/templateValues";
 import { canMountTypes } from "../utils/desktop";
 import { formatKey } from "../utils/shortcuts";
 import TemplateMetadataView from "../components/TemplateMetadataView";
-import { TypeName } from "../components/TypeBadge";
 
 /** Which part of the library is open. */
 type LibraryTab = "diagram" | LibrarySection;
@@ -247,11 +246,8 @@ export default function LibraryEditor() {
     if (!selection) {
       return (
         <InspectorBody>
-          <p className="text-sm text-chrome-300" data-testid="library-empty-pane">Select a type to edit it</p>
-          <p className="mt-1 text-xs text-chrome-400">
-            {editable
-              ? "Or create a new one. Built-in types can be duplicated to make them yours."
-              : "Editing your library needs the desktop app."}
+          <p className="text-sm text-chrome-300" data-testid="library-empty-pane">
+            {editable ? "Select a type to edit it" : "Editing your library needs the desktop app."}
           </p>
         </InspectorBody>
       );
@@ -261,14 +257,8 @@ export default function LibraryEditor() {
       const tmpl = selected;
       return (
         <>
-          <InspectorHeader title={tmpl.name}>
-            <TypeName type={tmpl.type} label={templateTypeLabel(tmpl.type)} />
-            <span className="text-chrome-400">Read-only</span>
-          </InspectorHeader>
+          <InspectorHeader title={tmpl.name} action={<span className="text-xs text-chrome-400">Read-only</span>} />
           <InspectorBody testId="builtin-pane">
-            <p className="mb-4 text-xs text-chrome-400">
-              This type ships with Prelude. Duplicate it to get an editable copy in your library.
-            </p>
             <TemplateMetadataView template={tmpl} testIdPrefix="builtin" showVersions />
             {tmpl.inputs.length + tmpl.outputs.length === 0 ? (
               // Every shipped optimizer: two empty lists would say less than one line.
@@ -305,9 +295,7 @@ export default function LibraryEditor() {
           title={selection.kind === "new" ? "New Type" : typeDraft?.baseline.name ?? ""}
           unsaved={typesDirty}
           unsavedTestId="unsaved-indicator"
-        >
-          <TypeName type={draft.type} label={templateTypeLabel(draft.type)} />
-        </InspectorHeader>
+        />
         <InspectorBody testId="edit-pane">
           <TemplateFields values={draft} onChange={setDraft} feedback={feedback} nameInputRef={nameRef} />
           {error && (

@@ -140,6 +140,7 @@ export default function RecentFiles({ paths, onOpen, onDelete, deleteTitle, dele
           const preview = previews[path] ?? { status: "loading" as const };
           const matrix = matrices[path];
           const feedback = matrix ? matrix.cells.filter(([row, col]) => row > col).length : 0;
+          const couplingCount = feedback ? `${feedback} feedback ${feedback === 1 ? "coupling" : "couplings"}` : "";
           return (
             <li
               key={path}
@@ -152,7 +153,7 @@ export default function RecentFiles({ paths, onOpen, onDelete, deleteTitle, dele
                   that the tile dissolves into it. */}
               <button
                 onClick={() => onOpen(path)}
-                title={location ? `${name}\n${location}` : name}
+                title={[name, location, couplingCount].filter(Boolean).join("\n")}
                 className="group flex w-full flex-col overflow-hidden rounded-xl border border-chrome-700 bg-chrome-900 text-left transition-colors hover:border-accent-500 active:border-accent-500"
               >
                 <span
@@ -197,20 +198,11 @@ export default function RecentFiles({ paths, onOpen, onDelete, deleteTitle, dele
                 {/* The model's coupling matrix beside its name: the structure
                     is recognisable before the filename is read, and the same
                     glyph names the model in the editor. */}
-                <span className="flex min-w-0 items-center gap-3 px-3.5 py-3">
+                <span className="flex w-full min-w-0 items-center gap-3 px-3.5 py-3">
                   {matrix && <SpyGlyph matrix={matrix} size={30} />}
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="truncate text-sm font-semibold text-chrome-100">{name}</span>
-                    {matrix && (
-                      // Kept as a line even when empty, so every tile is the same height.
-                      <span className="truncate font-mono text-[11px] text-chrome-300" data-testid="recent-feedback">
-                        {feedback > 0 ? `${feedback} feedback ${feedback === 1 ? "coupling" : "couplings"}` : " "}
-                      </span>
-                    )}
-                    <span className="truncate font-mono text-[11px] text-chrome-400">
-                      {shortLocation(location) || " "}
-                    </span>
-                  </span>
+                  <span className="truncate text-sm font-semibold text-chrome-100">{name}</span>
+                  {location && <span className="ml-auto max-w-[45%] truncate font-mono text-[11px] text-chrome-400">{shortLocation(location)}</span>}
+                  {matrix && <span className="sr-only" data-testid="recent-feedback">{couplingCount}</span>}
                 </span>
               </button>
               {onDelete && (

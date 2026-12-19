@@ -137,7 +137,10 @@ describe("Settings", () => {
     it("lists Prelude and the T3 Code themes, with Prelude selected by default", () => {
       renderSettings();
       for (const id of ["prelude", "t3-chat", "grove", "ocean", "ember", "iris"]) {
-        expect(screen.getByTestId(`palette-${id}-btn`)).toBeInTheDocument();
+        const choice = screen.getByTestId(`palette-${id}-btn`);
+        const palette = findPalette(id);
+        expect(choice).toHaveAccessibleName(palette.label);
+        expect(choice).toHaveAttribute("aria-description", palette.description);
       }
       expect(screen.getByTestId("palette-prelude-btn")).toHaveAttribute("aria-pressed", "true");
     });

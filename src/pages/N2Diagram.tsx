@@ -3911,8 +3911,7 @@ function EditorCanvas() {
               className="mb-1.5 w-full rounded-md bg-chrome-800 px-3 py-2 text-left text-sm text-chrome-100 hover:bg-chrome-700"
               data-testid="delete-ungroup-btn"
             >
-              Ungroup
-              <span className="block text-xs text-chrome-400">Remove the wrapper, keep its contents</span>
+              Ungroup and keep elements
             </button>
             <button
               onClick={() => {
@@ -3923,8 +3922,7 @@ function EditorCanvas() {
               className="mb-1.5 w-full rounded-md bg-error-500/10 px-3 py-2 text-left text-sm text-error-300 hover:bg-error-500/20"
               data-testid="delete-all-btn"
             >
-              Delete all
-              <span className="block text-xs text-error-400">Remove the wrapper and everything inside</span>
+              Delete group and elements
             </button>
             <button
               data-initial-focus

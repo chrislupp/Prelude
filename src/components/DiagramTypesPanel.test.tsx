@@ -162,10 +162,9 @@ describe("Library › This Diagram", () => {
       mockN2Data.disciplines = [el];
     });
 
-    it("starts empty and says what editing here reaches", () => {
+    it("starts with one prompt to select a type", () => {
       renderPage();
-      expect(screen.getByTestId("diagram-empty-pane")).toBeInTheDocument();
-      expect(pane().getByText(/every element in this diagram that uses it/)).toBeInTheDocument();
+      expect(screen.getByTestId("diagram-empty-pane")).toHaveTextContent(/^Select a type to edit it$/);
     });
 
     it("opens a row into the form, with every port on its own line", async () => {

@@ -52,9 +52,9 @@ function AccountRow({
     <div data-testid={`cloud-account-${provider}`}>
       <div className="flex min-h-14 items-center gap-3.5 border-y border-chrome-700 py-3">
         <CloudGlyph />
-        <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1">
           <p className="text-sm font-semibold text-chrome-100">{name}</p>
-          <p role="status" className="mt-0.5 text-xs text-chrome-400" data-testid={`cloud-account-status-${provider}`}>
+          <p role="status" className="text-xs text-chrome-400" data-testid={`cloud-account-status-${provider}`}>
             {status}
           </p>
         </div>

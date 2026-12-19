@@ -142,9 +142,8 @@ describe("GroupLibraryPanel", () => {
     library = [];
     renderPanel();
 
-    expect(await screen.findByTestId("group-empty-pane")).toHaveTextContent("No saved groups yet");
+    expect(await screen.findByTestId("group-empty-pane")).toHaveTextContent("Select a group in a diagram and choose Save Group.");
     expect(screen.getByTestId("no-group-matches")).toHaveTextContent("Your group library is empty");
-    expect(screen.getByText(/Save Group/)).toBeInTheDocument();
   });
 
   it("filters by name and by description", async () => {

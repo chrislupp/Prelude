@@ -10,7 +10,6 @@ import TemplateFields, {
   EMPTY_TEMPLATE_VALUES,
   isDuplicateTemplateName,
   sameTemplateValues,
-  templateTypeLabel,
   templateValues,
   templateValuesMetadata,
   trimTemplateValues,
@@ -38,7 +37,6 @@ import {
   ghostButton,
   primaryButton,
 } from "./LibraryParts";
-import { TypeName } from "./TypeBadge";
 import { useTemplateLibrary } from "../hooks/useTemplateLibrary";
 
 /** How long a freshly added row keeps its highlight. */
@@ -235,9 +233,6 @@ export default function DiagramTypesPanel({
       return (
         <InspectorBody>
           <p className="text-sm text-chrome-300" data-testid="diagram-empty-pane">Select a type to edit it</p>
-          <p className="mt-1 text-xs text-chrome-400">
-            Changing a type here changes every element in this diagram that uses it.
-          </p>
         </InspectorBody>
       );
     }
@@ -271,19 +266,17 @@ export default function DiagramTypesPanel({
               </button>
             )
           }
-        >
-          <TypeName type={draft.type} label={templateTypeLabel(draft.type)} />
-          {selected && (
-            <span className="text-chrome-400" data-testid="type-instances">
-              {used === 0 ? "Not used yet" : `Used by ${used} ${used === 1 ? "element" : "elements"}`}
-            </span>
-          )}
-        </InspectorHeader>
+        />
         <InspectorBody testId="diagram-edit-pane">
           <TemplateFields values={draft} onChange={setDraft} feedback={feedback} nameInputRef={nameRef} />
         </InspectorBody>
         <InspectorFooter>
           <FormSummary message={feedback.summary} />
+          {selected && (
+            <span className="text-xs text-chrome-400" data-testid="type-instances">
+              {used === 0 ? "Not used yet" : `Used by ${used} ${used === 1 ? "element" : "elements"}`}
+            </span>
+          )}
           <button
             onClick={handleSave}
             disabled={!dirty && !feedback.hasPending && selection.kind !== "new"}
@@ -341,13 +334,11 @@ export default function DiagramTypesPanel({
             {templates.length === 0 ? (
               <TableMessage
                 title="No custom types in this diagram"
-                hint="Its elements use the built-in kinds. A type appears here once an element is added from the library."
                 testId="empty-state"
               />
             ) : visible.length === 0 ? (
               <TableMessage
                 title="No types match this filter"
-                hint={search.trim() ? `Nothing named "${search.trim()}"` : undefined}
                 testId="no-matches"
               >
                 <button
