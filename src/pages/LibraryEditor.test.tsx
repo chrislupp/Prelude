@@ -593,6 +593,7 @@ describe("LibraryEditor", () => {
       renderPage();
       await selectRow(builtin.name);
 
+      expect(screen.getByTitle(`View ${builtin.name}`)).toBeInTheDocument();
       expect(screen.getByTestId("builtin-pane")).toBeInTheDocument();
       // A shipped optimizer declares no variables: one line, not two empty lists.
       expect(screen.getByTestId("builtin-no-ports")).toBeInTheDocument();

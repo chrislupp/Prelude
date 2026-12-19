@@ -103,6 +103,8 @@ type CursorStyle = "default" | "grabbing" | "zoom-in" | "zoom-out";
 const CONTROL_PX = {
   /** The "+" that snaps between elements. */
   add: 20,
+  /** Screen offset beyond the last corner, keeping the touch target clear of the element. */
+  appendOffset: 18,
   /** Delete, save-to-library, and collapse discs on a corner. */
   corner: 18,
   /** Pointer radius that counts as "on" a corner disc. */
@@ -356,6 +358,7 @@ function EditorCanvas() {
   const selectOnlyRef = useRef((id: string) => setSelection([id]));
   selectOnlyRef.current = (id: string) => setSelection([id]);
   const svgRef = useRef<SVGSVGElement>(null);
+  const appendButtonRef = useRef<HTMLButtonElement>(null);
   const zoomBehaviorRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const [cursor, setCursor] = useState<CursorStyle>("default");
   const [zoomLevel, setZoomLevel] = useState(1);
@@ -378,6 +381,18 @@ function EditorCanvas() {
   const [canvasLabel, setCanvasLabel] = useState("");
   const [hintAbove, setHintAbove] = useState(false);
   const dataRef = useRef<N2Data>(new N2Data());
+  // Keep a real button in the tab order immediately after the canvas. Move
+  // it with the D3 camera, including during a glide, without React renders.
+  const positionAppendButton = (camera: d3.ZoomTransform) => {
+    const button = appendButtonRef.current;
+    if (!button) return;
+    const elements = dataRef.current.disciplines;
+    const last = elements[elements.length - 1];
+    if (!last) return;
+    const x = camera.applyX(last.x + last.width) + CONTROL_PX.appendOffset;
+    const y = camera.applyY(last.y + last.height) + CONTROL_PX.appendOffset;
+    button.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+  };
   const [editingElement, setEditingElementState] = useState<{ id: string; values: ElementValues } | null>(null);
   const editingElementId = editingElement?.id ?? null;
   // The inspector does not block the canvas, so another element can be clicked
@@ -497,6 +512,8 @@ function EditorCanvas() {
   const [figureHeight, setFigureHeight] = useState(4.5);
   const [figureUnit, setFigureUnit] = useState<"in" | "mm" | "cm">("in");
   const [exportFormat, setExportFormat] = useState<ExportFormat>("svg");
+  const [autoFit, setAutoFit] = useState(false);
+  const [clipped, setClipped] = useState(false);
   const [diagramScale, setDiagramScale] = useState(1);
   const [exportFontPt, setExportFontPt] = useState(14);
   // When linked, the export scale grows the whole diagram uniformly (text
@@ -504,7 +521,7 @@ function EditorCanvas() {
   const [linkFontToScale, setLinkFontToScale] = useState(true);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
   const { n2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, dirty, addElement, removeElementById, removeElementsById, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver, loopThroughSolver, declareVariables, documentId } = diagram;
-  const { theme, tokens, appearanceMode } = useTheme();
+  const { theme, tokens, appearanceMode, toolbarLabels } = useTheme();
   const { styleInput: diagramStyleInput, boundary: styleBoundary } = useDiagramStyle();
   const { library } = useTemplateLibrary();
   useEffect(() => {
@@ -931,7 +948,7 @@ function EditorCanvas() {
   const toolbarInsets = (): Insets => {
     const svg = svgRef.current;
     return stripInsets() ?? {
-      left: TOOLBAR_INSET, right: 0,
+      left: toolbarRef.current?.getBoundingClientRect().right || TOOLBAR_INSET, right: 0,
       top: svg ? documentBarInset(svg.getBoundingClientRect()) : 0,
     };
   };
@@ -1351,6 +1368,7 @@ function EditorCanvas() {
       .on("zoom", (event: d3.D3ZoomEvent<SVGSVGElement, unknown>) => {
         n2.attr("transform", event.transform.toString());
         n2.selectAll<SVGGElement, unknown>(".zoom-fixed").attr("transform", `scale(${1 / event.transform.k})`);
+        positionAppendButton(event.transform);
         showZoomLevel(event.transform.k);
 
         if (event.sourceEvent) {
@@ -1381,6 +1399,8 @@ function EditorCanvas() {
       (svg as unknown as { __zoom: d3.ZoomTransform }).__zoom = centerTransform;
       openingCameraRef.current = centerTransform;
     }
+
+    positionAppendButton(d3.zoomTransform(svg));
 
     // A saved view or Home was applied with a collapse change: the redraw has
     // landed, now glide the camera to where it asked to go
@@ -1666,9 +1686,8 @@ function EditorCanvas() {
         .attr("pointer-events", "none");
     }
 
-    // Insertion points live on the top-level diagonal only; placing an element
-    // inside a group is an explicit choice via the modal's "Place inside".
-    // The one exception: empty containers get a center "+" so they aren't dead ends.
+    // Top-level gaps, plus the center of an empty container and the gaps
+    // between children of expanded containers.
     const gaps: { x: number; y: number; index: number; parentId: string | null }[] = [];
     if (elems.length === 0) {
       gaps.push({ x: 0, y: 0, index: 0, parentId: null });
@@ -1694,8 +1713,9 @@ function EditorCanvas() {
       }
     }
 
-    // A single "+" affordance snaps to the nearest insertion point as the
-    // cursor moves, instead of cluttering the diagonal with one button per gap
+    // The end has a permanent button. Keep that gap in the proximity
+    // calculation so approaching it never reveals a second nearby button.
+    const appendGap = gaps[elems.length];
     // Solid, never dashed: a dashed outline is how a group boundary is drawn,
     // and this one marks a destination, not a container.
     const outlineGap = 4;
@@ -1775,6 +1795,11 @@ function EditorCanvas() {
       targetOutline.style("display", "none");
     };
     const showAt = (gap: (typeof gaps)[number], options: { byTouch?: boolean; animate?: boolean } = {}) => {
+      if (gap === appendGap && elems.length && !nativeEditorActive.current) {
+        touchGapRef.current = null;
+        hideAdd();
+        return;
+      }
       // Re-play the grow-in whenever the button appears OR jumps to a new gap,
       // so every materialization reads as the button growing from its center
       const grow = options.animate !== false && (!addVisible || activeGap !== gap);
@@ -2071,7 +2096,7 @@ function EditorCanvas() {
         removeElementById(elem.id);
       });
     }
-  }, [toolMode, n2Data, removeElementById, selectedIds, editingElementId, tokens, theme, canUseGroupLibrary]);
+  }, [toolMode, n2Data, removeElementById, selectedIds, editingElementId, tokens, theme, canUseGroupLibrary, diagramStyleInput, styleBoundary]);
 
   // Connections mode: every off-diagonal cell is a click target. Clicking one
   // opens the popover on the cell to wire source (row) → target (column), even
@@ -2081,7 +2106,7 @@ function EditorCanvas() {
     const n2 = n2GroupRef.current;
     if (!n2) return;
 
-    n2.selectAll(".connection-cell").remove();
+    n2.selectAll(".connection-cell, .connection-hint").remove();
     n2.selectAll(".connection-preview").remove();
 
     if (toolMode !== "connections") return;
@@ -2093,10 +2118,12 @@ function EditorCanvas() {
       .map(({ el }) => el)
       .filter((el) => !CONTAINER_TYPES.has(el.type));
 
+    const radius = data.getResolvedStyle().couplingPoint.radius;
     for (let i = 0; i < elems.length; i++) {
+      const src = elems[i];
+      const connected = new Set(src.conn.map(c => c.targetElementId));
       for (let j = 0; j < elems.length; j++) {
         if (i === j) continue;
-        const src = elems[i];
         const tgt = elems[j];
         // Two drivers have no variables to couple with each other
         if (isDriverLike(src) && isDriverLike(tgt)) continue;
@@ -2105,6 +2132,18 @@ function EditorCanvas() {
         const cellY = src.y;
         const cellW = tgt.width;
         const cellH = src.height;
+
+        // A driver or solver takes its port from the opposite endpoint.
+        // Ordinary ports can be wired even when their names differ.
+        const available = (isDriverLike(src) || src.outputs.length > 0) &&
+          (isDriverLike(tgt) || tgt.inputs.length > 0);
+        if (available && !connected.has(tgt.id)) {
+          n2.append("circle").attr("class", "connection-hint")
+            .attr("cx", cellX + cellW / 2).attr("cy", cellY + cellH / 2).attr("r", radius)
+            .attr("fill", tokens.chrome[900]).attr("stroke", tokens.chrome[400])
+            .attr("stroke-width", 1.5).attr("opacity", 0.48)
+            .attr("pointer-events", "none").attr("aria-hidden", "true");
+        }
 
         const cell = n2
           .append("rect")
@@ -2125,7 +2164,7 @@ function EditorCanvas() {
             // a click would create.
             const route = connectionRoute(src, tgt);
             const lineWidth = data.style?.connection?.lineWidth ?? 10;
-            const dotRadius = data.style?.couplingPoint?.radius ?? 7;
+            const dotRadius = radius;
 
             const preview = n2.append("g").attr("class", "connection-preview").attr("pointer-events", "none");
             preview
@@ -2776,6 +2815,8 @@ function EditorCanvas() {
       setExportFormat("svg");
     } else {
       setExportFrame(null);
+      setAutoFit(false);
+      setClipped(false);
       // Restore original style and redraw on exit
       if (originalStyleRef.current.saved) {
         const data = dataRef.current;
@@ -2949,6 +2990,17 @@ function EditorCanvas() {
     const restoreText = !linkFontToScale && diagramScale !== 1
       ? holdTextSize(scaleGroup, diagramScale) : null;
 
+    // getBBox includes the label transforms but excludes the group's own
+    // scale. The page stays fixed while the drawing scales about its center.
+    const measured = scaleGroup.getBBox?.();
+    const bounds = measured?.width && measured.height ? measured : visibleLayoutBounds(dataRef.current);
+    const halfWidth = fw / (2 * diagramScale);
+    const halfHeight = fh / (2 * diagramScale);
+    const cx = fx + fw / 2;
+    const cy = fy + fh / 2;
+    setClipped(!!bounds && (bounds.x < cx - halfWidth || bounds.x + bounds.width > cx + halfWidth ||
+      bounds.y < cy - halfHeight || bounds.y + bounds.height > cy + halfHeight));
+
     // Shadow rect — dark offset rect behind the page
     n2.insert("rect", ":first-child")
       .attr("class", "export-frame")
@@ -3009,6 +3061,7 @@ function EditorCanvas() {
         const svg = svgRef.current;
         if (!svg) return;
         const k = d3.zoomTransform(svg).k;
+        setAutoFit(false);
         setExportFrame((prev) => {
           if (!prev) return prev;
           return {
@@ -3045,9 +3098,13 @@ function EditorCanvas() {
   const handleExportSizeChange = (w: number, h: number, unit = figureUnit) => {
     setFigureWidth(w);
     setFigureHeight(h);
+    const { w: newW, h: newH } = computeFrameSize(w, h, unit);
+    if (autoFit) {
+      fitFigure(newW, newH);
+      return;
+    }
     setExportFrame((prev) => {
       if (!prev) return prev;
-      const { w: newW, h: newH } = computeFrameSize(w, h, unit);
       const cx = prev.x + prev.w / 2;
       const cy = prev.y + prev.h / 2;
       return { x: cx - newW / 2, y: cy - newH / 2, w: newW, h: newH };
@@ -3055,6 +3112,7 @@ function EditorCanvas() {
   };
 
   const handleScaleChange = (newScale: number) => {
+    setAutoFit(false);
     setDiagramScale(newScale);
     // No redraw — the overlay effect applies a geometric scale transform
   };
@@ -3065,6 +3123,7 @@ function EditorCanvas() {
   const displayFontPt = linkFontToScale ? Math.round(exportFontPt * diagramScale * 10) / 10 : exportFontPt;
 
   const handleFontSizeChange = (value: number) => {
+    setAutoFit(false);
     if (linkFontToScale) {
       // Linked: the typed value is an effective size — drive the scale to hit
       // it, so the whole diagram grows/shrinks proportionally (font included).
@@ -3123,18 +3182,27 @@ function EditorCanvas() {
   const allElementEntries = n2Data ? walkElements(n2Data.disciplines) : [];
   const allIds = allElementEntries.map(({ el }) => el.id);
 
+  const appendPan = (svg: SVGSVGElement, last: N2Element) =>
+    panIntoViewAtZoom({ x: last.x + last.width, y: last.y + last.height, width: 0, height: 0 },
+      d3.zoomTransform(svg), { width: svg.clientWidth, height: svg.clientHeight },
+      { ...cameraInsets(panelInsets()), padding: CONTROL_PX.appendOffset + CONTROL_PX.touch / 2 + CHROME_GAP });
+
   /**
    * Once the redraw lands, pans just far enough to show a newly placed element.
    * On a small screen the diagonal soon runs under the toolbar or off the
-   * edge; where the element is already in view the camera stays put. Only
-   * on a phone (native controls, or the toolbar in a strip): a desktop or iPad
-   * window leaves the camera where the user put it.
+   * edge. On desktop and iPad, follow only an append so the next + stays
+   * reachable. Preserve zoom and leave other insertions where they are.
    */
   const followNewElement = (id: string) => {
     canvasTarget.current = { row: id, column: id };
-    if (!nativeEditorActive.current && !stripRef.current) return;
     pendingCameraRef.current = (data) => {
       const svg = svgRef.current;
+      if (!nativeEditorActive.current && !stripRef.current) {
+        const last = data.disciplines[data.disciplines.length - 1];
+        if (!svg || last?.id !== id) return null;
+        const next = appendPan(svg, last);
+        return next ? toZoomTransform(next) : null;
+      }
       const box = svg ? problemBox(data, { kind: "elements", ids: [id] }) : null;
       if (!svg || !box) return null;
       const insets = panelInsets();
@@ -3539,10 +3607,22 @@ function EditorCanvas() {
     return () => observer.disconnect();
   }, []);
 
+  const practiceEdit = () => {
+    endTour();
+    setToolMode("select");
+    const aero = n2Data?.findElement("aero");
+    if (aero) setEditingElement({ id: aero.id, values: aero });
+  };
+
   // One tab stop for the matrix. Resolve the target from the current layout
   // each time, so undo, collapse and a redraw cannot leave a stale D3 node.
   const keyboardCanvas = !nativeEditor.active && !!n2Data?.disciplines.length &&
     (toolMode === "select" || toolMode === "connections" || toolMode === "processes");
+  const showAppend = keyboardCanvas && toolMode === "select" && !elementDraft.open && !menuAnchor && !tourRun && !pendingDelete;
+  useLayoutEffect(() => {
+    if (showAppend && svgRef.current) positionAppendButton(d3.zoomTransform(svgRef.current));
+  }, [showAppend]);
+
   const clearCanvasFocus = () => {
     n2GroupRef.current?.selectAll(".keyboard-target").remove();
     setCanvasLabel("");
@@ -3588,9 +3668,15 @@ function EditorCanvas() {
       }
       const transform = d3.zoomTransform(svg);
       const pad = 4 / transform.k;
-      layer.append("rect").attr("class", "keyboard-target").attr("pointer-events", "none")
-        .attr("x", box.x - pad).attr("y", box.y - pad).attr("width", box.width + 2 * pad)
-        .attr("height", box.height + 2 * pad).attr("fill", "none").attr("stroke", tokens.accent[500])
+      const focus = layer.append("g").attr("class", "keyboard-target").attr("pointer-events", "none");
+      if (matrix) {
+        focus.append("circle").attr("cx", box.x + box.width / 2).attr("cy", box.y + box.height / 2)
+          .attr("r", dataRef.current.getResolvedStyle().couplingPoint.radius + pad);
+      } else {
+        focus.append("rect").attr("x", box.x - pad).attr("y", box.y - pad).attr("width", box.width + 2 * pad)
+          .attr("height", box.height + 2 * pad);
+      }
+      focus.selectAll("*").attr("fill", "none").attr("stroke", tokens.accent[500])
         .attr("stroke-width", 2).attr("vector-effect", "non-scaling-stroke");
       const label = (element: N2Element) => elements.some(other => other !== element && other.name === element.name)
         ? `${element.name} (${element.id})` : element.name;
@@ -3627,7 +3713,7 @@ function EditorCanvas() {
   }, [keyboardCanvas, toolMode, n2Data, tokens]);
 
   return (
-    <div className="relative h-full w-full" data-native-editor={nativeEditor.active || undefined}>
+    <div className="relative h-full w-full overflow-clip" data-native-editor={nativeEditor.active || undefined}>
       <h1 className="sr-only">{toolMode === "export" ? "Export diagram" : "Diagram editor"}</h1>
       <svg
         ref={svgRef}
@@ -3660,18 +3746,34 @@ function EditorCanvas() {
         Use arrow keys to move. {canvasLabel}
         {canvasLabel && toolMode === "processes" && ` Steps: ${draftSteps.length}.`}
       </div>}
-      {keyboardCanvas && toolMode === "select" && !elementDraft.open && !menuAnchor && !tourRun && !pendingDelete && (
+      {showAppend && (
         <button
-          title="Choose where to add an element"
+          ref={appendButtonRef}
+          aria-label="Add element"
+          title="Add an element at the end of the diagram"
+          aria-haspopup="dialog"
+          onFocus={event => {
+            const svg = svgRef.current;
+            const zoom = zoomBehaviorRef.current;
+            if (!svg || !zoom || !event.currentTarget.matches(":focus-visible")) return;
+            const elements = dataRef.current.disciplines;
+            const next = appendPan(svg, elements[elements.length - 1]);
+            if (next) d3.select(svg).interrupt().call(zoom.transform, toZoomTransform(next));
+          }}
           onClick={event => {
             const rect = event.currentTarget.getBoundingClientRect();
+            touchGapRef.current = null;
             setInsertIndex(n2Data!.disciplines.length);
             setInsertParentId(null);
-            setMenuAnchor({ x: rect.left, y: rect.bottom + 8 });
+            setMenuAnchor({ x: rect.left + rect.width / 2, y: rect.bottom });
           }}
-          className="absolute right-4 top-4 rounded-lg bg-chrome-900 px-3 py-2 text-sm font-medium text-accent-400 shadow-float hover:bg-chrome-800"
+          className="group absolute left-0 top-0 grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-accent-500"
         >
-          Add element
+          <svg aria-hidden width="24" height="24" viewBox="-12 -12 24 24"
+            className="fill-accent-solid stroke-accent-ink group-hover:fill-accent-solid-hover">
+            <circle r="11" strokeWidth="1.5" />
+            <path d="M-5 0H5 M0 -5V5" strokeWidth="2" strokeLinecap="round" />
+          </svg>
         </button>
       )}
       {!nativeEditor.active && n2Data?.disciplines.length === 0 && (toolMode === "pan" || toolMode === "select") &&
@@ -3717,7 +3819,7 @@ function EditorCanvas() {
         <ProblemsPanel
           panelRef={problemsPanelRef}
           anchorTop={toolbarTop}
-          anchorLeft={strip?.side === "left" ? stripInset : undefined}
+          anchorLeft={strip?.side === "left" ? stripInset : !strip && toolbarLabels ? toolbarInsets().left + CHROME_GAP : undefined}
           anchorRight={strip?.side === "right" ? stripInset : undefined}
           problems={problems}
           activeKey={activeProblemKey}
@@ -3964,6 +4066,12 @@ function EditorCanvas() {
         <ExportControls
           panelRef={exportPanelRef}
           savedName={exportedName}
+          clipped={clipped}
+          autoFit={autoFit}
+          onAutoFitChange={enabled => {
+            setAutoFit(enabled);
+            if (enabled && exportFrame) fitFigure(exportFrame.w, exportFrame.h);
+          }}
           onFit={() => { if (exportFrame) fitFigure(exportFrame.w, exportFrame.h); }}
           figureWidth={figureWidth}
           figureHeight={figureHeight}
@@ -3985,7 +4093,7 @@ function EditorCanvas() {
           onFormatChange={setExportFormat}
           onScaleChange={handleScaleChange}
           onFontSizeChange={handleFontSizeChange}
-          onLinkChange={setLinkFontToScale}
+          onLinkChange={linked => { setAutoFit(false); setLinkFontToScale(linked); }}
           onAlignH={handleAlignH}
           onAlignV={handleAlignV}
           onExport={exportCanvas.requestExport}
@@ -3998,12 +4106,13 @@ function EditorCanvas() {
       {tourRun && tutorial && !nativeEditor.active && !strip && (
         <TourLayer key={tourRun.id} steps={tutorial.steps} automatic={tourRun.automatic} onEnd={endTour}
           onHome={() => { endTour(); handleHome(); }}
-          onPractice={() => {
+          onPractice={practiceEdit}
+          onTask={tutorial.task ? () => {
+            if (tutorial.task === "edit") return practiceEdit();
             endTour();
-            setToolMode("select");
-            const aero = n2Data?.findElement("aero");
-            if (aero) setEditingElement({ id: aero.id, values: aero });
-          }}
+            if (tutorial.task === "problems") toggleProblems();
+            else if (tutorial.task) setToolMode(tutorial.task);
+          } : undefined}
         />
       )}
     </div>

@@ -5,6 +5,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router";
+import { ThemeProvider } from "../context/ThemeContext";
 import Toolbar from "./Toolbar";
 
 function renderToolbar() {
@@ -16,6 +17,14 @@ function renderToolbar() {
 }
 
 describe("Toolbar", () => {
+  it("shows optional captions only on the tool column, preserving accessible names", () => {
+    localStorage.setItem("prelude-toolbar-labels", "true");
+    render(<MemoryRouter><ThemeProvider><Toolbar /></ThemeProvider></MemoryRouter>);
+    localStorage.removeItem("prelude-toolbar-labels");
+    expect(screen.getByRole("button", { name: "Edit connections" })).toHaveTextContent("Connections");
+    expect(screen.getByRole("button", { name: "Save" })).toHaveTextContent(/^$/);
+  });
+
   it("renders all buttons", () => {
     renderToolbar();
     expect(screen.getByRole("button", { name: "Home" })).toBeInTheDocument();

@@ -13,8 +13,13 @@ at exactly those dimensions.
 Press <kbd>E</kbd> for export mode. The canvas dims, a white **figure frame**
 appears over the diagram, and the export panel opens at the bottom right.
 Prelude centers the diagram and scales it down as needed to leave a margin.
-On desktop, **Fit to page** repeats this after you change the page size or
-crop. It links the labels to the diagram so they scale together.
+On desktop and iPad, **Fit to page** repeats this after you change the page size
+or crop. It links the labels to the diagram so they scale together.
+Select **Auto-fit on page resize** to fit now and whenever the page size changes.
+Dragging the frame or adjusting scale, font size or the font link turns it off.
+
+The panel warns if the page will crop your diagram or if the effective font
+size falls below 8 pt. You can still export the figure.
 
 ## The frame
 

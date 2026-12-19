@@ -35,6 +35,15 @@ function renderControls(overrides: Partial<React.ComponentProps<typeof ExportCon
 }
 
 describe("ExportControls font/scale chain", () => {
+  it.each([[5.9, "Very small text"], [6, "Small text"], [7.9, "Small text"], [8, null]] as const)(
+    "reports effective print size at %s pt", (fontSize, message) => {
+      renderControls({ fontSize });
+      const notice = screen.queryByText(/Check readability/);
+      if (message) expect(notice).toHaveTextContent(message);
+      else expect(notice).toBeNull();
+    },
+  );
+
   it("shows the chain as pressed when linked and unlinks on click", async () => {
     const handlers = renderControls({ linkFontToScale: true });
     const chain = screen.getByLabelText("Link font size to scale");

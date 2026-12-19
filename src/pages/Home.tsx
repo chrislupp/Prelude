@@ -742,7 +742,7 @@ export default function Home() {
               : slim
                 ? "safe-pt safe-pl max-md:safe-pr"
                 : "safe-pt safe-pl"
-          } ${strip ? "hidden " : ""}shrink-0 overflow-y-auto border-chrome-700 bg-chrome-900 md:w-64 md:border-r`}
+          } ${strip ? "hidden " : ""}max-md:max-h-[55%] shrink-0 overflow-y-auto border-chrome-700 bg-chrome-900 md:w-64 md:border-r`}
           style={
             band && beside
               ? ({
@@ -826,7 +826,7 @@ export default function Home() {
                 <p id="home-tutorials" className="rise-in label-section mb-1 px-3 text-chrome-400">
                   Tutorials
                 </p>
-                <div className="grid grid-cols-1 gap-1 sm:grid-cols-3 md:grid-cols-1">
+                <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 md:grid-cols-1">
                   {TUTORIALS.map((tutorial) => (
                     <RailAction
                       key={tutorial.id}

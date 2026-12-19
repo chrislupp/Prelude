@@ -519,6 +519,27 @@ body,
   }
 }
 
+/* Keep captions compact, including on touch. More's menu and the document
+   actions retain their own sizing. */
+.touch-roomy button.tool-captioned[aria-label] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 6px;
+  min-height: 44px;
+}
+
+/* In short desktop windows the caption still fits on a standard 36px key.
+   Touch keeps the larger minimum set above. */
+@media (max-height: 482px) and (pointer: fine) {
+  .touch-roomy button.tool-captioned[aria-label] {
+    min-height: 36px;
+    padding-block: 1px;
+  }
+}
+
 /* Native editor controls replace these affordances; invisible D3 hit targets stay. */
 [data-native-editor] :is(.add-element-btn, .delete-element-btn, .save-group-btn, .collapse-toggle-btn),
 [data-native-editor] .connection-inspect:not(.connection-inspect-target) {

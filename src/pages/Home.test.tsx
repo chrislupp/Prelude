@@ -225,7 +225,8 @@ describe("Home recovery", () => {
     expect(dirtyAtDeletion).toEqual([true]);
     // Navigation must not wait for removal. Leaving the route now retains the
     // recovered document in context, even if another backup takes its slot.
-    expect(screen.getByTestId("diagram-page")).toBeInTheDocument();
+    // React may commit the route after discard starts. Its promise is still held.
+    expect(await screen.findByTestId("diagram-page")).toBeInTheDocument();
     act(() => go("/library"));
     expect(context.n2Data!.disciplines.map((d) => d.id)).toEqual(["aero"]);
     const accepted = context.captureDocumentSnapshot()!;
@@ -1249,7 +1250,7 @@ describe("Home on first launch", () => {
   it("starts the first-run tutorial by itself, offering Skip, and only once", async () => {
     renderHome(() => {});
     expect(await screen.findByTestId("diagram-page")).toBeInTheDocument();
-    expect(currentTour()).toEqual({ id: "editor", automatic: true });
+    expect(currentTour()).toEqual({ id: "start", automatic: true });
     expect(firstRunTutorialSeen()).toBe(true);
     cleanup();
     requestTour("editor");

@@ -79,6 +79,27 @@ describe("N2Diagram", () => {
     expect(Number(slider.value)).toBe(initial);
   });
 
+  it("warns about a crop, auto-fits only by choice, and flags small print without blocking export", async () => {
+    renderDiagramWithData(TUTORIALS[0].diagram());
+    await userEvent.keyboard("e");
+    const auto = screen.getByLabelText("Auto-fit on page resize");
+    expect(auto).not.toBeChecked();
+    const width = screen.getByLabelText("Figure width");
+    fireEvent.change(width, { target: { value: "3.5" } });
+    expect(screen.getByText(/will be cropped/)).toBeVisible();
+    await userEvent.click(auto);
+    expect(screen.queryByText(/will be cropped/)).toBeNull();
+    expect(screen.getByText(/Check readability/)).toBeVisible();
+    fireEvent.change(width, { target: { value: "2" } });
+    expect(screen.getByText(/Very small text/)).toBeVisible();
+    expect(screen.queryByText(/will be cropped/)).toBeNull();
+    expect(screen.getByTestId("export-btn")).toBeEnabled();
+    fireEvent.change(screen.getByLabelText("Diagram scale"), { target: { value: "120" } });
+    expect(auto).not.toBeChecked();
+    expect(screen.getByText(/will be cropped/)).toBeVisible();
+    expect(screen.queryByText(/Check readability/)).toBeNull();
+  });
+
   it("fits the export sheet below the document actions in a short window", async () => {
     const { container } = renderDiagramWithData(TUTORIALS[0].diagram());
     const svg = container.querySelector("svg") as SVGSVGElement & { __zoom: { k: number; y: number } };
@@ -856,9 +877,39 @@ describe("N2Diagram", () => {
       };
     }
 
-    it("stays hidden until something reveals it", async () => {
-      const { addBtn } = await renderTwoElementDiagram();
+    it("keeps the end + visible, with a separate temporary + for earlier gaps", async () => {
+      const { svg, addBtn } = await renderTwoElementDiagram();
+      const append = screen.getByRole("button", { name: "Add element" });
+      expect(append).toBeVisible();
+      expect(append).toHaveTextContent(/^$/);
       expect(addBtn.style.display).toBe("none");
+      const last = svg.querySelectorAll(".edit-click-handle")[1];
+      const x = Number(last.getAttribute("x")) + Number(last.getAttribute("width"));
+      const y = Number(last.getAttribute("y")) + Number(last.getAttribute("height"));
+      expect(append.style.transform).toContain(`translate(${x + 18}px, ${y + 18}px)`);
+      fireEvent.mouseMove(svg, { clientX: 0, clientY: 0 });
+      expect(addBtn.style.display).not.toBe("none");
+      expect(append).toBeVisible();
+      fireEvent.mouseMove(svg, { clientX: x, clientY: y });
+      expect(addBtn.style.display).toBe("none");
+      const before = append.style.transform;
+      fireEvent.keyDown(document, { key: "-", code: "Minus", shiftKey: true });
+      expect(append.style.transform).not.toBe(before);
+      await userEvent.keyboard("v");
+      expect(append).not.toBeInTheDocument();
+    });
+
+    it("appends directly from the persistent + on touch and moves it after insertion", async () => {
+      const { svg, addBtn } = await renderTwoElementDiagram();
+      const append = screen.getByRole("button", { name: "Add element" });
+      const before = append.style.transform;
+      resetInputKind("touch");
+      fireEvent.click(append);
+      expect(screen.getByLabelText("Position")).toHaveValue("2");
+      expect(addBtn.style.display).toBe("none");
+      fireEvent.click(screen.getAllByTestId("add-from-template")[0]);
+      expect(svg.querySelectorAll(".edit-click-handle")).toHaveLength(3);
+      expect(screen.getByRole("button", { name: "Add element" }).style.transform).not.toBe(before);
     });
 
     it("a tap reveals the same control a hover would", async () => {
@@ -1131,7 +1182,10 @@ describe("keyboard diagram editing", () => {
     await userEvent.keyboard("{ArrowRight}{Enter}");
     expect(screen.getByTestId("element-name-input")).toHaveValue("Structures");
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await userEvent.click(screen.getByRole("button", { name: "Add element" }));
+    act(() => canvas.focus());
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: "Add element" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
     const position = screen.getByRole("combobox", { name: "Position" });
     expect(position).toHaveValue("2");
     await userEvent.selectOptions(position, "0");
@@ -1150,6 +1204,7 @@ describe("keyboard diagram editing", () => {
     await userEvent.keyboard("{Enter}{Tab}");
     expect(screen.getByRole("button", { name: "Input lift of Structures" })).toHaveFocus();
     await userEvent.keyboard("{Enter}{Escape}{Escape}");
+    expect(document.querySelector(".connection-hint")).toBeNull();
     expect(canvas).toHaveFocus();
     expect(canvas).toHaveAccessibleDescription(/Aerodynamics to Structures/);
   });
@@ -1190,6 +1245,20 @@ describe("connection cells", () => {
     return cell;
   }
 
+  it("marks only unwired, usable pairs and focuses connections with a ring", async () => {
+    const data = makePairCase(false);
+    data.disciplines[1].inputs = ["force"];
+    const { container } = renderDiagramWithData(data);
+    expect(container.querySelector(".connection-hint")).toBeNull();
+    await userEvent.keyboard("c");
+    expect(container.querySelectorAll(".connection-hint")).toHaveLength(1);
+    act(() => screen.getByRole("application").focus());
+    await userEvent.keyboard("{Home}");
+    expect(container.querySelector(".keyboard-target circle")).toBeInTheDocument();
+    await userEvent.keyboard("v");
+    expect(container.querySelector(".connection-hint")).toBeNull();
+  });
+
   it("previews the connection path as a solid route on empty cells", async () => {
     const { container } = renderDiagramWithData(makePairCase(false));
     await act(async () => {
@@ -1216,6 +1285,7 @@ describe("connection cells", () => {
     await act(async () => {
       await userEvent.keyboard("c");
     });
+    expect(container.querySelector(".connection-hint")).toBeNull();
     await hoverFirstCell(container);
     const path = container.querySelector(".connection-preview path");
     expect(path).toBeInTheDocument();
@@ -1272,6 +1342,7 @@ describe("driver connections", () => {
       await userEvent.keyboard("c");
     });
     expect(container.querySelectorAll(".connection-cell")).toHaveLength(2);
+    expect(container.querySelectorAll(".connection-hint")).toHaveLength(2);
   });
 
   it("lists only the element's inputs when the driver drives it", async () => {

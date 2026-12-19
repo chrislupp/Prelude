@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { N2Template } from "mdo-n2";
 import AddElementMenu from "./AddElementMenu";
@@ -314,6 +314,29 @@ describe("AddElementMenu on a touch host", () => {
 });
 
 describe("AddElementMenu placement", () => {
+  it("keeps the search field in place as the list shrinks", () => {
+    let resize = () => {};
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: () => void) { resize = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(400);
+    try {
+      render(<AddElementMenu open choices={CHOICES} groups={[]} anchorX={320} anchorY={450}
+        onClose={vi.fn()} onSelectCustom={vi.fn()} onSelectTemplate={vi.fn()} onSelectGroup={vi.fn()} />);
+      const menu = screen.getByTestId("add-element-menu");
+      expect(menu.style.top).toBe("50px");
+      height.mockReturnValue(80);
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "SNOPT" } });
+      act(resize);
+      expect(menu.style.top).toBe("50px");
+    } finally {
+      vi.unstubAllGlobals();
+      height.mockRestore();
+    }
+  });
+
   // The "+" used most is the one at the end of the diagonal: the corner of
   // the window, where a menu opened at the point was mostly outside it.
   it("flips back onto the screen when asked for near the far corner", () => {

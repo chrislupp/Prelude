@@ -49,6 +49,18 @@ async function frame() {
 afterEach(() => vi.restoreAllMocks());
 
 describe("TourLayer", () => {
+  it("starts a hands-on task only on Try it, keeping Skip separate", async () => {
+    const onTask = vi.fn(), onEnd = vi.fn();
+    render(<><Editor /><TourLayer automatic onEnd={onEnd} onTask={onTask}
+      steps={() => [{ id: "task", title: "Connect", targets: ['[aria-label="Edit connections"]'], body: "Wire lift" }]} /></>);
+    await frame();
+    fireEvent.click(screen.getByText("Skip Tour"));
+    expect(onEnd).toHaveBeenCalledOnce();
+    expect(onTask).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Try it"));
+    expect(onTask).toHaveBeenCalledOnce();
+  });
+
   it("walks the controls that are on screen, and the count says how many", async () => {
     render(<><Editor /><TourLayer steps={editorTourSteps} onEnd={() => {}} /></>);
     await frame();

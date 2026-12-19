@@ -35,6 +35,8 @@ a file look the same for whoever opens it; see
 
 ## App appearance
 
-Separately from the diagram style, Prelude's own interface follows a light or
-dark theme, set in **Settings**. The canvas you draw on stays white either way,
-and exports are always rendered on white regardless of the theme you edit in.
+Choose a light or dark theme in **Settings → Appearance**. The canvas follows
+the theme. Exports always use a white page.
+
+On desktop and iPad, select **Show labels under toolbar icons** in Appearance
+to add small captions to the editor toolbar. Labels start off.

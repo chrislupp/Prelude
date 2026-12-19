@@ -136,7 +136,13 @@ export default function AddElementMenu({ open, placement, onClose, onSelectCusto
       setPosition(null);
       return;
     }
-    const place = () => setPosition(placeAtPoint({ x: anchorX, y: anchorY }, { width: menu.offsetWidth, height: menu.offsetHeight }, menuArea()));
+    // Filtering can shrink the results to one row. Reserve the original
+    // height so typing never flips the search field across the anchor.
+    let height = 0;
+    const place = () => {
+      height = Math.max(height, menu.offsetHeight);
+      setPosition(placeAtPoint({ x: anchorX, y: anchorY }, { width: menu.offsetWidth, height }, menuArea()));
+    };
     place();
     // The list grows and shrinks with the search, and the on-screen keyboard
     // takes the bottom of the window when the search is tapped.

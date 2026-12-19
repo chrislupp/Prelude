@@ -37,9 +37,10 @@ describe("the tutorials", () => {
     expect(TUTORIALS.filter((t) => t.firstRun).length).toBeLessThanOrEqual(1);
   });
 
-  it("each open a diagram with nothing for the Problems panel to report", () => {
+  it("opens a clean diagram except for the feedback exercise's one missing solver", () => {
     for (const tutorial of TUTORIALS) {
-      expect(analyzeDiagram(tutorial.diagram()).filter((p) => p.severity !== "note"), tutorial.id).toEqual([]);
+      const issues = analyzeDiagram(tutorial.diagram()).filter(p => p.severity !== "note");
+      expect(issues.map(p => p.rule), tutorial.id).toEqual(tutorial.task === "problems" ? ["unsolved-loop"] : []);
     }
   });
 
