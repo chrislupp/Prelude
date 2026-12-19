@@ -14,10 +14,11 @@ export type EditorForm = "element" | "connection" | "process";
  * picker, so the version a linked element chose stays in the controller: it is
  * projected out here, and a native commit keeps the element's version as begun.
  */
-export type NativeElementDraft = Omit<ElementDraftSnapshot, "values"> & { values: Omit<ElementDraftSnapshot["values"], "version"> };
+export type NativeElementDraft = Omit<ElementDraftSnapshot, "values" | "configuration"> & { values: Omit<ElementDraftSnapshot["values"], "version" | "choices"> };
 export const nativeElementDraft = (draft: ElementDraftSnapshot): NativeElementDraft => {
-  const { version: _version, ...values } = draft.values;
-  return { ...draft, values };
+  const { configuration: _configuration, values: fields, ...rest } = draft;
+  const { version: _version, choices: _choices, ...values } = fields;
+  return { ...rest, values };
 };
 export type NativeEditorFormsState = { appearance: "light" | "dark" | "system" } & (
   | { form: "element"; draft: NativeElementDraft }
@@ -56,7 +57,7 @@ const connection = shape({ ...meta, source: nullable(shape({ id: string, name: s
 const process = shape({ ...meta, processId: nullable(string), steps: array(string), arrow: bool, choices: array(item), rows: array(shape({ id: string, issue: nullable(kind("empty", "missing", "container", "adjacent-repeat")), container: nullable(shape({ id: string, name: string, type: string, memberCount: index })) })), fieldErrors: errors("steps", "document"), canCommit: bool });
 const snapshots = { element, connection, process };
 // The native form has no version picker, so `setVersion` is not a command the wire accepts.
-const commands = { element: (v: unknown) => isElementDraftCommand(v) && (v as ElementDraftCommand).kind !== "setVersion", connection: isConnectionDraftCommand, process: isProcessDraftCommand };
+const commands = { element: (v: unknown) => isElementDraftCommand(v) && !["setVersion", "setOption"].includes((v as ElementDraftCommand).kind), connection: isConnectionDraftCommand, process: isProcessDraftCommand };
 export function isEditorFormsState(v: unknown): v is NativeEditorFormsState {
   const form = (v as NativeEditorFormsState | null)?.form;
   return !!form && Object.prototype.hasOwnProperty.call(snapshots, form) && shape({ appearance: kind("light", "dark", "system"), form: kind(form), draft: snapshots[form] })(v) &&

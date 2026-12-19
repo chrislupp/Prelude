@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { describe, expect, it } from "vitest";
+import { configurationError, resolveConfiguration } from "./configuration";
+import type { Definition, Rule } from "./configuration";
+
+const viscous: Rule = { option: "fidelity", op: "in", value: "viscous, high" };
+const fast: Rule = { option: "fast", op: "=", value: "true" };
+const aero: Definition = {
+  inputs: ["alpha"],
+  outputs: ["lift"],
+  configuration: {
+    options: [
+      { name: "n", type: "int", default: "1", min: "1", max: "8", defaults: [{ when: viscous, value: "3" }] },
+      { name: "fidelity", type: "string", choices: "low, viscous, high", default: "low" },
+      { name: "fast", type: "bool", default: "false" },
+      { name: "data", type: "dict" },
+      { name: "scale", type: "float", required: true },
+    ],
+    variables: [
+      { side: "input", name: "mach", when: fast },
+      {
+        side: "output",
+        name: "pressure",
+        shape: "n, 2",
+        when: { match: "all", rules: [viscous, { match: "any", rules: [fast, { option: "n", op: ">", value: "4" }] }] },
+      },
+      { side: "output", name: "load", repeat: "n" },
+    ],
+    exclusions: [
+      { when: { match: "all", rules: [fast, { option: "n", op: "<", value: "2" }] }, message: "Need two panels" },
+    ],
+  },
+};
+describe("element configurations", () => {
+  it("resolves nested rules, typed values, dependent defaults, shape and multiplicity", () => {
+    const result = resolveConfiguration(aero, { fidelity: "high", fast: "true", data: '{"x":[1]}', scale: "0.5" });
+    expect(result).toEqual({
+      inputs: ["alpha", "mach"],
+      outputs: ["lift", "pressure", "load_1", "load_2", "load_3"],
+      options: { fidelity: "high", fast: true, n: 3, data: { x: [1] }, scale: 0.5 },
+      shapes: { pressure: [3, 2] },
+      errors: [],
+    });
+    expect(resolveConfiguration(aero, { scale: "1" }).outputs).toEqual(["lift", "load_1"]);
+  });
+  it("permits alternating roles and rejects simultaneous definitions", () => {
+    const t = structuredClone(aero);
+    t.configuration!.variables.push({
+      name: "mach",
+      side: "output",
+      when: { ...fast, op: "!=", value: "true" } as Rule,
+    });
+    expect(resolveConfiguration(t, { scale: "1", fast: "false" }).outputs).toContain("mach");
+    expect(resolveConfiguration(t, { scale: "1", fast: "true" }).outputs).not.toContain("mach");
+    t.configuration!.variables.push({ name: "mach", side: "input", when: fast });
+    expect(resolveConfiguration(t, { scale: "1", fast: "true" }).errors).toContain("Duplicate variable mach.");
+  });
+
+  it("rejects invalid combinations and values", () => {
+    expect(resolveConfiguration(aero, { fast: "true", n: "1", fidelity: "high", scale: "1" }).errors).toEqual([
+      "Need two panels",
+    ]);
+    expect(resolveConfiguration(aero, { n: "9", fidelity: "none", data: "[]", fast: "yes" }).errors).toHaveLength(5);
+    expect(resolveConfiguration(aero, { n: "1.5", scale: "1" }).errors[0]).toMatch(/integer/);
+  });
+  it("rejects cyclic defaults and invalid rules, even on inactive branches", () => {
+    const t = structuredClone(aero);
+    t.configuration!.options[1].defaults = [{ when: { option: "n", op: "=", value: "2" }, value: "low" }];
+    expect(configurationError(t)).toMatch(/Circular/);
+    t.configuration!.options.pop();
+    t.configuration!.options.splice(1, 1);
+    expect(configurationError(t)).toMatch(/existing/);
+  });
+});

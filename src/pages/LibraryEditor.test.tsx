@@ -169,6 +169,25 @@ describe("LibraryEditor", () => {
       saved = [makeSaved()];
     });
 
+    it("moves an existing input into a rule and saves it with the library type", async () => {
+      renderPage();
+      await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
+      await selectRow("Aero");
+      const click = (name: string) => fireEvent.click(pane().getByRole("button", { name }));
+      click("Add option");
+      fireEvent.change(pane().getByLabelText("Option name"), { target: { value: "use_alpha" } });
+      fireEvent.click(pane().getByTitle("Set a condition, shape or repeat count for alpha"));
+      click("Add condition");
+      fireEvent.change(pane().getByLabelText("Value"), {target: {value:"true"}});
+      fireEvent.click(screen.getByTestId("save-library-type-btn"));
+      await waitFor(() => expect(mockUpdateSavedTemplate).toHaveBeenCalled());
+      const type = mockUpdateSavedTemplate.mock.lastCall![0];
+      expect(type.inputs).not.toContain("alpha");
+      expect(templateMetadata(type).configuration?.variables[0]).toMatchObject({
+        name:"alpha", side:"input", when:{match:"all", rules:[{option:"use_alpha",op:"=",value:"true"}]},
+      });
+    });
+
     it("loads the type into the form when its row is selected", async () => {
       renderPage();
       await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());

@@ -30,6 +30,10 @@ Choose what to add from the same menu.
 - **Library** — anything in your [type library](./element-types.md). Choosing
   one copies the type into this diagram.
 
+A type with [options](./element-types.md#options-and-variable-rules) opens
+the inspector before placement. Set its options to preview the inputs and
+outputs, then choose **Add**. Change the options later in **Edit**.
+
 A type that lists [versions](./element-types.md#versions) places at its default
 version. To place another, open its versions with the arrow beside it — or
 <kbd>→</kbd> from the keyboard — and choose one.

@@ -9,6 +9,7 @@ import { useDraftSnapshot } from "../context/EditorDraftContext";
 import { useNativeEditorForm } from "../hooks/useNativeEditorForms";
 import { formatKey } from "../utils/shortcuts";
 import TemplateMetadataView from "./TemplateMetadataView";
+import { InstanceOptions } from "./ConfigurationEditor";
 import { defaultVersionOf, templateMetadata } from "../utils/templateMetadata";
 import { FormSummary, Required, useFormFeedback } from "./FormFeedback";
 import SelectField from "./SelectField";
@@ -62,8 +63,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
   // The version of its type a linked element uses; "" follows the type's default.
   const { name, id, type, inputs, outputs, version } = values;
   // A linked element's type owns its I/O, so the fields are read-only until it
-  // is unlinked. Adding never lands here: a type is chosen from the add menu,
-  // which places the element outright.
+  // is unlinked. Configurable types also use this inspector during placement.
   const isLinked = state.linkedType !== null;
   const isTemplateActive = isLinked;
   const isEdit = mode === "edit";
@@ -83,6 +83,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
     "element-id-input": !state.fieldErrors.id ? undefined : trimmedId
       ? `An element with ID "${trimmedId}" already exists. Choose another ID.`
       : "Enter a unique ID, for example aero.",
+    "element-options": state.configuration?.error,
     "input-text": inputError,
     "output-text": outputError,
   });
@@ -320,6 +321,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
 
         {/* Where the element comes from is a fact about its type, so it is
             shown here but edited only with the type, in the Library. */}
+        {state.configuration && <InstanceOptions config={state.configuration} set={(name, value) => send({kind:"setOption",name,value})}/>}
         {linkedTemplate && <TemplateMetadataView template={linkedTemplate} testIdPrefix="element" />}
 
         {memberEditing && (

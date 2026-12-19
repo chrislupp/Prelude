@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import type { N2Template } from "mdo-n2";
+import { affectedConnections, configurationOf, overridesOf } from "../utils/configuredElements";
+import { resolveConfiguration } from "../utils/configuration";
+import type { Choices } from "../utils/configuration";
 import { slugify } from "../utils/elementNaming";
 import { CONTAINER_TYPES, walkElements } from "../utils/elementTree";
 import { elementVersion } from "../utils/elementVersion";
@@ -18,7 +22,8 @@ export interface ElementDraftSnapshot extends DraftMeta {
   mode: "add" | "edit";
   elementId: string | null;
   /** `version` is the version of its type a linked element chose; "" follows the type's default. */
-  values: { name: string; id: string; type: string; inputs: string[]; outputs: string[]; parentId: string | null; version: string };
+  values: { name: string; id: string; type: string; inputs: string[]; outputs: string[]; parentId: string | null; version: string; choices?: Choices };
+  configuration?: { fields: { name: string; value: string; hint: string; choices: string[]; required: boolean }[]; error: string; warning: string; dimensions: string[] };
   idManuallyEdited: boolean;
   inputText: string; outputText: string; memberToAdd: string;
   linkedType: DraftItem | null;
@@ -31,12 +36,13 @@ export interface ElementDraftSnapshot extends DraftMeta {
 export type ElementDraftCommand =
   | { kind: "setName" | "setId" | "setInputText" | "setOutputText" | "setMemberToAdd"; value: string }
   | { kind: "setKind"; value: ElementKind }
+  | { kind: "setOption"; name: string; value: string }
   | { kind: "setVersion"; value: string }
   | { kind: "setParent"; parentId: string | null }
   | { kind: "addPort" | "removePort"; side: "input" | "output"; name: string }
   | { kind: "moveMember"; memberId: string; intoContainer: boolean }
   | { kind: "unlink" | "commit" | "cancel" };
-export type ElementDraftTarget = { elementId: string } | { index?: number; parentId?: string | null };
+export type ElementDraftTarget = { elementId: string } | { index?: number; parentId?: string | null; template?: N2Template; id?: string; version?: string };
 export interface ElementDraftController extends DraftController<ElementDraftSnapshot, ElementDraftCommand> {
   begin(target: ElementDraftTarget): boolean;
   hasChanges(): boolean;
@@ -45,6 +51,7 @@ export const isElementDraftCommand = (command: unknown) => {
   const k = (command as { kind?: string } | null)?.kind;
   if (["unlink", "commit", "cancel"].includes(k ?? "")) return exact(command, { kind: kind(k!) });
   if (["setName", "setId", "setInputText", "setOutputText", "setMemberToAdd", "setVersion"].includes(k ?? "")) return exact(command, { kind: kind(k!), value: string });
+  if (k === "setOption") return exact(command, { kind: kind(k), name: string, value: string });
   if (k === "setKind") return exact(command, { kind: kind(k), value: kind(...ELEMENT_TYPES.map(t => t.value)) });
   if (k === "setParent") return exact(command, { kind: kind(k), parentId: v => v === null || string(v) });
   if (k === "addPort" || k === "removePort") return exact(command, { kind: kind(k), side: kind("input", "output"), name: string });
@@ -67,6 +74,7 @@ function withPort(names: string[], pending: string) {
 
 export function createElementDraft(deps: DraftDependencies): ElementDraftController {
   let baseline = "";
+  let pending: N2Template | undefined;
   let insertion: { index?: number; parentId?: string | null } = {};
   const derive = (s: ElementDraftSnapshot) => {
     const rows = elements(deps);
@@ -82,7 +90,36 @@ export function createElementDraft(deps: DraftDependencies): ElementDraftControl
     s.isContainer = !!self && CONTAINER_TYPES.has(self.type);
     s.legalKinds = ELEMENT_TYPES.map(t => t.value).filter(t => (!self?.children.length || CONTAINER_TYPES.has(t)) && (!self?.templateId || t === self.type));
     s.supportsIO = !CONTAINER_TYPES.has(s.values.type);
-    s.linkedType = self?.templateId ? { id: self.templateId, name: deps.getCurrentModel()?.templates.find(t => t.id === self.templateId)?.name ?? self.templateId } : null;
+    const data = deps.getCurrentModel();
+    const template = s.mode === "add" ? pending : data?.templates.find(t => t.id === self?.templateId);
+    s.linkedType = template ? { id: template.id, name: template.name }
+      : self?.templateId ? { id: self.templateId, name: self.templateId } : null;
+    const config = configurationOf(template);
+    if (template && config) {
+      const chosen = s.values.choices ??= {};
+      const result = resolveConfiguration(template, chosen);
+      s.values.inputs = result.inputs;
+      s.values.outputs = result.outputs;
+      const affected = self && data && !result.errors.length ? affectedConnections(data, new Map([[self.id, result]])) : [];
+      s.configuration = {
+        fields: config.options.map(o => {
+          const value = result.options[o.name];
+          const fallback = typeof value === "object" ? JSON.stringify(value) : String(value ?? "");
+          return {
+            name: o.name, required: !!o.required,
+            value: Object.prototype.hasOwnProperty.call(chosen, o.name) ? chosen[o.name] : "",
+            choices: o.choices ? o.choices.split(",").map(v => v.trim()) : o.type === "bool" ? ["true","false"] : [],
+            hint: [o.description, o.type, !Object.prototype.hasOwnProperty.call(chosen, o.name) && fallback ? "Default " + fallback : ""].filter(Boolean).join(" · "),
+          };
+        }),
+        dimensions: Object.entries(result.shapes).map(([k,v]) => k + " [" + v.join(" × ") + "]"),
+        error: result.errors.join(" "),
+        warning: affected.length ? "Saving will pause " + affected.join(", ") + "." : "",
+      };
+    } else {
+      delete s.configuration;
+      delete s.values.choices;
+    }
     const errors: ElementDraftSnapshot["fieldErrors"] = {};
     if (!s.values.name.trim()) errors.name = "Enter an element name";
     if (!s.values.id.trim()) errors.id = "Enter an element ID";
@@ -90,11 +127,16 @@ export function createElementDraft(deps: DraftDependencies): ElementDraftControl
     if (!s.legalKinds.includes(s.values.type as ElementKind)) errors.type = "A populated container must remain a group or partition";
     if (s.values.parentId !== null && !s.parents.some(p => p.id === s.values.parentId)) errors.parentId = "Choose an available parent container";
     if (s.stale) errors.document = "The document changed. Close and reopen this form.";
-    s.fieldErrors = errors; s.canCommit = s.open && !s.stale && Object.keys(errors).length === 0;
+    s.fieldErrors = errors; s.canCommit = !s.configuration?.error && s.open && !s.stale && Object.keys(errors).length === 0;
   };
   const session = draftSession<ElementDraftSnapshot, ElementDraftCommand>(empty(), deps, derive, isElementDraftCommand, (s, c) => {
     const v = s.values;
     switch (c.kind) {
+      case "setOption":
+        if (!v.choices || !s.configuration?.fields.some(f => f.name === c.name)) return { status: "invalid" };
+        if (c.value === "") delete v.choices[c.name];
+        else v.choices[c.name] = c.value;
+        break;
       case "setName": v.name = c.value; if (!s.idManuallyEdited) v.id = uniqueId(slugify(c.value), elements(deps).map(r => r.el.id)); break;
       case "setId": v.id = c.value; s.idManuallyEdited = true; break;
       case "setKind": if (s.linkedType || !s.legalKinds.includes(c.value)) return { status: "invalid" }; v.type = c.value; break;
@@ -114,6 +156,8 @@ export function createElementDraft(deps: DraftDependencies): ElementDraftControl
       }
       case "unlink":
         if (!s.elementId || !s.linkedType || !resolveElement(deps, s.elementId)) return { status: "invalid" };
+        const current = resolveElement(deps, s.elementId)!.el;
+        v.inputs = [...current.inputs]; v.outputs = [...current.outputs];
         deps.unlinkElement(s.elementId); return { status: "applied", live: true };
       case "moveMember": {
         if (!s.isContainer || !s.elementId || !resolveElement(deps, c.memberId)) return { status: "invalid" };
@@ -132,13 +176,16 @@ export function createElementDraft(deps: DraftDependencies): ElementDraftControl
         if (s.mode === "edit") {
           const self = s.elementId && resolveElement(deps, s.elementId);
           if (!self) return { status: "stale" };
-          if (self.el.templateId && (v.type !== self.el.type || JSON.stringify(v.inputs) !== JSON.stringify(self.el.inputs) || JSON.stringify(v.outputs) !== JSON.stringify(self.el.outputs))) return { status: "invalid" };
+          const changedPorts = !s.configuration && (JSON.stringify(v.inputs) !== JSON.stringify(self.el.inputs)
+            || JSON.stringify(v.outputs) !== JSON.stringify(self.el.outputs));
+          if (self.el.templateId && (v.type !== self.el.type || changedPorts)) return { status: "invalid" };
           // An unlinked element has no type, so no version of one.
-          deps.updateElementById(self.el.id, v.name.trim(), v.id.trim(), v.type, inputs, outputs, v.parentId, s.linkedType ? v.version : "");
+          deps.updateElementById(self.el.id, v.name.trim(), v.id.trim(), v.type, inputs, outputs, v.parentId, s.linkedType ? v.version : "", v.choices);
           s.elementId = v.id.trim();
         } else {
           const index = v.parentId === (insertion.parentId ?? null) ? insertion.index : undefined;
-          deps.addElement(v.name.trim(), v.id.trim(), v.type, index, inputs, outputs, undefined, v.parentId ?? undefined);
+          if (pending) deps.addElement(v.name.trim(), v.id.trim(), v.type, index, inputs, outputs, pending, v.parentId ?? undefined, v.version, v.choices);
+          else deps.addElement(v.name.trim(), v.id.trim(), v.type, index, inputs, outputs, undefined, v.parentId ?? undefined);
           s.elementId = v.id.trim();
         }
         s.open = false; return { status: "applied", live: true };
@@ -156,9 +203,17 @@ export function createElementDraft(deps: DraftDependencies): ElementDraftControl
       const row = resolveElement(deps, target.elementId); if (!row) return false;
       const el = row.el; s.mode = "edit"; s.elementId = el.id; s.idManuallyEdited = true;
       s.values = { name: el.name, id: el.id, type: el.type, inputs: [...el.inputs], outputs: [...el.outputs], parentId: row.parentId, version: elementVersion(el) };
+      if (configurationOf(deps.getCurrentModel()?.templates.find(t => t.id === el.templateId))) s.values.choices = overridesOf(el);
     } else {
       if (target.index !== undefined && (!Number.isSafeInteger(target.index) || target.index < 0)) return false;
       if (target.parentId && !CONTAINER_TYPES.has(resolveElement(deps, target.parentId)?.el.type ?? "")) return false;
+      pending = undefined;
+      if (target.template && target.id) {
+        pending = target.template;
+        s.values = { ...s.values, name: pending.name, type: pending.type, id: target.id, version: target.version ?? "", choices: {} };
+        s.idManuallyEdited = true;
+        derive(s);
+      }
       insertion = { ...target }; s.values.parentId = target.parentId ?? null;
     }
     baseline = JSON.stringify(s.values);

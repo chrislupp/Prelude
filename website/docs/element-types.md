@@ -23,6 +23,68 @@ uses it. Every element of that type shows them in the element inspector, where
 they can be read but not changed, since they describe the type rather than one
 element. They are never drawn on the diagram.
 
+## Options and variable rules
+
+Two elements can follow the same type and have different inputs and outputs.
+For example, an aerodynamics element can always take `alpha` and return
+`lift`, and take `mach` only for compressible flow.
+
+1. In **Library**, open or create the type. Add `alpha` under **Inputs** and
+   `lift` under **Outputs**. These lists are always available.
+2. Choose **Add option**. Name it `compressible`, choose `bool`, and set
+   **Default** to `false`.
+3. Choose **Add input rule** and name the input `mach`. Under **Add condition**,
+   choose `compressible`, `=`, and `true`. For a variable already in the
+   ordinary list, choose **Add rule** beside its name.
+4. In **Preview**, switch `compressible` on and off. The preview leaves the
+   default alone. Save the type.
+5. Place it twice and choose a different value each time. Open an element later
+   to change its options. Clear a field or choose **Type default** to follow
+   the type again.
+
+The type table marks conditional variables with `?` and repeated names with
+`_…`. The diagram shows the active variables and connections.
+
+### Choosing values
+
+An option can be a Boolean (`bool`), integer (`int`), number (`float`),
+string (`string`), or JSON object (`dict`). These follow the setup model used by
+Philote and OpenMDAO. Prelude resolves options locally before determining
+the interface. A required option needs a value from the element or a default.
+You can restrict numbers to a range and give scalar options a list of choices.
+
+**Add default rule** sets a default based on another option. An explicit
+choice wins, followed by the first matching rule, then the ordinary default.
+Circular defaults are invalid. **Exclude combination** blocks a combination
+of values and shows the message you enter.
+
+### Combining conditions
+
+Choose **all** for AND or **any** for OR. Use **Add group** to nest conditions.
+For instance, require both compressible flow and a fidelity **in**
+`viscous, high`. Use commas between alternatives. An unset option matches
+no comparison. Objects are stored as values and cannot be compared in rules.
+Two rules can use the same variable name if only one applies at a time.
+
+### Shapes and repetition
+
+Leave **Shape** and **Repeat** blank for one ordinary variable. With an integer
+option `n` set to 3, shape `n, 2` describes one 3 × 2 array. Repeat `n`
+on `load` creates `load_1`, `load_2` and `load_3`. Each can have its own
+connection. Dimensions and counts must be positive integers. An element
+can generate up to 4,096 variables from rules.
+
+### Changing a connected element
+
+Before saving, the inspector lists connections that would lose a variable
+or have mismatched explicit shapes. Prelude remembers them in the diagram.
+They resume when both ends are available, the shapes agree and the input is
+free. Undo restores the configuration and its connections together.
+
+Editing a diagram type updates all linked elements. If a change would
+invalidate one of them, the editor identifies that element. Adjust its
+choices or the proposed type before saving.
+
 ## Versions
 
 A type can list its **Versions**, one to a line, oldest first: the last one

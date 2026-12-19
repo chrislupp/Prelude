@@ -174,7 +174,7 @@ describe("Library › This Diagram", () => {
       expect(pane().getByTestId("inspector-title")).toHaveTextContent("Aero Solver");
       expect(pane().getByTestId("type-instances")).toHaveTextContent("Used by 1 element");
       expect(screen.getByTestId("template-name-input")).toHaveValue("Aero Solver");
-      expect(pane().getAllByTestId("template-input-row").map((r) => r.textContent)).toEqual([
+      expect(pane().getAllByTestId("template-input-row").map((r) => within(r).getByTestId("template-input-row-name").textContent)).toEqual([
         "alpha",
         "mach",
         "altitude",
@@ -234,7 +234,7 @@ describe("Library › This Diagram", () => {
 
       await userEvent.click(pane().getByRole("button", { name: "Remove input mach" }));
 
-      expect(pane().getAllByTestId("template-input-row").map((r) => r.textContent)).toEqual([
+      expect(pane().getAllByTestId("template-input-row").map((r) => within(r).getByTestId("template-input-row-name").textContent)).toEqual([
         "alpha",
         "altitude",
         "reynolds",

@@ -16,6 +16,8 @@ import {
   join,
   openRecent,
 } from "./desktop";
+import type { InstanceFields } from "./configuredElements";
+import { instanceFields, loadInstance, reconcileConnections } from "./configuredElements";
 import { appDataPath } from "./appData";
 import { applyTemplateMetadata, serializeTemplate } from "./templateMetadata";
 import { UNSPECIFIED_VERSION, resolveElementVersion, setElementVersion } from "./elementVersion";
@@ -75,6 +77,7 @@ export interface DiagramJSON extends N2Input {
  */
 export function serializeElement(el: N2Element, connections: N2ConnectionInput[], templates: readonly N2Template[] = []): N2DisciplineInput {
   const disc: N2DisciplineInput = {
+    ...instanceFields(el),
     id: el.id,
     name: el.name,
     type: el.type as N2DisciplineInput["type"],
@@ -167,6 +170,7 @@ function applyElementFields(elements: N2Element[], discs: unknown[], templates: 
       // records as the default or latest is recomputed from the type, so the
       // element keeps following it. A hand-written version with no source is
       // taken as a choice, which is what writing one down by hand means.
+      if (el) loadInstance(el, el.templateId ? templateById.get(el.templateId) : undefined, d as InstanceFields);
       const chosen = disc?.versionSource === undefined || disc.versionSource === "chosen";
       if (el && chosen && typeof disc.version === "string") {
         setElementVersion(el, disc.version, el.templateId ? templateById.get(el.templateId) : undefined);
@@ -183,6 +187,7 @@ export function applyExtraFields(data: N2Data, json: unknown): void {
   // Types first: an element's version is kept only if its type lists it.
   applyTemplateMetadata(data.templates, obj.templates);
   if (Array.isArray(obj.disciplines)) applyElementFields(data.disciplines, obj.disciplines, data.templates);
+  reconcileConnections(data);
   if (Array.isArray(obj.processes)) {
     for (const p of obj.processes) {
       if (Array.isArray(p?.steps) && p.steps.every((s) => typeof s === "string")) {

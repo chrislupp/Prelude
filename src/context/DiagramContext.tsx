@@ -6,6 +6,9 @@ import type { ReactNode } from "react";
 import { N2Data, N2Element, N2Template, convert } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { serializeN2Data, applyExtraFields } from "../utils/diagramFile";
+import { applyInterface, configurationOf, connectionError, detachConfiguration, inactiveOf, reconcileConnections, retainedChoices } from "../utils/configuredElements";
+import { resolveConfiguration } from "../utils/configuration";
+import type { Choices } from "../utils/configuration";
 import { setTemplateMetadata } from "../utils/templateMetadata";
 import { pruneElementVersion, setElementVersion } from "../utils/elementVersion";
 import type { TemplateMetadata } from "../utils/templateMetadata";
@@ -88,7 +91,7 @@ export interface DiagramContextValue {
    * version of that type chosen for the element; omitted, it follows the
    * type's default.
    */
-  addElement: (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], template?: N2Template, parentId?: string, version?: string) => void;
+  addElement: (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], template?: N2Template, parentId?: string, version?: string, choices?: Choices) => void;
   removeElementById: (elementId: string) => void;
   /** Removes several elements as one edit, so one undo brings them all back. */
   removeElementsById: (elementIds: string[]) => void;
@@ -97,7 +100,7 @@ export interface DiagramContextValue {
    * level, undefined = keep), and version sets the version of its type it uses
    * ("" follows the type's default, undefined = keep).
    */
-  updateElementById: (elementId: string, name: string, id: string, type: string, inputs?: string[], outputs?: string[], newParentId?: string | null, version?: string) => void;
+  updateElementById: (elementId: string, name: string, id: string, type: string, inputs?: string[], outputs?: string[], newParentId?: string | null, version?: string, choices?: Choices) => void;
   /** Move to a gap after removal, or append when changing parents without a gap. */
   moveElement: (elementId: string, newParentId: string | null, index?: number) => void;
   /** Wraps sibling elements in a new group/partition placed where the first one was. */
@@ -263,6 +266,9 @@ function setVariables(data: N2Data, el: N2Element, inputs: string[], outputs: st
  * file is written from — connections into it, process steps, and saved views.
  */
 function renameReferences(data: N2Data, el: N2Element, oldId: string, newId: string) {
+  for (const other of findAllElements(data.disciplines)) {
+    for (const c of inactiveOf(other)) if (c.targetElementId === oldId) c.targetElementId = newId;
+  }
   for (const c of el.conn) c.sourceElementId = newId;
   for (const other of findAllElements(data.disciplines)) {
     for (const c of other.conn) if (c.targetElementId === oldId) c.targetElementId = newId;
@@ -439,6 +445,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   // view): like code folding in an editor, it's undoable and written on the
   // next real save, but doesn't by itself demand one.
   const commit = useCallback((data: N2Data, markDirty = true) => {
+    reconcileConnections(data);
     if (snapshotRef.current) {
       pastRef.current.push(snapshotRef.current);
       if (pastRef.current.length > MAX_HISTORY) pastRef.current.shift();
@@ -494,16 +501,20 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   const { canUndo, canRedo } = getHistoryState();
 
   const addElement = useCallback(
-    (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], template?: N2Template, parentId?: string, version?: string) => {
+    (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], template?: N2Template, parentId?: string, version?: string, choices?: Choices) => {
       const n2Data = currentRef.current;
       const current = n2Data ?? new N2Data();
       const elem = new N2Element(name, id, type);
+      const actual = template && (current.templates.find(t => t.name === template.name) ?? template);
+      const configured = actual && configurationOf(actual) ? resolveConfiguration(actual, choices) : undefined;
+      if (configured?.errors.length) return;
       if (template) elem.templateId = linkTemplate(current, template);
       // Checked against the diagram's own copy of the type, which is the one
       // the element links to and may list other versions than the library's.
       if (version) setElementVersion(elem, version, current.templates.find((t) => t.id === elem.templateId));
       if (inputs) inputs.forEach((v) => elem.addInput(v));
       if (outputs) outputs.forEach((v) => elem.addOutput(v));
+      if (configured) applyInterface(elem, configured, choices ?? {});
       const parent = parentId ? findAllElements(current.disciplines).find((e) => e.id === parentId) : undefined;
       const target = parent ? parent.children : current.disciplines;
       if (index !== undefined && index >= 0 && index <= target.length) {
@@ -548,11 +559,15 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   const updateElementById = useCallback(
-    (elementId: string, name: string, id: string, type: string, inputs?: string[], outputs?: string[], newParentId?: string | null, version?: string) => {
+    (elementId: string, name: string, id: string, type: string, inputs?: string[], outputs?: string[], newParentId?: string | null, version?: string, choices?: Choices) => {
       const n2Data = currentRef.current;
       if (!n2Data) return;
       const elem = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
       if (!elem) return;
+      const template = n2Data.templates.find(t => t.id === elem.templateId);
+      const overrides = choices ?? retainedChoices(elem, configurationOf(template));
+      const result = template && configurationOf(template) ? resolveConfiguration(template, overrides) : undefined;
+      if (result?.errors.length) return;
       // A view that kept the old id would silently expand the renamed
       // container when applied; a connection or step that kept it would point
       // at nothing
@@ -563,7 +578,8 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       if (version !== undefined) setElementVersion(elem, version, n2Data.templates.find((t) => t.id === elem.templateId));
       // The editor shows no variables for a group or partition and submits
       // empty lists for one, which can't mean "remove them all"
-      if ((inputs || outputs) && !CONTAINER_TYPES.has(type)) {
+      if (result) applyInterface(elem, result, overrides);
+      else if ((inputs || outputs) && !CONTAINER_TYPES.has(type)) {
         setVariables(n2Data, elem, inputs ?? elem.inputs, outputs ?? elem.outputs);
       }
       if (newParentId !== undefined) {
@@ -783,7 +799,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       const allElems = findAllElements(n2Data.disciplines);
       const source = allElems.find((e) => e.id === sourceId);
       const target = allElems.find((e) => e.id === targetId);
-      if (!source || !target) return;
+      if (!source || !target || connectionError(source, target, outputName, inputName)) return;
       source.addOutput(outputName);
       target.addInput(inputName);
       source.addConnection(targetId, outputName, inputName);
@@ -909,7 +925,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       const n2Data = currentRef.current;
       if (!n2Data) return;
       const el = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
-      if (!el) return;
+      if (!el || configurationOf(n2Data.templates.find(t => t.id === el.templateId))) return;
       for (const name of names) {
         if (side === "output") el.addOutput(name);
         else el.addInput(name);
@@ -1006,6 +1022,13 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       if (!n2Data) return;
       const tmpl = n2Data.templates.find((t) => t.id === templateId);
       if (!tmpl) return;
+      const config = metadata?.configuration ?? configurationOf(tmpl);
+      const linked = findAllElements(n2Data.disciplines).filter(el => el.templateId === templateId);
+      const projected = linked.map(el => {
+        const overrides = retainedChoices(el, config);
+        return { el, overrides, result: resolveConfiguration({ inputs, outputs, configuration: config }, overrides) };
+      });
+      if (projected.some(p => p.result.errors.length)) return;
       tmpl.name = name;
       tmpl.type = type;
       tmpl.inputs = [...inputs];
@@ -1013,14 +1036,14 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       if (metadata) setTemplateMetadata(tmpl, metadata);
       // Propagate to all linked elements, keeping the connections of every
       // variable the type still has
-      const allElems = findAllElements(n2Data.disciplines);
-      for (const el of allElems) {
-        if (el.templateId === templateId) {
-          el.type = type;
+      for (const { el, overrides, result } of projected) {
+        el.type = type;
+        if (configurationOf(tmpl)) applyInterface(el, result, overrides);
+        else {
+          detachConfiguration(el);
           setVariables(n2Data, el, inputs, outputs);
-          // A version the type no longer lists falls back to its default.
-          pruneElementVersion(el, tmpl);
         }
+        pruneElementVersion(el, tmpl);
       }
       commit(n2Data);
     },
@@ -1036,6 +1059,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       for (const el of allElems) {
         if (el.templateId === templateId) {
           el.templateId = undefined;
+          detachConfiguration(el);
           // A version is a version of a type; with no type there is none.
           pruneElementVersion(el, undefined);
         }
@@ -1054,6 +1078,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       const el = allElems.find((e) => e.id === elementId);
       if (el) {
         el.templateId = undefined;
+        detachConfiguration(el);
         pruneElementVersion(el, undefined);
         commit(n2Data);
       }

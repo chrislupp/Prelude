@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { configurationError, hasRules } from "./configuration";
+import type { Configuration } from "./configuration";
 import { N2Template } from "mdo-n2";
 import type { N2TemplateInput } from "mdo-n2";
 
@@ -23,6 +25,7 @@ import type { N2TemplateInput } from "mdo-n2";
  * and a library entry all spell them the same way.
  */
 export interface TemplateMetadata {
+  configuration?: Configuration;
   origin: string;
   authors: string[];
   license: string;
@@ -35,6 +38,7 @@ export const EMPTY_TEMPLATE_METADATA: TemplateMetadata = { origin: "", authors: 
 
 /** The fields as a file stores them: only the ones that say something. */
 export interface TemplateMetadataFields {
+  configuration?: Configuration;
   origin?: string;
   authors?: string[];
   license?: string;
@@ -64,6 +68,7 @@ function cleanList(value: unknown): string[] {
 export function templateMetadata(template: N2Template): TemplateMetadata {
   const t = template as N2TemplateWithMetadata;
   return {
+    ...(t.configuration && { configuration: structuredClone(t.configuration) }),
     origin: t.origin ?? "",
     authors: t.authors ? [...t.authors] : [],
     license: t.license ?? "",
@@ -80,6 +85,13 @@ export function templateMetadata(template: N2Template): TemplateMetadata {
  */
 export function setTemplateMetadata(template: N2Template, patch: MetadataPatch): void {
   const t = template as N2TemplateWithMetadata;
+  if ("configuration" in patch) {
+    const configuration = patch.configuration as Configuration | undefined;
+    const error = configurationError({ ...template, configuration });
+    if (error) throw new Error(error);
+    if (hasRules(configuration)) t.configuration = structuredClone(configuration!);
+    else delete t.configuration;
+  }
   if ("origin" in patch) {
     const origin = cleanText(patch.origin);
     if (origin) t.origin = origin;
@@ -117,13 +129,14 @@ export function defaultVersionOf(template: N2Template): string {
 /** The metadata fields of a file entry, for `setTemplateMetadata`; other keys are left behind. */
 export function pickMetadata(entry: Record<string, unknown> | MetadataPatch): MetadataPatch {
   const e = entry as MetadataPatch;
-  return { origin: e.origin, authors: e.authors, license: e.license, versions: e.versions, defaultVersion: e.defaultVersion };
+  return { configuration: e.configuration, origin: e.origin, authors: e.authors, license: e.license, versions: e.versions, defaultVersion: e.defaultVersion };
 }
 
 /** The type's metadata as a file stores it, leaving out what it does not record. */
 export function metadataFields(template: N2Template): TemplateMetadataFields {
-  const { origin, authors, license, versions, defaultVersion } = templateMetadata(template);
+  const { configuration, origin, authors, license, versions, defaultVersion } = templateMetadata(template);
   return {
+    ...(configuration && { configuration }),
     ...(origin ? { origin } : {}),
     ...(authors.length > 0 ? { authors } : {}),
     ...(license ? { license } : {}),

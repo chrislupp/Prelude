@@ -3,6 +3,7 @@
 
 import { useMemo } from "react";
 import type { N2Template } from "mdo-n2";
+import { configurationOf } from "../utils/configuredElements";
 import { BUILTIN_ELEMENT_TYPES } from "../utils/builtinTemplates";
 import { elementTypeLabel } from "../utils/elementTypeLabels";
 import { TypeName, TypeSwatch } from "./TypeBadge";
@@ -89,6 +90,11 @@ export default function TypeTable({ rows, selectedKey, onOpen, openLabel, groupe
 
   const renderRow = (row: TypeRow) => {
     const { template } = row;
+    const rules = configurationOf(template)?.variables ?? [];
+    const ports = (side: "input" | "output") => [
+      ...template[side === "input" ? "inputs" : "outputs"],
+      ...rules.filter(v => v.side === side).map(v => v.name + (v.repeat ? "_…" : "") + (v.when ? "?" : "")),
+    ];
     const selected = row.key === selectedKey;
     const label = openLabel(row);
     return (
@@ -124,8 +130,8 @@ export default function TypeTable({ rows, selectedKey, onOpen, openLabel, groupe
             <TypeName type={template.type} testId="type-row-kind" />
           </span>
         )}
-        <Ports values={template.inputs} testId="type-row-inputs" />
-        <Ports values={template.outputs} testId="type-row-outputs" />
+        <Ports values={ports("input")} testId="type-row-inputs" />
+        <Ports values={ports("output")} testId="type-row-outputs" />
         {showUsed ? (
           <span
             role="cell"

@@ -30,6 +30,7 @@ import { EditorDraftProvider, useOptionalEditorDrafts, useEditorDrafts, useDraft
 import { current, version } from "../application/editorDraft";
 import AddElementMenu from "../components/AddElementMenu";
 import ConfirmDialog from "../components/ConfirmDialog";
+import { configurationOf } from "../utils/configuredElements";
 import type { N2Template } from "mdo-n2";
 import ConnectionPopover, { isDriverLike } from "../components/ConnectionPopover";
 import type { PopoverPlacement } from "../components/ConnectionPopover";
@@ -3085,8 +3086,7 @@ function EditorCanvas() {
     };
   };
 
-  // Only the custom path still needs the form; a type already answers every
-  // question it would ask.
+  // Custom elements start in a blank inspector.
   const handleMenuSelectCustom = () => {
     if (!current(diagram, sceneVersion) || !drafts.element.begin({ index: insertIndex ?? undefined, parentId: insertParentId })) return;
     began.current.element = true;
@@ -3094,15 +3094,20 @@ function EditorCanvas() {
   };
 
   /**
-   * Places the element at once, named after the type, rather than opening a form
-   * to confirm what the type already said. Renaming is a click on the element
-   * away, and costs nothing when the default was what you wanted.
+   * Fixed types place immediately. Configurable ones open a draft first so
+   * required values and connections are resolved in one undoable edit.
    */
-  /** `version` is one the user picked from the menu; without one the element follows the type's default. */
   const handleMenuSelectTemplate = (tmpl: N2Template, version?: string) => {
     // Every element of a type carries that type's name; only the id has to be
     // unique, so that is the one that gets numbered.
     const id = numberedElementId(tmpl.name, allIds);
+    if (configurationOf(tmpl)) {
+      if (current(diagram, sceneVersion) && drafts.element.begin({ template: tmpl, id, version, index: insertIndex ?? undefined, parentId: insertParentId })) {
+        began.current.element = true;
+        setMenuAnchor(null);
+      }
+      return;
+    }
     addElement(
       tmpl.name,
       id,
@@ -3770,7 +3775,7 @@ function EditorCanvas() {
         onDirtyChange={(dirty) => {
           editorDirtyRef.current = dirty;
         }}
-        templates={n2Data?.templates ?? []}
+        templates={typeChoices.map(c => c.template)}
       />
       {pendingEdit && (
         <ConfirmDialog

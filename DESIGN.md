@@ -450,6 +450,9 @@ How the Library lists what is saved, on all three of its tabs.
 - **Variable lists:** in the Library a variable is a ruled row 30px high in mono with a cross at its end, and the last row is where the next one is typed. It is not a chip here: a list that is read down and edited one line at a time is a list.
 - **Empty states:** one short message where the rows or the form would be, top-aligned in the inspector and centered in the table. No icon.
 
+### Configurable types
+The Library keeps unconditional variables in the usual ruled lists. **Add rule** moves a variable into the rules section. Option declarations, variable rules and exclusions use labelled fields between hairlines. Each level of a condition group has a thin indent line. The preview shows the resolved names and dimensions in mono. A question mark in the type table marks a conditional variable and `_…` marks a repeated one. The element inspector shows choices above its resolved, read-only variables. A warning lists connections that will pause before Save. Only active connections appear on the canvas.
+
 ### Inspector
 An element is added and edited in a panel docked down the right side of the canvas, not in a dialog. Where an on-screen keyboard comes up, the panel stands on it rather than running under it, so the footer stays in reach; an element opened by a tap does not take the caret, and so does not raise the keyboard, until a field is tapped. It is a plate (320px wide, 16px from the window's edges, 10px radius, the float shadow) with three bands separated by hairlines: a header with the title in the expanded cut at 14px and a close button; a scrolling body of labelled fields (padded 20px at the sides, 16px above and below); a footer with a ghost Cancel and a primary action on the right. The canvas stays live beside it.
 

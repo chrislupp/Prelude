@@ -297,7 +297,7 @@ export default function LibraryEditor() {
           unsavedTestId="unsaved-indicator"
         />
         <InspectorBody testId="edit-pane">
-          <TemplateFields values={draft} onChange={setDraft} feedback={feedback} nameInputRef={nameRef} />
+          <TemplateFields key={typeDraft?.id} values={draft} onChange={setDraft} feedback={feedback} nameInputRef={nameRef} />
           {error && (
             <p role="alert" className="mt-3 text-xs text-error-400" data-testid="library-error">
               {error}

@@ -336,6 +336,7 @@ export default function ConnectionPopover({ controller, onClose, anchorX, anchor
 
       {/* Only once the diagram has changed under an open editor: the draft
           no longer speaks for it, and says so instead of wiring into it. */}
+      {state.fieldErrors.port && <p role="alert" className="mt-2 text-xs text-error-400">{state.fieldErrors.port}</p>}
       {state.fieldErrors.document && (
         <p role="alert" className="mt-2 text-[11px] text-error-400" data-testid="connection-stale">
           {state.fieldErrors.document}

@@ -2,6 +2,8 @@
 // Copyright 2026 Christopher Lupp
 
 import { useState } from "react";
+import { ConfigurationEditor } from "./ConfigurationEditor";
+import { configurationError, emptyConfiguration } from "../utils/configuration";
 import { Required, useFormFeedback } from "./FormFeedback";
 import { formatKey } from "../utils/shortcuts";
 import SelectField from "./SelectField";
@@ -35,11 +37,12 @@ interface TemplateFieldsProps {
 const lists = { input: "inputs", output: "outputs", version: "versions", author: "authors" } as const;
 type List = keyof typeof lists;
 
-export function useTemplateFeedback(session: unknown, values: TemplateValues, duplicate: boolean) {
+export function useTemplateFeedback(session: unknown, values: TemplateValues, duplicate: boolean, conflict?: string) {
   const [pending, setPending] = useState<{ session: unknown; text: Partial<Record<List, string>> }>({ session, text: {} });
   if (session !== pending.session) setPending({ session, text: {} });
   const errors: Record<string, string | undefined> = {
     "template-name": !values.name.trim() ? "Enter a type name." : duplicate ? "A type with that name already exists. Choose another name." : undefined,
+    "template-configuration": configurationError(values) ?? conflict,
     "template-kind": TEMPLATE_TYPES.some(kind => kind.value === values.type) ? undefined : "Select an available kind.",
   };
   for (const key of Object.keys(lists) as List[]) {
@@ -67,6 +70,7 @@ interface PortEditorProps {
   label: List;
   values: string[];
   onChange: (values: string[]) => void;
+  onRule?: (name: string) => void;
   testIds: { section: string; row: string; text: string; add: string };
   /** Set the names in mono, as code. Off for names that are not code, such as people's. */
   mono?: boolean;
@@ -80,7 +84,7 @@ interface PortEditorProps {
  * no pill around it, nothing to tell an input from an output but the label
  * over the list.
  */
-function PortEditor({ feedback, label, values, onChange, testIds, mono = true }: PortEditorProps) {
+function PortEditor({ feedback, label, values, onChange, onRule, testIds, mono = true }: PortEditorProps) {
   const draft = feedback.pending[label] ?? "";
   const id = "template-" + label;
   const setDraft = (value: string) => feedback.change(label, value);
@@ -104,7 +108,10 @@ function PortEditor({ feedback, label, values, onChange, testIds, mono = true }:
           className={`flex h-[30px] items-center gap-2 border-b border-chrome-700 text-chrome-200 ${mono ? "font-mono text-xs" : "text-[13px]"}`}
           data-testid={testIds.row}
         >
-          <span className="min-w-0 flex-1 truncate">{val}</span>
+          <span data-testid={`${testIds.row}-name`} className="min-w-0 flex-1 truncate">{val}</span>
+          {onRule && <button type="button" aria-label={`Add rule for ${label} ${val}`} title={`Set a condition, shape or repeat count for ${val}`}
+            className="rounded px-2 py-1 font-sans text-xs text-accent-400 hover:bg-chrome-800"
+            onClick={() => onRule(val)}>Add rule</button>}
           <button
             type="button"
             onClick={() => onChange(values.filter((v) => v !== val))}
@@ -163,6 +170,15 @@ export default function TemplateFields({
   nameInputRef,
 }: TemplateFieldsProps) {
   const set = (patch: Partial<TemplateValues>) => onChange({ ...values, ...patch });
+  const moveToRules = (side: "input" | "output", name: string) => {
+    const key = side === "input" ? "inputs" : "outputs";
+    const config = values.configuration ?? emptyConfiguration();
+    set({
+      [key]: values[key].filter(v => v !== name),
+      configuration: { ...config, variables: [...config.variables, { side, name }] },
+    });
+    requestAnimationFrame(() => document.getElementById("variable-rules")?.scrollIntoView?.({ block: "nearest" }));
+  };
   const latest = values.versions[values.versions.length - 1];
   // Removing the default version leaves the type on its latest.
   const setVersions = (versions: string[]) =>
@@ -204,6 +220,7 @@ export default function TemplateFields({
       <PortEditor
         feedback={feedback}
         label="input"
+        onRule={name => moveToRules("input", name)}
         values={values.inputs}
         onChange={(inputs) => set({ inputs })}
         testIds={{
@@ -218,6 +235,7 @@ export default function TemplateFields({
       <PortEditor
         feedback={feedback}
         label="output"
+        onRule={name => moveToRules("output", name)}
         values={values.outputs}
         onChange={(outputs) => set({ outputs })}
         testIds={{
@@ -228,6 +246,7 @@ export default function TemplateFields({
         }}
       />
 
+      <ConfigurationEditor definition={values} change={configuration => set({configuration})}/>
       <FieldLabel count={values.versions.length}>Versions</FieldLabel>
       <PortEditor
         feedback={feedback}
