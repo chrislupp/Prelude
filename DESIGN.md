@@ -445,6 +445,12 @@ How the Library lists what is saved, on all three of its tabs.
 ### Inspector
 An element is added and edited in a panel docked down the right side of the canvas, not in a dialog. Where an on-screen keyboard comes up, the panel stands on it rather than running under it, so the footer stays in reach; an element opened by a tap does not take the caret, and so does not raise the keyboard, until a field is tapped. It is a plate (320px wide, 16px from the window's edges, 10px radius, the float shadow) with three bands separated by hairlines: a header with the title in the expanded cut at 14px and a close button; a scrolling body of labelled fields (padded 20px at the sides, 16px above and below); a footer with a ghost Cancel and a primary action on the right. The canvas stays live beside it.
 
+### Field feedback
+Mark required fields in the label and on the control. When someone leaves an invalid field or tries to submit, explain the correction beside the field. Keep the focus ring distinct from the error border. In a scrolling inspector, repeat the first correction in the footer and announce it. Keep the primary action reachable so it can bring the first invalid control into view and focus it. When the document itself has changed underneath a draft, explain how to reopen it and block submission.
+
+### Keyboard editing on the canvas
+In Edit, **Add element** stays in the upper right when the diagram has content. The chooser offers a position along the diagonal. The canvas has one Tab stop in Edit, Connections and Processes. Arrows move an accent outline between visible elements or connection cells. A small plate names the target and gives the available keys. The outline and instructions leave with focus. These cues belong to the editor and stay out of the exported figure.
+
 ### Context menu
 A secondary click on an element in Edit mode selects it and opens a menu at the pointer: a plate 224px wide with the float shadow, rows padded 8px by 12px in body text with the shortcut at the right in caption, muted. It lists what the selection bar offers, in the bar's order, with a hairline between sections and Delete last in destructive text. It closes on a choice, on Escape, and on a press anywhere else, and it flips to the other side of the pointer rather than run off the window. A finger does not open it: a long press already means "select".
 

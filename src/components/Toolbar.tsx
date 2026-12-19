@@ -150,6 +150,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       label: "Pan",
       title: "Pan (V)",
       onClick: () => onModeChange?.("pan"),
+      pressed: activeMode === "pan",
       className: activeMode === "pan" ? btnActive : btn,
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth={1.05} strokeLinejoin="round" className="h-5 w-5">
@@ -162,6 +163,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       label: "Edit",
       title: "Edit (A)",
       onClick: () => onModeChange?.("select"),
+      pressed: activeMode === "select",
       className: activeMode === "select" ? btnActive : btn,
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
@@ -175,6 +177,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       label: "Edit connections",
       title: "Edit connections (C)",
       onClick: () => onModeChange?.("connections"),
+      pressed: activeMode === "connections",
       className: activeMode === "connections" ? btnActive : btn,
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
@@ -191,6 +194,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       label: "Edit processes",
       title: "Edit processes (X)",
       onClick: () => onModeChange?.("processes"),
+      pressed: activeMode === "processes",
       className: activeMode === "processes" ? btnActive : btn,
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
@@ -249,6 +253,7 @@ export default function Toolbar({ activeMode = "pan", onModeChange, onSave, dirt
       label: "Export",
       title: "Export (E)",
       onClick: () => onModeChange?.("export"),
+      pressed: activeMode === "export",
       className: activeMode === "export" ? btnActive : btn,
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">

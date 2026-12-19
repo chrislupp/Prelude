@@ -85,7 +85,7 @@ export default function KindFilter({ counts, typeTab, onSelectTab, controls }: K
             className={`-mb-px flex h-[46px] shrink-0 items-center pointer-coarse:h-[60px] gap-1.5 border-y-2 border-t-transparent text-[13px] font-[550] transition-colors ${
               current
                 ? "border-b-chrome-100 text-chrome-100"
-                : `border-b-transparent text-chrome-400 hover:text-chrome-100 ${counts[t] === 0 ? "opacity-60" : ""}`
+                : "border-b-transparent text-chrome-300 hover:text-chrome-100"
             }`}
           >
             {t !== "all" && <TypeSwatch type={t} />}

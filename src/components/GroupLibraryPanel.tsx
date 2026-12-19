@@ -3,6 +3,7 @@
 
 import { useEffect } from "react";
 import type { N2DisciplineInput } from "mdo-n2";
+import { FormSummary, Required, useFormFeedback } from "./FormFeedback";
 import GroupPreview from "./GroupPreview";
 import ConfirmDialog from "./ConfirmDialog";
 import FilterSearch from "./FilterSearch";
@@ -102,6 +103,9 @@ export default function GroupLibraryPanel({
   const dirty = !!state.groupDraft?.dirty;
   const duplicateName = !!state.groupDraft?.duplicateName;
   const canSave = state.canSaveGroup;
+  const feedback = useFormFeedback(state.groupDraft?.id, {
+    "group-name": !draft.name.trim() ? "Enter a group name." : duplicateName ? "Another group already goes by that name. Choose another name." : undefined,
+  });
   const confirmDelete = state.decision?.kind === "delete" && state.decision.section === "groups" ? state.decision : null;
   const confirmDiscard = !sharedDecisions && state.decision?.kind === "discard" && state.decision.section === "groups";
 
@@ -146,7 +150,7 @@ export default function GroupLibraryPanel({
       });
     });
 
-  const handleSave = () => actOnDraft("save");
+  const handleSave = () => { if (feedback.validate() && canSave) actOnDraft("save"); };
   const handleDelete = () => resolve(true);
 
   const renderPane = () => {
@@ -187,21 +191,17 @@ export default function GroupLibraryPanel({
           </span>
         </InspectorHeader>
         <InspectorBody testId="group-pane">
-          <FieldLabel htmlFor="group-name">Name</FieldLabel>
+          <FieldLabel htmlFor="group-name">Name<Required /></FieldLabel>
           <input
-            id="group-name"
+            required {...feedback.field("group-name")}
             type="text"
             value={draft.name}
             onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             disabled={!editable}
-            className={`${inspectorField} ${duplicateName ? inspectorFieldBad : inspectorFieldOk}`}
+            className={`${inspectorField} ${feedback.message("group-name") ? inspectorFieldBad : inspectorFieldOk}`}
             data-testid="group-name-input"
           />
-          {duplicateName && (
-            <p className="mt-1 text-xs text-error-400" data-testid="duplicate-group-name">
-              Another group already goes by that name
-            </p>
-          )}
+          {feedback.error("group-name", "duplicate-group-name")}
 
           <FieldLabel htmlFor="group-description">Description</FieldLabel>
           <input
@@ -233,9 +233,10 @@ export default function GroupLibraryPanel({
           )}
         </InspectorBody>
         <InspectorFooter>
+          <FormSummary message={feedback.summary} />
           <button
             onClick={handleSave}
-            disabled={!canSave}
+            disabled={!canSave && !(dirty && editable && !state.pendingOperations.length && !state.decision && state.groupDraft?.errors.length)}
             title={editable ? "Save the changes to this group" : "Available in the desktop app"}
             className={primaryButton}
             data-testid="save-group-meta-btn"

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { Required, FormSummary, useFormFeedback } from "./FormFeedback";
 import { useEffect, useRef } from "react";
 import type { ProcessDraftController, ProcessDraftCommand } from "../application/processDraft";
 import { useDraftSnapshot } from "../context/EditorDraftContext";
@@ -29,19 +30,23 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
   const state = useDraftSnapshot(controller);
   const nativeActive = useNativeEditorForm("process", state, onClose);
   const { open, steps, arrow, choices, canCommit: canSubmit } = state;
+  const feedback = useFormFeedback(state.draftId, Object.fromEntries(state.rows.map(({ issue }, i) => [
+    `process-step-${i}`, !issue ? undefined : (issue === "adjacent-repeat" ? "Choose a different element from the preceding step." : `Choose an available element for step ${i + 1}.`),
+  ])));
   const firstSelectRef = useRef<HTMLSelectElement>(null);
   const send = (command: ProcessDraftCommand) => controller.dispatch(controller.intent(command));
   const close = () => { send({ kind: "cancel" }); onClose(); };
-  useEffect(() => { if (open && !nativeActive) requestAnimationFrame(() => firstSelectRef.current?.focus()); }, [open, nativeActive, state.draftId]);
+  useEffect(() => {
+    if (open && !nativeActive) firstSelectRef.current?.focus();
+  }, [open, nativeActive, state.draftId]);
   const expandStep = (occurrence: number) => send({ kind: "expandStep", occurrence });
   const handleStepChange = (occurrence: number, elementId: string) => send({ kind: "setStep", occurrence, elementId });
   const handleAddStep = () => send({ kind: "addStep" });
   const handleRemoveStep = (occurrence: number) => send({ kind: "removeStep", occurrence });
-  const handleSubmit = () => { if (send({ kind: "commit" }).status === "applied") onClose(); };
+  const handleSubmit = () => { if (feedback.validate() && canSubmit && send({ kind: "commit" }).status === "applied") onClose(); };
   const handleDelete = () => { if (send({ kind: "delete" }).status === "applied") onClose(); };
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") close();
-    else if (e.key === "Enter" && canSubmit) handleSubmit();
+    if (e.key === "Escape") { e.stopPropagation(); close(); }
   };
   if (!open || nativeActive) return null;
 
@@ -56,12 +61,13 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
         // modal-fit holds it inside a screen shorter or narrower than the dialog
         // (a phone), clear of the toolbar's strip; it changes nothing where the
         // dialog already fits.
+        role="dialog" aria-modal="true" aria-label="Edit Process"
         className="modal-fit w-96 rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="mb-4 title-display text-lg text-chrome-100">Edit Process</h2>
 
-        <label className="mb-2 block text-sm font-medium text-chrome-300">Steps</label>
+        <label className="mb-2 block text-sm font-medium text-chrome-300">Steps<Required /></label>
         <div className="mb-3 space-y-2" data-testid="steps-list">
           {steps.map((step, i) => {
             const container = state.rows[i].container;
@@ -74,6 +80,8 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
                   <SelectField
                     wrapperClassName="flex-1"
                     ref={i === 0 ? firstSelectRef : undefined}
+                    aria-label={`Step ${i + 1}`}
+                    required {...feedback.field(`process-step-${i}`)}
                     value={step}
                     onChange={(e) => handleStepChange(i, e.target.value)}
                     className={`rounded-md border bg-chrome-950 px-3 py-1.5 text-sm text-chrome-100 focus:outline-none focus:ring-1 ${
@@ -109,6 +117,7 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
                     </svg>
                   </button>
                 </div>
+                {feedback.error(`process-step-${i}`)}
                 {container && (
                   <p className="ml-7 mt-1 text-xs text-error-400" data-testid={`step-container-${i}`}>
                     A process goes to the elements in a {container.type}, not to the {container.type} itself.{" "}
@@ -121,9 +130,6 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
                       {members === 0 ? "Remove it" : `Expand into its ${members} ${members === 1 ? "element" : "elements"}`}
                     </button>
                   </p>
-                )}
-                {state.rows[i].issue === "adjacent-repeat" && (
-                  <p className="ml-7 mt-1 text-xs text-error-400">Choose a different element from the preceding step.</p>
                 )}
                 {missing && (
                   <p className="ml-7 mt-1 text-xs text-error-400" data-testid={`step-missing-${i}`}>
@@ -155,7 +161,7 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
           Show arrowheads
         </label>
 
-        {/* Only once the diagram has changed under the open dialog */}
+        <FormSummary message={feedback.summary || (steps.length < 2 ? state.fieldErrors.steps : undefined)} />
         {state.fieldErrors.document && (
           <p role="alert" className="mb-3 text-sm text-error-400" data-testid="process-stale">
             {state.fieldErrors.document}
@@ -180,8 +186,8 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
             </button>
             <button
               onClick={handleSubmit}
-              disabled={!canSubmit}
-              title={canSubmit ? `Save the changes to this process (${formatKey("enter")})` : "Pick an element for every step first"}
+              disabled={!!state.fieldErrors.document}
+              title={state.fieldErrors.document || feedback.summary || `Save the changes to this process (${formatKey("enter")})`}
               className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               Save

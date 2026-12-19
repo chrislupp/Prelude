@@ -65,6 +65,7 @@ function ChannelField({
 }) {
   const canonical = String(value);
   const [draft, setDraft] = useState(canonical);
+  const [adjustment, setAdjustment] = useState("");
   useEffect(() => {
     setDraft((d) => (Number(d) === value ? d : canonical));
   }, [value, canonical]);
@@ -81,11 +82,16 @@ function ChannelField({
         onChange={(e) => {
           setDraft(e.target.value);
           const n = Number(e.target.value);
+          setAdjustment(n < 0 || n > max ? `Use 0–${max}. Value limited.` : "");
           if (e.target.value.trim() !== "" && !Number.isNaN(n)) {
             onCommit(Math.min(max, Math.max(0, Math.round(n))));
           }
         }}
-        onBlur={() => setDraft(canonical)}
+        aria-describedby={adjustment ? testId + "-hint" : undefined}
+        onBlur={() => {
+          if (!draft.trim() || !Number.isFinite(Number(draft))) setAdjustment(`Use 0–${max}. Restored ${canonical}.`);
+          setDraft(canonical);
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter") e.currentTarget.blur();
         }}
@@ -93,6 +99,7 @@ function ChannelField({
         data-testid={testId}
         className={fieldClasses}
       />
+      {adjustment && <span id={testId + "-hint"} role="status" className="text-xs text-error-400">{adjustment}</span>}
     </label>
   );
 }
@@ -351,32 +358,38 @@ export default function ColorPickerModal({ label, value, onChange, onClose, onCa
 function HexField({ hex, onCommit }: { hex: string; onCommit: (hex: string) => void }) {
   const digits = hex.slice(1);
   const [draft, setDraft] = useState(digits);
+  const [restored, setRestored] = useState(false);
   useEffect(() => {
     setDraft((d) => (parseColorInput(d) === hex ? d : digits));
   }, [hex, digits]);
 
   return (
-    <div className="flex h-11 w-[6.75rem] shrink-0 items-center overflow-hidden rounded-md border border-chrome-700 bg-chrome-950 focus-within:border-accent-500 focus-within:ring-1 focus-within:ring-accent-500">
-      <span aria-hidden className="pl-2 font-mono text-xs text-chrome-400">
-        #
-      </span>
-      <input
-        type="text"
-        value={draft}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          const parsed = parseColorInput(e.target.value);
-          if (parsed && parsed !== hex) onCommit(parsed);
-        }}
-        onBlur={() => setDraft(digits)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-        }}
-        spellCheck={false}
-        aria-label="Hex"
-        data-testid="color-picker-hex"
-        className="w-full min-w-0 bg-transparent px-1.5 font-mono text-xs text-chrome-100 focus:outline-none"
-      />
+    <div>
+      <div className="flex h-11 w-[6.75rem] shrink-0 items-center overflow-hidden rounded-md border border-chrome-700 bg-chrome-950 focus-within:border-accent-500 focus-within:ring-1 focus-within:ring-accent-500">
+        <span aria-hidden className="pl-2 font-mono text-xs text-chrome-400">
+          #
+        </span>
+        <input
+          type="text"
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setRestored(false);
+            const parsed = parseColorInput(e.target.value);
+            if (parsed && parsed !== hex) onCommit(parsed);
+          }}
+          aria-describedby={restored ? "picker-hex-hint" : undefined}
+          onBlur={() => { setRestored(!parseColorInput(draft)); setDraft(digits); }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+          }}
+          spellCheck={false}
+          aria-label="Hex"
+          data-testid="color-picker-hex"
+          className="w-full min-w-0 bg-transparent px-1.5 font-mono text-xs text-chrome-100 focus:outline-none"
+        />
+      </div>
+      {restored && <p id="picker-hex-hint" role="status" className="text-xs text-error-400">Color restored. Try 2672af.</p>}
     </div>
   );
 }

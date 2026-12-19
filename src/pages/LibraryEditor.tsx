@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useLocation } from "react-router";
-import TemplateFields, { templateTypeLabel } from "../components/TemplateFields";
+import { FormSummary } from "../components/FormFeedback";
+import TemplateFields, { templateTypeLabel, useTemplateFeedback } from "../components/TemplateFields";
 import type { TemplateValues } from "../components/TemplateFields";
 import ConfirmDialog from "../components/ConfirmDialog";
 import KindFilter, { countKinds } from "../components/KindFilter";
@@ -100,6 +101,16 @@ export default function LibraryEditor() {
   const dirty = onDiagram ? diagramDirty : sectionDirty;
   const duplicateName = !!typeDraft?.duplicateName;
   const canSave = state.canSaveType;
+  const feedback = useTemplateFeedback(typeDraft?.id, draft, duplicateName);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const newButton = useRef<HTMLButtonElement>(null);
+  const creating = tab === "types" && selection?.kind === "new" && !nativeActive;
+  const wasCreating = useRef(false);
+  useEffect(() => {
+    if (creating) nameRef.current?.focus();
+    else if (wasCreating.current && !selection) newButton.current?.focus();
+    wasCreating.current = creating;
+  }, [creating, typeDraft?.id, selection?.kind]);
   const discardDecision = state.decision?.kind === "discard" ? state.decision : null;
   const confirmDelete = state.decision?.kind === "delete" && state.decision.section === "types" ? state.decision : null;
 
@@ -196,6 +207,11 @@ export default function LibraryEditor() {
   useEffect(() => {
     if (nativeActive || nativeTypesActive) return;
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (creating && !blockingDialog && e.key === "Escape" && !e.isComposing) {
+        e.preventDefault();
+        closePane();
+        return;
+      }
       if (
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement ||
@@ -212,7 +228,10 @@ export default function LibraryEditor() {
         if (dirty && tab === "types") closePane();
         else goBack();
       }
-      if (e.key === "n" && editable && tab === "types") startNew();
+      if (e.key === "n" && editable && tab === "types") {
+        e.preventDefault();
+        startNew();
+      }
       if (e.key === "g" && tab !== "groups") toggleGrouped();
     };
     document.addEventListener("keydown", handleKeyDown);
@@ -290,7 +309,7 @@ export default function LibraryEditor() {
           <TypeName type={draft.type} label={templateTypeLabel(draft.type)} />
         </InspectorHeader>
         <InspectorBody testId="edit-pane">
-          <TemplateFields values={draft} onChange={setDraft} duplicateName={duplicateName} />
+          <TemplateFields values={draft} onChange={setDraft} feedback={feedback} nameInputRef={nameRef} />
           {error && (
             <p className="mt-3 text-xs text-error-400" data-testid="library-error">
               {error}
@@ -298,9 +317,11 @@ export default function LibraryEditor() {
           )}
         </InspectorBody>
         <InspectorFooter>
+          <FormSummary message={feedback.summary} />
           <button
-            onClick={() => actOnDraft("save")}
-            disabled={!canSave}
+            onClick={() => { if (feedback.validate() && canSave) actOnDraft("save"); }}
+            disabled={!canSave && !(editable && !state.pendingOperations.length && !state.decision && state.types.status === "ready"
+              && (creating || feedback.hasPending || (typesDirty && typeDraft?.errors.length)))}
             title={
               !editable ? "Available in the desktop app" : selection.kind === "new" ? "Add this type to your library" : "Save the changes to this type"
             }
@@ -438,6 +459,7 @@ export default function LibraryEditor() {
             testId="editor-pane"
             bar={
               <button
+                ref={newButton}
                 onClick={startNew}
                 disabled={!editable}
                 title={editable ? "Define a new element type (N)" : "Available in the desktop app"}

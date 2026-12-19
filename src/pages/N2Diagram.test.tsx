@@ -1076,6 +1076,65 @@ describe("N2Diagram", () => {
   });
 });
 
+describe("keyboard diagram editing", () => {
+  function twoElements() {
+    const data = new N2Data();
+    const source = new N2Element("Aerodynamics", "aero", "explicit");
+    const target = new N2Element("Structures", "struct", "explicit");
+    source.outputs = ["lift"];
+    target.inputs = ["lift"];
+    data.disciplines.push(source, target);
+    return renderDiagramWithData(data);
+  }
+
+  it("edits the next element and offers placement when adding another", async () => {
+    twoElements();
+    await userEvent.keyboard("a");
+    expect(screen.getByRole("button", { name: "Edit", pressed: true })).toBeInTheDocument();
+    const canvas = screen.getByRole("application", { name: "Diagram canvas" });
+    act(() => canvas.focus());
+    await userEvent.keyboard("{ArrowRight}{Enter}");
+    expect(screen.getByTestId("element-name-input")).toHaveValue("Structures");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add element" }));
+    const position = screen.getByRole("combobox", { name: "Position" });
+    expect(position).toHaveValue("2");
+    await userEvent.selectOptions(position, "0");
+    await userEvent.click(screen.getByTestId("add-custom-element"));
+    await userEvent.type(screen.getByTestId("element-name-input"), "First{Enter}");
+    expect(document.querySelector("g.element-group")?.textContent).toContain("First");
+  });
+
+  it("opens a coupling, names the ports and returns to the same cell", async () => {
+    twoElements();
+    await userEvent.keyboard("c");
+    const canvas = screen.getByRole("application");
+    act(() => canvas.focus());
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "Output lift of Aerodynamics" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}{Tab}");
+    expect(screen.getByRole("button", { name: "Input lift of Structures" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}{Escape}{Escape}");
+    expect(canvas).toHaveFocus();
+    expect(canvas).toHaveAccessibleDescription(/Aerodynamics to Structures/);
+  });
+
+  it("respects Enter on Cancel and commits with Enter on the canvas", async () => {
+    const { container } = twoElements();
+    await userEvent.keyboard("x");
+    const canvas = screen.getByRole("application");
+    act(() => canvas.focus());
+    await userEvent.keyboard(" {ArrowRight} ");
+    act(() => screen.getByTestId("draft-cancel-btn").focus());
+    await userEvent.keyboard("{Enter}");
+    expect(container.querySelector("#processes path")).toBeNull();
+    expect(screen.queryByTestId("draft-step-0")).toBeNull();
+    act(() => canvas.focus());
+    await userEvent.keyboard("{Home} {ArrowRight} {Enter}");
+    expect(container.querySelector("#processes path")).not.toBeNull();
+  });
+});
+
 describe("connection cells", () => {
   function makePairCase(connected: boolean) {
     const data = new N2Data();
@@ -1612,7 +1671,7 @@ describe("home view", () => {
       expect(svg.__zoom.k).not.toBe(1);
 
       await act(async () => {
-        await userEvent.click(screen.getByRole("button", { name: "Actual size" }));
+        await userEvent.click(screen.getByRole("button", { name: "Actual size 1:1" }));
       });
       expect(container.querySelector("rect#a")).toBeInTheDocument();
 
@@ -1680,7 +1739,7 @@ describe("home view", () => {
       fireEvent.wheel(svg, { deltaY: -100, clientX: 200, clientY: 150 });
 
       await act(async () => {
-        await userEvent.click(screen.getByRole("button", { name: "Actual size" }));
+        await userEvent.click(screen.getByRole("button", { name: "Actual size 1:1" }));
       });
       await act(async () => {
         await new Promise((r) => setTimeout(r, 1200));

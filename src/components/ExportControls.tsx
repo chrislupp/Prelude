@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { useState } from "react";
+import { useFormFeedback } from "./FormFeedback";
 import { formatKey } from "../utils/shortcuts";
 import SelectField from "./SelectField";
 
@@ -61,9 +63,27 @@ export default function ExportControls({
   onCancel,
 }: ExportControlsProps) {
   const step = UNIT_STEPS[unit];
+  // Keep incomplete edits visible without ever sending invalid sizes to the renderer.
+  const [invalid, setInvalid] = useState<Record<string, string | undefined>>({});
+  const feedback = useFormFeedback(unit, {
+    "figure-width": invalid["figure-width"] !== undefined ? `Enter a width of at least 0.1 ${unit}.` : undefined,
+    "figure-height": invalid["figure-height"] !== undefined ? `Enter a height of at least 0.1 ${unit}.` : undefined,
+    "export-font": invalid["export-font"] !== undefined ? "Enter a font size of at least 1 pt." : undefined,
+  });
+  const quantity = (id: string, value: number, min: number, change: (n: number) => void) => ({
+    ...feedback.field(id), required: true, min,
+    value: invalid[id] ?? value,
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      const number = e.currentTarget.valueAsNumber;
+      const valid = Number.isFinite(number) && number >= min;
+      const text = e.currentTarget.value;
+      setInvalid(prev => ({ ...prev, [id]: valid ? undefined : text }));
+      if (valid) change(number);
+    },
+  });
 
   const handleUnitChange = (newUnit: "in" | "mm" | "cm") => {
-    if (newUnit === unit) return;
+    if (newUnit === unit || !feedback.validate()) return;
     onUnitChange(newUnit);
   };
 
@@ -74,7 +94,7 @@ export default function ExportControls({
     <div
       ref={panelRef}
       style={{ right: "max(1.5rem, calc(var(--strip-right, 0px) - var(--safe-right)))" }}
-      className="touch-roomy safe-b safe-r absolute bottom-6 right-6 z-10 rounded-xl bg-chrome-900 p-4 shadow-float"
+      className="touch-roomy safe-b safe-r absolute bottom-6 right-6 z-10 max-h-[calc(100%-3rem)] overflow-y-auto rounded-xl bg-chrome-900 p-4 shadow-float"
     >
       {/* Holds every control while a figure is being written. It adds no box
           of its own: the plate above is the panel. */}
@@ -84,6 +104,7 @@ export default function ExportControls({
         {(["svg", "pdf"] as const).map((f) => (
           <button
             key={f}
+            aria-pressed={format === f}
             onClick={() => onFormatChange(f)}
             title={`Set the export format to ${f.toUpperCase()}`}
             className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition ${
@@ -97,30 +118,20 @@ export default function ExportControls({
         ))}
       </div>
 
-      {/* Size inputs */}
+      <p className="mb-1 text-xs text-chrome-300">Width × height (required)</p>
       <div className="mb-3 flex items-center gap-1.5">
         <input
           type="number"
-          min={0.1}
           step={step}
-          value={figureWidth}
-          onChange={(e) => {
-            const v = parseFloat(e.target.value);
-            if (!isNaN(v) && v > 0) onSizeChange(v, figureHeight);
-          }}
+          {...quantity("figure-width", figureWidth, 0.1, n => onSizeChange(n, figureHeight))}
           className="w-16 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
           aria-label="Figure width"
         />
         <span className="text-sm text-chrome-400">&times;</span>
         <input
           type="number"
-          min={0.1}
           step={step}
-          value={figureHeight}
-          onChange={(e) => {
-            const v = parseFloat(e.target.value);
-            if (!isNaN(v) && v > 0) onSizeChange(figureWidth, v);
-          }}
+          {...quantity("figure-height", figureHeight, 0.1, n => onSizeChange(figureWidth, n))}
           className="w-16 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
           aria-label="Figure height"
         />
@@ -137,6 +148,8 @@ export default function ExportControls({
           <option value="cm">cm</option>
         </SelectField>
       </div>
+      {feedback.error("figure-width")}
+      {feedback.error("figure-height")}
 
       {/* Scale slider */}
       <div className="mb-3 flex items-center gap-2">
@@ -157,17 +170,11 @@ export default function ExportControls({
       {/* Font size — the chain locks it to the scale, so it tracks the
           effective size on paper (Illustrator-style proportional link) */}
       <div className="mb-3 flex items-center gap-1">
-        <label className="text-xs text-chrome-400" htmlFor="export-font">Font</label>
+        <label className="text-xs text-chrome-400" htmlFor="export-font">Font (required)</label>
         <input
-          id="export-font"
           type="number"
-          min={1}
           step={0.1}
-          value={fontSize}
-          onChange={(e) => {
-            const v = parseFloat(e.target.value);
-            if (!isNaN(v) && v >= 1) onFontSizeChange(v);
-          }}
+          {...quantity("export-font", fontSize, 1, onFontSizeChange)}
           className="w-16 rounded-md border border-chrome-500 bg-chrome-950 px-1.5 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
           aria-label="Font size"
         />
@@ -197,6 +204,7 @@ export default function ExportControls({
           </svg>
         </button>
       </div>
+      {feedback.error("export-font")}
 
       {/* Centering, named in words: the two glyphs it used were mirror images
           that said nothing until hovered. */}
@@ -222,11 +230,12 @@ export default function ExportControls({
         </div>
       </div>
 
+      <div className="sr-only" aria-live="polite">{feedback.summary}</div>
       {/* Action buttons */}
       <div className="flex justify-end gap-2">
         {onFit && (
           <button
-            onClick={onFit}
+            onClick={() => { if (feedback.validate()) onFit(); }}
             title="Center the diagram and scale it with its labels to fit the page"
             className="mr-auto rounded-md px-1 py-1.5 text-sm text-accent-400 hover:bg-chrome-800"
           >
@@ -241,7 +250,7 @@ export default function ExportControls({
           Cancel
         </button>
         <button
-          onClick={onExport}
+          onClick={() => { if (feedback.validate()) onExport(); }}
           title={`Save the figure as ${format.toUpperCase()}`}
           className="rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
           data-testid="export-btn"

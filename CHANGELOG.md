@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
+- In Edit, **Add element** lets you choose where to insert the next element. Tab to the canvas and use the arrow keys to edit elements, wire connections and build processes from the keyboard.
 - New diagrams offer **Add first element**. The Editor Tour explains its practice wing and offers a shortcut to Home or a hands-on edit.
 - Desktop File lists the commands available on Home and in the editor. Help includes offline keyboard shortcuts, release notes and feedback instructions.
 - Export fits the diagram to the page on entry. **Fit to page** restores the full figure after resizing or cropping. Desktop exports suggest the diagram name and confirm the saved filename.
@@ -16,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Searching for **Custom Element** finds it. Enter activates the focused choice, and pressing Enter on Cancel discards a draft process.
+- Forms explain missing or duplicate values and focus the first field to fix. Element drafts keep duplicate entries available for correction. Export, zoom and style controls explain invalid values.
+- Views, connection editing and New Type move keyboard focus into the panel and back on dismissal. Library filters are easier to read, and assistive technology can identify the selected tool and export format.
 - The toolbar distinguishes Pan and Edit with a slim cursor and pencil. The Processes arrow runs right then down, matching a feed-forward step in the diagram.
 - Enter respects the focused inspector button, Add and Save include typed variables, and the insertion menu keeps its initial choice until the pointer moves.
 - Returning Home on desktop offers Save, Don’t Save and Cancel. Discard clears recovery, and closing a window checks unfinished element edits.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { Required, useFormFeedback } from "./FormFeedback";
 import { useEffect, useMemo, useRef, useState } from "react";
 import GroupPreview from "./GroupPreview";
 import { groupFileName, withGroupMeta } from "../utils/groupSnapshot";
@@ -53,7 +54,9 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
   }, [snapshot]);
 
   const duplicate = isDuplicateGroupName(name, existing);
-  const canSave = name.trim() !== "" && !duplicate && !saving;
+  const feedback = useFormFeedback(snapshot, {
+    "save-group-name": !name.trim() ? "Enter a group name." : duplicate ? "Your library already has a group with that name. Choose another name." : undefined,
+  });
 
   // The preview draws the group under the name being typed, so a rename is
   // visible on the tab before it is committed.
@@ -65,7 +68,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
   if (!snapshot) return null;
 
   const submit = async () => {
-    if (!canSave) return;
+    if (saving || !feedback.validate()) return;
     setSaving(true);
     try {
       await onSave(name.trim(), description.trim());
@@ -78,7 +81,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
     if (e.key === "Escape") {
       e.stopPropagation();
       onCancel();
-    } else if (e.key === "Enter" && !e.shiftKey) {
+    } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !(e.target instanceof HTMLButtonElement)) {
       e.preventDefault();
       void submit();
     }
@@ -94,6 +97,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
       data-testid="save-group-backdrop"
     >
       <div
+        role="dialog" aria-modal="true" aria-label="Save Group"
         className="modal-fit w-96 rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
@@ -110,26 +114,22 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
         </div>
 
         <label htmlFor="save-group-name" className="mb-1.5 block label-section text-chrome-400">
-          Name
+          Name<Required />
         </label>
         <input
-          id="save-group-name"
+          required {...feedback.field("save-group-name")}
           ref={nameRef}
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
           className={`w-full rounded-md border bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${
-            duplicate
+            feedback.message("save-group-name")
               ? "mb-1 border-error-500/70 focus:border-error-500 focus:ring-error-500"
               : "mb-3 border-chrome-500 focus:border-accent-500 focus:ring-accent-500"
           }`}
           data-testid="save-group-name-input"
         />
-        {duplicate && (
-          <p className="mb-3 text-xs text-error-400" data-testid="duplicate-group-name-error">
-            Your library already has a group called "{name.trim()}"
-          </p>
-        )}
+        <div role="status">{feedback.error("save-group-name", "duplicate-group-name-error")}</div>
 
         <label htmlFor="save-group-description" className="mb-1.5 block label-section text-chrome-400">
           Description <span className="font-normal text-chrome-400">(optional)</span>
@@ -156,7 +156,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
           </p>
         )}
         {error && (
-          <p className="mb-1 text-xs text-error-400" data-testid="save-group-error">
+          <p className="mb-1 text-xs text-error-400" role="alert" data-testid="save-group-error">
             {error}
           </p>
         )}
@@ -172,7 +172,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
           </button>
           <button
             onClick={() => void submit()}
-            disabled={!canSave}
+            disabled={saving}
             title={`Save the group to your library (${formatKey("enter")})`}
             className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
             data-testid="confirm-save-group-btn"

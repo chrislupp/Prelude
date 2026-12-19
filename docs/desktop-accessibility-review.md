@@ -2,6 +2,15 @@
 
 18 December 2026 · `develop` at `3082428` · macOS on Apple silicon
 
+**Follow-up.** The findings and screenshots below describe the original build.
+The updated Electron development build supports keyboard insertion, editing,
+wiring and process creation. I verified a two-element diagram, including
+cancelling a process with Enter, and checked focus in Views and New Type.
+At 800 × 510, submitting a custom element with a missing ID and ten outputs
+returned focus to ID and kept the outputs. Targeted axe scans included the
+Library and invalid element inspector in both appearances. Packaged builds,
+Windows, Linux and a live screen reader session remain untested.
+
 **Fix the two ways Enter can change the diagram against the user's intent first.**
 Then make Custom Element searchable and show what prevents Add. The reported
 difficulty could arise at several points, even when the diagram itself is valid.

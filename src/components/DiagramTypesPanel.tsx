@@ -4,7 +4,9 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import type { N2Template } from "mdo-n2";
 import { useDiagram } from "../context/DiagramContext";
+import { FormSummary } from "./FormFeedback";
 import TemplateFields, {
+  useTemplateFeedback,
   EMPTY_TEMPLATE_VALUES,
   isDuplicateTemplateName,
   sameTemplateValues,
@@ -141,6 +143,7 @@ export default function DiagramTypesPanel({
 
   const otherNames = templates.filter((t) => t.id !== selected?.id).map((t) => t.name);
   const duplicateName = isDuplicateTemplateName(draft.name, otherNames);
+  const feedback = useTemplateFeedback(selection, draft, duplicateName);
   const canSave = draft.name.trim() !== "" && !duplicateName && dirty;
 
   const show = (next: Selection, values: TemplateValues) => {
@@ -187,7 +190,7 @@ export default function DiagramTypesPanel({
   }, [newTemplateId]);
 
   const handleSave = () => {
-    if (!canSave || !selection) return;
+    if (!feedback.validate() || !canSave || !selection) return;
     const values = trimTemplateValues(draft);
     if (selection.kind === "new") {
       const id = addTemplate(values.name, values.type, values.inputs, values.outputs, templateValuesMetadata(values));
@@ -277,12 +280,13 @@ export default function DiagramTypesPanel({
           )}
         </InspectorHeader>
         <InspectorBody testId="diagram-edit-pane">
-          <TemplateFields values={draft} onChange={setDraft} duplicateName={duplicateName} nameInputRef={nameRef} />
+          <TemplateFields values={draft} onChange={setDraft} feedback={feedback} nameInputRef={nameRef} />
         </InspectorBody>
         <InspectorFooter>
+          <FormSummary message={feedback.summary} />
           <button
             onClick={handleSave}
-            disabled={!canSave}
+            disabled={!dirty && !feedback.hasPending && selection.kind !== "new"}
             title={selected ? "Save the changes to this type" : "Add this type to the diagram"}
             className={primaryButton}
             data-testid="save-diagram-type-btn"

@@ -78,6 +78,23 @@ describe("ExportControls font/scale chain", () => {
 
 
 describe("export completion and unit ownership", () => {
+  it("retains invalid quantities, focuses the first error and exports only after correction", async () => {
+    const handlers = renderControls({ format: "pdf" });
+    expect(screen.getByRole("button", { name: "PDF", pressed: true })).toBeInTheDocument();
+    const width = screen.getByLabelText("Figure width");
+    const font = screen.getByLabelText("Font size");
+    await userEvent.clear(width);
+    fireEvent.change(font, { target: { value: "0" } });
+    await userEvent.click(screen.getByTestId("export-btn"));
+    expect(handlers.onExport).not.toHaveBeenCalled();
+    expect(width).toHaveFocus();
+    expect(font).toHaveAccessibleDescription(/at least 1 pt/);
+    fireEvent.change(width, { target: { value: "5" } });
+    fireEvent.change(font, { target: { value: "12" } });
+    await userEvent.click(screen.getByTestId("export-btn"));
+    expect(handlers.onExport).toHaveBeenCalledOnce();
+  });
+
   it("changes units through one atomic parent callback", () => {
     const handlers = renderControls();
     fireEvent.change(screen.getByLabelText("Unit"), { target: { value: "mm" } });

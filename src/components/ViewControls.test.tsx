@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { waitFor, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ViewControls from "./ViewControls";
 import type { SavedView } from "../utils/diagramFile";
@@ -61,19 +61,26 @@ describe("ViewControls zoom", () => {
     expect(handlers.onZoomChange).toHaveBeenCalledWith(2);
   });
 
-  it("resets invalid text input on Enter", async () => {
+  it("explains invalid zoom and allows correction", async () => {
     const { handlers } = renderControls(twoViews, null, { zoomLevel: 1 });
     const input = screen.getByRole("textbox", { name: "Zoom percentage" });
 
     await userEvent.clear(input);
     await userEvent.type(input, "abc{Enter}");
     expect(handlers.onZoomChange).not.toHaveBeenCalled();
+    expect(input).toBeInvalid();
+    expect(input).toHaveAccessibleDescription(/30% to 500%/);
+    await userEvent.tab();
+    expect(input).toBeInvalid();
+    await userEvent.click(input);
+    await userEvent.keyboard("{Escape}");
     expect(input).toHaveValue("100");
+    expect(input).toBeValid();
   });
 
   it("glides home via onResetView when the home-view button is clicked", async () => {
     const { handlers } = renderControls(twoViews, null, { zoomLevel: 2 });
-    await userEvent.click(screen.getByRole("button", { name: "Actual size" }));
+    await userEvent.click(screen.getByRole("button", { name: "Actual size 1:1" }));
     expect(handlers.onResetView).toHaveBeenCalledOnce();
     expect(handlers.onZoomChange).not.toHaveBeenCalled();
   });
@@ -93,6 +100,19 @@ describe("ViewControls views", () => {
     expect(screen.getByTestId("views-panel")).toBeInTheDocument();
     expect(screen.getByText("Overview")).toBeInTheDocument();
     expect(screen.getByText("Aero detail")).toBeInTheDocument();
+  });
+
+  it("moves focus inside, cancels a rename first, then returns focus on Escape", async () => {
+    const { handlers } = renderControls();
+    await openPanel();
+    expect(screen.getByLabelText("Close")).toHaveFocus();
+    await userEvent.click(screen.getByLabelText("Rename Overview"));
+    await userEvent.keyboard("abc{Escape}");
+    await waitFor(() => expect(screen.getByLabelText("Close")).toHaveFocus());
+    expect(handlers.onRename).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByTestId("views-pill")).toHaveFocus();
+    expect(screen.getByTestId("views-pill")).toHaveAttribute("aria-expanded", "false");
   });
 
   it("closes via the pill toggle and via the close button", async () => {
@@ -184,7 +204,7 @@ describe("ViewControls views", () => {
 // window on the action key, it is Shift.
 describe("camera shortcuts in the pill's tooltips", () => {
   const titles = () =>
-    ["Zoom out", "Zoom in", "Actual size", "Fit to screen"].map((name) => screen.getByRole("button", { name }).getAttribute("title"));
+    ["Zoom out", "Zoom in", "Actual size 1:1", "Fit to screen"].map((name) => screen.getByRole("button", { name }).getAttribute("title"));
 
   it("names the Shift chords where the host owns the menu bar", () => {
     Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });

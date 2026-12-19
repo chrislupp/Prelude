@@ -29,9 +29,13 @@ describe("Diagram Style through the shared controller", () => {
     mount(); await waitFor(() => expect(screen.getByTestId("style-template-save-btn")).toBeEnabled());
     fireEvent.change(screen.getByTestId("style-color-driver-hex"), { target: { value: "#123456" } });
     await userEvent.click(screen.getByTestId("style-template-save-btn"));
-    expect(screen.getByTestId("style-template-save-confirm-btn")).toBeDisabled();
+    await userEvent.click(screen.getByTestId("style-template-save-confirm-btn"));
+    expect(screen.getByTestId("style-template-name-input")).toBeInvalid();
+    expect(persistence.save).not.toHaveBeenCalled();
     fireEvent.change(screen.getByTestId("style-template-name-input"), { target: { value: "  pReLuDe cLaSsIc  " } });
-    expect(screen.getByTestId("style-template-save-confirm-btn")).toBeDisabled();
+    await userEvent.click(screen.getByTestId("style-template-save-confirm-btn"));
+    expect(screen.getByTestId("style-template-name-input")).toBeInvalid();
+    expect(persistence.save).not.toHaveBeenCalled();
     fireEvent.change(screen.getByTestId("style-template-name-input"), { target: { value: "My new style" } });
     persistence.save.mockRejectedValueOnce(Error("disk full"));
     await userEvent.click(screen.getByTestId("style-template-save-confirm-btn"));
@@ -67,6 +71,24 @@ describe("Diagram Style through the shared controller", () => {
     expect(screen.getByTestId("style-color-driver-hex")).toHaveValue(original);
     expect(screen.getByTestId("style-template-name-input")).toHaveValue("New style");
   });
+  it("explains adjusted values and lets users finish typing a multi-digit value", async () => {
+    mount();
+    const font = screen.getByTestId("style-font-size");
+    fireEvent.change(font, { target: { value: "9999" } });
+    expect(font).toHaveAccessibleDescription(/Applied 36/);
+    fireEvent.blur(font);
+    expect(font).toHaveValue(36);
+    await userEvent.clear(font);
+    await userEvent.type(font, "12");
+    expect(font).toHaveValue(12);
+    expect(font).toBeValid();
+    expect(font).not.toHaveAttribute("aria-describedby");
+    const color = screen.getByTestId("style-color-driver-hex");
+    fireEvent.change(color, { target: { value: "oops" } });
+    fireEvent.blur(color);
+    expect(color).toHaveAccessibleDescription(/Color restored/);
+  });
+
   it("locks duplicate save submission while allowing newer style edits", async () => {
     let complete!: () => void;
     persistence.save.mockReturnValueOnce(new Promise<void>((resolve) => { complete = resolve; }));

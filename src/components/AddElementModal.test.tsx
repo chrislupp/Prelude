@@ -59,12 +59,18 @@ describe("AddElementModal", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("includes pending variables on Add and deduplicates trimmed names", async () => {
+  it("blocks pending duplicates without losing other typed variables", async () => {
     const onSubmit = vi.fn();
     renderModal({ onSubmit });
     await userEvent.type(screen.getByLabelText("Name"), "Aero");
     await userEvent.type(screen.getByLabelText("Inputs"), "mass{Enter} mass ");
     await userEvent.type(screen.getByLabelText("Outputs"), " lift ");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    const input = screen.getByLabelText("Inputs");
+    expect(input).toBeInvalid();
+    expect(input).toHaveFocus();
+    expect(onSubmit).not.toHaveBeenCalled();
+    await userEvent.clear(input);
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
     expect(onSubmit.mock.calls[0].slice(3, 5)).toEqual([["mass"], ["lift"]]);
   });
@@ -82,12 +88,12 @@ describe("AddElementModal", () => {
 
   it("renders nothing when closed", () => {
     renderModal({ open: false });
-    expect(screen.queryByText("Add Element")).not.toBeInTheDocument();
+    expect(screen.queryByText("Add Custom Element")).not.toBeInTheDocument();
   });
 
   it("renders the modal when open", () => {
     renderModal();
-    expect(screen.getByText("Add Element")).toBeInTheDocument();
+    expect(screen.getByText("Add Custom Element")).toBeInTheDocument();
     expect(screen.getByTestId("element-type-select")).toBeInTheDocument();
     expect(screen.getByTestId("element-name-input")).toBeInTheDocument();
     expect(screen.getByTestId("element-id-input")).toBeInTheDocument();
@@ -130,10 +136,25 @@ describe("AddElementModal", () => {
     expect((idInput as HTMLInputElement).value).toBe("custom_id");
   });
 
-  it("Add button is disabled when name or id is empty", () => {
-    renderModal();
+  it("explains missing fields on submit and focuses the first one", async () => {
+    const onSubmit = vi.fn();
+    renderModal({ onSubmit });
     const addBtn = screen.getByRole("button", { name: "Add" });
-    expect(addBtn).toBeDisabled();
+    const name = screen.getByLabelText("Name");
+    expect(name).toBeRequired();
+    expect(name).not.toHaveAttribute("aria-invalid");
+    await userEvent.click(addBtn);
+    expect(name).toHaveFocus();
+    expect(name).toHaveAccessibleDescription("Enter an element name");
+    expect(screen.getByRole("status")).toHaveTextContent("Check 2 fields");
+    await userEvent.type(name, "Δ{Enter}");
+    const id = screen.getByLabelText("ID");
+    expect(id).toHaveFocus();
+    expect(id).toBeInvalid();
+    expect(screen.getByRole("status")).toHaveTextContent("unique ID");
+    expect(onSubmit).not.toHaveBeenCalled();
+    await userEvent.type(id, "delta{Enter}");
+    expect(onSubmit).toHaveBeenCalledOnce();
   });
 
   it("Add button is enabled when name and id are filled", async () => {
@@ -337,10 +358,12 @@ describe("AddElementModal", () => {
       await userEvent.clear(idInput);
       await userEvent.type(idInput, "aero");
 
+      await userEvent.tab();
       expect(screen.getByTestId("duplicate-id-error")).toHaveTextContent(
         'An element with ID "aero" already exists',
       );
-      expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+      await userEvent.click(screen.getByRole("button", { name: "Add" }));
+      expect(idInput).toHaveFocus();
     });
 
     it("allows keeping the same ID in edit mode", async () => {
@@ -370,10 +393,12 @@ describe("AddElementModal", () => {
       // about the resulting value
       fireEvent.change(idInput, { target: { value: "structures" } });
 
+      fireEvent.blur(idInput);
       expect(await screen.findByTestId("duplicate-id-error")).toHaveTextContent(
         'An element with ID "structures" already exists',
       );
-      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(idInput).toHaveFocus();
     });
 
     it("does not submit via Enter when ID is manually set to a duplicate", async () => {

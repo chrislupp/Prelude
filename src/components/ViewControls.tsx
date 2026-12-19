@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useState, useEffect, type Ref } from "react";
+import { useState, useEffect, useRef, type Ref } from "react";
 import type { SavedView } from "../utils/diagramFile";
 import { formatShiftKey } from "../utils/shortcuts";
 import { commandShortcut } from "../utils/appMenu";
@@ -74,31 +74,48 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
   const [editingName, setEditingName] = useState("");
   const [zoomInput, setZoomInput] = useState("");
 
+  const trigger = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const [nameError, setNameError] = useState(false);
+  const [zoomError, setZoomError] = useState(false);
+  const dismiss = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
+  useEffect(() => {
+    if (open) closeButton.current?.focus({ preventScroll: true });
+    else setEditingId(null);
+  }, [open]);
   const zoomPercent = Math.round(zoomLevel * 100);
 
   // Sync the text input when zoom changes externally (wheel, buttons, views)
   useEffect(() => {
     setZoomInput(String(zoomPercent));
+    setZoomError(false);
   }, [zoomPercent]);
 
+  const zoomValid = Number(zoomInput) >= 30 && Number(zoomInput) <= 500;
   const commitZoomInput = (input: HTMLInputElement) => {
-    const parsed = parseInt(zoomInput, 10);
-    if (!isNaN(parsed) && parsed >= 30 && parsed <= 500) {
-      onZoomChange?.(parsed / 100);
+    if (zoomValid) {
+      onZoomChange?.(Number(zoomInput) / 100);
     } else {
-      setZoomInput(String(zoomPercent));
+      setZoomError(true);
+      input.select();
+      return;
     }
     input.blur();
   };
 
   const confirmName = () => {
     const name = editingName.trim();
-    if (editingId && name) onRename(editingId, name);
+    if (!name) { setNameError(true); return; }
+    if (editingId) onRename(editingId, name);
     setEditingId(null);
     setEditingName("");
   };
 
   const startRename = (view: SavedView) => {
+    setNameError(false);
     setEditingId(view.id);
     setEditingName(view.name);
   };
@@ -106,10 +123,14 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
   const handleNameKeyDown = (e: React.KeyboardEvent) => {
     // Keep Escape/Enter from reaching the canvas shortcuts
     e.stopPropagation();
-    if (e.key === "Enter") confirmName();
+    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+      confirmName();
+      if (editingName.trim()) requestAnimationFrame(() => closeButton.current?.focus());
+    }
     if (e.key === "Escape") {
       setEditingId(null);
       setEditingName("");
+      requestAnimationFrame(() => closeButton.current?.focus());
     }
   };
 
@@ -121,16 +142,21 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
       className="safe-b safe-l fixed bottom-6 left-4 z-40"
       data-testid="view-controls"
     >
+      {zoomError && <p id="zoom-error" role="alert" className="absolute bottom-full z-10 mb-2 rounded-md bg-chrome-900 px-3 py-1 text-xs text-error-400 shadow-float">Enter a zoom from 30% to 500%.</p>}
       {/* left-14 keeps the flyout clear of the vertical toolbar column; beside a strip the pill already is */}
       {open && (
         <div
           style={pillLeft !== undefined ? { left: 0 } : undefined}
           className="flyout-in absolute bottom-full left-14 mb-2 w-64 origin-bottom-left rounded-xl bg-chrome-900 shadow-float"
+          id="views-panel" role="region" aria-label="Saved views"
+          onKeyDown={event => {
+            if (event.key === "Escape") { event.stopPropagation(); dismiss(); }
+          }}
           data-testid="views-panel"
         >
           <div className="flex items-center justify-between px-3 py-2.5">
             <p className="text-sm font-semibold text-chrome-100">Views</p>
-            <button aria-label="Close" title="Close" onClick={() => setOpen(false)} className={iconBtn}>
+            <button ref={closeButton} aria-label="Close" title="Close" onClick={dismiss} className={iconBtn}>
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
                 <line x1="18" y1="6" x2="6" y2="18" />
                 <line x1="6" y1="6" x2="18" y2="18" />
@@ -148,12 +174,14 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
                         <input
                           autoFocus
                           value={editingName}
-                          onChange={(e) => setEditingName(e.target.value)}
+                          required aria-invalid={nameError || undefined} aria-describedby={nameError ? "view-name-error" : undefined}
+                          onChange={(e) => { setEditingName(e.target.value); setNameError(false); }}
                           onKeyDown={handleNameKeyDown}
                           onBlur={confirmName}
                           aria-label="View name"
                           className="w-full rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-sm text-chrome-100 placeholder:text-chrome-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
                         />
+                        {nameError && <p id="view-name-error" role="alert" className="text-xs text-error-400">Enter a view name or press Escape to cancel.</p>}
                       </div>
                     ) : (
                       // The row's actions are siblings of the button that goes
@@ -254,14 +282,22 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
             inputMode="numeric"
             aria-label="Zoom percentage"
             value={zoomInput}
-            onChange={(e) => setZoomInput(e.target.value)}
+            aria-invalid={zoomError || undefined} aria-describedby={zoomError ? "zoom-error" : undefined}
+            onChange={(e) => { setZoomError(false); setZoomInput(e.target.value); }}
             onKeyDown={(e) => {
               // Keep digits from triggering the saved-view shortcuts
               e.stopPropagation();
-              if (e.key === "Enter") commitZoomInput(e.target as HTMLInputElement);
+              if (e.key === "Enter") commitZoomInput(e.currentTarget);
+              if (e.key === "Escape") {
+                setZoomInput(String(zoomPercent));
+                setZoomError(false);
+              }
             }}
-            onBlur={() => setZoomInput(String(zoomPercent))}
-            style={{ width: `${Math.max(zoomInput.length, 1)}ch` }}
+            onBlur={() => {
+              if (!zoomValid) setZoomError(true);
+              else setZoomInput(String(zoomPercent));
+            }}
+            style={{ width: `${Math.min(8, Math.max(zoomInput.length, 1))}ch` }}
             className="rounded bg-transparent text-center font-mono text-xs text-chrome-200 outline-none focus:ring-1 focus:ring-accent-500"
           />
           <span className="font-mono text-xs text-chrome-400">%</span>
@@ -280,7 +316,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
         {/* "1:1" rather than a house: the rail's house leaves the diagram, and
             two houses meaning two things is one too many. */}
         <button
-          aria-label="Actual size"
+          aria-label="Actual size 1:1"
           title={`Actual size (${cameraShortcut("zoom-reset", "0")})`}
           onClick={onResetView}
           className={`${pillBtn} min-w-8 text-xs font-semibold tabular-nums`}
@@ -303,6 +339,7 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
         <span className="mx-0.5 h-5 w-px bg-chrome-700" />
         <button
           onClick={() => setOpen((o) => !o)}
+          ref={trigger} aria-expanded={open} aria-controls={open ? "views-panel" : undefined}
           aria-label="Views"
           title="Saved views"
           className={open ? "rounded-md p-[7px] bg-accent-500/15 text-accent-400 transition-colors" : pillBtn}
