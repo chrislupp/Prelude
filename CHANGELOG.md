@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Long presses and drags no longer highlight text on the diagram or in menus. Text fields still support selection, copy and paste.
 - Filtering Add Element keeps the search field in place. The Library labels read-only built-in types as View and keeps editable copies separate.
 - Removed desktop subtitles and explanatory footnotes from navigation, settings, inspectors and dialogs. File locations and edit status appear alongside their labels.
 - More and element action menus support keyboard navigation and return focus on dismissal. Blocking dialogs keep Tab inside and focus Cancel before destructive actions.

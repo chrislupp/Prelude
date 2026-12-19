@@ -428,7 +428,7 @@ How a diagram is shown on Home and on a cloud shelf.
 - **Error / Disabled:** the border takes `error-500` at 70% and a caption in `error-400` sits under the field; a locked field drops to 60% opacity.
 - **Select:** the same well, with the app's own chevron (`SelectField`) in place of the browser's: a 16px outline glyph in `chrome-300` whose stroke sits 12px in from the right edge, the distance the text sits in from the left. The browser's arrow ignores the field's padding and lands 5px from the border. A short select in a dense row (a unit) uses the compact form: a 14px glyph, 7px in. The menu that opens is the host's.
 - **Code:** a field that holds an id is set in mono.
-- **Native controls:** checkboxes, radios, and ranges take `accent-solid`; text selection is `accent-500` at 32%; scrollbars are thin with a `chrome-600` thumb.
+- **Native controls:** checkboxes, radios, and ranges take `accent-solid`. Text selection uses `accent-500` at 32% in fields, copyable metadata and preformatted details. Long presses and drags on the canvas and menus leave their labels unselected. Scrollbars are thin with a `chrome-600` thumb.
 
 ### Navigation
 - **Ink column:** 256px, the plate step of the ink ramp, a hairline on its inner edge. Rows are 6px-cornered, padded 10px by 12px, with a 20px icon and 12px gap on one axis down the column. Hover is the raised step under primary text.

@@ -28,6 +28,33 @@ import WebKit
         for _ in 0..<200 { if try await check() { return }; try await Task.sleep(nanoseconds: 50_000_000) }
         XCTFail(message); throw NSError(domain: "EditorTests", code: 1)
     }
+    // Exercise the bundled stylesheet in WebKit, including the iPad long-press callout.
+    func testCanvasAndMenuLabelsDoNotStartTextSelection() async throws {
+        let sheets = try XCTUnwrap(Bundle.main.urls(forResourcesWithExtension: "css", subdirectory: "public/assets"))
+        XCTAssertFalse(sheets.isEmpty)
+        let css = try sheets.map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
+        let web = WKWebView()
+        web.loadHTMLString("""
+            <style>\(css)</style>
+            <svg class="touch-canvas"><g><text>Wing</text></g></svg>
+            <div role="menu"><span>Library</span><button>Open</button></div>
+            <input value="Wing"><textarea>Notes</textarea><p class="select-text">Origin</p>
+            """, baseURL: nil)
+        try await until("Selection fixture did not load") { !web.isLoading }
+        let result = try await web.evaluateJavaScript("""
+            Object.fromEntries(["text", "[role=menu] span", "button", "input", "textarea", ".select-text"].map(selector => {
+                const style = getComputedStyle(document.querySelector(selector))
+                return [selector, [style.webkitUserSelect, style.webkitTouchCallout]]
+            }))
+            """)
+        let styles = try XCTUnwrap(result as? [String: [String]])
+        for selector in ["text", "[role=menu] span", "button"] {
+            XCTAssertEqual(styles[selector], ["none", "none"], selector)
+        }
+        for selector in ["input", "textarea", ".select-text"] {
+            XCTAssertEqual(styles[selector], ["text", "default"], selector)
+        }
+    }
     func testContractAndRevisionOwnership() throws {
         let raw = try raw(); XCTAssertTrue(EditorWire.state(raw))
         let model = PreludeEditorModel(), mutation = try EditorMutation(["ownerId": owner, "revision": 1, "state": raw])

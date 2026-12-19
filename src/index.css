@@ -460,14 +460,31 @@ body,
   overscroll-behavior: none;
 }
 
-/* d3.zoom consumes its own touch gestures. Without this, Safari's pan and
-   pinch handling claims them first and the diagram never sees the sequence. */
-.touch-canvas {
-  touch-action: none;
+/* A press can start on a menu heading or a plate and end on the canvas.
+   Keep WebKit's selection handles and long-press callout out of that gesture.
+   Cover SVG text directly, including labels created by D3 after a redraw. */
+body,
+.touch-canvas * {
   -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
 }
 
+/* Preserve native selection, copy and paste in fields and copyable details. */
+input,
+textarea,
+[contenteditable]:not([contenteditable="false"]),
+.select-text,
+pre {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* Only the diagram consumes its own gestures. Menu lists still scroll. */
+.touch-canvas {
+  touch-action: none;
+}
 
 /* Coarse pointers want roughly a 44pt target; these controls are ~36pt with a
    4pt gap. Growing the buttons alone would make neighbours overlap and cause
