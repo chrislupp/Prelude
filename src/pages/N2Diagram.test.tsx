@@ -13,7 +13,9 @@ import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import { findPalette } from "../theme/palette";
-import { TUTORIALS } from "../tutorials";
+import { TUTORIALS, tutorialById } from "../tutorials";
+import { requestTour } from "../utils/tour";
+import * as desktop from "../utils/desktop";
 import N2Diagram from "./N2Diagram";
 import { runMenuCommand } from "../utils/appMenu";
 import { resetInputKind } from "../utils/inputKind";
@@ -53,6 +55,144 @@ function renderDiagramWithData(data: N2Data) {
     </NavigationProvider></MemoryRouter>,
   );
 }
+
+describe("hands-on tutorials", () => {
+  async function start(id: string, rendererMenu = false) {
+    const tutorial = tutorialById(id)!;
+    requestTour(id, !!tutorial.firstRun);
+    const { container } = renderDiagramWithData(tutorial.diagram());
+    // jsdom doesn't lay out the spotlight targets.
+    for (const step of tutorial.steps({ touch: false, rendererMenu })) {
+      container.querySelector(step.targets[0])!.getBoundingClientRect = () => new DOMRect(40, 80, 60, 40);
+    }
+    fireEvent.click(await screen.findByText("Next"));
+    if (rendererMenu) {
+      const intro = screen.getByRole("dialog", { name: "Editing on iPad" });
+      for (const input of ["Apple Pencil", "trackpad", "keyboard", "Mode menu"]) expect(intro).toHaveTextContent(input);
+      fireEvent.click(screen.getByText("Next"));
+    }
+    fireEvent.click(screen.getByText("Try it"));
+    expect(screen.queryByTestId("tour")).toBeNull();
+    return container;
+  }
+
+  const guide = () => screen.getByRole("region", { name: "Tutorial" });
+
+  it("guides a custom addition, then a rename and Undo on touch", async () => {
+    resetInputKind("touch", false);
+    const menu = vi.spyOn(desktop, "hasRendererMenu").mockReturnValue(true);
+    const container = await start("start", true).finally(() => menu.mockRestore());
+    expect(guide()).toHaveTextContent("tap the +");
+    expect(guide()).not.toHaveTextContent(/tab/i);
+    act(() => resetInputKind("mouse", true));
+    expect(guide()).toHaveTextContent("click the +");
+    expect(guide()).toHaveTextContent(/tab/i);
+    act(() => resetInputKind("touch", true));
+    expect(guide()).toHaveTextContent("tap the +");
+    expect(guide()).toHaveTextContent(/tab/i);
+    expect(guide()).toHaveTextContent("Performance");
+    expect(guide()).toHaveTextContent("group or partition");
+    expect(screen.queryByTestId("element-inspector")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add element" }));
+    expect(guide()).toHaveTextContent("Position");
+    for (const choice of ["Custom Element", "In this diagram", "Library", "Groups"]) {
+      expect(guide()).toHaveTextContent(choice);
+    }
+    fireEvent.click(screen.getByTestId("add-custom-element"));
+    for (const field of ["Type", "Name", "ID", "Place inside", "Inputs", "Outputs"]) {
+      expect(guide()).toHaveTextContent(field);
+    }
+    fireEvent.change(screen.getByLabelText("Type"), { target: { value: "group" } });
+    expect(guide()).toHaveTextContent("solid boundary");
+    expect(guide()).not.toHaveTextContent("Inputs");
+    fireEvent.change(screen.getByLabelText("Type"), { target: { value: "explicit" } });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Efficiency" } });
+    expect(screen.getByLabelText("ID")).toHaveValue("efficiency");
+    fireEvent.change(screen.getByLabelText("Inputs"), { target: { value: "lift" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add input" }));
+    fireEvent.change(screen.getByLabelText("Inputs"), { target: { value: "drag" } });
+    fireEvent.change(screen.getByLabelText("Outputs"), { target: { value: "ratio" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(container.querySelector("#efficiency")).toBeInTheDocument();
+    expect(guide()).toHaveTextContent("Tap Aerodynamics");
+    // The fourth handle belongs to Aerodynamics in the expanded wing.
+    const tapAero = () => fireEvent.click(container.querySelectorAll(".edit-click-handle")[3]);
+    tapAero();
+    expect(guide()).toHaveTextContent("Tap Aerodynamics again");
+    tapAero();
+    const inspector = within(screen.getByTestId("element-inspector"));
+    fireEvent.change(inspector.getByLabelText("Name"), { target: { value: "Wing Aerodynamics" } });
+    expect(guide()).toHaveTextContent("Rename a discipline");
+    fireEvent.click(inspector.getByRole("button", { name: "Save" }));
+    expect(guide()).toHaveTextContent("Undo");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(guide()).toHaveTextContent("Undo restored Aerodynamics");
+    expect(container.querySelector("#efficiency")).toBeInTheDocument();
+    fireEvent.click(within(guide()).getByText("Done"));
+    expect(screen.queryByRole("region", { name: "Tutorial" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Redo" })).toBeEnabled();
+  });
+
+  it("waits through an invalid or cancelled add and accepts a type inserted inside a group", async () => {
+    await start("start");
+    const insert = () => fireEvent.click(screen.getByRole("button", { name: "Add element to Multidisciplinary Analysis" }));
+    insert();
+    fireEvent.click(screen.getByTestId("add-custom-element"));
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(guide()).toHaveTextContent("Place inside");
+    fireEvent.click(within(screen.getByTestId("element-inspector")).getByText("Cancel"));
+    expect(guide()).toHaveTextContent("Performance");
+    insert();
+    fireEvent.click(screen.getAllByTestId("add-from-template")[0]);
+    expect(guide()).toHaveTextContent("Click Aerodynamics");
+    fireEvent.click(within(guide()).getByText("End Tour"));
+    expect(screen.queryByRole("region", { name: "Tutorial" })).toBeNull();
+  });
+
+  it("follows the connection from the cell through both ports", async () => {
+    const container = await start("connect");
+    fireEvent.click(container.querySelector(".connection-cell")!);
+    expect(guide()).toHaveTextContent("Outputs");
+    fireEvent.click(screen.getByRole("button", { name: "Output lift of Aerodynamics" }));
+    expect(guide()).toHaveTextContent("Inputs");
+    fireEvent.click(screen.getByRole("button", { name: "Input lift of Structures" }));
+    expect(guide()).toHaveTextContent("Done");
+  });
+
+  it("recognizes the solver applied from Problems", async () => {
+    await start("loop");
+    fireEvent.click(screen.getByTestId("problem-row"));
+    expect(guide()).toHaveTextContent("wand");
+    fireEvent.click(screen.getByRole("button", { name: /Apply the fix: Add a solver/ }));
+    expect(guide()).toHaveTextContent("Done");
+  });
+
+  it("checks process order and waits for Add process", async () => {
+    const container = await start("process");
+    const hit = (id: string) => fireEvent.click(container.querySelector(`.process-step-target[data-element-id="${id}"]`)!);
+    hit("struct");
+    expect(guide()).toHaveTextContent("Cancel");
+    fireEvent.click(screen.getByTestId("draft-cancel-btn"));
+    hit("aero");
+    expect(guide()).toHaveTextContent("Structures");
+    hit("struct");
+    expect(guide()).toHaveTextContent("Add process");
+    expect(guide()).not.toHaveTextContent("Done");
+    fireEvent.click(screen.getByTestId("draft-commit-btn"));
+    expect(guide()).toHaveTextContent("Done");
+  });
+
+  it("finishes export practice with a fitted four-inch PDF preview without writing a file", async () => {
+    await start("figure");
+    fireEvent.click(screen.getByText("PDF"));
+    fireEvent.change(screen.getByLabelText("Figure width"), { target: { value: "4" } });
+    expect(guide()).toHaveTextContent("Fit to page");
+    fireEvent.click(screen.getByText("Fit to page"));
+    expect(guide()).toHaveTextContent("Auto-fit on page resize");
+    fireEvent.click(screen.getByLabelText("Auto-fit on page resize"));
+    expect(guide()).toHaveTextContent("Done");
+  });
+});
 
 describe("N2Diagram", () => {
   it("starts the first element with the keyboard and retires the empty action", async () => {

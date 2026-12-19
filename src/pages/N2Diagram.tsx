@@ -74,7 +74,8 @@ import { createWheelNavigationClassifier, wheelZoomFactor } from "../utils/wheel
 import { formatActionShortcut, formatKey, formatShiftKey, isActionChord } from "../utils/shortcuts";
 import { lastPointerIsTouch } from "../utils/inputKind";
 import { currentTour, endTour, onTourChange } from "../utils/tour";
-import { tutorialById } from "../tutorials";
+import { tutorialById, type PracticeTask } from "../tutorials";
+import PracticeGuide from "../components/PracticeGuide";
 import TourLayer from "../components/TourLayer";
 import { CHROME_GAP, useResizeTick, type BarLanes } from "../hooks/useClearance";
 import { useBarStrip } from "../hooks/useBarStrip";
@@ -328,11 +329,12 @@ function DraftCanvas() {
 }
 
 function EditorCanvas() {
-  // A tutorial asked for on Home runs over this editor until it is ended. It
-  // holds every key and pointer meanwhile, so the editor cannot be left
-  // with one still running.
+  // The spotlight holds the editor until Try it. The hands-on guide belongs
+  // to this canvas and leaves the editor live.
   const tourRun = useSyncExternalStore(onTourChange, currentTour, () => null);
   const tutorial = tourRun ? tutorialById(tourRun.id) : undefined;
+  const task = tutorial?.task;
+  const [practice, setPractice] = useState<PracticeTask>();
   const editor = useEditor();
   const drafts = useEditorDrafts();
   const diagram = useDiagram();
@@ -923,6 +925,7 @@ function EditorCanvas() {
     summary: () => canvasSummary.current,
     requestSaveGroup: snapshot => canvasCallbacks.current.presentSaveGroup(snapshot),
     reset: () => {
+      setPractice(undefined);
       drafts.refresh();
       setInsertIndex(null); setInsertParentId(null); setMenuAnchor(null); setEditingElement(null);
       setPendingEdit(null); editorDirtyRef.current = false; setElementMenu(null);
@@ -3022,6 +3025,8 @@ function EditorCanvas() {
    * reachable. Preserve zoom and leave other insertions where they are.
    */
   const followNewElement = (id: string) => {
+    // Custom elements, types and saved groups all reach here after insertion.
+    if (practice === "add") setPractice("edit");
     canvasTarget.current = { row: id, column: id };
     pendingCameraRef.current = (data) => {
       const svg = svgRef.current;
@@ -3435,11 +3440,17 @@ function EditorCanvas() {
     return () => observer.disconnect();
   }, []);
 
-  const practiceEdit = () => {
+  const startPractice = (task: PracticeTask) => {
     endTour();
-    setToolMode("select");
-    const aero = n2Data?.findElement("aero");
-    if (aero) setEditingElement({ id: aero.id, values: aero });
+    setPractice(task);
+    if (task === "add" || task === "edit") {
+      setToolMode("select");
+      if (task === "add") return;
+      const aero = n2Data?.findElement("aero");
+      if (aero) setEditingElement({ id: aero.id, values: aero });
+    } else if (task === "problems") {
+      if (!problemsOpen) toggleProblems();
+    } else setToolMode(task);
   };
 
   // One tab stop for the matrix. Resolve the target from the current layout
@@ -3934,13 +3945,18 @@ function EditorCanvas() {
       {tourRun && tutorial && !nativeEditor.active && !strip && (
         <TourLayer key={tourRun.id} steps={tutorial.steps} automatic={tourRun.automatic} onEnd={endTour}
           onHome={() => { endTour(); handleHome(); }}
-          onPractice={practiceEdit}
-          onTask={tutorial.task ? () => {
-            if (tutorial.task === "edit") return practiceEdit();
-            endTour();
-            if (tutorial.task === "problems") toggleProblems();
-            else if (tutorial.task) setToolMode(tutorial.task);
-          } : undefined}
+          onPractice={() => startPractice("edit")}
+          onTask={task ? () => startPractice(task) : undefined}
+        />
+      )}
+      {practice && !nativeEditor.active && !strip && (
+        <PracticeGuide
+          task={practice}
+          menuAnchor={menuAnchor}
+          problems={problems}
+          activeProblem={activeProblem}
+          figure={{ format: exportFormat, width: figureWidth, unit: figureUnit, clipped, autoFit }}
+          onEnd={() => setPractice(undefined)}
         />
       )}
     </div>

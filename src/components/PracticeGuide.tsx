@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Christopher Lupp
+
+import { useEffect, useState } from "react";
+import { useDiagram } from "../context/DiagramContext";
+import { useEditorSnapshot } from "../context/EditorContext";
+import { useDraftSnapshot, useEditorDrafts } from "../context/EditorDraftContext";
+import { useHardwareKeyboard, useTouchPointer } from "../hooks/useInputKind";
+import { addElementStep } from "../tutorials/addElement";
+import type { PracticeTask } from "../tutorials";
+import type { Problem } from "../utils/diagnostics";
+
+interface PracticeGuideProps {
+  task: PracticeTask;
+  menuAnchor: { x: number; y: number } | null;
+  problems: Problem[];
+  activeProblem: Problem | null;
+  figure: { format: string; width: number; unit: string; clipped: boolean; autoFit: boolean };
+  onEnd: () => void;
+}
+
+const prompt = (title: string, body: string) => ({ title, body, done: false });
+const complete = (body: string) => ({ title: "Tutorial complete", body, done: true });
+
+/** After Try it, follow the live editor without taking focus or intercepting its shortcuts. */
+export default function PracticeGuide({ task, menuAnchor, problems, activeProblem, figure, onEnd }: PracticeGuideProps) {
+  const { n2Data, canRedo } = useDiagram();
+  const editor = useEditorSnapshot();
+  const touch = useTouchPointer();
+  const keyboard = useHardwareKeyboard();
+  const drafts = useEditorDrafts();
+  const element = useDraftSnapshot(drafts.element);
+  const connection = useDraftSnapshot(drafts.connection);
+  const aero = n2Data?.findElement("aero");
+
+  // The wing looks the same at the start and after Undo. Only a committed
+  // name change counts, even if the learner uses a name of their own.
+  const renamed = !!aero && aero.name !== "Aerodynamics";
+  const [sawRename, setSawRename] = useState(false);
+  useEffect(() => {
+    if (task === "edit" && renamed) setSawRename(true);
+  }, [task, renamed]);
+
+  function currentStep() {
+    switch (task) {
+      case "add":
+        if (editor.mode !== "select") return prompt("Add an element", "Choose Edit to see where you can add elements.");
+        return { ...addElementStep(element, !!menuAnchor, touch, keyboard), done: false };
+
+      case "edit":
+        if (renamed) return prompt("Undo the rename", "Choose Undo beside the diagram name to restore Aerodynamics.");
+        if (sawRename && canRedo && aero) return complete("Undo restored Aerodynamics. Redo brings your edit back.");
+        if (!element.open || element.elementId !== "aero") {
+          if (editor.mode !== "select") return prompt("Rename a discipline", "Choose Edit to rename Aerodynamics.");
+          if (!touch) return prompt("Rename a discipline", "Click Aerodynamics to open it in the inspector.");
+          return prompt("Rename a discipline", editor.selection.some(item => item.id === "aero")
+            ? "Tap Aerodynamics again to open it in the inspector."
+            : "Tap Aerodynamics to select it, then tap it again to open it.");
+        }
+        return prompt("Rename a discipline", "Change Name to Wing Aerodynamics and choose Save in the inspector.");
+
+      case "connections":
+        if (aero?.conn.some(c => c.targetElementId === "struct" && c.outputName === "lift" && c.inputName === "lift")) {
+          return complete("Structures now receives lift from Aerodynamics.");
+        }
+        if (!connection.open || connection.source?.id !== "aero" || connection.target?.id !== "struct") {
+          return prompt("Open the connection", "In Edit connections, choose the faint circle above the diagonal.");
+        }
+        return prompt("Wire the two ports", connection.selected?.side === "out"
+          ? "Choose lift under Inputs to connect Structures."
+          : "Choose lift under Outputs to send it from Aerodynamics.");
+
+      case "problems":
+        if (n2Data?.disciplines.some(el => el.type === "solver") && !problems.some(p => p.rule === "unsolved-loop")) {
+          return complete("The solver now handles the feedback. The loop warning has cleared.");
+        }
+        if (!editor.problems.open || activeProblem?.rule !== "unsolved-loop") {
+          return prompt("Locate the loop", "In Problems, select the warning about Aerodynamics and Structures.");
+        }
+        return prompt("Add the missing solver", "Choose the wand on the warning to route feedback through a solver.");
+
+      case "processes": {
+        if (n2Data?.processes.some(({ steps }) => steps.length === 2 && steps[0] === "aero" && steps[1] === "struct")) {
+          return complete("The process runs Aerodynamics first and Structures second.");
+        }
+        const steps = editor.processDraft.steps;
+        if (!steps.length) return prompt("Start the process", "In Edit processes, choose Aerodynamics first.");
+        if (steps[0].id !== "aero" || steps.length > 2 || (steps.length === 2 && steps[1].id !== "struct")) {
+          return prompt("Check the run order", "Choose Cancel and start again with Aerodynamics, then Structures.");
+        }
+        if (steps.length === 1) return prompt("Add the second step", "Choose Structures next. It uses lift from Aerodynamics.");
+        return prompt("Save the run order", "Check the two numbered steps and choose Add process.");
+      }
+
+      case "export":
+        if (editor.mode !== "export" || figure.format !== "pdf") return prompt("Choose a format", "In Export, select PDF.");
+        if (figure.unit !== "in" || figure.width !== 4) return prompt("Size the page", "Set the unit to inches (in) and the width to 4.");
+        if (figure.clipped) return prompt("Fit the wing", "Choose Fit to page to bring the whole diagram into view.");
+        if (!figure.autoFit) return prompt("Check the font size", "Review the text size, then select Auto-fit on page resize.");
+        return complete("The preview fits a four-inch PDF page. Auto-fit will keep it in view as you resize the page.");
+    }
+  }
+
+  const step = currentStep();
+  // Keep clear of the left-hand Problems panel, right-hand inspectors,
+  // upper connection cell and the process draft bar at the bottom.
+  const onRight = task === "problems" || task === "processes" ||
+    (task === "add" && !element.open && (!menuAnchor || menuAnchor.x < window.innerWidth / 2)) ||
+    (task === "edit" && !element.open);
+  const position = task === "connections" ? "safe-b safe-l bottom-24 left-24"
+    : onRight ? "safe-t safe-r top-20 right-4"
+    : "safe-t safe-l top-20 left-24";
+
+  const size = task === "add"
+    ? "w-[22rem] max-w-[clamp(12rem,100%-28rem,22rem)] max-h-[calc(100%-7rem-var(--safe-top)-var(--safe-bottom)-var(--keyboard-inset,0px))]"
+    : "w-[304px] max-w-[clamp(12rem,100%-28rem,19rem)]";
+
+  return (
+    <section
+      aria-label="Tutorial"
+      className={`touch-roomy absolute ${position} ${size} flex flex-col items-start rounded-xl bg-chrome-900 px-4 py-3 shadow-float`}>
+      <div role="status" aria-atomic="true" className="min-h-0 overflow-y-auto">
+        <h2 className="title-display text-sm text-chrome-100">{step.title}</h2>
+        <div className="mt-1 space-y-2 text-sm text-chrome-300 [&_strong]:font-semibold [&_strong]:text-chrome-100 [&_code]:font-mono [&_code]:text-xs">{step.body}</div>
+      </div>
+      <button
+        title={step.done ? "Finish the tutorial and keep editing" : "End the tutorial and keep editing"}
+        onClick={onEnd}
+        className="mt-2 shrink-0 rounded-md px-2 py-1 text-sm font-medium text-accent-400 hover:bg-chrome-800"
+      >
+        {step.done ? "Done" : "End Tour"}
+      </button>
+    </section>
+  );
+}

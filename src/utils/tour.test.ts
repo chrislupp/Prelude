@@ -44,6 +44,16 @@ describe("the tutorials", () => {
     }
   });
 
+  it.each(["start", "editor"])("keeps iPad input help in %s when a trackpad replaces touch", id => {
+    const steps = tutorialById(id)!.steps;
+    const inputs = (touch: boolean, rendererMenu: boolean) =>
+      steps({ touch, rendererMenu }).find(step => step.id === "ipad-controls");
+    expect(inputs(true, true)?.body).toContain("Apple Pencil");
+    expect(inputs(false, true)).toEqual(inputs(true, true));
+    expect(inputs(true, false)).toBeUndefined();
+    expect(inputs(false, false)).toBeUndefined();
+  });
+
   it("give a fresh diagram each time, so one run's edits never reach the next", () => {
     const tutorial = tutorialById("editor")!;
     expect(tutorial.diagram()).not.toBe(tutorial.diagram());

@@ -19,6 +19,8 @@
 export interface TourContext {
   /** The last pointer was a finger: tap, not click; no hover. */
   touch: boolean;
+  /** The iPad menu bar offers Mode alongside touch, Pencil and trackpad input. */
+  rendererMenu?: boolean;
 }
 
 export interface TourStep {

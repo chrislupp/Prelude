@@ -15,12 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New diagrams offer **Add first element**. The Editor Tour explains its practice wing and offers a shortcut to Home or a hands-on edit.
 - Desktop File lists the commands available on Home and in the editor. Help includes offline keyboard shortcuts, release notes and feedback instructions.
 - Export fits the diagram to the page on entry. **Fit to page** restores the full figure after resizing or cropping. Desktop exports suggest the diagram name and confirm the saved filename.
-- Getting Started offers a two-step first edit. Home also has short practice exercises for connections, solver loops, processes and export alongside the full Editor Tour on desktop and iPad.
+- Getting Started explains insertion points, reusable types and the Add Custom Element fields before you rename a discipline. Home also offers exercises for connections, solver loops, processes and export. On iPad, Getting Started and the Editor Tour explain touch, Apple Pencil, trackpad, mouse and keyboard controls.
 - Faint circles show available connections. Settings → Appearance can show small labels under toolbar icons.
 - Export warns about cropping and small type. Select **Auto-fit on page resize** to keep the diagram fitted while changing page size.
 
 ### Bug Fixes
 
+- Practice tutorials now stay open after **Try it**, show the next action as you work and confirm completion. Saving a renamed discipline now prompts you to use Undo.
 - Long presses and drags no longer highlight text on the diagram or in menus. Text fields still support selection, copy and paste.
 - Filtering Add Element keeps the search field in place. The Library labels read-only built-in types as View and keeps editable copies separate.
 - Removed desktop subtitles and explanatory footnotes from navigation, settings, inspectors and dialogs. File locations and edit status appear alongside their labels.

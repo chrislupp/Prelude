@@ -14,11 +14,22 @@ export const tool = (label: string) => `[data-testid="toolbar"] > button[aria-la
 const action = (label: string) => `[data-testid="document-chip"] button[aria-label="${label}"]`;
 const MORE = '[data-testid="toolbar"] [data-testid="toolbar-more"]';
 
+// Keep this step available when the last pointer was a trackpad. A learner
+// may switch between any of these inputs without leaving the tutorial.
+export const iPadControls: TourStep = {
+  id: "ipad-controls",
+  targets: ["svg.touch-canvas"],
+  title: "Editing on iPad",
+  body: "In Edit, tap an element with your finger or Apple Pencil to select it. Tap again to open it. To select several, press and hold each one.\n\n" +
+    "With a trackpad or mouse, click once to open an element. Pinch on the screen or trackpad to zoom.\n\n" +
+    `With a keyboard, press ${formatKey("a")} or choose Edit from the Mode menu. On the canvas, use the arrow keys to move and ${formatKey("enter")} to open an element.`,
+};
+
 /**
  * The steps, in the order a model is made: what is open, how it reads, the
  * four tools, then keeping, publishing, and checking it, and the way out.
  */
-export function editorTourSteps({ touch }: TourContext): TourStep[] {
+export function editorTourSteps({ touch, rendererMenu }: TourContext): TourStep[] {
   const click = touch ? "tap" : "click";
   const Click = touch ? "Tap" : "Click";
   return [
@@ -38,6 +49,7 @@ export function editorTourSteps({ touch }: TourContext): TourStep[] {
         "Above the diagonal it runs forward; below it, it is feedback, and the pair has to be iterated. " +
         "Here a solver converges Aerodynamics and Structures, and the optimizer drives the whole wing.",
     },
+    ...(rendererMenu ? [iPadControls] : []),
     {
       id: "pan",
       targets: [tool("Pan")],
