@@ -700,12 +700,15 @@ describe("AddElementModal", () => {
     });
   });
 
-  it("preselects the parent container from defaultParentId in add mode", () => {
+  it("keeps the insertion point’s parent without asking for it again", async () => {
+    const onSubmit = vi.fn();
     renderModal({
       containers: [{ id: "grp", name: "Group 1" }],
-      defaultParentId: "grp",
+      defaultParentId: "grp", onSubmit,
     });
-    expect((screen.getByTestId("element-parent-select") as HTMLSelectElement).value).toBe("grp");
+    expect(screen.queryByLabelText("Place inside")).toBeNull();
+    await userEvent.type(screen.getByLabelText("Name"), "Lift{Enter}");
+    expect(onSubmit.mock.calls[0][6]).toBe("grp");
   });
 
   describe("member editing", () => {

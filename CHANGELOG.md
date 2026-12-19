@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
+- In Edit, drag elements along the diagonal or into and out of groups and partitions. The diagram previews the new order and invalid drops spring back. Dragging replaces **Place inside** in the desktop and iPad inspector.
 - On desktop and iPad, Home stays to the left of the diagram name, with Save, Undo and Redo on the right. The dot beside the name marks unsaved changes. Export joins the other tools directly below Processes.
 - In Edit, **+** buttons stay visible along the diagonal. Use the **+** inside a group or partition to add its last member. Add, Delete, Save Group and Collapse scale with the diagram.
 - Tab to the canvas and use the arrow keys to edit elements, wire connections and build processes from the keyboard.

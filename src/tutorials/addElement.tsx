@@ -41,12 +41,11 @@ export function addElementStep(element: ElementDraftSnapshot, choosing: boolean,
       <p><strong>Type</strong> sets the element’s role. {roles[element.values.type]} Use <strong>Explicit Discipline</strong> here.</p>
       <p><strong>Name</strong> is the label on the diagram. Enter <strong>Efficiency</strong>.</p>
       <p><strong>ID</strong> uniquely identifies the element in connections and processes. Prelude suggests one from the name. You can change it.</p>
-      <p><strong>Place inside</strong> chooses a parent group or partition. Use <strong>Top level</strong> to keep Efficiency outside them.</p>
       {element.supportsIO && <>
         <p><strong>Inputs</strong> are values it receives. Enter <code>lift</code> and <code>drag</code>, using <strong>+</strong> after each.</p>
         <p><strong>Outputs</strong> are values it produces. Enter <code>ratio</code> for lift divided by drag.</p>
       </>}
-      <p>Choose <strong>Add</strong> to place the element. Wire variables later in Edit connections.</p>
+      <p>Choose <strong>Add</strong> to place the element. Drag it along the diagonal in Edit to move it, including into or out of a group.</p>
     </>,
   };
 }

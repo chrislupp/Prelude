@@ -457,6 +457,20 @@ Use one label per action. Omit subtitles and explanatory paragraphs below contro
 ### Field feedback
 Mark required fields in the label and on the control. When someone leaves an invalid field or tries to submit, explain the correction beside the field. Keep the focus ring distinct from the error border. In a scrolling inspector, repeat the first correction in the footer and announce it. Keep the primary action reachable so it can bring the first invalid control into view and focus it. When the document itself has changed underneath a draft, explain how to reopen it and block submission.
 
+### Moving elements in Edit
+
+Drag an element by its body. The lifted element follows the pointer while a
+dashed accent outline marks its destination. Neighbours, connections and
+process paths move into place over 150ms. Hit targets stay at their original
+positions so the preview cannot change the drop under a stationary pointer.
+Inside an expanded boundary the move changes membership. The two diagonal
+corners place the element outside. A valid drop is one undo step.
+
+An invalid position shows an error outline and no destination. Releasing
+there or pressing Escape springs the element home over 460ms. Reduced motion
+makes the preview and return instant. The container's **Members** controls
+remain available for keyboard changes to membership.
+
 ### Keyboard editing on the canvas
 In Edit, outlined **+** buttons mark the start of the diagonal and the bottom-right corner of each element, including the last. Between members they insert inside the container. An expanded group or partition has a separate **+** inside its boundary, usually near the top right, for appending a member. Its bottom-right corner inserts outside the container. At 100% each disc is 20px across with a 44px touch target. Add, Delete, Save Group and Collapse scale with the diagram. The view pill stays fixed.
 

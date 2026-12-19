@@ -57,11 +57,10 @@ interface AddElementModalProps {
 export default function AddElementModal({ controller, onClose, onCommitted, templates = [], onDirtyChange }: AddElementModalProps) {
   const state = useDraftSnapshot(controller);
   const nativeActive = useNativeEditorForm("element", state, onClose, onCommitted);
-  const { open, mode, inputText, outputText, memberToAdd, supportsIO, parents: containers, canCommit: canSubmit } = state;
+  const { open, mode, inputText, outputText, memberToAdd, supportsIO, canCommit: canSubmit } = state;
   const values = state.values;
   // The version of its type a linked element uses; "" follows the type's default.
   const { name, id, type, inputs, outputs, version } = values;
-  const parentId = values.parentId ?? "";
   // A linked element's type owns its I/O, so the fields are read-only until it
   // is unlinked. Adding never lands here: a type is chosen from the add menu,
   // which places the element outright.
@@ -69,6 +68,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
   const isTemplateActive = isLinked;
   const isEdit = mode === "edit";
   const trimmedId = id.trim();
+  const stale = state.fieldErrors.document ?? state.fieldErrors.parentId;
   const portError = (side: "input" | "output", ports: string[], text: string) => {
     if (!supportsIO || isLinked || !text) return;
     const name = text.trim();
@@ -83,7 +83,6 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
     "element-id-input": !state.fieldErrors.id ? undefined : trimmedId
       ? `An element with ID "${trimmedId}" already exists. Choose another ID.`
       : "Enter a unique ID, for example aero.",
-    "element-parent-select": state.fieldErrors.parentId,
     "input-text": inputError,
     "output-text": outputError,
   });
@@ -113,7 +112,6 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
   const setInputText = (value: string) => send({ kind: "setInputText", value });
   const setOutputText = (value: string) => send({ kind: "setOutputText", value });
   const setMemberToAdd = (value: string) => send({ kind: "setMemberToAdd", value });
-  const setParentId = (parentId: string) => send({ kind: "setParent", parentId: parentId || null });
   const setVersion = (value: string) => send({ kind: "setVersion", value });
   const memberEditing = state.isContainer ? {
     members: state.members, addable: state.addableMembers,
@@ -299,27 +297,6 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
         {/* Where the element comes from is a fact about its type, so it is
             shown here but edited only with the type, in the Library. */}
         {linkedTemplate && <TemplateMetadataView template={linkedTemplate} testIdPrefix="element" />}
-
-        {(containers.length > 0 || state.fieldErrors.parentId) && (
-          <>
-            <label htmlFor="element-parent-select" className="mb-1.5 block label-section text-chrome-400">Place inside</label>
-            <SelectField
-              wrapperClassName="mb-3"
-              value={parentId}
-              onChange={(e) => setParentId(e.target.value)}
-              className="rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-              {...feedback.field("element-parent-select")} data-testid="element-parent-select"
-            >
-              <option value="">Top level</option>
-              {containers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </SelectField>
-            {feedback.error("element-parent-select")}
-          </>
-        )}
 
         {memberEditing && (
           <>
@@ -544,10 +521,10 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
 
         </div>
         <div className="shrink-0 border-t border-chrome-700 px-5 py-3">
-          {state.fieldErrors.document ? (
-            <p role="alert" className="text-xs text-error-400" data-testid="element-stale">{state.fieldErrors.document}</p>
+          {stale ? (
+            <p role="alert" className="text-xs text-error-400" data-testid="element-stale">{stale}</p>
           ) : <FormSummary message={feedback.summary} />}
-          <div className={`touch-roomy flex justify-end gap-2 ${state.fieldErrors.document || feedback.summary ? "mt-2" : ""}`}>
+          <div className={`touch-roomy flex justify-end gap-2 ${stale || feedback.summary ? "mt-2" : ""}`}>
             <button
               onClick={close}
               title={`${isEdit ? "Close without saving" : "Close without adding"} (${formatKey("escape")})`}
@@ -557,8 +534,8 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
             </button>
             <button
               onClick={handleSubmit}
-              disabled={!!state.fieldErrors.document}
-              title={state.fieldErrors.document || `${isEdit ? "Save the changes to this element" : "Add this element to the diagram"} (${formatKey("enter")})`}
+              disabled={!!stale}
+              title={stale || `${isEdit ? "Save the changes to this element" : "Add this element to the diagram"} (${formatKey("enter")})`}
               className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isEdit ? "Save" : "Add"}

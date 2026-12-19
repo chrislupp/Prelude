@@ -13,6 +13,7 @@ import type { DiagramJSON, SavedView, N2DataWithViews, N2ElementWithTab, GroupTa
 import { generateTemplateId, linkTemplate } from "../utils/diagramTemplates";
 import { instantiateGroup } from "../utils/groupSnapshot";
 import { isProcessStep, memberSteps, mergeRepeats, solverScope, withSolverLoop } from "../utils/processSteps";
+import { relocate } from "../utils/elementMove";
 import { CONTAINER_TYPES } from "../utils/elementTree";
 import { numberedElementId } from "../utils/elementNaming";
 import type { GroupFileJSON } from "../utils/groupSnapshot";
@@ -94,8 +95,8 @@ export interface DiagramContextValue {
    * ("" follows the type's default, undefined = keep).
    */
   updateElementById: (elementId: string, name: string, id: string, type: string, inputs?: string[], outputs?: string[], newParentId?: string | null, version?: string) => void;
-  /** Moves an element into a container (null = top level). Rejects moves into the element's own subtree. */
-  moveElement: (elementId: string, newParentId: string | null) => void;
+  /** Move to a gap after removal, or append when changing parents without a gap. */
+  moveElement: (elementId: string, newParentId: string | null, index?: number) => void;
   /** Wraps sibling elements in a new group/partition placed where the first one was. */
   wrapInContainer: (elementIds: string[], type: "group" | "partition", name: string, id: string) => void;
   unwrapContainer: (elementId: string) => void;
@@ -569,21 +570,9 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   const moveElement = useCallback(
-    (elementId: string, newParentId: string | null) => {
-      const n2Data = currentRef.current;
-      if (!n2Data) return;
-      const elem = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
-      if (!elem) return;
-      const currentArr = findContainingArray(n2Data.disciplines, elementId)!;
-      const newParent = newParentId ? findAllElements(n2Data.disciplines).find((e) => e.id === newParentId) : undefined;
-      if (newParentId && !newParent) return;
-      const targetArr = newParent ? newParent.children : n2Data.disciplines;
-      if (targetArr === currentArr) return;
-      // Reject moves into the element's own subtree
-      if (newParent && (newParent.id === elem.id || findAllElements(elem.children).some((e) => e.id === newParent.id))) return;
-      currentArr.splice(currentArr.findIndex((e) => e.id === elem.id), 1);
-      targetArr.push(elem);
-      commit(n2Data);
+    (elementId: string, newParentId: string | null, index?: number) => {
+      const data = currentRef.current;
+      if (data && relocate(data.disciplines, elementId, newParentId, index)) commit(data);
     },
     [commit],
   );

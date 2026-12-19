@@ -65,6 +65,7 @@ import type { CloudProviderId } from "../utils/desktop";
 import { diagramFileLabel, saveDiagramFile, saveDiagramToCloud } from "../utils/diagramFile";
 import { setMenuChecked } from "../utils/appMenu";
 import { CONTAINER_TYPES, ancestorIds, walkElements, walkVisibleElements } from "../utils/elementTree";
+import { trackElementDrag } from "../utils/elementDrag";
 import { numberedElementId } from "../utils/elementNaming";
 import { anchoredTransform, fitTransform, panIntoView, panIntoViewAtZoom, unionBoxes } from "../utils/camera";
 import { clearStripInsets, placeInView, setStripInsets } from "../utils/uncovered";
@@ -1572,6 +1573,8 @@ function EditorCanvas() {
 
     // Click-to-edit handles go in first so add/delete buttons stay clickable on
     // top of them; containers before their children so children stay clickable too
+    let stopDrag: (() => void) | undefined;
+    let dragged = false;
     const allElems = walkVisibleElements(data.disciplines);
     const toggleSelection = (id: string) => { void dispatch({ kind: "toggleSelection", elementId: id }); };
 
@@ -1601,20 +1604,32 @@ function EditorCanvas() {
 
       n2.append("rect")
         .attr("class", "edit-click-handle")
+        .attr("data-element-id", elem.id)
         .attr("x", elem.x)
         .attr("y", elem.y)
         .attr("width", elem.width)
         .attr("height", elem.height)
         .attr("fill", "transparent")
-        .style("cursor", "pointer")
+        .style("cursor", "grab")
         .on("pointerdown", (event: PointerEvent) => {
-          // Mouse and trackpad already have Cmd+click, and starting a timer for
-          // them would make a slow, ordinary click select instead of edit.
-          touchDown = event.pointerType !== "mouse";
-          if (!touchDown) return;
+          stopDrag?.();
+          dragged = false;
           longPressed = false;
-          cancelPress();
+          touchDown = event.pointerType !== "mouse";
+          if (event.button !== 0 || event.isPrimary === false || event.metaKey || event.ctrlKey) return;
+          if (!nativeEditorActive.current && editor.getSnapshot().enabled && !editorDirtyRef.current) {
+            stopDrag = trackElementDrag(event, n2, data, elem, tokens.accent[500], moved => {
+              cancelPress();
+              if (moved) dragged = true;
+            }, slot => {
+              if (!current(diagram, sceneVersion) || !editor.getSnapshot().enabled || editorDirtyRef.current) return;
+              if (drafts.element.getSnapshot().open) setEditingElement(null);
+              diagram.moveElement(elem.id, slot.parentId, slot.index);
+            });
+          }
+          if (!touchDown) return;
           pressTimer = setTimeout(() => {
+            stopDrag?.();
             longPressed = true;
             selectionFeedback();
             toggleSelection(elem.id);
@@ -1624,9 +1639,8 @@ function EditorCanvas() {
         .on("click", (event: MouseEvent) => {
           event.stopPropagation();
           cancelPress();
-          // The press already toggled the selection; opening the editor now
-          // would bury the thing the user was selecting.
-          if (longPressed) {
+          // WebKit can send a synthetic click after the completed gesture.
+          if (dragged || longPressed) {
             longPressed = false;
             return;
           }
@@ -1927,6 +1941,7 @@ function EditorCanvas() {
         removeElementById(elem.id);
       });
     }
+    return () => stopDrag?.();
   }, [toolMode, n2Data, removeElementById, selectedIds, editingElementId, tokens, theme, canUseGroupLibrary, diagramStyleInput, styleBoundary]);
 
   // Connections mode: every off-diagonal cell is a click target. Clicking one

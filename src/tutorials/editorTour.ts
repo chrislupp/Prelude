@@ -67,9 +67,9 @@ export function editorTourSteps({ touch, rendererMenu }: TourContext): TourStep[
       keys: [formatKey("a")],
       body: touch
         ? "Tap a + on the diagonal to insert there. The + inside a group or partition, off the diagonal, adds its last member. " +
-          "Tap an element to select it, and the bar at the bottom carries what can be done to it: edit, group, partition, delete. Tap it again to open it."
+          "Tap an element to select it, then tap again to open it. Drag it to reorder it or move it into or out of a group. The dashed outline shows where it will land."
         : "Click a + on the diagonal to insert there. The + inside a group or partition, off the diagonal, adds its last member. " +
-          `Click an element to open it in the inspector, or hold ${actionKeyLabel()} and click to select several, then group or partition them from the bar at the bottom.`,
+          `Click an element to open it, or hold ${actionKeyLabel()} and click to select several. Drag to reorder or move into or out of a group. The dashed outline shows where it will land.`,
     },
     {
       id: "connections",
