@@ -138,9 +138,8 @@ function AppIconSection() {
 
 export default function AppearancePanel() {
   const controller = useSettingsController();
-  // What is chosen comes from the settings service, which the native Settings
-  // screen reads too. The palettes drawn come from the theme itself: a snapshot
-  // carries the tones a native screen needs, not a palette's description.
+  // What is chosen comes from the settings service. The palettes drawn come
+  // from the theme itself: a snapshot carries tones, not a palette's description.
   const { palettes, toolbarLabels, setToolbarLabels } = useTheme();
   const { resolved: theme, mode: appearanceMode, paletteId } = useSettingsSnapshot().appearance;
   const palette = palettes.find((p) => p.id === paletteId) ?? palettes[0];

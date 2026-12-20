@@ -34,8 +34,6 @@
 import { formatActionShortcut, formatKey } from "../utils/shortcuts";
 import { useHardwareKeyboard } from "../hooks/useInputKind";
 import ActionBar from "./ActionBar";
-import StripActionBar from "./StripActionBar";
-import type { BarLanes } from "../hooks/useClearance";
 
 export interface SelectedElement {
   id: string;
@@ -60,12 +58,6 @@ interface SelectionBarProps {
    * needs — a group's wrapper, or everything in it — can be asked beside it.
    */
   onDelete?: (button: HTMLElement) => void;
-  /**
-   * Set only while the toolbar stands in a strip along one edge (iPhone Duo):
-   * where the bar may go beside it. Without it the bar is placed as everywhere
-   * else, centered and clear of the view pill.
-   */
-  lanes?: BarLanes;
   /** Holds every action while the editor cannot take one, as during a save. */
   disabled?: boolean;
 }
@@ -80,7 +72,7 @@ interface SelectionBarProps {
  * is printed after its label once a hardware keyboard has been used — on a
  * bare tablet it would be a key nobody can press, taking up room.
  */
-export default function SelectionBar({ selected, onWrap, onRemoveSelection, onClear, onSaveGroup, onEdit, onDelete, lanes, disabled = false }: SelectionBarProps) {
+export default function SelectionBar({ selected, onWrap, onRemoveSelection, onClear, onSaveGroup, onEdit, onDelete, disabled = false }: SelectionBarProps) {
   const keys = useHardwareKeyboard();
   if (selected.length === 0) return null;
   const keycap = (label: string) => (keys ? ` ${label}` : "");
@@ -162,6 +154,5 @@ export default function SelectionBar({ selected, onWrap, onRemoveSelection, onCl
       </button>
     </>
   );
-  if (lanes) return <StripActionBar testId="selection-bar" lanes={lanes}>{actions}</StripActionBar>;
   return <ActionBar testId="selection-bar">{actions}</ActionBar>;
 }

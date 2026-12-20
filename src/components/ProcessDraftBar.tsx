@@ -35,8 +35,6 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { formatActionShortcut, formatKey } from "../utils/shortcuts";
 import { useHardwareKeyboard } from "../hooks/useInputKind";
 import ActionBar from "./ActionBar";
-import StripActionBar from "./StripActionBar";
-import type { BarLanes } from "../hooks/useClearance";
 
 export interface DraftStep {
   id: string;
@@ -50,12 +48,6 @@ interface ProcessDraftBarProps {
   onRemoveStep: (index: number) => void;
   onCommit: () => void;
   onCancel: () => void;
-  /**
-   * Set only while the toolbar stands in a strip along one edge (iPhone Duo):
-   * where the bar may go beside it. Without it the bar is placed as everywhere
-   * else, centered and clear of the view pill.
-   */
-  lanes?: BarLanes;
   /** Holds every action while the editor cannot take one, as during a save. */
   disabled?: boolean;
 }
@@ -67,7 +59,7 @@ interface ProcessDraftBarProps {
  * The step list scrolls to its newest step, and whatever has scrolled off the
  * left fades out instead of being cut through mid-word.
  */
-export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveStep, onCommit, onCancel, lanes, disabled = false }: ProcessDraftBarProps) {
+export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveStep, onCommit, onCancel, disabled = false }: ProcessDraftBarProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const [clipped, setClipped] = useState(false);
   // A keycap is printed once a hardware keyboard has been used; see SelectionBar.
@@ -143,6 +135,5 @@ export default function ProcessDraftBar({ steps, arrow, onArrowChange, onRemoveS
           </button>
       </>
   );
-  if (lanes) return <StripActionBar testId="process-draft-bar" lanes={lanes}>{actions}</StripActionBar>;
   return <ActionBar testId="process-draft-bar">{actions}</ActionBar>;
 }

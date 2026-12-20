@@ -37,7 +37,6 @@ import { createEditorService, isEditorIntent } from "./editor";
 import type { EditorCanvasAdapter, EditorCommand, EditorDependencies } from "./editor";
 import type { DocumentState } from "./document";
 import { createNavigationService } from "./navigation";
-import contract from "../../docs/plans/fixtures/native-editor.json";
 
 function setup() {
   let model = convert({ disciplines: [
@@ -124,14 +123,6 @@ describe("editor controller", () => {
     const intent = service.intent({ kind: "navigate", to: "settings" });
     expect((await service.dispatch(intent)).status).toBe("applied");
     unsubscribe();
-  });
-
-  it("freezes representative wire fixtures against the exported snapshot and intent contract", () => {
-    const { service } = setup();
-    expect(service.getSnapshot()).toEqual(contract.snapshots.ready);
-    expect(contract.intents.every(isEditorIntent)).toBe(true);
-    expect(contract.snapshots.processDraft.processDraft.steps.map(step => step.id)).toEqual(["a", "b", "c", "a"]);
-    expect(contract.snapshots.detached).toMatchObject({ canvasAttached: false, canSetMode: false, canSaveGroup: false });
   });
 
   it("publishes stable frozen detached JSON and rejects malformed/extra wire fields", async () => {

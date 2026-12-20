@@ -43,7 +43,7 @@ import { useNavigation, useNavigationGuard } from "./NavigationContext";
 
 const EditorContext = createContext<EditorService | null>(null);
 
-/** Mount inside DiagramProvider + NavigationProvider, outside Routes/native presentation. */
+/** Mount inside DiagramProvider + NavigationProvider, outside Routes. */
 export function EditorProvider({ children }: { children: ReactNode }) {
   const diagram = useDiagram();
   const navigation = useNavigation();

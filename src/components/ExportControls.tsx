@@ -145,13 +145,9 @@ export default function ExportControls({
   };
 
   return (
-    // Clear of the toolbar where it stands in a strip on the right (iPhone
-    // Duo); the safe area is already inside the strip's inset. With no strip
-    // this is the `right-6` the class asks for.
     <div
       role="region" aria-label="Export settings"
       ref={panelRef}
-      style={{ right: "max(1.5rem, calc(var(--strip-right, 0px) - var(--safe-right)))" }}
       className="touch-roomy safe-b safe-r absolute bottom-6 right-6 z-10 max-h-[calc(100%-3rem)] overflow-y-auto rounded-xl bg-chrome-900 p-4 shadow-float"
     >
       {/* Holds every control while a figure is being written. It adds no box

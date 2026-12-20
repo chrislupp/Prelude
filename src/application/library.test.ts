@@ -39,7 +39,7 @@ import type { LibraryService, LibraryTransition, LibrarySection, LibraryTarget, 
 import type { TemplateValues } from "./templateValues";
 import type { SavedGroup } from "../utils/savedGroups";
 import { slugTemplateId } from "../utils/templateNaming";
-import contract from "../../docs/plans/fixtures/native-library.json";
+import contract from "./library.commands.json";
 import { createNavigationService } from "./navigation";
 
 const type = (id: string, name: string) => new N2Template(id, name, "explicit");
@@ -160,7 +160,7 @@ describe("Library mutation boundary", () => {
 });
 
 describe("Library controller", () => {
-  it("executes the frozen JSON type/group command fixtures", async () => {
+  it("executes the type and group command flows", async () => {
     const typeFixture = await fixture();
     for (const command of contract.typeFlow) expect(await typeFixture.service.command(command as LibraryCommand)).toMatchObject({ status: command.kind === "save" ? "written" : "applied" });
     expect(typeFixture.service.getSnapshot()).toMatchObject({ selection: { kind: "saved", id: "a" }, typeDraft: { values: { name: "Renamed" }, dirty: false } });

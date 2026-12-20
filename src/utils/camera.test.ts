@@ -32,7 +32,7 @@
 */
 
 import { describe, it, expect } from "vitest";
-import { anchoredTransform, fitTransform, panIntoView, panIntoViewAtZoom, unionBoxes } from "./camera";
+import { fitTransform, panIntoView, panIntoViewAtZoom, unionBoxes } from "./camera";
 
 const viewport = { width: 1000, height: 600 };
 
@@ -132,38 +132,8 @@ describe("panIntoView", () => {
   });
 });
 
-describe("anchoredTransform", () => {
-  // The Duo's outer display: 466 x 678 with the strip's 82 on the right and the home indicator's 34 at the foot
-  const viewport = { width: 466, height: 678 };
-  const insets = { insetRight: 82, insetBottom: 34, padding: 24 };
-
-  it("opens a diagram that fits at 100% with its top-left corner at the free area's", () => {
-    const t = anchoredTransform({ x: 10, y: 20, width: 200, height: 150 }, viewport, insets);
-    expect(t).toEqual({ k: 1, x: 24 - 10, y: 24 - 20 });
-  });
-
-  it("zooms out only as far as it takes to fit", () => {
-    // 336 wide free, 400 wide box: 0.84
-    const t = anchoredTransform({ x: 0, y: 0, width: 400, height: 100 }, viewport, insets);
-    expect(t.k).toBeCloseTo(336 / 400);
-    expect(t.x).toBe(24);
-    expect(t.y).toBe(24);
-  });
-
-  it("pans rather than shrinking below the readable floor", () => {
-    const t = anchoredTransform({ x: -50, y: 40, width: 700, height: 354 }, viewport, insets);
-    expect(t.k).toBe(0.7);
-    expect(t.x).toBeCloseTo(24 + 50 * 0.7);
-    expect(t.y).toBeCloseTo(24 - 40 * 0.7);
-  });
-
-  it("keeps clear of a bar across the top", () => {
-    expect(anchoredTransform({ x: 0, y: 0, width: 10, height: 10 }, viewport, { ...insets, insetTop: 60 }).y).toBe(84);
-  });
-});
-
 describe("panIntoViewAtZoom", () => {
-  // The Duo's outer display with a medium sheet: 678 tall, the sheet covering 396 at the foot
+  // A narrow window with a sheet: 678 tall, the sheet covering 396 at the foot
   const viewport = { width: 466, height: 678 };
   const sheet = { insetRight: 92, insetBottom: 396, padding: 24 };
 
@@ -190,7 +160,7 @@ describe("panIntoViewAtZoom", () => {
     expect(panIntoViewAtZoom({ x: 100, y: 400, width: 60, height: 40 }, { k: 1, x: 0, y: 0 }, viewport, { ...sheet, insetBottom: 620 })).toBeNull();
   });
 
-  it("keeps clear of the strip on the right as well", () => {
+  it("keeps clear of an inset on the right as well", () => {
     const next = panIntoViewAtZoom({ x: 400, y: 40, width: 40, height: 40 }, { k: 1, x: 0, y: 0 }, viewport, sheet);
     expect(next!.x + 440).toBeCloseTo(466 - 92 - 24);
     expect(next!.y).toBe(0);

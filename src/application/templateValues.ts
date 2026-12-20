@@ -45,10 +45,8 @@ export const TEMPLATE_TYPES = [
 ];
 
 /**
- * The four fields every surface knows about an element type, and all that the
- * native ones do: this is the shape `preludeTypesContract` and
- * `preludeLibraryContract` put on the wire. The Library's form edits
- * `TemplateFormValues`, which adds where the type comes from.
+ * The four fields every surface knows about an element type. The Library's
+ * form edits `TemplateFormValues`, which adds where the type comes from.
  */
 export interface TemplateValues {
   name: string;
@@ -118,7 +116,7 @@ export function sameTemplateValues(a: TemplateFormValues, b: TemplateFormValues)
 
 /**
  * An edit as a caller sends it: the four wire fields, and whichever of the
- * rest it knows. The native screens know none of them.
+ * rest it knows.
  */
 export type TemplateEditValues = TemplateValues & Partial<TemplateMetadata>;
 

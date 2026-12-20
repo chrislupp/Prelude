@@ -42,7 +42,7 @@ import { useDiagram } from "./DiagramContext";
 
 const NavigationContext = createContext<NavigationService | null>(null);
 
-/** Mount outside Routes so future native presentation can replace route DOM. */
+/** Mount outside Routes, so the service outlives any one page. */
 export function NavigationProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();

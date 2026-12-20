@@ -64,8 +64,8 @@ interface GroupLibraryPanelProps {
   /**
    * The Library's controller, when the screen around this panel has one. It
    * holds the selection, the draft, and the questions about unsaved edits, and
-   * every write goes through its queue, so this panel and the native Library
-   * cannot write over each other. Without one the panel uses the root's, or
+   * every write goes through its queue, so this panel and the rest of the
+   * screen cannot write over each other. Without one the panel uses the root's, or
    * its own where there is none.
    */
   service?: LibraryService;

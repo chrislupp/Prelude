@@ -44,14 +44,8 @@ import type { EditorDrafts } from "./EditorDraftContext";
 import { version } from "../application/editorDraft";
 import type { DraftController, DraftMeta } from "../application/editorDraft";
 import { createElementDraft, isElementDraftCommand } from "../application/elementDraft";
-
-import { isConnectionDraftCommand } from "../application/connectionDraft";
-import { isProcessDraftCommand } from "../application/processDraft";
 import ConnectionPopover from "../components/ConnectionPopover";
-import { isEditorFormsCommand, nativeElementDraft } from "../platform/preludeEditorFormsContract";
-import type { ElementDraftSnapshot } from "../application/elementDraft";
 import { setTemplateMetadata } from "../utils/templateMetadata";
-import fixtures from "../../docs/plans/fixtures/native-editor-drafts.json";
 
 let diagram: ReturnType<typeof useDiagram>;
 let drafts: EditorDrafts;
@@ -165,9 +159,6 @@ describe("shared editor form authority", () => {
     expect(send(drafts.element, { kind: "setVersion", value: "1.0" }).status).toBe("invalid");
     expect(isElementDraftCommand({ kind: "setVersion", value: "1.0" })).toBe(true);
     expect(isElementDraftCommand({ kind: "setVersion", value: 1 })).toBe(false);
-    // The native form has no version picker, so the wire never carries one
-    expect(isEditorFormsCommand({ form: "element", intent: { draftId: "e", draftRevision: 0, document: null, command: { kind: "setVersion", value: "1.0" } } })).toBe(false);
-    expect(nativeElementDraft(element("a").getSnapshot()).values).not.toHaveProperty("version");
   });
 
   it("enforces parent/subtree/ancestor and populated-container restrictions with immediate member transactions", () => {
@@ -394,28 +385,4 @@ describe("existing process draft", () => {
 it("disposes non-React controllers without leaving accepted handlers", () => {
   setup(); const c = createElementDraft(diagram); c.begin({ elementId: "a" }); const before = diagram.getDocumentState(); c.dispose();
   expect(c.dispatch(c.intent({ kind: "commit" })).status).toBe("invalid"); expect(c.begin({})).toBe(false); expect(diagram.getDocumentState()).toEqual(before);
-});
-
-
-it("freezes the explicit form DTO and command fixtures for native consumers", () => {
-  setup();
-  act(() => {
-    drafts.element.begin({});
-    drafts.element.dispatch(drafts.element.intent({ kind: "setName", value: "New Element" }));
-    drafts.element.dispatch(drafts.element.intent({ kind: "addPort", side: "input", name: " temperature " }));
-    drafts.connection.begin("a", "b");
-    drafts.connection.dispatch(drafts.connection.intent({ kind: "selectPort", side: "out", name: "x" }));
-    drafts.process.begin({ document: version(diagram)!, index: 0 });
-  });
-  for (const [key, controller] of Object.entries({ element: drafts.element, connection: drafts.connection, process: drafts.process })) {
-    // The wire form of the element draft leaves out the version (see nativeElementDraft).
-    const snapshot = key === "element" ? nativeElementDraft(controller.getSnapshot() as ElementDraftSnapshot) : controller.getSnapshot();
-    expect(JSON.parse(JSON.stringify({ ...snapshot, draftId: `${key}-fixture`, document: { documentId: "document-fixture", revision: 1 } }).split(snapshot.document!.documentId).join("document-fixture"))).toEqual(fixtures.snapshots[key as keyof typeof fixtures.snapshots]);
-  }
-  const validators = { element: isElementDraftCommand, connection: isConnectionDraftCommand, process: isProcessDraftCommand };
-  for (const key of ["element", "connection", "process"] as const) {
-    for (const intent of fixtures.intents[key]) expect(validators[key](intent.command)).toBe(true);
-    expect(validators[key]({ kind: "unknown" })).toBe(false);
-    expect(validators[key]({ kind: "commit", extra: true })).toBe(false);
-  }
 });

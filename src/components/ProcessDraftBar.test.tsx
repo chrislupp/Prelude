@@ -105,26 +105,6 @@ describe("ProcessDraftBar", () => {
   });
 });
 
-// The fallback for a phone whose toolbar stands in a strip along one edge
-// (iPhone Duo). The page hands the bar lanes only when there is such a strip.
-describe("ProcessDraftBar beside a toolbar strip", () => {
-  const lanes = { top: { left: 0, right: 74 }, bottom: { left: 260, right: 74 } };
-
-  it("is placed as everywhere else where there is no strip", () => {
-    renderBar({ steps: twoSteps });
-    expect(screen.getByTestId("process-draft-bar")).toHaveAttribute("data-placement", "centered");
-  });
-
-  it("centers in the lane beside the strip", () => {
-    Object.defineProperty(window, "innerWidth", { value: 874, configurable: true });
-    renderBar({ steps: twoSteps, lanes });
-    const bar = screen.getByTestId("process-draft-bar");
-    expect(bar).toHaveAttribute("data-placement", "bottom");
-    expect(bar.style.left).toBe("530px");
-    Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true });
-  });
-});
-
 describe("ProcessDraftBar while the editor is busy", () => {
   it("holds every action", () => {
     renderBar({ steps: twoSteps, disabled: true });

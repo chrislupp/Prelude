@@ -31,7 +31,7 @@
     control over the information you may find at these locations.
 */
 
-import { configDefaults, defineConfig } from "vitest/config";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
 const nodeMajor = Number(process.versions.node.split(".")[0]);
@@ -43,13 +43,6 @@ export default defineConfig({
     // Main-process tests live beside the code they cover. They mock every
     // Electron API they touch, so the jsdom environment is incidental to them.
     include: ["src/**/*.test.{ts,tsx}", "electron/**/*.test.ts", "scripts/**/*.test.mjs"],
-    // Phone presentation is disabled. Keep shared controllers, layout and iPad bridge coverage.
-    exclude: [
-      ...configDefaults.exclude,
-      "src/pages/{N2Diagram.nativeEditor,TypeEditor}.test.tsx",
-      "src/hooks/useNative{Canvas,Editor,EditorForms,HomeControls,HomeShelf,Library,Settings,Types}.test.{ts,tsx}",
-      "src/platform/prelude{Dialog,Editor,EditorForms,HomeControls,HomeShelf,Library,LibraryAdapter,Settings,SettingsPreview,Types}.test.ts",
-    ],
     setupFiles: ["src/setup-tests.ts"],
     // The first test in a file that renders a diagram containing an element
     // pays a one-time cost the others never see: mdo-n2 measures label widths

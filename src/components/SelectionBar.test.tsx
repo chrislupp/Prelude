@@ -145,44 +145,6 @@ describe("SelectionBar", () => {
   });
 });
 
-// The fallback for a phone whose toolbar stands in a strip along one edge
-// (iPhone Duo). The page hands the bar lanes only when there is such a strip.
-describe("SelectionBar beside a toolbar strip", () => {
-  const lanes = { top: { left: 0, right: 74 }, bottom: { left: 260, right: 74 } };
-
-  it("is placed as everywhere else where there is no strip", () => {
-    renderBar({ selected: twoSelected });
-    expect(screen.getByTestId("selection-bar")).toHaveAttribute("data-placement", "centered");
-  });
-
-  it("centers in the lane beside the strip, held to the width beside it", () => {
-    Object.defineProperty(window, "innerWidth", { value: 874, configurable: true });
-    renderBar({ selected: twoSelected, lanes });
-    const bar = screen.getByTestId("selection-bar");
-    expect(bar).toHaveAttribute("data-placement", "bottom");
-    // Midway between the pill's end at 260 and the strip's edge at 800
-    expect(bar.style.left).toBe("530px");
-    expect(bar.style.maxWidth).toBe("784px");
-    expect(bar.className).toContain("shadow-float");
-    expect(bar.className).not.toContain("backdrop-blur");
-    Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true });
-  });
-
-  it("moves to the top lane when it does not fit beside the pill", () => {
-    Object.defineProperty(window, "innerWidth", { value: 874, configurable: true });
-    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      const width = this.dataset.testid === "selection-bar" ? 600 : 0;
-      return { left: 0, top: 0, width, height: width ? 48 : 0, right: width, bottom: 48, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
-    });
-    renderBar({ selected: twoSelected, lanes });
-    const bar = screen.getByTestId("selection-bar");
-    expect(bar).toHaveAttribute("data-placement", "top");
-    expect(bar.style.left).toBe("400px");
-    box.mockRestore();
-    Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true });
-  });
-});
-
 describe("SelectionBar while the editor is busy", () => {
   it("holds every action", () => {
     renderBar({ selected: twoSelected, onSaveGroup: noop, onEdit: noop, onDelete: noop, disabled: true });

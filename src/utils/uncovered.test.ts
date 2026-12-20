@@ -31,29 +31,21 @@
     control over the information you may find at these locations.
 */
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { clearStripInsets, placeInView, setStripInsets, uncoveredBounds } from "./uncovered";
+import { beforeEach, describe, expect, it } from "vitest";
+import { placeInView, uncoveredBounds } from "./uncovered";
 
 describe("uncovered", () => {
   beforeEach(() => {
     window.innerWidth = 466;
     window.innerHeight = 678;
   });
-  afterEach(() => clearStripInsets());
 
-  it("is the whole window, less a margin, with no strip", () => {
+  it("is the whole window, less a margin", () => {
     expect(uncoveredBounds()).toEqual({ left: 8, right: 458, top: 8, bottom: 670 });
   });
 
-  it("leaves out a strip on the right", () => {
-    setStripInsets(0, 80);
-    expect(uncoveredBounds().right).toBe(466 - 80 - 8);
-    expect(document.documentElement.style.getPropertyValue("--strip-right")).toBe("80px");
-  });
-
-  it("moves a box out from under the strip and off the bottom edge", () => {
-    setStripInsets(0, 80);
-    expect(placeInView(300, 600, 200, 150)).toEqual({ x: 466 - 80 - 8 - 200, y: 670 - 150 });
+  it("moves a box off the right and bottom edges", () => {
+    expect(placeInView(300, 600, 200, 150)).toEqual({ x: 466 - 8 - 200, y: 670 - 150 });
   });
 
   it("opens above its anchor when there is no room beneath it", () => {

@@ -32,17 +32,8 @@
 */
 
 import ModalSurface from "../components/ModalSurface";
-import { useNativeCanvas, canvasControl } from "../hooks/useNativeCanvas";
-import { createIdentity } from "../utils/identity";
 import { libraryMutations } from "../application/libraryMutations";
 import { connectionInspectionPairs } from "../utils/connectionInspection";
-import { renderLibraryPNG } from "../platform/preludeLibraryPreview";
-import { uniqueGroupName } from "../utils/savedGroups";
-import { groupFileName, withGroupMeta } from "../utils/groupSnapshot";
-import { useNativeEditor } from "../hooks/useNativeEditor";
-import { useNativeFormSheet } from "../hooks/useNativeEditorForms";
-import { problemText } from "../utils/diagnostics";
-import type { EditorSurfaceCommand } from "../platform/preludeEditorContract";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { EditorProvider, useEditor, useOptionalEditor, useEditorSnapshot, useEditorSceneState } from "../context/EditorContext";
 import type { EditorCommand } from "../application/editor";
@@ -90,7 +81,7 @@ import { useTemplateLibrary, elementTypeChoices } from "../hooks/useTemplateLibr
 import { useGroupLibrary } from "../hooks/useGroupLibrary";
 import type { GroupSnapshot } from "../utils/groupSnapshot";
 import type { SavedGroup } from "../utils/savedGroups";
-import { canMountEditor, cloudStore, hasFileStorage, selectionFeedback } from "../utils/desktop";
+import { cloudStore, hasFileStorage, selectionFeedback } from "../utils/desktop";
 import { connectedCloudProviders } from "../utils/cloudAccounts";
 import { useCloudAccounts } from "../hooks/useCloudAccounts";
 import type { CloudProviderId } from "../utils/desktop";
@@ -99,8 +90,7 @@ import { setMenuChecked } from "../utils/appMenu";
 import { CONTAINER_TYPES, ancestorIds, walkElements, walkVisibleElements } from "../utils/elementTree";
 import { trackElementDrag } from "../utils/elementDrag";
 import { numberedElementId } from "../utils/elementNaming";
-import { anchoredTransform, fitTransform, panIntoView, panIntoViewAtZoom, unionBoxes } from "../utils/camera";
-import { clearStripInsets, placeInView, setStripInsets } from "../utils/uncovered";
+import { fitTransform, panIntoView, panIntoViewAtZoom, unionBoxes } from "../utils/camera";
 import { isProcessStep } from "../utils/processSteps";
 import type { Box, CameraTransform } from "../utils/camera";
 import { createWheelNavigationClassifier, wheelZoomFactor } from "../utils/wheelNavigation";
@@ -110,8 +100,7 @@ import { currentTour, endTour, onTourChange } from "../utils/tour";
 import { tutorialById, type PracticeTask } from "../tutorials";
 import PracticeGuide from "../components/PracticeGuide";
 import TourLayer from "../components/TourLayer";
-import { CHROME_GAP, useResizeTick, type BarLanes } from "../hooks/useClearance";
-import { useBarStrip } from "../hooks/useBarStrip";
+import { CHROME_GAP } from "../hooks/useClearance";
 import {
   styleContainerBoundaries,
   recolorForDarkCanvas,
@@ -250,22 +239,16 @@ function visibleLayoutBounds(data: N2Data): { x: number; y: number; width: numbe
 /**
  * The camera a diagram opens with: 100%, centered in the canvas. The Home
  * button returns here, so both read it from this one place.
- *
- * On a phone (`phone`: native controls, or the toolbar in a device strip) a
- * centered diagram starts off the left edge, so there it opens on its first
- * element instead: top-left in the part the controls leave, at 100% if the
- * whole diagram fits, otherwise at a readable zoom, panned rather than shrunk.
  */
-function homeTransform(data: N2Data, width: number, height: number, insets: Insets = NO_INSETS, phone = false): d3.ZoomTransform {
+function homeTransform(data: N2Data, width: number, height: number, insets: Insets = NO_INSETS): d3.ZoomTransform {
   const b = visibleLayoutBounds(data) ?? { x: 0, y: 0, width: 0, height: 0 };
-  if (phone) return toZoomTransform(anchoredTransform(b, { width, height }, cameraInsets(insets)));
   const top = insets.top ?? 0, bottom = insets.bottom ?? 0;
   return d3.zoomIdentity.translate(insets.left + (width - insets.left - insets.right - b.width) / 2 - b.x, top + (height - top - bottom - b.height) / 2 - b.y);
 }
 
 /**
  * Canvas covered by chrome on each side, in svg pixels. The document bar
- * and native bars can also cover the top or foot of the canvas.
+ * can also cover the top of the canvas.
  */
 interface Insets {
   left: number;
@@ -343,19 +326,6 @@ function problemBox(data: N2Data, target: NonNullable<ProblemTarget>): Box | nul
   const tgt = shown(target.targetId);
   if (!src || !tgt) return unionBoxes([src, tgt].filter((el): el is N2Element => el !== null).map(boxOf));
   return unionBoxes([boxOf(src), boxOf(tgt), { x: tgt.x, y: src.y, width: tgt.width, height: src.height }]);
-}
-
-/**
- * What a form is about, as the canvas shows it: the element being edited, or the
- * coupling cell whose connections are, where its row and column cross. A member of a
- * collapsed container is shown by that container.
- */
-function formSubjectBox(data: N2Data, subject: { kind: "element"; id: string } | { kind: "cell"; sourceId: string; targetId: string }): Box | null {
-  if (subject.kind === "element") return problemBox(data, { kind: "elements", ids: [subject.id] });
-  const vis = buildVisibilityMap(data.disciplines);
-  const shown = (id: string) => { const rep = vis.get(id); return rep ? data.findElement(rep) : null; };
-  const src = shown(subject.sourceId), tgt = shown(subject.targetId);
-  return src && tgt ? { x: tgt.x, y: src.y, width: tgt.width, height: src.height } : null;
 }
 
 /** Compatibility mount until App installs the root provider; an existing root always wins. */
@@ -453,9 +423,6 @@ function EditorCanvas() {
   editingElementIdRef.current = editingElementId;
   const [pendingDelete, setPendingDelete, pendingDeleteState] = useEditorSceneState<{ id: string; name: string; count: number; x: number; y: number; above?: boolean } | null>(null);
   const [savingGroup, setSavingGroup, savingGroupState] = useEditorSceneState<GroupSnapshot | null>(null);
-  const [groupFields, setGroupFields] = useState({ name: "", description: "" });
-  const [groupPNG, setGroupPNG] = useState<string | null>(null);
-  const groupSession = useMemo(() => savingGroup ? createIdentity() : null, [savingGroup]);
   const [saveGroupError, setSaveGroupError] = useState<string | null>(null);
   /** The save sheet, open while choosing where a diagram goes. */
   const [choosingSaveTarget, setChoosingSaveTarget, choosingSaveTargetState] = useEditorSceneState(false);
@@ -464,9 +431,8 @@ function EditorCanvas() {
   const [hoverConn, setHoverConn] = useState<{ x: number; y: number; sourceId: string; targetId: string; conns: { outputName: string; inputName: string }[] } | null>(null);
   const [pinnedConns, setPinnedConns] = useState<{ sourceId: string; targetId: string; dx?: number; dy?: number }[]>([]);
   // The element, connection and process forms present the shared draft
-  // controllers: the React inspector, popover and dialog below, or UIKit's
-  // forms where those are showing. A session begun here is what either edits.
-  const nativeEditorActive = useRef(false);
+  // controllers: the inspector, popover and dialog below. A session begun here
+  // is what they edit.
   /** Which forms have a draft session this page began. */
   const began = useRef({ element: false, connection: false, process: false });
   const endDraft = (form: "element" | "connection" | "process") => {
@@ -509,8 +475,8 @@ function EditorCanvas() {
     }
   };
   // A session that ended somewhere else — committed or cancelled in its form,
-  // natively, or closed because its document was replaced — takes this page's
-  // copy with it.
+  // or closed because its document was replaced — takes this page's copy with
+  // it.
   useLayoutEffect(() => {
     const ended = began.current;
     if (!elementDraft.open && ended.element) {
@@ -526,26 +492,20 @@ function EditorCanvas() {
    * Whether a form holds the editor. The process dialog does. The docked
    * inspector and the connection popover do not: another element can be
    * clicked, selected or saved past the one, and a click outside the other
-   * puts it away before it lands, as they always could. Natively each form is
-   * a sheet over the canvas, and holds it.
+   * puts it away before it lands, as they always could.
    */
   const formBlocks = () => {
     const documentId = diagram.getDocumentState()?.documentId;
     const open = (snapshot: { open: boolean; document: { documentId: string } | null }) => snapshot.open && snapshot.document?.documentId === documentId;
-    if (open(drafts.process.getSnapshot())) return true;
-    return nativeEditorActive.current && (open(drafts.connection.getSnapshot()) || open(drafts.element.getSnapshot()));
+    return open(drafts.process.getSnapshot());
   };
   const formBlocksRef = useRef(formBlocks);
   formBlocksRef.current = formBlocks;
   /** Navigation leaves the inspector and the popover behind, as it always has; their sessions go first. */
   const leaveInspector = () => {
-    if (nativeEditorActive.current) return;
     if (began.current.element) setEditingElement(null);
     if (began.current.connection) setConnCell(null);
   };
-  const nativeCameraInsets = useRef<Insets>({ left: 0, right: 0 });
-  /** The camera the diagram was first drawn with, until native controls take over or it moves. */
-  const openingCameraRef = useRef<d3.ZoomTransform | null>(null);
   const exportBusyRef = useRef(false);
   const [exportBusy, setExportBusy] = useState(false);
   const exportCamera = useRef<d3.ZoomTransform | null>(null);
@@ -571,14 +531,9 @@ function EditorCanvas() {
   const [linkFontToScale, setLinkFontToScale] = useState(true);
   const originalStyleRef = useRef<{ saved: boolean; style: N2StyleInput | undefined }>({ saved: false, style: undefined });
   const { n2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, dirty, addElement, removeElementById, removeElementsById, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver, loopThroughSolver, declareVariables, documentId } = diagram;
-  const { theme, tokens, appearanceMode, toolbarLabels } = useTheme();
+  const { theme, tokens, toolbarLabels } = useTheme();
   const { styleInput: diagramStyleInput, boundary: styleBoundary } = useDiagramStyle();
   const { library } = useTemplateLibrary();
-  useEffect(() => {
-    let live = true; setGroupPNG(null);
-    if (savingGroup && canMountEditor()) void renderLibraryPNG(JSON.stringify(withGroupMeta(savingGroup.json, groupFields.name, groupFields.description)), { style: diagramStyleInput, container: { groupStroke: styleBoundary.groupStroke, groupDash: styleBoundary.groupDash }, background: tokens.chrome[950], dark: theme === "dark" }).then(value => { if (live) setGroupPNG(value); });
-    return () => { live = false; };
-  }, [savingGroup, groupFields, diagramStyleInput, styleBoundary, tokens, theme]);
   const { groups } = useGroupLibrary();
   // The library is only reachable where there is somewhere to write it.
   const canUseGroupLibrary = hasFileStorage();
@@ -598,31 +553,6 @@ function EditorCanvas() {
   // is centered and its height depends on the pointer (touch-roomy)
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const viewControlsRef = useRef<HTMLDivElement | null>(null);
-  const resizes = useResizeTick();
-  // On a device that keeps toolbars in a strip along one edge (iPhone Duo),
-  // the toolbar stands there, and the chrome around it keeps clear of it. A
-  // window too short for the toolbar's column keeps it, and spills into More.
-  const deviceStrip = useBarStrip();
-  const strip = deviceStrip;
-  const stripRef = useRef(strip);
-  stripRef.current = strip;
-  const [stripInset, setStripInset] = useState<number | undefined>(undefined);
-  const stripInsetRef = useRef(stripInset);
-  stripInsetRef.current = stripInset;
-  useLayoutEffect(() => {
-    const rect = strip ? toolbarRef.current?.getBoundingClientRect() : undefined;
-    // jsdom lays nothing out
-    if (!strip || !rect || rect.width === 0) {
-      setStripInset(undefined);
-      clearStripInsets();
-      return;
-    }
-    const inset = strip.side === "right" ? window.innerWidth - rect.left + CHROME_GAP : rect.right + CHROME_GAP;
-    setStripInset(inset);
-    // For the popovers and panels that float over the canvas
-    setStripInsets(strip.side === "left" ? inset : 0, strip.side === "right" ? inset : 0);
-  }, [strip, resizes]);
-  useEffect(() => clearStripInsets, []);
   const [toolbarTop, setToolbarTop] = useState<number | undefined>(undefined);
   useLayoutEffect(() => {
     if (!problemsOpen) return;
@@ -634,7 +564,7 @@ function EditorCanvas() {
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [problemsOpen, strip]);
+  }, [problemsOpen]);
   // Set when the panel opened an editor — the connection popover or the
   // process editor — so closing it hands the keyboard back to the list
   const openedFromPanelRef = useRef(false);
@@ -665,21 +595,6 @@ function EditorCanvas() {
   useEffect(() => {
     if (toolMode === "export") setActiveProblemKey(null);
   }, [toolMode]);
-
-  // Beside a strip, the bars center in the space between the zoom bar and the
-  // strip, not on the window, or in the space beside the strip at the top
-  const [barLanes, setBarLanes] = useState<BarLanes | undefined>(undefined);
-  useLayoutEffect(() => {
-    if (!strip || stripInset === undefined) {
-      setBarLanes(undefined);
-      return;
-    }
-    const left = strip.side === "left" ? stripInset : 0;
-    const right = strip.side === "right" ? stripInset : 0;
-    const pill = viewControlsRef.current?.getBoundingClientRect();
-    const pillEnd = pill && pill.width > 0 ? pill.right + CHROME_GAP : left;
-    setBarLanes({ top: { left, right }, bottom: { left: Math.max(left, pillEnd), right } });
-  }, [strip, stripInset, toolMode, resizes]);
 
   // Only a connected cloud is somewhere to save. One that is not is never
   // offered here, with a sign-in or without: connecting is Settings' to do.
@@ -821,7 +736,6 @@ function EditorCanvas() {
   // The service validates the document and container before invoking this local sheet seam.
   const presentSaveGroup = (snapshot: GroupSnapshot) => {
     setSaveGroupError(null);
-    setGroupFields({ name: uniqueGroupName(groupFileName(snapshot.json), groups), description: "" });
     setSavingGroup(snapshot);
   };
   const requestSaveGroup = (elementId: string) => { void dispatch({ kind: "saveGroup", elementId }); };
@@ -902,9 +816,6 @@ function EditorCanvas() {
     }
     const before = d3.zoomTransform(svg);
     panelCameraRef.current = { before, last: before };
-    // Beside a strip on the right the panel stands on that side, and the
-    // camera's insets already keep the diagram clear of it.
-    if (stripRef.current?.side === "right") return;
     const panelRight = problemsPanelRef.current?.getBoundingClientRect().right ?? 0;
     const content = svg.querySelector<SVGGElement>("g#n2")?.getBoundingClientRect();
     if (!panelRight || !content || content.width === 0) return;
@@ -931,7 +842,7 @@ function EditorCanvas() {
     const svg = svgRef.current;
     const zb = zoomBehaviorRef.current;
     if (!svg || !zb) return;
-    if (!editingElementId || nativeEditorActive.current) {
+    if (!editingElementId) {
       const shift = inspectorShiftRef.current;
       inspectorShiftRef.current = null;
       const now = d3.zoomTransform(svg);
@@ -958,9 +869,9 @@ function EditorCanvas() {
   canvasSummary.current = { zoom: zoomLevel, activeViewId };
   useLayoutEffect(() => editor.registerCanvas({
     documentId,
-    // The add menu is a popover a click outside dismisses; only the native
-    // one, a sheet, holds the editor.
-    blocked: () => exportBusyRef.current || formBlocksRef.current() || (nativeEditorActive.current && menuAnchorState.current !== null) || pendingDeleteState.current !== null ||
+    // The add menu is a popover a click outside dismisses, so it does not
+    // hold the editor.
+    blocked: () => exportBusyRef.current || formBlocksRef.current() || pendingDeleteState.current !== null ||
       savingGroupState.current !== null || choosingSaveTargetState.current || pendingEditState.current !== null,
     summary: () => canvasSummary.current,
     requestSaveGroup: snapshot => canvasCallbacks.current.presentSaveGroup(snapshot),
@@ -982,32 +893,21 @@ function EditorCanvas() {
   }), [editor, documentId]);
   useLayoutEffect(() => { editor.refresh(); }, [editor, zoomLevel, activeViewId]);
 
-  /** The strip's width on its side, where the toolbar stands in one. */
-  const stripInsets = (): Insets | null => {
-    if (nativeEditorActive.current) return nativeCameraInsets.current;
-    const side = stripRef.current?.side;
-    const width = stripInsetRef.current;
-    if (!side || width === undefined) return null;
-    return side === "right" ? { left: 0, right: width } : { left: width, right: 0 };
-  };
-
   const documentBarInset = (viewport: DOMRect) =>
     Math.max(0, (documentBarRef.current?.getBoundingClientRect().bottom ?? viewport.top) - viewport.top);
 
   /** The canvas the toolbar leaves uncovered, in svg pixels. */
   const toolbarInsets = (): Insets => {
     const svg = svgRef.current;
-    return stripInsets() ?? {
+    return {
       left: toolbarRef.current?.getBoundingClientRect().right || TOOLBAR_INSET, right: 0,
       top: svg ? documentBarInset(svg.getBoundingClientRect()) : 0,
     };
   };
 
-  /** Where the camera's home centers the diagram: clear of a strip, otherwise the whole canvas. */
-  const homeInsets = (): Insets => stripInsets() ?? NO_INSETS;
-  /** The camera's home on this canvas; anchored at the top-left on a phone, centered elsewhere. */
+  /** The camera's home on this canvas: centered in the whole canvas. */
   const homeCamera = (data: N2Data, svg: SVGSVGElement) =>
-    homeTransform(data, svg.clientWidth, svg.clientHeight, homeInsets(), nativeEditorActive.current || !!stripRef.current);
+    homeTransform(data, svg.clientWidth, svg.clientHeight);
 
   /** The canvas the toolbar and the Problems panel beside it leave uncovered, in svg pixels. */
   const panelInsets = (): Insets => {
@@ -1018,8 +918,6 @@ function EditorCanvas() {
     const box = svg.getBoundingClientRect();
     const rect = panel.getBoundingClientRect();
     if (rect.width === 0) return toolbar;
-    // Beside a strip on the right, the panel covers that side instead
-    if (stripRef.current?.side === "right") return { ...toolbar, right: box.right - rect.left + 8 };
     return { ...toolbar, left: rect.right - box.left + 8 };
   };
 
@@ -1455,7 +1353,6 @@ function EditorCanvas() {
       const centerTransform = homeCamera(data, svg);
       n2.attr("transform", centerTransform.toString());
       (svg as unknown as { __zoom: d3.ZoomTransform }).__zoom = centerTransform;
-      openingCameraRef.current = centerTransform;
     }
 
     positionAppendButton(d3.zoomTransform(svg));
@@ -1665,7 +1562,7 @@ function EditorCanvas() {
           longPressed = false;
           touchDown = event.pointerType !== "mouse";
           if (event.button !== 0 || event.isPrimary === false || event.metaKey || event.ctrlKey) return;
-          if (!nativeEditorActive.current && editor.getSnapshot().enabled && !editorDirtyRef.current) {
+          if (editor.getSnapshot().enabled && !editorDirtyRef.current) {
             stopDrag = trackElementDrag(event, n2, data, elem, tokens.accent[500], moved => {
               cancelPress();
               if (moved) dragged = true;
@@ -1777,10 +1674,6 @@ function EditorCanvas() {
       const button = addControls.append("g")
         .attr("class", "diagram-add add-element-btn")
         .attr("role", "button").attr("aria-label", label).attr("aria-haspopup", "dialog")
-        .attr("data-native-control", canvasControl(JSON.stringify(["insert", parentId, index]), "insert", label,
-          before ? { kind: "insert", placement: "before", targetId: before.id }
-            : parent ? { kind: "insert", placement: "inside", targetId: parent.id }
-              : { kind: "insert", placement: "end", targetId: null }))
         .attr("transform", `translate(${point.x}, ${point.y})`)
         .on("click", (event: MouseEvent) => {
           event.stopPropagation();
@@ -1806,14 +1699,12 @@ function EditorCanvas() {
       }
     };
 
-    // The final gap has a real HTML button for keyboard access. The phone
-    // presentation uses a native control at the same SVG anchor instead.
+    // The final gap has a real HTML button for keyboard access.
     if (elems.length === 0) {
-      if (!n2Data || nativeEditorActive.current) drawAdd({ x: 0, y: 0 }, 0, null);
+      if (!n2Data) drawAdd({ x: 0, y: 0 }, 0, null);
     } else {
       drawAdd(elems[0], 0, null);
       for (let i = 1; i < elems.length; i++) drawAdd(gapAfter(elems[i - 1]), i, null);
-      if (nativeEditorActive.current) drawAdd(gapAfter(elems[elems.length - 1]), elems.length, null);
     }
 
     // Place the deepest controls first. A wrapper with just one child can
@@ -1871,7 +1762,6 @@ function EditorCanvas() {
       const delGroup = n2
         .append("g")
         .attr("class", "delete-element-btn")
-        .attr("data-native-control", canvasControl(`delete:${elem.id}`, "delete", `Delete ${elem.name}`, { kind: "element", id: elem.id, action: "delete" }))
         .attr("transform", `translate(${elem.x + elem.width}, ${elem.y})`)
         .style("cursor", "pointer")
         .style("opacity", 0)
@@ -1929,7 +1819,6 @@ function EditorCanvas() {
         const saveGroup = n2
           .append("g")
           .attr("class", "save-group-btn")
-          .attr("data-native-control", canvasControl(`save:${elem.id}`, "saveGroup", `Save ${elem.name} to Library`, { kind: "element", id: elem.id, action: "saveGroup" }))
           .attr("transform", `translate(${elem.x + elem.width}, ${elem.y})`)
           .style("cursor", "pointer")
           .style("opacity", 0)
@@ -2206,7 +2095,6 @@ function EditorCanvas() {
       const card = n2
         .append("g")
         .attr("class", "connection-inspect")
-        .attr("data-native-inspection", JSON.stringify({ sourceId: pair.src.id, targetId: pair.tgt.id, x, y }))
         .attr("transform", `translate(${x + cdx}, ${y + cdy})`);
       card.style("cursor", "grab").call(
         d3
@@ -2321,7 +2209,6 @@ function EditorCanvas() {
       const tglGroup = n2
         .append("g")
         .attr("class", "collapse-toggle-btn")
-        .attr("data-native-control", canvasControl(`collapse:${el.id}`, "collapse", `${collapsed ? "Expand" : "Collapse"} ${el.name}`, { kind: "element", id: el.id, action: "collapse" }))
         .attr("transform", `translate(${el.x + el.width}, ${el.y})`)
         .style("cursor", "pointer")
         .style("opacity", 0)
@@ -2683,8 +2570,7 @@ function EditorCanvas() {
     if (!box) return;
     const margin = Math.min(12, w / 10, h / 10);
     const scale = Math.min(1, (w - margin * 2) / box.width, (h - margin * 2) / box.height);
-    // The native scale control accepts 10–200%.
-    setDiagramScale(nativeEditorActive.current ? Math.max(0.1, scale) : scale);
+    setDiagramScale(scale);
     setFitRequest(n => n + 1);
     setLinkFontToScale(true);
     setExportFrame({ x: box.x + (box.width - w) / 2, y: box.y + (box.height - h) / 2, w, h });
@@ -3030,7 +2916,7 @@ function EditorCanvas() {
       // Linked: the typed value is an effective size — drive the scale to hit
       // it, so the whole diagram grows/shrinks proportionally (font included).
       const base = exportFontPt || 1;
-      setDiagramScale(Math.min(2, Math.max(nativeEditorActive.current ? 0.1 : 0.01, value / base)));
+      setDiagramScale(Math.min(2, Math.max(0.01, value / base)));
     } else {
       // Unlinked: a plain point size — relayout at the new base font.
       const size = Math.max(4, value);
@@ -3093,9 +2979,8 @@ function EditorCanvas() {
 
   /**
    * Once the redraw lands, pans just far enough to show a newly placed element.
-   * On a small screen the diagonal soon runs under the toolbar or off the
-   * edge. On desktop and iPad, follow only an append so the next + stays
-   * reachable. Preserve zoom and leave other insertions where they are.
+   * Follow only an append, so the next + stays reachable. Preserve zoom and
+   * leave other insertions where they are.
    */
   const followNewElement = (id: string) => {
     // Custom elements, types and saved groups all reach here after insertion.
@@ -3103,16 +2988,9 @@ function EditorCanvas() {
     canvasTarget.current = { row: id, column: id };
     pendingCameraRef.current = (data) => {
       const svg = svgRef.current;
-      if (!nativeEditorActive.current && !stripRef.current) {
-        const last = data.disciplines[data.disciplines.length - 1];
-        if (!svg || last?.id !== id) return null;
-        const next = appendPan(svg, last);
-        return next ? toZoomTransform(next) : null;
-      }
-      const box = svg ? problemBox(data, { kind: "elements", ids: [id] }) : null;
-      if (!svg || !box) return null;
-      const insets = panelInsets();
-      const next = panIntoView(box, d3.zoomTransform(svg), { width: svg.clientWidth, height: svg.clientHeight }, { ...cameraInsets(insets), padding: 48 });
+      const last = data.disciplines[data.disciplines.length - 1];
+      if (!svg || last?.id !== id) return null;
+      const next = appendPan(svg, last);
       return next ? toZoomTransform(next) : null;
     };
   };
@@ -3221,228 +3099,11 @@ function EditorCanvas() {
   };
   const exportCanvas: EditorExportCanvasAdapter = { requestExport: () => { void handleExport().catch(() => {}); }, resize: handleExportSizeChange };
 
-  const nativeCanvas = useNativeCanvas(svgRef, `${diagram.documentId}:${diagram.revision}:${toolMode}`);
-  const nativeEditor = useNativeEditor({
-    canvas: { ...nativeCanvas.geometry,
-      strip: deviceStrip ? { side: deviceStrip.side, top: deviceStrip.systemTop ?? 0, bottom: deviceStrip.systemBottom ?? 0 } : null,
-      connection: connCell ? { x: connCell.x, y: connCell.y } : null,
-      popup: menuAnchor ?? (pendingDelete ? { x: pendingDelete.x, y: pendingDelete.y } : null),
-      inspections: [...nativeCanvas.geometry.inspections, ...(hoverConn && !pinnedConns.some(p => p.sourceId === hoverConn.sourceId && p.targetId === hoverConn.targetId) ? [{ sourceId: hoverConn.sourceId, targetId: hoverConn.targetId, x: hoverConn.x + 14, y: hoverConn.y + 14, originX: hoverConn.x, originY: hoverConn.y, pinned: false }] : [])],
-    },
-    surfaceId: documentId ?? "empty", appearance: appearanceMode, editor: editorState,
-    views: views.map(({ id, name }) => ({ id, name })),
-    problems: problems.map(p => ({ key: p.key, source: p.source, removal: !!p.fix && ["remove-connections", "remove-process-step", "dismiss-open-warning"].includes(p.fix.kind), severity: p.severity, text: problemText(p), detail: p.detail ?? p.checkText ?? "", fix: p.fix ? p.fixText ?? "Apply fix" : null, open: !!p.open })),
-    activeProblem: activeProblemKey,
-    tools: {
-      elements: allElementEntries.map(({ el }) => ({ id: el.id, name: el.name, container: CONTAINER_TYPES.has(el.type), collapsed: isCollapsedContainer(el) })),
-      insertion: menuAnchor ? { choices: [{ id: "custom", name: "Custom Element", kind: "custom", detail: "Choose a name, kind and ports" }, ...typeChoices.map(({ template, source }) => ({ id: template.id, name: template.name, kind: "template" as const, detail: `${source} · ${template.type}` })), ...groups.map(g => ({ id: g.id, name: g.name, kind: "group" as const, detail: g.description }))] } : null,
-      deletion: pendingDelete ? { id: pendingDelete.id, name: pendingDelete.name, count: pendingDelete.count } : null,
-      group: savingGroup ? { id: groupSession!, name: groupFields.name, elements: savingGroup.elementCount, connections: savingGroup.connectionCount, dropped: savingGroup.droppedConnections, preview: groupPNG, error: saveGroupError } : null,
-      inspections: toolMode === "pan" ? connectionInspectionPairs(dataRef.current).filter(p => pinnedConns.some(pin => pin.sourceId === p.src.id && pin.targetId === p.tgt.id) || (hoverConn?.sourceId === p.src.id && hoverConn.targetId === p.tgt.id)).map(p => ({ sourceId: p.src.id, targetId: p.tgt.id, title: `${p.src.name} → ${p.tgt.name}`, lines: p.conns.map(c => c.outputName === c.inputName ? c.outputName : `${c.outputName} → ${c.inputName}`) })) : [],
-    },
-    exporting: { available: exportFrame !== null, width: figureWidth, height: figureHeight, unit: figureUnit, format: exportFormat, scale: diagramScale, font: displayFontPt, linked: linkFontToScale, busy: exportBusy, error: exportError },
-  }, async ({ document, action: requested }: EditorSurfaceCommand) => {
-    const anchor = requested.kind === "canvasAction" ? nativeCanvas.resolve(requested.id) : null;
-    if (requested.kind === "canvasAction" && !anchor) return { status: "stale", error: null };
-    const action = anchor?.action ?? requested;
-    if (!diagram.isDocumentCurrent(document)) return { status: "stale", error: null };
-    const appliedTool = { status: "applied" as const, error: null };
-    if (action.kind === "pinInspection") { setPinnedConns(pins => pins.some(p => p.sourceId === action.sourceId && p.targetId === action.targetId) ? pins : [...pins, { sourceId: action.sourceId, targetId: action.targetId }]); setHoverConn(null); return appliedTool; }
-    if (action.kind === "moveInspection") { const k = svgRef.current ? d3.zoomTransform(svgRef.current).k : 1; setPinnedConns(pins => pins.map(p => p.sourceId === action.sourceId && p.targetId === action.targetId ? { ...p, dx: (p.dx ?? 12) + action.dx / k, dy: (p.dy ?? 12) + action.dy / k } : p)); return appliedTool; }
-    if (action.kind === "cancelTool") { handleMenuClose(); setPendingDelete(null); setSavingGroup(null); setSaveGroupError(null); return appliedTool; }
-    if (action.kind === "chooseInsert") {
-      if (!menuAnchorState.current || drafts.isOpen()) return { status: "stale", error: null };
-      if (action.choice === "custom") handleMenuSelectCustom();
-      else if (action.choice === "template") { const choice = typeChoices.find(c => c.template.id === action.id); if (!choice) return { status: "stale", error: null }; handleMenuSelectTemplate(choice.template); }
-      else { const group = groups.find(g => g.id === action.id); if (!group) return { status: "stale", error: null }; handleMenuSelectGroup(group); }
-      return appliedTool;
-    }
-    if (action.kind === "confirmDelete") {
-      if (pendingDeleteState.current?.id !== action.id) return { status: "stale", error: null };
-      if (action.keepContents) unwrapContainer(action.id); else removeElementById(action.id);
-      setPendingDelete(null); return appliedTool;
-    }
-    if (action.kind === "editGroup") {
-      if (!savingGroupState.current) return { status: "stale", error: null };
-      setGroupFields({ name: action.name, description: action.description }); setSaveGroupError(null); return appliedTool;
-    }
-    if (action.kind === "captureGroup") {
-      if (!savingGroupState.current) return { status: "stale", error: null };
-      await handleSaveGroup(action.name, action.description); return appliedTool;
-    }
-    if (action.kind === "editor") return editor.dispatch(action.intent);
-    if (editor.isNavigationBlocked() || exportBusyRef.current) return { status: "blocked", error: null };
-    const applied = { status: "applied" as const, error: null };
-    if (["exportSize", "exportFormat", "exportScale", "exportFont", "exportLinked", "alignH", "alignV", "export"].includes(action.kind) && editor.getSnapshot().mode !== "export") return { status: "stale", error: null };
-    switch (action.kind) {
-      case "insert": {
-        const entry = action.targetId ? walkElements(diagram.getCurrentModel()?.disciplines ?? []).find(({ el }) => el.id === action.targetId) : null;
-        if (action.targetId && !entry) return { status: "stale", error: null };
-        if (entry && action.placement === "inside" && !CONTAINER_TYPES.has(entry.el.type)) return { status: "invalid", error: null };
-        const parent = entry && action.placement === "inside" ? entry.el : (entry?.parentId ? diagram.getCurrentModel()?.findElement(entry.parentId) : null);
-        const siblings = parent ? parent.children : diagram.getCurrentModel()?.disciplines ?? [];
-        const index = !entry || action.placement === "end" || action.placement === "inside" ? siblings.length : siblings.findIndex(el => el.id === entry.el.id) + (action.placement === "after" ? 1 : 0);
-        setInsertIndex(index); setInsertParentId(parent?.id ?? null); setMenuAnchor(anchor ? { x: anchor.x, y: anchor.y } : { x: window.innerWidth / 2, y: window.innerHeight / 2 }); break;
-      }
-      case "element": {
-        const el = diagram.getCurrentModel()?.findElement(action.id);
-        if (!el) return { status: "stale", error: null };
-        if (action.action === "edit") { const request = editRequestFor(el.id); if (!request) return { status: "stale", error: null }; setEditingElement(request); }
-        if (action.action === "collapse") { if (!CONTAINER_TYPES.has(el.type)) return { status: "invalid", error: null }; toggleCollapsed(el.id); }
-        if (action.action === "saveGroup") return editor.dispatch(editor.intent({ kind: "saveGroup", elementId: el.id }));
-        // The selection bar's Delete names its first element and means the
-        // whole selection, as the React bar's does: one undo step, and one
-        // container with contents still asks first.
-        if (action.action === "delete" && editor.getSnapshot().mode === "select" && selectedIdsRef.current.includes(el.id)) { deleteSelection(); break; }
-        if (action.action === "delete") { if (el.children.length) setPendingDelete({ id: el.id, name: el.name, count: el.children.length, x: anchor?.x ?? window.innerWidth / 2, y: anchor?.y ?? window.innerHeight / 2 }); else removeElementById(el.id); }
-        break;
-      }
-      case "closeInspection": setHoverConn(null); setPinnedConns(pins => pins.filter(p => p.sourceId !== action.sourceId || p.targetId !== action.targetId)); break;
-      case "captureView": viewCanvas.capture(); break;
-      case "homeView": viewCanvas.home(); break;
-      case "fitView": viewCanvas.fit(); break;
-      case "zoom": viewCanvas.setZoom(action.value); break;
-      case "loadView": case "recaptureView": case "renameView": case "deleteView": {
-        const view = views.find(v => v.id === action.id);
-        if (!view) return { status: "stale", error: null };
-        if (action.kind === "loadView") viewCanvas.load(view);
-        if (action.kind === "recaptureView") viewCanvas.recapture(view.id);
-        if (action.kind === "renameView") viewCanvas.rename(view.id, action.name.trim());
-        if (action.kind === "deleteView") viewCanvas.remove(view.id);
-        break;
-      }
-      case "dismissOpened": problemCanvas.dismissOpened(); break;
-      case "problem": {
-        const problem = problems.find(p => p.key === action.key);
-        if (!problem) return { status: "stale", error: null };
-        if (action.action === "fix") { if (!problem.fix) return { status: "invalid", error: null }; problemCanvas.fix(problem); }
-        else if (action.action === "open") { if (!problem.open) return { status: "invalid", error: null }; problemCanvas.open(problem); }
-        else problemCanvas.reveal(problem, action.action === "expand" ? "full" : "soft");
-        break;
-      }
-      case "exportSize": setFigureUnit(action.unit); handleExportSizeChange(action.width, action.height, action.unit); break;
-      case "exportFormat": setExportFormat(action.format); break;
-      case "exportScale": handleScaleChange(action.value); break;
-      case "exportFont": handleFontSizeChange(action.value); break;
-      case "exportLinked": setLinkFontToScale(action.value); break;
-      case "alignH": handleAlignH(); break;
-      case "alignV": handleAlignV(); break;
-      case "export": await handleExport(); break;
-    }
-    return applied;
-  });
-  nativeEditorActive.current = nativeEditor.active;
-  nativeCameraInsets.current = nativeEditor.insets;
-
-  // A tutorial that cannot be drawn here (the system's own controls, a
-  // phone's strip, a name no tutorial has) is ended, not kept for later.
+  // A tutorial that cannot be drawn here (a name no tutorial has) is ended,
+  // not kept for later.
   useEffect(() => {
-    if (tourRun && (!tutorial || nativeEditor.active || strip)) endTour();
-  }, [tourRun, tutorial, nativeEditor.active, strip]);
-
-  // The diagram is drawn before the native controls say they are showing, so it
-  // opens with the web page's camera. Once they do, and so long as nobody has
-  // moved it, it opens again as a phone opens one, clear of what they cover.
-  useEffect(() => {
-    if (!nativeEditor.active) return;
-    const svg = svgRef.current;
-    const zoomBehavior = zoomBehaviorRef.current;
-    const opening = openingCameraRef.current;
-    openingCameraRef.current = null;
-    if (!svg || !zoomBehavior || !opening || !sameCamera(d3.zoomTransform(svg), opening)) return;
-    d3.select(svg).interrupt().call(zoomBehavior.transform, homeCamera(dataRef.current, svg));
-  }, [nativeEditor.active]);
-
-  // Natively a form is a sheet over the canvas's foot. While it is up, the element it
-  // edits, or the cell whose connections it edits, glides into the part above it at the
-  // zoom it is being looked at with, as a revealed problem does above the Problems panel.
-  // Closing it puts the camera back where it was when it opened, unless the camera or the
-  // selection has moved since. A sheet pulled up to fill the window leaves nothing to show
-  // the subject in, and the camera stays put rather than chase it.
-  const formSheet = useNativeFormSheet();
-  const formSubject = !nativeEditor.active ? null
-    : editingElementId ? { kind: "element" as const, id: editingElementId }
-    : connCell ? { kind: "cell" as const, sourceId: connCell.sourceId, targetId: connCell.targetId }
-    : null;
-  const formSubjectKey = formSubject ? JSON.stringify(formSubject) : null;
-  const selectionKey = selectedElements.map((el) => el.id).join("\n");
-  const selectionKeyRef = useRef(selectionKey);
-  selectionKeyRef.current = selectionKey;
-  const sheetCameraRef = useRef<{ subject: string; selection: string; before: d3.ZoomTransform; last: d3.ZoomTransform } | null>(null);
-  useEffect(() => {
-    const svg = svgRef.current;
-    const zb = zoomBehaviorRef.current;
-    if (!svg || !zb) return;
-    const glide = (to: d3.ZoomTransform) => { const selection = d3.select(svg); selection.interrupt(); selection.transition().duration(700).ease(appleEase).call(zb.transform, to); };
-    const held = sheetCameraRef.current;
-    if (held && held.subject !== formSubjectKey) {
-      sheetCameraRef.current = null;
-      const now = d3.zoomTransform(svg);
-      if (!formSubjectKey && held.selection === selectionKeyRef.current && sameCamera(now, held.last) && !sameCamera(now, held.before)) glide(held.before);
-    }
-    if (!formSubjectKey || !formSubject || formSheet <= 0) return;
-    const camera = d3.zoomTransform(svg);
-    const trip = sheetCameraRef.current ?? { subject: formSubjectKey, selection: selectionKeyRef.current, before: camera, last: camera };
-    sheetCameraRef.current = trip;
-    const box = formSubjectBox(dataRef.current, formSubject);
-    if (!box) return;
-    // The sheet's reach is measured from the window's foot; the canvas may stop short of it
-    const covered = formSheet - (window.innerHeight - svg.getBoundingClientRect().bottom);
-    const insets = nativeCameraInsets.current;
-    const next = panIntoViewAtZoom(box, camera, { width: svg.clientWidth, height: svg.clientHeight }, {
-      insetLeft: insets.left, insetRight: insets.right, insetTop: insets.top ?? 0, insetBottom: Math.max(0, covered), padding: 24,
-    });
-    if (!next) return;
-    const to = toZoomTransform(next);
-    trip.last = to;
-    glide(to);
-    // The subject's identity and the sheet's reach decide; the box is read when they change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [formSubjectKey, formSheet]);
-
-  // Natively the selection bar and the process bar stand over the canvas's foot, and come up
-  // only once something is selected or a first step is taken: over that very element, if it
-  // was tapped where the bar stands. The camera then moves just far enough to show it again,
-  // at the same zoom. Only the bar's arrival does this, here and when it reports what it
-  // covers; later taps cannot land under a bar that is already up.
-  const barSubjectId = !nativeEditor.active || formSubjectKey ? null
-    : toolMode === "select" ? selectedElements[selectedElements.length - 1]?.id ?? null
-    : toolMode === "processes" ? draftSteps[draftSteps.length - 1] ?? null
-    : null;
-  const barShown = barSubjectId !== null;
-  const barArrivalRef = useRef<{ id: string; at: number } | null>(null);
-  const barShownRef = useRef(false);
-  // Where a glide this effect started is headed, while it is under way.
-  const barGlideRef = useRef<d3.ZoomTransform | null>(null);
-  const { top: nativeTop, bottom: nativeBottom, left: nativeLeft, right: nativeRight } = nativeEditor.insets;
-  useEffect(() => {
-    if (barSubjectId !== null && !barShownRef.current) barArrivalRef.current = { id: barSubjectId, at: performance.now() };
-    if (barSubjectId === null) barArrivalRef.current = null;
-    barShownRef.current = barShown;
-    const arrival = barArrivalRef.current;
-    const svg = svgRef.current;
-    const zoomBehavior = zoomBehaviorRef.current;
-    if (!arrival || performance.now() - arrival.at > 1500 || !svg || !zoomBehavior) return;
-    const box = problemBox(dataRef.current, { kind: "elements", ids: [arrival.id] });
-    if (!box) return;
-    // The bar reports what it covers a moment after it comes up, often with the first glide
-    // already moving. Mid-flight a zoom transition pulls back even between equal scales, so
-    // start from where that glide is going, never from where it is.
-    const camera = barGlideRef.current ?? d3.zoomTransform(svg);
-    // A container larger than the part left cannot be lost under a bar; leave the camera be
-    if (box.width * camera.k > svg.clientWidth - nativeLeft - nativeRight - 32 || box.height * camera.k > svg.clientHeight - nativeTop - nativeBottom - 32) return;
-    const insets = { top: nativeTop, bottom: nativeBottom, left: nativeLeft, right: nativeRight };
-    const next = panIntoViewAtZoom(box, camera, { width: svg.clientWidth, height: svg.clientHeight }, { ...cameraInsets(insets), padding: 16 });
-    if (!next) return;
-    const selection = d3.select(svg);
-    selection.interrupt();
-    const target = toZoomTransform(next);
-    barGlideRef.current = target;
-    selection.transition().duration(400).ease(appleEase).call(zoomBehavior.transform, target)
-      .on("end interrupt", () => { if (barGlideRef.current === target) barGlideRef.current = null; });
-    // The bar's arrival and what it covers decide; the element's box is read when they change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [barShown, nativeTop, nativeBottom, nativeLeft, nativeRight]);
+    if (tourRun && !tutorial) endTour();
+  }, [tourRun, tutorial]);
 
   // Place the sheet between the tools and export controls. A manual pan
   // or crop stays put until the page or the viewport changes size.
@@ -3474,48 +3135,10 @@ function EditorCanvas() {
     reveal();
     window.addEventListener("resize", reveal);
     return () => window.removeEventListener("resize", reveal);
-  }, [toolMode, exportFrame?.w, exportFrame?.h, nativeEditor.active, fitRequest]);
+  }, [toolMode, exportFrame?.w, exportFrame?.h, fitRequest]);
 
-  // Natively the export panel stands over the canvas's foot. Once it has said
-  // how much it covers, bring the page frame into the part it leaves, so what
-  // is being exported stays in sight while it is set up.
   const exportFrameRef = useRef(exportFrame);
   exportFrameRef.current = exportFrame;
-  const exportFramed = toolMode === "export" && exportFrame !== null;
-  useEffect(() => {
-    const svg = svgRef.current;
-    const zoomBehavior = zoomBehaviorRef.current;
-    const frame = exportFrameRef.current;
-    if (!exportFramed || !nativeEditor.active || !svg || !zoomBehavior || !frame) return;
-    const insets = { top: nativeTop, bottom: nativeBottom, left: nativeLeft, right: nativeRight };
-    const next = panIntoView({ x: frame.x, y: frame.y, width: frame.w, height: frame.h }, d3.zoomTransform(svg), { width: svg.clientWidth, height: svg.clientHeight }, { ...cameraInsets(insets), padding: 16 });
-    if (!next) return;
-    const selection = d3.select(svg);
-    selection.interrupt();
-    selection.transition().duration(400).ease(appleEase).call(zoomBehavior.transform, toZoomTransform(next));
-  }, [exportFramed, nativeEditor.active, nativeTop, nativeBottom, nativeLeft, nativeRight]);
-
-  useLayoutEffect(() => {
-    const svg = svgRef.current;
-    if (!svg || typeof ResizeObserver === "undefined") return;
-    let previous = { width: svg.clientWidth, height: svg.clientHeight, native: nativeEditorActive.current };
-    const observer = new ResizeObserver(() => {
-      const next = { width: svg.clientWidth, height: svg.clientHeight, native: nativeEditorActive.current };
-      const zoom = zoomBehaviorRef.current;
-      if (zoom && (next.native || previous.native) && previous.width > 0 && previous.height > 0 && next.width > 0 && next.height > 0 && (next.width !== previous.width || next.height !== previous.height)) {
-        // A native panel or window resize changes the viewport, not the user's
-        // chosen diagram point. Keep that point at the center of the new canvas.
-        const camera = d3.zoomTransform(svg);
-        d3.select(svg).interrupt().call(zoom.transform, d3.zoomIdentity
-          .translate(camera.x + (next.width - previous.width) / 2, camera.y + (next.height - previous.height) / 2)
-          .scale(camera.k));
-      }
-      previous = next;
-    });
-    observer.observe(svg);
-    return () => observer.disconnect();
-  }, []);
-
   const startPractice = (task: PracticeTask) => {
     endTour();
     setPractice(task);
@@ -3531,7 +3154,7 @@ function EditorCanvas() {
 
   // One tab stop for the matrix. Resolve the target from the current layout
   // each time, so undo, collapse and a redraw cannot leave a stale D3 node.
-  const keyboardCanvas = !nativeEditor.active && !!n2Data?.disciplines.length &&
+  const keyboardCanvas = !!n2Data?.disciplines.length &&
     (toolMode === "select" || toolMode === "connections" || toolMode === "processes");
   const insertionParent = insertParentId ? n2Data?.findElement(insertParentId) : null;
   const insertionSiblings = insertionParent?.children ?? n2Data?.disciplines;
@@ -3631,7 +3254,7 @@ function EditorCanvas() {
   }, [keyboardCanvas, toolMode, n2Data, tokens]);
 
   return (
-    <div className="relative h-full w-full overflow-clip" data-native-editor={nativeEditor.active || undefined}
+    <div className="relative h-full w-full overflow-clip"
       onPointerDownCapture={() => {
         // A search field can pass :focus-visible back to the canvas after a
         // click. Keep the keyboard target, but hide its outline and hints.
@@ -3700,7 +3323,7 @@ function EditorCanvas() {
           </svg>
         </button>
       )}
-      {!nativeEditor.active && n2Data?.disciplines.length === 0 && (toolMode === "pan" || toolMode === "select") &&
+      {n2Data?.disciplines.length === 0 && (toolMode === "pan" || toolMode === "select") &&
         !elementDraft.open && !menuAnchor && !tourRun && (
         <button
           title="Choose a type or create a custom element"
@@ -3715,10 +3338,9 @@ function EditorCanvas() {
           Add first element
         </button>
       )}
-      {!nativeEditor.active && <Toolbar
+      <Toolbar
         activeMode={toolMode}
         onModeChange={setToolMode}
-        strip={strip}
         onSave={diagram.isTutorial ? null : () => handleSave(false)}
         documentName={diagram.isTutorial ? "Practice Diagram" : saveTargetName}
         data={n2Data}
@@ -3737,13 +3359,12 @@ function EditorCanvas() {
         problemsOpen={problemsOpen}
         problemCounts={editorState.problems.counts}
         rootRef={toolbarRef}
-      />}
-      {!nativeEditor.active && problemsOpen && toolMode !== "export" && (
+      />
+      {problemsOpen && toolMode !== "export" && (
         <ProblemsPanel
           panelRef={problemsPanelRef}
           anchorTop={toolbarTop}
-          anchorLeft={strip?.side === "left" ? stripInset : !strip && toolbarLabels ? toolbarInsets().left + CHROME_GAP : undefined}
-          anchorRight={strip?.side === "right" ? stripInset : undefined}
+          anchorLeft={toolbarLabels ? toolbarInsets().left + CHROME_GAP : undefined}
           problems={problems}
           activeKey={activeProblemKey}
           onActivate={problemCanvas.reveal}
@@ -3754,10 +3375,9 @@ function EditorCanvas() {
           onClose={closeProblems}
         />
       )}
-      {!nativeEditor.active && toolMode !== "export" && (
+      {toolMode !== "export" && (
         <ViewControls
           rootRef={viewControlsRef}
-          pillLeft={strip?.side === "left" ? stripInset : undefined}
           open={viewsOpen}
           onOpenChange={(open) => {
             if (open !== editor.getSnapshot().views.open) void dispatch({ kind: "toggleViews" });
@@ -3779,7 +3399,7 @@ function EditorCanvas() {
           onFitToScreen={viewCanvas.fit}
         />
       )}
-      {!nativeEditor.active && <AddElementMenu
+      <AddElementMenu
         open={menuAnchor !== null}
         onClose={handleMenuClose}
         onSelectCustom={handleMenuSelectCustom}
@@ -3792,7 +3412,7 @@ function EditorCanvas() {
         groups={groups}
         anchorX={menuAnchor?.x ?? 0}
         anchorY={menuAnchor?.y ?? 0}
-      />}
+      />
       <AddElementModal
         controller={drafts.element}
         onClose={() => {
@@ -3829,7 +3449,7 @@ function EditorCanvas() {
         anchorY={connCell?.y ?? 0}
         placement={connCell?.placement}
       />
-      {!nativeEditor.active && toolMode === "pan" && hoverConn && n2Data && (() => {
+      {toolMode === "pan" && hoverConn && n2Data && (() => {
         const src = n2Data.findElement(hoverConn.sourceId);
         const tgt = n2Data.findElement(hoverConn.targetId);
         if (!src || !tgt) return null;
@@ -3866,7 +3486,7 @@ function EditorCanvas() {
         );
       })()}
       <ProcessModal controller={drafts.process} onClose={closeProcessEditor} />
-      {!nativeEditor.active && toolMode === "select" && editingElement === null && (
+      {toolMode === "select" && editingElement === null && (
         <SelectionBar
           disabled={!editorState.enabled}
           selected={selectedElements}
@@ -3876,11 +3496,10 @@ function EditorCanvas() {
           onSaveGroup={savableGroupId ? () => requestSaveGroup(savableGroupId) : undefined}
           onEdit={selectedElements.length === 1 ? editSelection : undefined}
           onDelete={deleteSelection}
-          lanes={barLanes}
         />
       )}
       <ElementContextMenu
-        anchor={!nativeEditor.active && toolMode === "select" && selectedElements.length > 0 ? elementMenu : null}
+        anchor={toolMode === "select" && selectedElements.length > 0 ? elementMenu : null}
         sections={elementMenuSections}
         onClose={() => {
           setElementMenu(null);
@@ -3888,7 +3507,7 @@ function EditorCanvas() {
         }}
       />
       <SaveDiagramModal
-        open={choosingSaveTarget && !nativeEditor.active}
+        open={choosingSaveTarget}
         initialName={saveTargetName}
         clouds={clouds}
         onSaveToCloud={saveToCloud}
@@ -3896,7 +3515,7 @@ function EditorCanvas() {
         onCancel={() => setChoosingSaveTarget(false)}
         error={saveTargetError}
       />
-      {!nativeEditor.active && <SaveGroupModal
+      <SaveGroupModal
         snapshot={savingGroup}
         existing={groups}
         onCancel={() => {
@@ -3905,8 +3524,8 @@ function EditorCanvas() {
         }}
         onSave={handleSaveGroup}
         error={saveGroupError}
-      />}
-      {!nativeEditor.active && pendingDelete && (
+      />
+      {pendingDelete && (
         <div
           className="fixed inset-0 z-50"
           onClick={() => setPendingDelete(null)}
@@ -3921,11 +3540,6 @@ function EditorCanvas() {
               // Asked from the selection bar it opens over the button; under
               // it there is only the bottom of the window.
               const y = pendingDelete.above ? pendingDelete.y - 178 : pendingDelete.y + 8;
-              // Beside a toolbar strip (iPhone Duo) it keeps clear of the strip.
-              if (strip) {
-                const at = placeInView(pendingDelete.x, y, 256, 162);
-                return { left: at.x, top: at.y };
-              }
               return {
                 left: Math.max(16, Math.min(pendingDelete.x, window.innerWidth - 272)),
                 top: pendingDelete.above ? Math.max(16, y) : Math.min(y, window.innerHeight - 170),
@@ -3970,7 +3584,7 @@ function EditorCanvas() {
           </ModalSurface>
         </div>
       )}
-      {!nativeEditor.active && toolMode === "processes" && (
+      {toolMode === "processes" && (
         <ProcessDraftBar
           disabled={!editorState.enabled}
           steps={draftSteps.map((id) => {
@@ -3982,10 +3596,9 @@ function EditorCanvas() {
           onRemoveStep={(occurrence) => { void dispatch({ kind: "removeProcessStep", occurrence }); }}
           onCommit={commitDraft}
           onCancel={() => { void dispatch({ kind: "cancelProcess" }); }}
-          lanes={barLanes}
         />
       )}
-      {!nativeEditor.active && toolMode === "export" && (
+      {toolMode === "export" && (
         <ExportControls
           panelRef={exportPanelRef}
           savedName={exportedName}
@@ -4023,17 +3636,15 @@ function EditorCanvas() {
           onCancel={() => setToolMode("pan")}
         />
       )}
-      {/* A tutorial walks the column toolbar and the view pill, so it runs
-          where those are drawn: not under native controls, not in a phone's
-          strip. */}
-      {tourRun && tutorial && !nativeEditor.active && !strip && (
+      {/* A tutorial walks the column toolbar and the view pill. */}
+      {tourRun && tutorial && (
         <TourLayer key={tourRun.id} steps={tutorial.steps} automatic={tourRun.automatic} onEnd={endTour}
           onHome={() => { endTour(); handleHome(); }}
           onPractice={() => startPractice("edit")}
           onTask={task ? () => startPractice(task) : undefined}
         />
       )}
-      {practice && !nativeEditor.active && !strip && (
+      {practice && (
         <PracticeGuide
           task={practice}
           menuAnchor={menuAnchor}

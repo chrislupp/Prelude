@@ -52,7 +52,7 @@ export const MAX_SCALE = 5;
 export interface FitOptions {
   /** Width covered on the left by chrome — the toolbar, and a panel beside it. */
   insetLeft?: number;
-  /** Width covered on the right: the toolbar where it stands in a strip on that edge. */
+  /** Width covered on the right: a panel standing on that edge. */
   insetRight?: number;
   /** Height covered across the top: a bar standing there. */
   insetTop?: number;
@@ -78,26 +78,6 @@ export function fitTransform(box: Box, viewport: { width: number; height: number
   const offsetX = insetLeft + padding + (availableWidth - box.width * k) / 2;
   const offsetY = insetTop + padding + (availableHeight - box.height * k) / 2;
   return { k, x: offsetX - box.x * k, y: offsetY - box.y * k };
-}
-
-export interface AnchorOptions extends FitOptions {
-  /** Never zoom out past this to fit: a diagram that needs more is panned instead. */
-  minScale?: number;
-}
-
-/**
- * The camera a phone opens with: the box's top-left corner at the top-left of
- * the viewport's uncovered part, `padding` in. At 100% where the whole box fits;
- * otherwise zoomed out just enough to fit, but never past `minScale`, below
- * which the labels stop being readable, so a larger box runs on past the edge.
- */
-export function anchoredTransform(box: Box, viewport: { width: number; height: number }, options: AnchorOptions = {}): CameraTransform {
-  const { insetLeft = 0, insetRight = 0, insetTop = 0, insetBottom = 0, padding = 24, maxScale = 1, minScale = 0.7 } = options;
-  const availableWidth = Math.max(1, viewport.width - insetLeft - insetRight - padding * 2);
-  const availableHeight = Math.max(1, viewport.height - insetTop - insetBottom - padding * 2);
-  const fit = Math.min(availableWidth / Math.max(box.width, 1), availableHeight / Math.max(box.height, 1));
-  const k = Math.min(maxScale, Math.max(minScale, fit));
-  return { k, x: insetLeft + padding - box.x * k, y: insetTop + padding - box.y * k };
 }
 
 /**

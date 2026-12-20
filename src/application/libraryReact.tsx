@@ -40,7 +40,7 @@ import type { LibraryService } from "./library";
 
 const LibraryContext = createContext<LibraryService | null>(null);
 
-/** Parent mounts inside NavigationProvider, outside route/native presentation lifetime. */
+/** Mounts inside NavigationProvider, outside the routes' lifetime. */
 export function LibraryProvider({ children, service: injected }: { children: ReactNode; service?: LibraryService }) {
   const navigation = useNavigation();
   const [service] = useState(() => injected ?? createLibraryService({ navigation }));

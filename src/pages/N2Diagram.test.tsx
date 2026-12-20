@@ -2414,8 +2414,6 @@ describe("home view", () => {
     }
   });
 
-  // The phone opens on the diagram's first element instead (N2Diagram.nativeEditor.test.tsx);
-  // without native controls or a device strip, the camera is the one it has always been.
   it("opens a desktop or iPad diagram at 100%, centered on the canvas", async () => {
     const restore = withCanvasSize();
     try {

@@ -40,17 +40,15 @@ import type {
   CloudProviderId,
   CloudStore,
   MenuState,
+  NativeDialogChoice,
+  NativeDialogRequest,
   NativeMenuGroup,
-  NativeHomeControlsCallbacks,
-  NativeHomeControlsSession,
-  NativeHomeControlsState,
   DirEntry,
   OpenDialogOptions,
   PlatformCapabilities,
   SaveDialogOptions,
   UpdateSettings,
   UpdateState,
-  VerticalBar,
 } from "../platform";
 
 export type {
@@ -63,26 +61,20 @@ export type {
   CloudStore,
   CloudWriteRequest,
   DirEntry,
+  NativeDialogChoice,
+  NativeDialogRequest,
   MenuPlacement,
   MenuState,
   NativeMenuEntry,
   NativeMenuGroup,
-  HomeControlCommand,
-  NativeContentInsets,
-  NativeHomeControlsCallbacks,
-  NativeHomeControlsSession,
-  NativeHomeControlsState,
-  NativeHomePresentation,
   FileFilter,
   OpenDialogOptions,
   PlatformCapabilities,
   SaveDialogOptions,
-  ScreenRect,
   UpdateSettings,
   UpdateState,
   UpdateStatus,
   UpdateTrigger,
-  VerticalBar,
 } from "../platform";
 export { CloudError, PlatformUnsupportedError } from "../platform";
 import { PlatformUnsupportedError } from "../platform";
@@ -130,15 +122,6 @@ export const saveDialog = (options: SaveDialogOptions): Promise<string | null> =
 
 /** Whether this host picks a location and writes in one step. */
 export const canExportDocuments = (): boolean => typeof getPlatform().exportDocument === "function";
-
-/** Permits acquisition; the acknowledged presentation decides whether to hide web controls. */
-export const canMountHomeControls = (): boolean => typeof getPlatform().mountHomeControls === "function";
-
-/** Missing/older native support leaves Home's existing controls available. */
-export const mountHomeControls = (
-  state: NativeHomeControlsState,
-  callbacks: NativeHomeControlsCallbacks,
-): Promise<NativeHomeControlsSession | null> => getPlatform().mountHomeControls?.(state, callbacks) ?? Promise.resolve(null);
 
 /** Resolves to the saved file's identifier, or null if the user cancelled. */
 export const exportDocument = (name: string, contents: string | Uint8Array): Promise<string | null> => {
@@ -204,44 +187,11 @@ export const tabSkipsButtons = (): boolean => capabilities().tabSkipsButtons;
 /** A tick under the finger for a touch that changed the selection; inert without haptics. */
 export const selectionFeedback = (): void => getPlatform().selectionFeedback();
 
-/** See `PlatformBridge.onVerticalBar`. */
-export const onVerticalBar = (listener: (bar: VerticalBar) => void): (() => void) =>
-  getPlatform().onVerticalBar(listener);
-
-/** Native Library is optional; browser/desktop and older shells retain the DOM. */
-export const canMountLibrary = (): boolean => typeof getPlatform().mountLibrary === "function";
-export const mountLibrary: import("../platform/preludeLibraryContract").MountNativeLibrary =
-  (state, callbacks) => getPlatform().mountLibrary?.(state, callbacks) ?? Promise.resolve(null);
-
-export const canMountSettings = (): boolean => typeof getPlatform().mountSettings === "function";
-export const mountSettings: import("../platform/preludeSettingsContract").MountNativeSettings = (state, callbacks) => getPlatform().mountSettings?.(state, callbacks) ?? Promise.resolve(null);
-
-export const canMountEditorForms = (): boolean => typeof getPlatform().mountEditorForms === "function";
-export const mountEditorForms: import("../platform/preludeEditorFormsContract").MountNativeEditorForms =
-  (state, callbacks) => getPlatform().mountEditorForms?.(state, callbacks) ?? Promise.resolve(null);
-
-export const canMountEditor = (): boolean => typeof getPlatform().mountEditor === "function";
-export const mountEditor: import("../platform/preludeEditorContract").MountNativeEditor =
-  (state, callbacks) => getPlatform().mountEditor?.(state, callbacks) ?? Promise.resolve(null);
-
-export const canMountTypes = (): boolean => typeof getPlatform().mountTypes === "function";
-export const mountTypes: import("../platform/preludeTypesContract").MountNativeTypes =
-  (state, callbacks) => getPlatform().mountTypes?.(state, callbacks) ?? Promise.resolve(null);
-
-/** Tells a native shell the theme's colors; a no-op wherever the renderer draws every control. */
-export const applyNativeTheme = (theme: import("../platform/preludeTheme").NativeTheme): Promise<void> =>
-  getPlatform().applyTheme?.(theme) ?? Promise.resolve();
-export const canMountHomeShelf = (): boolean => typeof getPlatform().mountHomeShelf === "function";
-export const mountHomeShelf: import("../platform/preludeHomeShelfContract").MountNativeHomeShelf =
-  (state, callbacks) => getPlatform().mountHomeShelf?.(state, callbacks) ?? Promise.resolve(null);
-
 /**
- * Whether the shell asks questions with its own alert. Synchronous,
+ * Whether the host asks questions with its own dialog. Synchronous,
  * so a caller that cannot use it keeps `window.confirm` in the same event turn.
  */
 export const canAskNativeDialog = (): boolean => getPlatform().nativeDialog?.available() ?? false;
-/** Null when no native alert could be shown: ask the way the page always has. */
-export const askNativeDialog = (
-  request: import("../platform/preludeDialog").NativeDialogRequest,
-): Promise<import("../platform/preludeDialog").NativeDialogChoice | null> =>
+/** Null when no native dialog could be shown: ask the way the page always has. */
+export const askNativeDialog = (request: NativeDialogRequest): Promise<NativeDialogChoice | null> =>
   getPlatform().nativeDialog?.ask(request) ?? Promise.resolve(null);

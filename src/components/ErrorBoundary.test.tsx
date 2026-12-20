@@ -38,8 +38,6 @@ import { MemoryRouter, Routes, Route } from "react-router";
 import { N2Data } from "mdo-n2";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 
-const native = vi.hoisted(() => vi.fn());
-vi.mock("../hooks/useNativeHomeShelf", () => ({ useNativeHomeShelf: native }));
 const save = vi.hoisted(() => vi.fn(async () => "/d/copy.json"));
 vi.mock("../utils/diagramFile", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../utils/diagramFile")>()),
@@ -76,38 +74,24 @@ function renderBroken() {
 
 beforeEach(() => {
   save.mockClear();
-  native.mockReset().mockReturnValue({ active: false });
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 describe("ErrorBoundary", () => {
-  it("mounts native crash actions outside the failed page and preserves the original document", async () => {
-    native.mockReturnValue({ active: true });
-    renderBroken();
-    act(() => { diagram.setN2Data(new N2Data()); diagram.setFilePath("/original.json"); diagram.markUnsaved(); });
-    expect(screen.queryByRole("alert")).toBeNull();
-    const state = diagram.getDocumentState();
-    const props = () => native.mock.calls.slice(-1)[0]!;
-    expect(props()[1].crash).toMatchObject({ message: "layout exploded", canSave: true });
-    await act(async () => { await props()[2]({ action: { kind: "saveCopy" } }); });
-    expect(save).toHaveBeenCalledWith(expect.anything(), null);
-    expect(diagram.getDocumentState()).toEqual(state);
-    expect(props()[1].crash.saved).toBe("/d/copy.json");
-    await act(async () => { await props()[2]({ action: { kind: "home" } }); });
-    expect(screen.getByTestId("home")).toBeInTheDocument();
-  });
   it("replaces a page that threw with the error, instead of a blank window", () => {
     renderBroken();
     expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong");
     expect(screen.getByText("layout exploded")).toBeInTheDocument();
   });
 
-  it("saves the diagram that survived the crash to a new file", async () => {
+  it("saves the diagram that survived the crash to a new file, leaving the original as it was", async () => {
     renderBroken();
-    act(() => diagram.setN2Data(new N2Data()));
+    act(() => { diagram.setN2Data(new N2Data()); diagram.setFilePath("/original.json"); diagram.markUnsaved(); });
+    const state = diagram.getDocumentState();
     await userEvent.click(screen.getByRole("button", { name: "Save a Copy…" }));
     expect(save).toHaveBeenCalledWith(expect.anything(), null);
     expect(screen.getByText("Saved a copy as copy.json.")).toBeInTheDocument();
+    expect(diagram.getDocumentState()).toEqual(state);
   });
 
   it("offers no copy when there is no diagram", () => {

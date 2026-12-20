@@ -43,7 +43,7 @@ import { TEMPLATE_TYPES } from "../application/templateValues";
 import type { TemplateFormValues } from "../application/templateValues";
 
 // The values and what is asked of them live with the Library's controller, so
-// the form, the controller, and the native screens share one definition.
+// the form and the controller share one definition.
 export {
   TEMPLATE_TYPES,
   EMPTY_TEMPLATE_VALUES,

@@ -32,7 +32,7 @@
 */
 
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router";
 import { ThemeProvider } from "../context/ThemeContext";
@@ -314,126 +314,5 @@ describe("Toolbar wired to the editor service", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "Types" }));
     expect(onTypes).toHaveBeenCalledTimes(1);
-  });
-});
-
-// The phone fallback on an iPhone Duo, whose native bars did not mount: the
-// tools stand in the strip the device keeps along one edge.
-describe("Toolbar in a strip", () => {
-  const right = { side: "right" as const, systemTop: 124, systemBottom: 0 };
-  const renderStrip = (props: Parameters<typeof Toolbar>[0] = {}) =>
-    render(
-      <MemoryRouter>
-        <Toolbar strip={right} onProblems={() => {}} {...props} />
-      </MemoryRouter>,
-    );
-  const names = (el: HTMLElement) => Array.from(el.querySelectorAll("button")).map((b) => b.getAttribute("aria-label"));
-  /** Lays the strip's groups out in a strip `height` tall, 48pt a button. */
-  const layout = (height: number) =>
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      const id = this.dataset.testid;
-      const size = this.querySelectorAll(":scope > button").length * 48;
-      const top = id === "toolbar-strip-bottom" ? height - size : 0;
-      const box = id?.startsWith("toolbar-strip") ? { top, height: size } : { top: 0, height: 0 };
-      return { ...box, left: 0, width: 50, right: 50, bottom: box.top + box.height, x: 0, y: box.top, toJSON: () => ({}) } as DOMRect;
-    });
-
-  afterEach(() => vi.restoreAllMocks());
-
-  it("puts Home, Save and More at the top and the tools at the bottom", () => {
-    renderStrip();
-    expect(names(screen.getByTestId("toolbar-strip-top"))).toEqual(["Home", "Save", "More"]);
-    expect(names(screen.getByTestId("toolbar-strip-bottom"))).toEqual(["Pan", "Edit", "Edit connections", "Edit processes", "Problems"]);
-  });
-
-  it("draws its groups as opaque plates", () => {
-    renderStrip();
-    for (const id of ["toolbar-strip-top", "toolbar-strip-bottom"]) {
-      const group = screen.getByTestId(id);
-      expect(group.className).toContain("shadow-float");
-      expect(group.className).toContain("bg-chrome-900");
-      expect(group.className).not.toMatch(/backdrop-blur|bg-chrome-900\/95|shadow-2xl/);
-    }
-  });
-
-  // Centered on the status items' axis, 6pt inward of the strip's midpoint
-  it("stands in the system's strip, beneath its status items", () => {
-    renderStrip();
-    const top = screen.getByTestId("toolbar-strip-top").parentElement!;
-    expect(top.style.right).toBe("12px");
-    expect(top.style.width).toBe("calc(var(--safe-right) - 12px)");
-    expect(top.style.top).toBe("132px");
-    expect(top).toHaveAttribute("data-tooltip-side", "left");
-  });
-
-  it("stands clear of items at the foot of the strip", () => {
-    renderStrip({ strip: { side: "right", systemTop: 0, systemBottom: 82 } });
-    expect(screen.getByTestId("toolbar-strip-top").parentElement!.style.top).toBe("8px");
-    expect(screen.getByTestId("toolbar-strip-bottom").parentElement!.style.bottom).toBe("94px");
-  });
-
-  it("keeps to the same edge where the app draws the strip", () => {
-    renderStrip({ strip: { side: "left", systemTop: null, systemBottom: null } });
-    const bottom = screen.getByTestId("toolbar-strip-bottom").parentElement!;
-    expect(bottom.style.left).toContain("--safe-left");
-    expect(bottom).toHaveAttribute("data-tooltip-side", "right");
-  });
-
-  it("holds the rest in More, as named rows that close it once chosen", async () => {
-    const onSettings = vi.fn();
-    renderStrip({ onSettings });
-    expect(screen.queryByTestId("toolbar-more-menu")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "More" }));
-    const menu = screen.getByTestId("toolbar-more-menu");
-    expect(within(menu).getAllByRole("menuitem").map((b) => b.textContent)).toEqual(["Undo", "Redo", "Export", "Types", "Settings"]);
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "Settings" }));
-    expect(onSettings).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("menu")).toBeNull();
-  });
-
-  it("closes More on Escape and on a tap elsewhere", async () => {
-    renderStrip();
-    await userEvent.click(screen.getByRole("button", { name: "More" }));
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("menu")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "More" }));
-    fireEvent.pointerDown(document.body);
-    expect(screen.queryByRole("menu")).toBeNull();
-  });
-
-  it("moves tools into More, processes first, when the groups would meet", async () => {
-    // 3 + 5 buttons need 384pt; 3 + 3 need 288, which a 320pt strip holds with its 16pt gap
-    layout(280);
-    renderStrip();
-    expect(names(screen.getByTestId("toolbar-strip-top"))).toEqual(["Home", "Save", "More"]);
-    expect(names(screen.getByTestId("toolbar-strip-bottom"))).toEqual(["Pan", "Edit", "Problems"]);
-    await userEvent.click(screen.getByRole("button", { name: "More" }));
-    expect(within(screen.getByTestId("toolbar-more-menu")).getAllByRole("menuitem").map((b) => b.textContent)).toEqual([
-      "Edit connections",
-      "Edit processes",
-      "Undo",
-      "Redo",
-      "Export",
-      "Types",
-      "Settings",
-    ]);
-  });
-
-  // Otherwise nothing in the strip would say which mode is on
-  it("gives More the solid key, and lights the row inside, when the current mode is there", () => {
-    renderStrip({ activeMode: "export" });
-    const more = screen.getByRole("button", { name: "More" });
-    expect(more.className).toContain("bg-accent-solid");
-    fireEvent.click(more);
-    expect(screen.getByRole("menuitem", { name: "Export" }).className).toContain("text-accent-300");
-    expect(screen.getByRole("menuitem", { name: "Settings" }).className).not.toContain("text-accent-300");
-  });
-
-  it("only tints More while it is open over no current mode", () => {
-    renderStrip({ activeMode: "pan" });
-    const more = screen.getByRole("button", { name: "More" });
-    expect(more.className).not.toContain("bg-accent-solid");
-    fireEvent.click(more);
-    expect(more.className).toContain("bg-accent-500/15");
   });
 });

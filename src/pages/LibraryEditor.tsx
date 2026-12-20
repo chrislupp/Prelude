@@ -66,8 +66,6 @@ import {
 import { useGroupByKind } from "../hooks/useGroupByKind";
 import GroupLibraryPanel from "../components/GroupLibraryPanel";
 import DiagramTypesPanel from "../components/DiagramTypesPanel";
-import NativeDiagramTypes from "./TypeEditor";
-import { useNativeLibraryActive } from "../hooks/useNativeLibrary";
 import { useNavigation } from "../context/NavigationContext";
 import { useLibraryController } from "../application/libraryReact";
 import { libraryTargetRevision } from "../application/library";
@@ -75,7 +73,6 @@ import type { LibrarySection, LibraryTransition } from "../application/library";
 import { templateFromDTO } from "../application/catalog";
 import type { LibrarySource, TemplateDTO } from "../application/catalog";
 import { EMPTY_TEMPLATE_VALUES } from "../application/templateValues";
-import { canMountTypes } from "../utils/desktop";
 import { formatKey } from "../utils/shortcuts";
 import TemplateMetadataView from "../components/TemplateMetadataView";
 
@@ -106,20 +103,16 @@ const entryKey = (entry: CatalogEntry) => `${entry.source}:${entry.template.id}`
  *
  * The saved halves are the root Library controller's: it holds the selection
  * and the draft, asks before unsaved edits are lost, and puts every write
- * through the one queue the native Library shares. The diagram half keeps its
+ * through one queue. The diagram half keeps its
  * own draft, and this screen asks about it.
  */
 export default function LibraryEditor() {
-  const nativeActive = useNativeLibraryActive();
   const navigation = useNavigation();
   const location = useLocation();
   const { service, state } = useLibraryController(undefined, navigation);
   const cameFromDiagram = (location.state as LibraryLocationState | null)?.from === "/diagram";
   const backLabel = cameFromDiagram ? "Back to Diagram" : "Back to Home";
   const tabs = cameFromDiagram ? [DIAGRAM_TAB, ...TABS] : TABS;
-  // On the phone the diagram's types have a native screen of their own.
-  const [nativeTypes] = useState(() => cameFromDiagram && canMountTypes());
-  const [nativeTypesActive, setNativeTypesActive] = useState(false);
   const [diagramDialogOpen, setDiagramDialogOpen] = useState(false);
   const [onDiagram, setOnDiagram] = useState(cameFromDiagram);
   const [diagramDirty, setDiagramDirty] = useState(false);
@@ -138,7 +131,7 @@ export default function LibraryEditor() {
   const feedback = useTemplateFeedback(typeDraft?.id, draft, duplicateName);
   const nameRef = useRef<HTMLInputElement>(null);
   const newButton = useRef<HTMLButtonElement>(null);
-  const creating = tab === "types" && selection?.kind === "new" && !nativeActive;
+  const creating = tab === "types" && selection?.kind === "new";
   const wasCreating = useRef(false);
   useEffect(() => {
     if (creating) nameRef.current?.focus();
@@ -239,7 +232,6 @@ export default function LibraryEditor() {
 
   // Escape leaves for Home, unless a dialog is open or there are edits to lose.
   useEffect(() => {
-    if (nativeActive || nativeTypesActive) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (creating && !blockingDialog && e.key === "Escape" && !e.isComposing) {
         e.preventDefault();
@@ -271,11 +263,6 @@ export default function LibraryEditor() {
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   });
-
-  // Mounted in one place whether or not the DOM below is, so presenting does
-  // not remount it and drop the native screen it just raised.
-  const nativeTypesController = nativeTypes ? <NativeDiagramTypes onActiveChange={setNativeTypesActive} /> : null;
-  if (nativeActive || nativeTypesActive) return <>{nativeTypesController}</>;
 
   const renderPane = () => {
     if (!selection) {
@@ -366,8 +353,6 @@ export default function LibraryEditor() {
   };
 
   return (
-    <>
-    {nativeTypesController}
     <div className="flex h-full flex-col bg-chrome-950">
       {/* The ink runs up under the status bar; the bar itself starts below
           it. The inset is padding on a wrapper of its own, because a safe-p*
@@ -510,7 +495,6 @@ export default function LibraryEditor() {
         />
       )}
     </div>
-    </>
   );
 }
 

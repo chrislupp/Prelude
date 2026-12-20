@@ -223,18 +223,3 @@ describe("Settings draft transactions and asynchronous owners", () => {
 // Compile-time command surface stays usable by typed presentation adapters.
 const typedExample: SettingsCommand = { kind: "begin-color", field: "explicit" };
 void typedExample;
-
-// Fixtures are consumed by the next native presentation task; keep their
-// discriminated variants aligned with the actual application boundary.
-import commandFixtures from "../../docs/plans/fixtures/native-settings-commands.json";
-import snapshotFixture from "../../docs/plans/fixtures/native-settings-snapshot.json";
-import variantFixtures from "../../docs/plans/fixtures/native-settings-variants.json";
-it("keeps native handoff fixtures aligned with command and snapshot variants", () => {
-  for (const command of commandFixtures) expect(isSettingsCommand(command), JSON.stringify(command)).toBe(true);
-  const snapshot: import("./settings").SettingsSnapshot = snapshotFixture as import("./settings").SettingsSnapshot;
-  expect(Object.keys(snapshot.style.colors)).toHaveLength(11);
-  expect(Object.keys(snapshot.style.numbers)).toEqual(Object.keys(snapshot.style.ranges));
-  expect(variantFixtures.updateStates.map((s) => s.status)).toEqual(["idle", "checking", "available", "downloading", "downloaded", "up-to-date", "unavailable", "error", "unsupported"]);
-  expect(variantFixtures.outcomes.map((o) => o.status)).toEqual(["applied", "invalid", "blocked", "unsupported", "stale", "failed"]);
-  expect(variantFixtures.icons.map((i) => i.capability)).toEqual(expect.arrayContaining(["none", "running", "installed"]));
-});

@@ -31,8 +31,6 @@
     control over the information you may find at these locations.
 */
 
-import { useNativeHomeShelf } from "../hooks/useNativeHomeShelf";
-import { createIdentity } from "../utils/identity";
 import { Component, useState } from "react";
 import type { ErrorInfo, ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -54,7 +52,6 @@ function CrashFallback({ error }: FallbackProps) {
   const navigate = useNavigate();
   const { n2Data, dirty, isTutorial } = useDiagram();
   const canSave = !!n2Data && !isTutorial;
-  const [surfaceId] = useState(createIdentity);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -69,18 +66,6 @@ function CrashFallback({ error }: FallbackProps) {
       setSaveError((err as Error).message ?? String(err));
     } finally { setBusy(false); }
   };
-
-  const native = useNativeHomeShelf(true, { surfaceId, appearance: "system", recent: [], recovery: [], loading: false, busy, error: null,
-    crash: { message: error.message || String(error), canSave, saved, saveError },
-  }, async ({ action }) => {
-    if (busy) return { status: "blocked", error: null };
-    if (action.kind === "saveCopy") await saveCopy();
-    else if (action.kind === "home") navigate("/");
-    else if (action.kind === "reload") window.location.reload();
-    else return { status: "invalid", error: null };
-    return { status: "applied", error: null };
-  });
-  if (native.active) return null;
 
   return (
     <div role="alert" className="safe-pt safe-pb flex h-full w-full items-center justify-center bg-chrome-950 p-6">

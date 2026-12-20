@@ -194,7 +194,7 @@ export function createLibraryCatalogs(loaders: {
   return {
     templateCatalog: {
       ...templates,
-      /** Detached plain values for future native presentation, never N2Template/Set. */
+      /** Detached plain values, never N2Template/Set. */
       getDTOSnapshot(): CatalogSnapshot<TemplateCatalogDTO> {
         const { data, ...state } = templates.getSnapshot();
         return {

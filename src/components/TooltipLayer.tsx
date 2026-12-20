@@ -150,7 +150,7 @@ export default function TooltipLayer() {
       setPosition({ left: anchor.right + GAP, top: Math.min(Math.max(middle, EDGE), window.innerHeight - EDGE - height) });
       return;
     }
-    // A strip on the right-hand edge, as on iPhone Duo, asks for the left
+    // Chrome on the right-hand edge asks for the left
     if (tip.side === "left" && anchor.left - GAP - width >= EDGE) {
       const middle = anchor.top + anchor.height / 2 - height / 2;
       setPosition({ left: anchor.left - GAP - width, top: Math.min(Math.max(middle, EDGE), window.innerHeight - EDGE - height) });

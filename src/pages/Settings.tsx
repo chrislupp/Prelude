@@ -39,14 +39,12 @@ import CloudPanel from "../components/CloudPanel";
 import DiagramStylePanel from "../components/DiagramStylePanel";
 import UpdatesPanel from "../components/UpdatesPanel";
 import { SettingsProviderFallback, useSettingsController, useSettingsSnapshot } from "../context/SettingsContext";
-import { useNativeSettingsActive } from "../hooks/useNativeSettings";
 import { canAutoUpdate, cloudProviders, unconfiguredCloudProviders } from "../utils/desktop";
 import { formatKey } from "../utils/shortcuts";
 
 /**
- * The settings service knows the three sections a native Settings screen also
- * presents. Cloud is this page's own: only the React presentation has it, so
- * it is kept here rather than in a snapshot the native screen validates.
+ * The settings service knows three of the sections. Cloud is this page's own,
+ * so it is kept here rather than in the service's snapshot.
  */
 type SettingsSection = ServiceSection | "cloud";
 
@@ -112,9 +110,7 @@ export default function Settings() {
 }
 
 function SettingsContent() {
-  // Section, origin, and the way out belong to the shared settings service, so
-  // a native Settings screen and this page act on the same state.
-  const nativeActive = useNativeSettingsActive();
+  // Section, origin, and the way out belong to the shared settings service.
   const controller = useSettingsController();
   const snapshot = useSettingsSnapshot();
   // Cloud is the one section the service does not hold, so which of the two
@@ -150,10 +146,6 @@ function SettingsContent() {
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, []);
-
-  // A native Settings screen has acknowledged that it is showing; until then,
-  // and wherever there is none, this page is the presentation.
-  if (nativeActive) return null;
 
   return (
     <div className="flex h-full w-full bg-chrome-950">

@@ -39,8 +39,7 @@ import TypeBadge from "./TypeBadge";
 import { defaultVersionOf, definitionFor, templateVersions } from "../utils/templateMetadata";
 import { canPlaceWithDefaults } from "../utils/configuration";
 import { lastPointerIsTouch } from "../utils/inputKind";
-import { placeAtPoint, visibleArea, type ViewportArea } from "../utils/viewportPlacement";
-import { uncoveredBounds } from "../utils/uncovered";
+import { placeAtPoint, visibleArea } from "../utils/viewportPlacement";
 
 interface AddElementMenuProps {
   open: boolean;
@@ -84,20 +83,6 @@ function groupOf(item: Item): keyof typeof GROUPS | null {
   if (item.type === "custom") return null;
   if (item.type === "group") return "groups";
   return item.choice.source === "diagram" ? "diagram" : "library";
-}
-
-/**
- * The part of the window the menu may open in: what is showing, less the
- * toolbar's strip where it stands in one along an edge (iPhone Duo). With no
- * strip this is the showing part of the window and nothing else.
- */
-function menuArea(): ViewportArea {
-  const area = visibleArea();
-  const clear = uncoveredBounds(0);
-  if (clear.left === 0 && clear.right === window.innerWidth) return area;
-  const left = Math.max(area.left, clear.left);
-  const right = Math.min(area.left + area.width, clear.right);
-  return { ...area, left, width: right - left };
 }
 
 export default function AddElementMenu({ open, placement, onClose, onSelectCustom, onSelectTemplate, onSelectGroup, choices, groups, anchorX, anchorY }: AddElementMenuProps) {
@@ -167,7 +152,7 @@ export default function AddElementMenu({ open, placement, onClose, onSelectCusto
       return;
     }
     const place = () => {
-      const area = menuArea();
+      const area = visibleArea();
       const margin = 16;
       const { left } = placeAtPoint({ x: anchorX, y: anchorY }, { width: menu.offsetWidth, height: 0 }, area, margin);
       const search = searchRef.current;

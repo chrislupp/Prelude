@@ -36,7 +36,6 @@ import { Required, FormSummary, useFormFeedback } from "./FormFeedback";
 import { useEffect, useRef } from "react";
 import type { ProcessDraftController, ProcessDraftCommand } from "../application/processDraft";
 import { useDraftSnapshot } from "../context/EditorDraftContext";
-import { useNativeEditorForm } from "../hooks/useNativeEditorForms";
 import { formatKey } from "../utils/shortcuts";
 import SelectField from "./SelectField";
 
@@ -49,9 +48,7 @@ export interface ProcessValues {
 
 interface ProcessModalProps {
   /**
-   * The process draft this dialog presents. The same controller drives the
-   * native process form on a phone, so both edit through one authority; while
-   * the native one is showing, this renders nothing.
+   * The process draft this dialog presents.
    */
   controller: ProcessDraftController;
   onClose: () => void;
@@ -59,7 +56,6 @@ interface ProcessModalProps {
 
 export default function ProcessModal({ controller, onClose }: ProcessModalProps) {
   const state = useDraftSnapshot(controller);
-  const nativeActive = useNativeEditorForm("process", state, onClose);
   const { open, steps, arrow, choices, canCommit: canSubmit } = state;
   const feedback = useFormFeedback(state.draftId, Object.fromEntries(state.rows.map(({ issue }, i) => [
     `process-step-${i}`, !issue ? undefined : (issue === "adjacent-repeat" ? "Choose a different element from the preceding step." : `Choose an available element for step ${i + 1}.`),
@@ -68,8 +64,8 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
   const send = (command: ProcessDraftCommand) => controller.dispatch(controller.intent(command));
   const close = () => { send({ kind: "cancel" }); onClose(); };
   useEffect(() => {
-    if (open && !nativeActive) firstSelectRef.current?.focus();
-  }, [open, nativeActive, state.draftId]);
+    if (open) firstSelectRef.current?.focus();
+  }, [open, state.draftId]);
   const handleStepChange = (occurrence: number, elementId: string) => {
     send({ kind: "setStep", occurrence, elementId });
     // Changing a step can also invalidate its successor.
@@ -93,7 +89,7 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
   };
   const handleSubmit = () => { if (feedback.validate() && canSubmit && send({ kind: "commit" }).status === "applied") onClose(); };
   const handleDelete = () => { if (send({ kind: "delete" }).status === "applied") onClose(); };
-  if (!open || nativeActive) return null;
+  if (!open) return null;
 
   return (
     <div
@@ -103,9 +99,8 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
     >
       <ModalSurface
         onDismiss={close}
-        // modal-fit holds it inside a screen shorter or narrower than the dialog
-        // (a phone), clear of the toolbar's strip; it changes nothing where the
-        // dialog already fits.
+        // modal-fit holds it inside a window shorter or narrower than the
+        // dialog; it changes nothing where the dialog already fits.
         aria-label="Edit Process"
         className="modal-fit w-96 rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}

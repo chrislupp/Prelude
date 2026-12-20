@@ -6,7 +6,7 @@
         <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="504EC3031FED79650016851F" BuildableName="App.app" BlueprintName="App" ReferencedContainer="container:App.xcodeproj" />
       </BuildActionEntry>
       <BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="YES">
-        <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="B1EE00000000000000000009" BuildableName="HomeControlsTests.xctest" BlueprintName="HomeControlsTests" ReferencedContainer="container:App.xcodeproj" />
+        <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="B1EE00000000000000000009" BuildableName="AppTests.xctest" BlueprintName="AppTests" ReferencedContainer="container:App.xcodeproj" />
       </BuildActionEntry>
     </BuildActionEntries>
   </BuildAction>
@@ -16,13 +16,7 @@
     </MacroExpansion>
     <Testables>
       <TestableReference skipped="NO">
-        <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="B1EE00000000000000000009" BuildableName="HomeControlsTests.xctest" BlueprintName="HomeControlsTests" ReferencedContainer="container:App.xcodeproj" />
-        <SelectedTests>
-          <Test Identifier="PreludeHomeControlsTests/testEveryPresentationPluginRefusesActivationOffThePhoneIdiom()"/>
-          <Test Identifier="PreludeHomePluginTests/testIPadTabCommandsReachTheFocusedWebField()"/>
-          <Test Identifier="PreludeNativeChromeTests/testDialogPluginSaysItIsUnavailableOffThePhone()"/>
-          <Test Identifier="PreludeEditorTests/testCanvasAndMenuLabelsDoNotStartTextSelection()"/>
-        </SelectedTests>
+        <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="B1EE00000000000000000009" BuildableName="AppTests.xctest" BlueprintName="AppTests" ReferencedContainer="container:App.xcodeproj" />
       </TestableReference>
     </Testables>
   </TestAction>

@@ -45,11 +45,9 @@ import { useNavigation } from "./NavigationContext";
 const SettingsContext = createContext<SettingsController | null>(null);
 
 /**
- * A palette as a settings snapshot carries it. The native Settings screen
- * validates this shape key for key (`preludeSettingsContract.ts` and its Swift
- * twin), so what the React picker alone shows — a description, the field-border
- * step, the hover of a solid fill — stays out of it. `accentForeground` is the
- * ink a solid accent fill carries.
+ * A palette as a settings snapshot carries it: the tones, not what only the
+ * React picker shows (a description, the field-border step, the hover of a
+ * solid fill). `accentForeground` is the ink a solid accent fill carries.
  */
 const settingsTones = ({ chrome, accent, solid }: PaletteTokens): SettingsPalette["modes"]["light"] => ({
   chrome: { 950: chrome[950], 900: chrome[900], 800: chrome[800], 700: chrome[700], 600: chrome[600], 400: chrome[400], 300: chrome[300], 200: chrome[200], 100: chrome[100] },

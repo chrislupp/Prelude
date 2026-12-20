@@ -463,13 +463,10 @@ textarea {
 
 /* A dialog centered over the page: never taller or wider than the screen
    leaves it, safe areas included, and scrolled inside where it would be. The
-   outer display of an iPhone Duo in landscape is 466 points tall, shorter
-   than the element editor. The margins center it in what the safe areas and
-   the toolbar's strip leave, so its corner never sits under the status items
-   an iPhone Duo draws along one side. */
+   margins center it in what the safe areas leave. */
 @utility modal-fit {
-  --modal-left: max(var(--safe-left), var(--strip-left, 0px));
-  --modal-right: max(var(--safe-right), var(--strip-right, 0px));
+  --modal-left: var(--safe-left);
+  --modal-right: var(--safe-right);
   max-height: calc(100dvh - 2rem - var(--safe-top) - var(--safe-bottom));
   max-width: calc(100vw - 2rem - var(--modal-left) - var(--modal-right));
   margin-left: var(--modal-left);
@@ -622,13 +619,6 @@ html:not([data-pointer="touch"]) .diagram-add:hover,
 
 html[data-pointer="touch"] .add-element-hit {
   pointer-events: all;
-}
-
-/* Native editor controls replace these affordances; invisible D3 hit targets stay. */
-[data-native-editor] :is(.add-element-btn, .delete-element-btn, .save-group-btn, .collapse-toggle-btn),
-[data-native-editor] .connection-inspect:not(.connection-inspect-target) {
-  visibility: hidden !important;
-  pointer-events: none !important;
 }
 
 /* Keep the keyboard focus ring while identifying an invalid control. */

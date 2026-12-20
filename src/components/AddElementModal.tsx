@@ -36,7 +36,6 @@ import type { N2Template } from "mdo-n2";
 import { ELEMENT_TYPES } from "../application/elementDraft";
 import type { ElementDraftController, ElementDraftCommand } from "../application/elementDraft";
 import { useDraftSnapshot } from "../context/EditorDraftContext";
-import { useNativeEditorForm } from "../hooks/useNativeEditorForms";
 import { formatKey } from "../utils/shortcuts";
 import TemplateMetadataView from "./TemplateMetadataView";
 import TemplateSetup from "./TemplateSetup";
@@ -61,9 +60,7 @@ export interface ElementValues {
 
 interface AddElementModalProps {
   /**
-   * The element draft this inspector presents. The same controller drives the
-   * native element form on a phone, so both edit through one authority; while
-   * the native one is showing, this renders nothing.
+   * The element draft this inspector presents.
    */
   controller: ElementDraftController;
   onClose: () => void;
@@ -88,7 +85,6 @@ interface AddElementModalProps {
  */
 export default function AddElementModal({ controller, onClose, onCommitted, templates = [], onDirtyChange }: AddElementModalProps) {
   const state = useDraftSnapshot(controller);
-  const nativeActive = useNativeEditorForm("element", state, onClose, onCommitted);
   const { open, mode, inputText, outputText, memberToAdd, supportsIO, canCommit: canSubmit } = state;
   const values = state.values;
   // The version of its type a linked element uses; "" follows the type's default.
@@ -156,7 +152,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
   // Only a custom element needs the keyboard immediately on touch. A
   // template already has a name and may be placed with all its defaults.
   useEffect(() => {
-    if (!open || nativeActive || ((isEdit || setup) && lastPointerIsTouch())) return;
+    if (!open || ((isEdit || setup) && lastPointerIsTouch())) return;
     const frame = requestAnimationFrame(() => {
       // A fast click or Tab into a different field already chose a target.
       const panel = panelRef.current;
@@ -166,9 +162,9 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
     return () => cancelAnimationFrame(frame);
     // Only a newly opened draft decides; edits to it must not move the caret
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, nativeActive, state.draftId]);
+  }, [open, state.draftId]);
 
-  const dirty = !nativeActive && controller.hasChanges();
+  const dirty = controller.hasChanges();
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
@@ -179,14 +175,14 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
   const closeRef = useRef(close);
   closeRef.current = close;
   useEffect(() => {
-    if (!open || nativeActive) return;
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       closeRef.current();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open, nativeActive]);
+  }, [open]);
 
   // Moving focus to a button can dismiss the iPad keyboard and move the
   // footer before the click lands. Leave activation on click so a cancelled
@@ -227,7 +223,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
     }
   };
 
-  if (!open || nativeActive) return null;
+  if (!open) return null;
 
   // The type a linked element points at, for its name, versions and provenance
   const linkedTemplate = state.linkedType

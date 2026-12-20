@@ -44,28 +44,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // Capacitor builds this controller here rather than from Main.storyboard,
         // so the subclass has to be named here too — pointing the storyboard at
         // it does nothing, because nothing loads the storyboard.
-        window?.rootViewController = PreludeNavigationController(rootViewController: PreludeViewController())
+        window?.rootViewController = PreludeViewController()
         window?.makeKeyAndVisible()
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
-    }
-
-    private var preludeController: PreludeViewController? {
-        (window?.rootViewController as? PreludeNavigationController)?.topViewController as? PreludeViewController
-    }
-
-    func sceneDidDisconnect(_ scene: UIScene) {
-        preludeController?.homeControlsPlugin.rendererWillReload()
-        preludeController?.libraryPlugin.rendererWillReload()
-        preludeController?.settingsPlugin.rendererWillReload()
-        preludeController?.editorFormsPlugin.rendererWillReload()
-        preludeController?.editorPlugin.rendererWillReload()
-        preludeController?.typesPlugin.rendererWillReload()
-        preludeController?.homeShelfPlugin.rendererWillReload()
-    }
-
-    func sceneDidBecomeActive(_ scene: UIScene) {
-        preludeController?.homeControlsPlugin.viewportBecameReady()
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
