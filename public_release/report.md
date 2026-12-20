@@ -81,7 +81,7 @@ application and can be duplicated into editable copies.
 ## Public Release
 
 Distribution A: This work has been cleared for public release, distribution
-unlimited, case number: AFRL-2026-XXXX. The views expressed are those of the
+unlimited, case number: AFRL-2026-2487. The views expressed are those of the
 authors and do not reflect the official guidance or position of the United
 States Government, the Department of Defense or of the United States Air Force.
 

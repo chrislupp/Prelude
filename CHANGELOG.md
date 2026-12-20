@@ -57,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- Prelude has been cleared for public release as case AFRL-2026-2487. Every source file now opens with the copyright, the Apache-2.0 license, the Distribution A statement with that case number, and the DoD disclaimers. The public-release packet (`.papercut.yaml`) carries the number in place of the `AFRL-2026-XXXX` placeholder.
 - Target iPad only for iOS builds and TestFlight archives. Disable iPhone and Duo presentation tests while retaining iPad checks.
 - Document how element options and variable rules work in the editor and diagram files.
 - Reviewed desktop keyboard navigation and accessibility, with [reproduction steps and screenshots](docs/desktop-accessibility-review.md) for Custom Element and process editing.
