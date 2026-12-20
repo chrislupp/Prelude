@@ -3,7 +3,8 @@
 
 import { useState } from "react";
 import { ConfigurationEditor } from "./ConfigurationEditor";
-import { configurationError, emptyConfiguration } from "../utils/configuration";
+import { copyDefinition, definitionFor, versionDefinitionsError, versionOf } from "../utils/templateMetadata";
+import { configurationError, emptyConfiguration, type Definition } from "../utils/configuration";
 import { Required, useFormFeedback } from "./FormFeedback";
 import { formatKey } from "../utils/shortcuts";
 import SelectField from "./SelectField";
@@ -40,13 +41,16 @@ type List = keyof typeof lists;
 export function useTemplateFeedback(session: unknown, values: TemplateValues, duplicate: boolean, conflict?: string) {
   const [pending, setPending] = useState<{ session: unknown; text: Partial<Record<List, string>> }>({ session, text: {} });
   if (session !== pending.session) setPending({ session, text: {} });
+  const [selection, select] = useState({ session, version: "" });
+  const editVersion = versionOf(values, selection.session === session ? selection.version : "");
+  const active = definitionFor(values, editVersion);
   const errors: Record<string, string | undefined> = {
     "template-name": !values.name.trim() ? "Enter a type name." : duplicate ? "A type with that name already exists. Choose another name." : undefined,
-    "template-configuration": configurationError(values) ?? conflict,
+    "template-configuration": versionDefinitionsError(values) ?? configurationError(values) ?? conflict,
     "template-kind": TEMPLATE_TYPES.some(kind => kind.value === values.type) ? undefined : "Select an available kind.",
   };
   for (const key of Object.keys(lists) as List[]) {
-    const entries = values[lists[key]];
+    const entries = key === "input" ? active.inputs : key === "output" ? active.outputs : values[lists[key]];
     if ((key === "input" || key === "output") && (entries.some(entry => !entry.trim()) || new Set(entries).size !== entries.length)) {
       errors["template-" + key] = `Remove blank or duplicate ${key} names.`;
       continue;
@@ -59,7 +63,8 @@ export function useTemplateFeedback(session: unknown, values: TemplateValues, du
   }
   const feedback = useFormFeedback(session, errors);
   return {
-    ...feedback, pending: pending.text,
+    ...feedback, pending: pending.text, editVersion,
+    selectVersion: (version: string) => select({ session, version }),
     change: (key: List, value: string) => setPending(prev => ({ session, text: { ...prev.text, [key]: value } })),
     hasPending: Object.values(pending.text).some(Boolean),
   };
@@ -170,19 +175,47 @@ export default function TemplateFields({
   nameInputRef,
 }: TemplateFieldsProps) {
   const set = (patch: Partial<TemplateValues>) => onChange({ ...values, ...patch });
+  const { editVersion, selectVersion } = feedback;
+  const active = definitionFor(values, editVersion);
+  const latest = values.versions[values.versions.length - 1];
+  // A partly typed variable belongs to the interface it was entered on.
+  const canLeaveVersion = () => {
+    const port = feedback.pending.input ? "input" : feedback.pending.output ? "output" : undefined;
+    if (!port) return true;
+    feedback.touch("template-" + port);
+    document.getElementById("template-" + port)?.focus();
+    return false;
+  };
+  // New versions branch from the visible interface. Keep the default available
+  // to consumers that only display a single pair of input/output lists.
+  const setVersions = (versions: string[], preferred = values.defaultVersion, edit?: Partial<Definition>) => {
+    const defaultVersion = versions.includes(preferred) ? preferred : "";
+    const selected = versions.length > values.versions.length ? versions[versions.length - 1]
+      : versions.includes(editVersion) ? editVersion : defaultVersion || versions[versions.length - 1] || "";
+    if (selected !== editVersion && !canLeaveVersion()) return;
+    const versionDefinitions = Object.fromEntries(versions.map(v => {
+      const source = values.versions.includes(v) ? definitionFor(values, v) : active;
+      const definition = source === values || !values.versions.includes(v) ? copyDefinition(source) : source;
+      return [v, v === editVersion && edit ? { ...definition, ...edit } : definition];
+    }));
+    selectVersion(selected);
+    const current = versions.length ? versionDefinitions[defaultVersion || versions[versions.length - 1]] : active;
+    set({ versions, defaultVersion, versionDefinitions, inputs: current.inputs, outputs: current.outputs,
+      configuration: current.configuration ?? emptyConfiguration() });
+  };
+  const setDefinition = (patch: Partial<Definition>) => {
+    if (editVersion) setVersions(values.versions, values.defaultVersion, patch);
+    else set(patch);
+  };
   const moveToRules = (side: "input" | "output", name: string) => {
     const key = side === "input" ? "inputs" : "outputs";
-    const config = values.configuration ?? emptyConfiguration();
-    set({
-      [key]: values[key].filter(v => v !== name),
+    const config = active.configuration ?? emptyConfiguration();
+    setDefinition({
+      [key]: active[key].filter(v => v !== name),
       configuration: { ...config, variables: [...config.variables, { side, name }] },
     });
     requestAnimationFrame(() => document.getElementById("variable-rules")?.scrollIntoView?.({ block: "nearest" }));
   };
-  const latest = values.versions[values.versions.length - 1];
-  // Removing the default version leaves the type on its latest.
-  const setVersions = (versions: string[]) =>
-    set({ versions, defaultVersion: versions.includes(values.defaultVersion) ? values.defaultVersion : "" });
 
   return (
     <>
@@ -216,37 +249,6 @@ export default function TemplateFields({
 
       {feedback.error("template-kind")}
 
-      <FieldLabel count={values.inputs.length}>Inputs</FieldLabel>
-      <PortEditor
-        feedback={feedback}
-        label="input"
-        onRule={name => moveToRules("input", name)}
-        values={values.inputs}
-        onChange={(inputs) => set({ inputs })}
-        testIds={{
-          section: "template-inputs-section",
-          row: "template-input-row",
-          text: "template-input-text",
-          add: "template-add-input-btn",
-        }}
-      />
-
-      <FieldLabel count={values.outputs.length}>Outputs</FieldLabel>
-      <PortEditor
-        feedback={feedback}
-        label="output"
-        onRule={name => moveToRules("output", name)}
-        values={values.outputs}
-        onChange={(outputs) => set({ outputs })}
-        testIds={{
-          section: "template-outputs-section",
-          row: "template-output-row",
-          text: "template-output-text",
-          add: "template-add-output-btn",
-        }}
-      />
-
-      <ConfigurationEditor definition={values} change={configuration => set({configuration})}/>
       <FieldLabel count={values.versions.length}>Versions</FieldLabel>
       <PortEditor
         feedback={feedback}
@@ -267,7 +269,7 @@ export default function TemplateFields({
           <SelectField
             id="template-default-version"
             value={values.defaultVersion}
-            onChange={(e) => set({ defaultVersion: e.target.value })}
+            onChange={(e) => setVersions(values.versions, e.target.value)}
             className={`${inspectorField} ${inspectorFieldOk}`}
             data-testid="template-default-version-select"
           >
@@ -278,9 +280,49 @@ export default function TemplateFields({
               </option>
             ))}
           </SelectField>
+          <FieldLabel htmlFor="template-edit-version">Edit version</FieldLabel>
+          <SelectField
+            id="template-edit-version"
+            value={editVersion}
+            onChange={e => { if (canLeaveVersion()) selectVersion(e.target.value); }}
+            className={`${inspectorField} ${inspectorFieldOk}`}
+          >
+            {values.versions.map(v => <option key={v}>{v}</option>)}
+          </SelectField>
         </>
       )}
 
+      <FieldLabel count={active.inputs.length}>Inputs</FieldLabel>
+      <PortEditor
+        feedback={feedback}
+        label="input"
+        onRule={name => moveToRules("input", name)}
+        values={active.inputs}
+        onChange={(inputs) => setDefinition({ inputs })}
+        testIds={{
+          section: "template-inputs-section",
+          row: "template-input-row",
+          text: "template-input-text",
+          add: "template-add-input-btn",
+        }}
+      />
+
+      <FieldLabel count={active.outputs.length}>Outputs</FieldLabel>
+      <PortEditor
+        feedback={feedback}
+        label="output"
+        onRule={name => moveToRules("output", name)}
+        values={active.outputs}
+        onChange={(outputs) => setDefinition({ outputs })}
+        testIds={{
+          section: "template-outputs-section",
+          row: "template-output-row",
+          text: "template-output-text",
+          add: "template-add-output-btn",
+        }}
+      />
+
+      <ConfigurationEditor key={editVersion} definition={active} change={configuration => setDefinition({configuration})}/>
       <FieldLabel htmlFor="template-origin">Origin</FieldLabel>
       <input
         id="template-origin"

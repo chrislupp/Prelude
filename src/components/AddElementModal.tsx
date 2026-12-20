@@ -9,8 +9,9 @@ import { useDraftSnapshot } from "../context/EditorDraftContext";
 import { useNativeEditorForm } from "../hooks/useNativeEditorForms";
 import { formatKey } from "../utils/shortcuts";
 import TemplateMetadataView from "./TemplateMetadataView";
+import TemplateSetup from "./TemplateSetup";
 import { InstanceOptions } from "./ConfigurationEditor";
-import { defaultVersionOf, templateMetadata } from "../utils/templateMetadata";
+import { defaultVersionOf, templateVersions } from "../utils/templateMetadata";
 import { FormSummary, Required, useFormFeedback } from "./FormFeedback";
 import SelectField from "./SelectField";
 import { lastPointerIsTouch } from "../utils/inputKind";
@@ -67,6 +68,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
   const isLinked = state.linkedType !== null;
   const isTemplateActive = isLinked;
   const isEdit = mode === "edit";
+  const setup = !isEdit && isLinked ? state.configuration : undefined;
   const trimmedId = id.trim();
   const stale = state.fieldErrors.document ?? state.fieldErrors.parentId;
   const portError = (side: "input" | "output", ports: string[], text: string) => {
@@ -87,7 +89,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
     "input-text": inputError,
     "output-text": outputError,
   });
-  const nameInputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const send = (command: ElementDraftCommand) => controller.dispatch(controller.intent(command));
   const close = () => { send({ kind: "cancel" }); onClose(); };
   const handleTypeChange = (value: string) => send({ kind: "setKind", value: value as typeof ELEMENT_TYPES[number]["value"] });
@@ -113,6 +115,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
   const setInputText = (value: string) => send({ kind: "setInputText", value });
   const setOutputText = (value: string) => send({ kind: "setOutputText", value });
   const setMemberToAdd = (value: string) => send({ kind: "setMemberToAdd", value });
+  const setOption = (name: string, value: string) => send({ kind: "setOption", name, value });
   const setVersion = (value: string) => send({ kind: "setVersion", value });
   const memberEditing = state.isContainer ? {
     members: state.members, addable: state.addableMembers,
@@ -120,15 +123,15 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
     onRemove: (memberId: string) => send({ kind: "moveMember", memberId, intoContainer: false }),
   } : null;
 
-  // An element opened by a tap is as likely being looked at as renamed, and
-  // focusing its name raises the on-screen keyboard over the diagram. A new
-  // element has to be named, and a keyboard or mouse wants the caret ready
-  // either way.
+  // Only a custom element needs the keyboard immediately on touch. A
+  // template already has a name and may be placed with all its defaults.
   useEffect(() => {
-    if (!open || nativeActive || (mode === "edit" && lastPointerIsTouch())) return;
+    if (!open || nativeActive || ((isEdit || setup) && lastPointerIsTouch())) return;
     const frame = requestAnimationFrame(() => {
       // A fast click or Tab into a different field already chose a target.
-      if (!nameInputRef.current?.closest('[role="dialog"]')?.contains(document.activeElement)) nameInputRef.current?.focus();
+      const panel = panelRef.current;
+      if (!panel || panel.contains(document.activeElement)) return;
+      panel.querySelector<HTMLElement>(setup ? "select, input, [data-submit-element]" : "#element-name-input")?.focus();
     });
     return () => cancelAnimationFrame(frame);
     // Only a newly opened draft decides; edits to it must not move the caret
@@ -175,6 +178,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
       // can still enter and leave this non-modal panel normally.
       const stops = [
         ...e.currentTarget.querySelectorAll<HTMLElement>(":is(input, select, button[data-field-order]):enabled"),
+        ...e.currentTarget.querySelectorAll<HTMLElement>('section[tabindex="0"]'),
         ...e.currentTarget.querySelectorAll<HTMLElement>("button:not([data-field-order]):enabled"),
       ];
       const index = stops.indexOf(e.target as HTMLElement);
@@ -196,12 +200,35 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
   if (!open || nativeActive) return null;
 
   // The type a linked element points at, for its name, versions and provenance
-  const linkedTemplate = state.linkedType ? templates.find((t) => t.id === state.linkedType!.id) : undefined;
+  const linkedTemplate = state.linkedType
+    ? templates.find((t) => t.id === state.linkedType!.id && t.name === state.linkedType!.name)
+    : undefined;
   const linkedTemplateName = state.linkedType?.name ?? null;
-  const linkedVersions = linkedTemplate ? templateMetadata(linkedTemplate).versions : [];
+  const linkedVersions = linkedTemplate ? templateVersions(linkedTemplate) : [];
+  const versionField = linkedTemplate && (linkedVersions.length > 0 || isEdit) && (
+    <>
+      <label htmlFor="element-version" className="mb-1.5 block label-section text-chrome-400">Version</label>
+      {linkedVersions.length > 0 ? (
+        <SelectField
+          id="element-version"
+          wrapperClassName="mb-4"
+          value={linkedVersions.includes(version) ? version : ""}
+          onChange={(e) => setVersion(e.target.value)}
+          className="rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 font-mono text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+          data-testid="element-version-select"
+        >
+          <option value="">Type default ({defaultVersionOf(linkedTemplate)})</option>
+          {linkedVersions.map((v) => <option key={v} value={v}>{v}</option>)}
+        </SelectField>
+      ) : (
+        <p className="mb-4 text-sm text-chrome-400" data-testid="element-version-unspecified">Unspecified</p>
+      )}
+    </>
+  );
 
   return (
     <div
+      ref={panelRef}
       role="dialog"
       aria-modal="false"
       aria-labelledby="element-inspector-title"
@@ -214,7 +241,9 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
     >
       <div className="m-4 flex w-80 flex-col overflow-hidden rounded-xl bg-chrome-900 shadow-float">
         <div className="flex shrink-0 items-center justify-between border-b border-chrome-700 px-5 py-3">
-          <h2 id="element-inspector-title" className="title-display text-sm text-chrome-100">{isEdit ? "Edit Element" : "Add Custom Element"}</h2>
+          <h2 id="element-inspector-title" className="title-display min-w-0 break-words text-sm text-chrome-100">
+            {setup ? `Add ${linkedTemplateName}` : isEdit ? "Edit Element" : "Add Custom Element"}
+          </h2>
           <button
             data-field-order
             onClick={close}
@@ -228,6 +257,11 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
             </svg>
           </button>
         </div>
+        {setup ? (
+          <TemplateSetup key={state.draftId} config={setup} inputs={inputs} outputs={outputs} setOption={setOption}>
+            {versionField}
+          </TemplateSetup>
+        ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
 
         {/* Linked template banner (edit mode) */}
@@ -268,7 +302,6 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
         {feedback.error("element-type-select")}
         <label htmlFor="element-name-input" className="mb-1.5 block label-section text-chrome-400">Name<Required /></label>
         <input
-          ref={nameInputRef}
           type="text"
           value={name}
           onChange={(e) => send({ kind: "setName", value: e.target.value })}
@@ -291,37 +324,11 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
         {!isEdit && <p id="id-hint" className="sr-only">ID is suggested from the name. You can edit it.</p>}
         <div className="h-4" />
 
-        {linkedTemplate && (
-          <>
-            <label htmlFor="element-version" className="mb-1.5 block label-section text-chrome-400">Version</label>
-            {linkedVersions.length > 0 ? (
-              <SelectField
-                id="element-version"
-                wrapperClassName="mb-4"
-                value={linkedVersions.includes(version) ? version : ""}
-                onChange={(e) => setVersion(e.target.value)}
-                className="rounded-md border border-chrome-500 bg-chrome-950 px-3 py-2 font-mono text-sm text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-                data-testid="element-version-select"
-              >
-                <option value="">Type default ({defaultVersionOf(linkedTemplate)})</option>
-                {linkedVersions.map((v) => (
-                  <option key={v} value={v}>
-                    {v}
-                  </option>
-                ))}
-              </SelectField>
-            ) : (
-              // The type lists no versions, so there is nothing to choose.
-              <p className="mb-4 text-sm text-chrome-400" data-testid="element-version-unspecified">
-                Unspecified
-              </p>
-            )}
-          </>
-        )}
+        {versionField}
 
         {/* Where the element comes from is a fact about its type, so it is
             shown here but edited only with the type, in the Library. */}
-        {state.configuration && <InstanceOptions config={state.configuration} set={(name, value) => send({kind:"setOption",name,value})}/>}
+        {state.configuration && <InstanceOptions config={state.configuration} set={setOption}/>}
         {linkedTemplate && <TemplateMetadataView template={linkedTemplate} testIdPrefix="element" />}
 
         {memberEditing && (
@@ -548,6 +555,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
         )}
 
         </div>
+        )}
         <div className="shrink-0 border-t border-chrome-700 px-5 py-3">
           {stale ? (
             <p role="alert" className="text-xs text-error-400" data-testid="element-stale">{stale}</p>
@@ -556,6 +564,7 @@ export default function AddElementModal({ controller, onClose, onCommitted, temp
             <button
               data-field-order
               onPointerDown={keepFieldFocus}
+              data-submit-element
               onClick={handleSubmit}
               disabled={!!stale}
               title={stale || `${isEdit ? "Save the changes to this element" : "Add this element to the diagram"} (${formatKey("enter")})`}

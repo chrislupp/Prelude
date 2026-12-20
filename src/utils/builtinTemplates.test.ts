@@ -114,6 +114,40 @@ describe("parseBuiltinTemplateFile", () => {
     expect(parseBuiltinTemplateFile(path, { ...valid, defaultVersion: 7 })).toBeNull();
   });
 
+  it("uses the default version and validates each independently stored interface", () => {
+    const path = "flow.json";
+    const versionDefinitions = {
+      "1": { inputs: ["mach"], outputs: ["lift"] },
+      "2": { inputs: [], outputs: ["drag"] },
+    };
+    const entry = { ...valid, versions: ["1", "2"], versionDefinitions };
+    const template = parseBuiltinTemplateFile(path, entry)!;
+    expect(template.inputs).toEqual([]);
+    expect(template.outputs).toEqual(["drag"]);
+    expect(templateMetadata(template).versionDefinitions).toEqual(versionDefinitions);
+    expect(parseBuiltinTemplateFile(path, { ...entry, versions: ["1", "3"] })).toBeNull();
+    versionDefinitions["1"].inputs.push("mach");
+    expect(parseBuiltinTemplateFile(path, entry)).toBeNull();
+    expect(templateMetadata(template).versionDefinitions!["1"].inputs).toEqual(["mach"]);
+  });
+
+  it("expands a shared release into independent interfaces and rejects dangling or cyclic references", () => {
+    const versions = ["1", "2"];
+    const parse = (versionDefinitions: object) => parseBuiltinTemplateFile("flow.json", { ...valid, versions, versionDefinitions });
+    const first = { inputs: ["a"], outputs: ["b"] };
+    const t = parse({ "1": first, "2": "1" })!;
+    const definitions = templateMetadata(t).versionDefinitions!;
+    expect(definitions["2"]).toEqual(first);
+    expect(definitions["2"].inputs).not.toBe(definitions["1"].inputs);
+    expect(parse({ "1": first, "2": "3" })).toBeNull();
+    expect(parse({ "1": "2", "2": "1" })).toBeNull();
+  });
+
+  it("skips invalid setup rules without throwing during startup", () => {
+    const configuration = { options: [], variables: [], exclusions: [], philote: "unknown" };
+    expect(parseBuiltinTemplateFile("bad.json", { ...valid, configuration })).toBeNull();
+  });
+
   it("rejects a filename that is unsafe as an id", () => {
     expect(parseBuiltinTemplateFile("../data/templates/bad name.json", valid)).toBeNull();
     expect(parseBuiltinTemplateFile("../data/templates/dots.in.name.json", valid)).toBeNull();

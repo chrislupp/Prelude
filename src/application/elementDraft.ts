@@ -2,11 +2,12 @@
 // Copyright 2026 Christopher Lupp
 
 import type { N2Template } from "mdo-n2";
-import { affectedConnections, configurationOf, overridesOf } from "../utils/configuredElements";
-import { resolveConfiguration } from "../utils/configuration";
+import { affectedConnections, managesInterface, overridesOf } from "../utils/configuredElements";
+import { compatibleChoices, optionField, resolveConfiguration } from "../utils/configuration";
 import type { Choices } from "../utils/configuration";
 import { slugify } from "../utils/elementNaming";
 import { CONTAINER_TYPES, walkElements } from "../utils/elementTree";
+import { definitionFor, versionOf } from "../utils/templateMetadata";
 import { elementVersion } from "../utils/elementVersion";
 import { draftSession, initialMeta, elements, resolveElement, exact, string, kind, bool } from "./editorDraft";
 import type { DraftController, DraftDependencies, DraftMeta } from "./editorDraft";
@@ -23,7 +24,7 @@ export interface ElementDraftSnapshot extends DraftMeta {
   elementId: string | null;
   /** `version` is the version of its type a linked element chose; "" follows the type's default. */
   values: { name: string; id: string; type: string; inputs: string[]; outputs: string[]; parentId: string | null; version: string; choices?: Choices };
-  configuration?: { fields: { name: string; value: string; hint: string; choices: string[]; required: boolean }[]; error: string; warning: string; dimensions: string[] };
+  configuration?: { fields: ReturnType<typeof optionField>[]; error: string; warning: string; shapes: Record<string, number[]> };
   idManuallyEdited: boolean;
   inputText: string; outputText: string; memberToAdd: string;
   linkedType: DraftItem | null;
@@ -74,6 +75,9 @@ function withPort(names: string[], pending: string) {
 
 export function createElementDraft(deps: DraftDependencies): ElementDraftController {
   let baseline = "";
+  // Keep unfinished edits when previewing another version and switching back.
+  // Only the selected version's choices are committed.
+  const versionChoices = new Map<string, Choices>();
   let pending: N2Template | undefined;
   let insertion: { index?: number; parentId?: string | null } = {};
   const derive = (s: ElementDraftSnapshot) => {
@@ -94,25 +98,16 @@ export function createElementDraft(deps: DraftDependencies): ElementDraftControl
     const template = s.mode === "add" ? pending : data?.templates.find(t => t.id === self?.templateId);
     s.linkedType = template ? { id: template.id, name: template.name }
       : self?.templateId ? { id: self.templateId, name: self.templateId } : null;
-    const config = configurationOf(template);
-    if (template && config) {
+    if (template && managesInterface(template)) {
+      const definition = definitionFor(template, s.values.version);
       const chosen = s.values.choices ??= {};
-      const result = resolveConfiguration(template, chosen);
+      const result = resolveConfiguration(definition, chosen);
       s.values.inputs = result.inputs;
       s.values.outputs = result.outputs;
       const affected = self && data && !result.errors.length ? affectedConnections(data, new Map([[self.id, result]])) : [];
       s.configuration = {
-        fields: config.options.map(o => {
-          const value = result.options[o.name];
-          const fallback = typeof value === "object" ? JSON.stringify(value) : String(value ?? "");
-          return {
-            name: o.name, required: !!o.required,
-            value: Object.prototype.hasOwnProperty.call(chosen, o.name) ? chosen[o.name] : "",
-            choices: o.choices ? o.choices.split(",").map(v => v.trim()) : o.type === "bool" ? ["true","false"] : [],
-            hint: [o.description, o.type, !Object.prototype.hasOwnProperty.call(chosen, o.name) && fallback ? "Default " + fallback : ""].filter(Boolean).join(" · "),
-          };
-        }),
-        dimensions: Object.entries(result.shapes).map(([k,v]) => k + " [" + v.join(" × ") + "]"),
+        fields: definition.configuration?.options.map(o => optionField(o, chosen, result)) ?? [],
+        shapes: result.shapes,
         error: result.errors.join(" "),
         warning: affected.length ? "Saving will pause " + affected.join(", ") + "." : "",
       };
@@ -142,7 +137,21 @@ export function createElementDraft(deps: DraftDependencies): ElementDraftControl
       case "setKind": if (s.linkedType || !s.legalKinds.includes(c.value)) return { status: "invalid" }; v.type = c.value; break;
       case "setParent": if (c.parentId !== null && !s.parents.some(p => p.id === c.parentId)) return { status: "invalid" }; v.parentId = c.parentId; break;
       // Only a linked element has a type, so only it has a version to choose.
-      case "setVersion": if (!s.linkedType) return { status: "invalid" }; v.version = c.value; break;
+      case "setVersion": {
+        if (!s.linkedType) return { status: "invalid" };
+        const template = s.mode === "add" ? pending : deps.getCurrentModel()?.templates.find(t => t.id === s.linkedType?.id);
+        if (template && v.choices) {
+          const from = versionOf(template, v.version);
+          const to = versionOf(template, c.value);
+          if (from !== to) {
+            versionChoices.set(from, v.choices);
+            v.choices = versionChoices.get(to) ?? compatibleChoices(v.choices,
+              definitionFor(template, from).configuration, definitionFor(template, to).configuration);
+          }
+        }
+        v.version = c.value;
+        break;
+      }
       case "setInputText": if (s.linkedType || !s.supportsIO) return { status: "invalid" }; s.inputText = c.value; break;
       case "setOutputText": if (s.linkedType || !s.supportsIO) return { status: "invalid" }; s.outputText = c.value; break;
       case "setMemberToAdd": s.memberToAdd = c.value; break;
@@ -203,7 +212,7 @@ export function createElementDraft(deps: DraftDependencies): ElementDraftControl
       const row = resolveElement(deps, target.elementId); if (!row) return false;
       const el = row.el; s.mode = "edit"; s.elementId = el.id; s.idManuallyEdited = true;
       s.values = { name: el.name, id: el.id, type: el.type, inputs: [...el.inputs], outputs: [...el.outputs], parentId: row.parentId, version: elementVersion(el) };
-      if (configurationOf(deps.getCurrentModel()?.templates.find(t => t.id === el.templateId))) s.values.choices = overridesOf(el);
+      if (managesInterface(deps.getCurrentModel()?.templates.find(t => t.id === el.templateId))) s.values.choices = overridesOf(el);
     } else {
       if (target.index !== undefined && (!Number.isSafeInteger(target.index) || target.index < 0)) return false;
       if (target.parentId && !CONTAINER_TYPES.has(resolveElement(deps, target.parentId)?.el.type ?? "")) return false;
@@ -216,6 +225,7 @@ export function createElementDraft(deps: DraftDependencies): ElementDraftControl
       }
       insertion = { ...target }; s.values.parentId = target.parentId ?? null;
     }
+    versionChoices.clear();
     baseline = JSON.stringify(s.values);
     return session.begin(s);
   } };

@@ -30,13 +30,22 @@ Choose what to add from the same menu.
 - **Library** — anything in your [type library](./element-types.md). Choosing
   one copies the type into this diagram.
 
-A type with [options](./element-types.md#options-and-variable-rules) opens
-the inspector before placement. Set its options to preview the inputs and
-outputs, then choose **Add**. Change the options later in **Edit**.
+Choose the type name to place it with the available defaults. Optional fields
+can stay blank. To adjust the [options](./element-types.md#options-and-variable-rules)
+first, choose the sliders beside the name. For example, the sliders beside
+**Scirocco Kulfan** open **Add Scirocco Kulfan** with `npanel` set to 200.
 
-A type that lists [versions](./element-types.md#versions) places at its default
-version. To place another, open its versions with the arrow beside it — or
-<kbd>→</kbd> from the keyboard — and choose one.
+When a required value is missing or the combination is invalid, setup opens
+automatically. The fields show the available defaults. The read-only
+**Preview** updates the inputs, outputs and array dimensions as you change
+options. Choose **Add** to place the element. You can change the options
+later in **Edit**.
+
+A type that lists [versions](./element-types.md#versions) starts with its default
+version. To choose another from the menu, open its versions with the arrow beside it — or
+<kbd>→</kbd> from the keyboard — and choose one. The sliders beside an
+individual version open its own options and preview. Changing **Version**
+in setup also updates the fields and preview.
 
 Where you click decides where on the diagonal the element lands, and that is
 also its position in the execution order — the thing that determines which of

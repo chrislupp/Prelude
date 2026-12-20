@@ -5,7 +5,7 @@ import { convert, parseDottedPath, validateInput } from "mdo-n2";
 import type { N2Data, N2Element, N2ConnectionInput, N2DisciplineInput, N2TemplateInput } from "mdo-n2";
 import { serializeElement, applyExtraFields } from "./diagramFile";
 import type { DiagramJSON } from "./diagramFile";
-import { configurationOf, inactiveOf } from "./configuredElements";
+import { managesInterface, inactiveOf } from "./configuredElements";
 import type { InstanceFields } from "./configuredElements";
 import { uniqueTemplateName } from "./templateNaming";
 import { linkTemplate } from "./diagramTemplates";
@@ -289,7 +289,7 @@ export function instantiateGroup(json: GroupFileJSON, data: N2Data): N2Element |
       // A different rule set with the same display name could change the
       // interface on the next open, or make required choices impossible.
       const existing = data.templates.find(t => t.name === source.name);
-      const conflict = existing && (configurationOf(existing) || configurationOf(source)) &&
+      const conflict = existing && (managesInterface(existing) || managesInterface(source)) &&
         JSON.stringify(serializeTemplate(existing)) !== JSON.stringify({ ...serializeTemplate(source), id: existing.id });
       const name = conflict ? uniqueTemplateName(source.name, data.templates.map(t => t.name)) : source.name;
       destination = linkTemplate(data, copyTemplate(source, source.id, name));

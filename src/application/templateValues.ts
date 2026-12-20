@@ -3,7 +3,7 @@
 
 import { configurationError } from "../utils/configuration";
 import type { N2Template } from "mdo-n2";
-import { EMPTY_TEMPLATE_METADATA, templateMetadata } from "../utils/templateMetadata";
+import { EMPTY_TEMPLATE_METADATA, templateMetadata, versionDefinitionsError } from "../utils/templateMetadata";
 import type { TemplateMetadata } from "../utils/templateMetadata";
 
 export const TEMPLATE_TYPES = [
@@ -57,6 +57,7 @@ export function trimTemplateValues(v: TemplateFormValues): TemplateFormValues {
 /** The part of the values that says where the type comes from. */
 export function templateValuesMetadata(v: TemplateFormValues): TemplateMetadata {
   return {
+    ...(v.versionDefinitions && { versionDefinitions: v.versionDefinitions }),
     ...(v.configuration && { configuration: v.configuration }),
     origin: v.origin,
     authors: [...v.authors],
@@ -71,6 +72,7 @@ const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.
 /** True when two sets of form values say the same thing, which is what "unsaved" is measured against. */
 export function sameTemplateValues(a: TemplateFormValues, b: TemplateFormValues): boolean {
   return (
+    JSON.stringify(a.versionDefinitions) === JSON.stringify(b.versionDefinitions) &&
     JSON.stringify(a.configuration) === JSON.stringify(b.configuration) &&
     a.name === b.name &&
     a.type === b.type &&
@@ -98,6 +100,7 @@ export type TemplateEditValues = TemplateValues & Partial<TemplateMetadata>;
 export function mergeTemplateValues(current: TemplateFormValues, edit: TemplateEditValues): TemplateFormValues {
   const merged = { ...current, ...edit };
   return {
+    ...(merged.versionDefinitions && { versionDefinitions: merged.versionDefinitions }),
     ...(merged.configuration && { configuration: merged.configuration }),
     name: merged.name,
     type: merged.type,
@@ -145,7 +148,7 @@ export function validateTemplateValues(values: TemplateValues, taken: readonly s
       errors.push("Ports must be nonempty unique strings");
     }
   }
-  const error = configurationError(values);
+  const error = versionDefinitionsError(values) ?? configurationError(values);
   if (error) errors.push(error);
   return errors;
 }

@@ -3,6 +3,7 @@
 
 import { useMemo } from "react";
 import type { N2Template } from "mdo-n2";
+import { resolveConfiguration } from "../utils/configuration";
 import { configurationOf } from "../utils/configuredElements";
 import { BUILTIN_ELEMENT_TYPES } from "../utils/builtinTemplates";
 import { elementTypeLabel } from "../utils/elementTypeLabels";
@@ -90,11 +91,18 @@ export default function TypeTable({ rows, selectedKey, onOpen, openLabel, groupe
 
   const renderRow = (row: TypeRow) => {
     const { template } = row;
-    const rules = configurationOf(template)?.variables ?? [];
-    const ports = (side: "input" | "output") => [
-      ...template[side === "input" ? "inputs" : "outputs"],
-      ...rules.filter(v => v.side === side).map(v => v.name + (v.repeat ? "_…" : "") + (v.when ? "?" : "")),
-    ];
+    const config = configurationOf(template);
+    const rules = config?.variables ?? [];
+    // Include Philote's default setup, keeping the usual markers for editable rules.
+    const defaults = config?.philote ? resolveConfiguration(template) : template;
+    const ports = (side: "input" | "output") => {
+      const variables = rules.filter(v => v.side === side);
+      const listed = new Set(variables.map(v => v.name));
+      return [
+        ...defaults[side === "input" ? "inputs" : "outputs"].filter(name => !listed.has(name)),
+        ...variables.map(v => v.name + (v.repeat ? "_…" : "") + (v.when ? "?" : "")),
+      ];
+    };
     const selected = row.key === selectedKey;
     const label = openLabel(row);
     return (

@@ -451,6 +451,10 @@ How the Library lists what is saved, on all three of its tabs.
 - **Empty states:** one short message where the rows or the form would be, top-aligned in the inspector and centered in the table. No icon.
 
 ### Configurable types
+In the Library, **Default version** sets the version followed by unpinned elements. **Edit version** selects the inputs, outputs, options and rules shown below it. Adding a version copies the interface on screen and selects the copy. Read-only types with separate interfaces use **Preview version**. The table shows the default interface. Each version in the add menu offers the controls appropriate to its own options.
+
+When the available defaults yield a valid interface, the type name places the element immediately and a sliders button beside it opens setup. Optional fields can stay empty. The name opens setup directly when a required value is missing or the configuration is invalid. The docked panel is titled **Add** followed by the type name. The only fields are the version, when available, and the type’s options. Each field shows its current value, including inherited defaults. A read-only preview above the footer groups inputs and outputs by name and shows array dimensions beside each name. The preview scrolls independently so it stays visible as the options scroll. Opening the panel by touch leaves the keyboard down.
+
 The Library keeps unconditional variables in the usual ruled lists. **Add rule** moves a variable into the rules section. Option declarations, variable rules and exclusions use labelled fields between hairlines. Each level of a condition group has a thin indent line. The preview shows the resolved names and dimensions in mono. A question mark in the type table marks a conditional variable and `_…` marks a repeated one. The element inspector shows choices above its resolved, read-only variables. A warning lists connections that will pause before Save. Only active connections appear on the canvas.
 
 ### Inspector

@@ -7,7 +7,7 @@ import { render, screen, act, fireEvent, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { NavigationProvider, NavigationDocumentGuard } from "../context/NavigationContext";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router";
-import { N2Data, N2Element } from "mdo-n2";
+import { N2Data, N2Element, N2Template } from "mdo-n2";
 import { zoomTransform } from "d3";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 import { DiagramStyleProvider } from "../context/DiagramStyleContext";
@@ -20,6 +20,8 @@ import N2Diagram from "./N2Diagram";
 import { runMenuCommand } from "../utils/appMenu";
 import { resetInputKind } from "../utils/inputKind";
 import { BUILTIN_ELEMENT_TEMPLATES } from "../utils/builtinTemplates";
+import { instanceFields } from "../utils/configuredElements";
+import { setTemplateMetadata } from "../utils/templateMetadata";
 
 function renderDiagram() {
   return render(
@@ -176,7 +178,10 @@ describe("hands-on tutorials", () => {
     fireEvent.click(within(screen.getByTestId("element-inspector")).getByText("Cancel"));
     expect(guide()).toHaveTextContent("Performance");
     insert();
-    fireEvent.click(screen.getAllByTestId("add-from-template")[0]);
+    fireEvent.click(screen.getByTitle("Configure Scirocco Kulfan"));
+    expect(guide()).toHaveTextContent("Configure Scirocco Kulfan");
+    expect(guide()).not.toHaveTextContent("Define Efficiency");
+    fireEvent.click(within(screen.getByTestId("element-inspector")).getByText("Add"));
     expect(guide()).toHaveTextContent("Click Aerodynamics");
     fireEvent.click(within(guide()).getByText("End Tour"));
     expect(screen.queryByRole("region", { name: "Tutorial" })).toBeNull();
@@ -586,17 +591,18 @@ describe("N2Diagram", () => {
           <p data-testid="probe-ports">
             {(first?.inputs ?? []).join(",")}|{(first?.outputs ?? []).join(",")}
           </p>
+          <p data-testid="probe-config">{first && JSON.stringify(instanceFields(first))}</p>
         </>
       );
     }
 
-    async function openMenu() {
+    async function openMenu(data = new N2Data()) {
       const { container } = render(
         <MemoryRouter><NavigationProvider>
           <ThemeProvider>
             <DiagramStyleProvider>
               <DiagramProvider><NavigationDocumentGuard />
-                <LoadDiagram data={new N2Data()} />
+                <LoadDiagram data={data} />
                 <N2Diagram />
                 <Probe />
               </DiagramProvider>
@@ -632,7 +638,7 @@ describe("N2Diagram", () => {
       name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
 
     it("places the element outright, named after the type, without a form", async () => {
-      const builtin = BUILTIN_ELEMENT_TEMPLATES[0]!;
+      const builtin = BUILTIN_ELEMENT_TEMPLATES.find(t => t.type === "driver")!;
       await openMenu();
       expect(probe()).toBe("|");
 
@@ -651,24 +657,178 @@ describe("N2Diagram", () => {
       expect(elements).toBe(`${builtin.name}#${slug}_1:${slug}`);
     });
 
-    it("carries the type's ports onto the element it places", async () => {
-      // The first built-in with ports, so the assertion is not vacuous.
-      const builtin = BUILTIN_ELEMENT_TEMPLATES.find(
-        (t) => t.inputs.length > 0 || t.outputs.length > 0,
-      );
-      if (!builtin) return;
-
+    it("places Kulfan immediately with resolved dimensions and no overrides", async () => {
       await openMenu();
-      await act(async () => {
-        await userEvent.click(menu().getByText(builtin.name));
+      await userEvent.click(menu().getByText("Scirocco Kulfan"));
+      expect(screen.queryByTestId("element-inspector")).toBeNull();
+      expect(screen.queryByTestId("add-element-menu")).toBeNull();
+      expect(probe()).toContain("Scirocco Kulfan#scirocco_kulfan_1:scirocco_kulfan");
+      expect(JSON.parse(screen.getByTestId("probe-config").textContent!)).toMatchObject({
+        optionOverrides: {}, options: { npanel: 200, n_cst_upper: 6, te_lower: 0 },
+        shapes: { x: [402], cst_upper: [6] },
       });
+    });
 
-      const el = screen.getByTestId("probe-ports").textContent;
-      expect(el).toBe(`${builtin.inputs.join(",")}|${builtin.outputs.join(",")}`);
+    it("places Zephyr Mesh with defaults from keyboard search", async () => {
+      await openMenu();
+      await userEvent.type(menu().getByTestId("template-search"), "Zephyr Mesh{Enter}");
+      expect(screen.queryByTestId("element-inspector")).toBeNull();
+      expect(JSON.parse(screen.getByTestId("probe-config").textContent!)).toMatchObject({
+        optionOverrides: {}, options: { nx: 1, ny: 1, y_duplicated: false }, shapes: { mesh: [12] },
+      });
+    });
+
+    it("opens setup for a required value and accepts only that value", async () => {
+      const data = new N2Data();
+      const template = new N2Template("aero", "Aero", "explicit");
+      setTemplateMetadata(template, { configuration: {
+        options: [{ name: "stations", type: "int", required: true }, { name: "file", type: "string" }],
+        variables: [{ name: "lift", side: "output", shape: "stations" }],
+        exclusions: [],
+      } });
+      data.templates.push(template);
+      await openMenu(data);
+      await userEvent.click(menu().getByText("Aero"));
+      const setup = within(screen.getByRole("dialog", { name: "Add Aero" }));
+      expect(setup.getByRole("alert")).toHaveTextContent("Enter a value for stations");
+      await userEvent.type(setup.getByLabelText("stations"), "5");
+      expect(setup.getByText("lift [5]")).toBeVisible();
+      await userEvent.click(setup.getByRole("button", { name: "Add" }));
+      expect(JSON.parse(screen.getByTestId("probe-config").textContent!).options).toEqual({ stations: 5 });
+    });
+
+    it("uses the selected version for direct placement, required setup and the version picker", async () => {
+      const data = new N2Data();
+      const template = new N2Template("flow", "Flow", "explicit");
+      setTemplateMetadata(template, {
+        versions: ["1", "2", "3"], defaultVersion: "1",
+        versionDefinitions: {
+          "1": { inputs: ["angle"], outputs: ["lift"] },
+          "2": { inputs: [], outputs: ["moment"], configuration: {
+            options: [{ name: "n", type: "int", required: true }],
+            variables: [{ name: "mesh", side: "input", shape: "n" }], exclusions: [],
+          } },
+          "3": { inputs: ["shape"], outputs: ["loads"], configuration: {
+            options: [{ name: "sweep", type: "bool", default: "true" }], variables: [], exclusions: [],
+          } },
+        },
+      });
+      data.templates.push(template);
+      await openMenu(data);
+      await userEvent.click(menu().getByLabelText("Versions of Flow"));
+      expect(menu().getByRole("button", { name: "Configure Flow at version 3" })).toBeVisible();
+      await userEvent.click(menu().getByTitle("Configure Flow at version 2"));
+      const setup = within(screen.getByRole("dialog", { name: "Add Flow" }));
+      expect(setup.getByRole("alert")).toHaveTextContent("Enter a value for n");
+      await userEvent.type(setup.getByLabelText("n"), "3");
+      expect(setup.getByText("mesh [3]")).toBeVisible();
+      await userEvent.selectOptions(setup.getByLabelText("Version"), "1");
+      expect(setup.queryByLabelText("n")).toBeNull();
+      expect(setup.getByText("lift")).toBeVisible();
+      await userEvent.selectOptions(setup.getByLabelText("Version"), "3");
+      expect(setup.getByLabelText("sweep")).toHaveValue("true");
+      expect(setup.getByText("loads")).toBeVisible();
+      await userEvent.click(setup.getByRole("button", { name: "Add" }));
+      expect(screen.getByTestId("probe-ports").textContent).toBe("shape|loads");
+    });
+
+    it("places Scirocco without requesting optional geometry or writing placeholder options", async () => {
+      await openMenu();
+      await userEvent.click(menu().getByText("Scirocco"));
+      expect(screen.queryByTestId("element-inspector")).toBeNull();
+      expect(screen.getByTestId("probe-ports").textContent).toBe("x,alpha,Re,Ma|cl,cd,cm");
+      const config = JSON.parse(screen.getByTestId("probe-config").textContent!);
+      expect(config.options).toEqual({ npanel: 199, warm_start: false });
+      expect(config.optionOverrides).toEqual({});
+      expect(config.shapes.x).toEqual([400]);
+    });
+
+    it("lets Scirocco geometry be cleared while setting an independent option", async () => {
+      await openMenu();
+      await userEvent.click(menu().getByRole("button", { name: "Configure Scirocco" }));
+      const setup = within(screen.getByRole("dialog", { name: "Add Scirocco" }));
+      expect(setup.getByLabelText("naca")).toHaveValue("");
+      expect(setup.getByLabelText("warm_start")).toHaveValue("false");
+      expect(setup.getByLabelText("npanel")).toHaveValue("199");
+      expect(probe()).toBe("|");
+      await userEvent.type(setup.getByLabelText("naca"), "0012");
+      await userEvent.clear(setup.getByLabelText("naca"));
+      fireEvent.change(setup.getByLabelText("npanel"), { target: { value: "200" } });
+      expect(setup.getByText("x [402]")).toBeVisible();
+      await userEvent.click(setup.getByRole("button", { name: "Add" }));
+      expect(JSON.parse(screen.getByTestId("probe-config").textContent!).optionOverrides).toEqual({ npanel: "200" });
+    });
+
+    it("opens Kulfan setup on touch with a live preview and no custom element controls", async () => {
+      await openMenu();
+      resetInputKind("touch");
+      const choice = menu().getByTitle("Configure Scirocco Kulfan");
+      expect(choice).toHaveAttribute("aria-haspopup", "dialog");
+      fireEvent.click(choice);
+      const setup = within(screen.getByRole("dialog", { name: "Add Scirocco Kulfan" }));
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      expect(setup.getByLabelText("n_cst_upper")).not.toHaveFocus();
+      expect(setup.getByLabelText("n_cst_upper")).toHaveValue("6");
+      expect(setup.getByLabelText("te_lower")).toHaveValue("0");
+      expect(setup.getByRole("combobox", { name: "Version" })).toHaveDisplayValue("Type default (v0.4.0)");
+      for (const field of ["Type", "Name", "ID", "Inputs", "Outputs"]) {
+        expect(setup.queryByRole("textbox", { name: field })).toBeNull();
+        expect(setup.queryByRole("combobox", { name: field })).toBeNull();
+      }
+      expect(setup.queryByRole("button", { name: /Unlink|Add input|Add output|Remove/ })).toBeNull();
+      const preview = within(setup.getByRole("region", { name: "Variable preview" }));
+      expect(preview.getByRole("list", { name: "Inputs" })).toHaveTextContent("cst_upper [6]");
+      expect(preview.getByRole("list", { name: "Outputs" })).toHaveTextContent("x [402]");
+      fireEvent.change(setup.getByLabelText("n_cst_upper"), { target: { value: "8" } });
+      expect(preview.getByText("cst_upper [8]")).toBeVisible();
+      expect(preview.getByText("smoothness_upper [6]")).toBeVisible();
+      fireEvent.change(setup.getByLabelText("npanel"), { target: { value: "199" } });
+      expect(preview.getByRole("alert")).toHaveTextContent("even npanel");
+      expect(preview.queryByRole("list")).toBeNull();
+      fireEvent.click(setup.getByRole("button", { name: "Add" }));
+      expect(probe()).toBe("|");
+      fireEvent.change(setup.getByLabelText("npanel"), { target: { value: "100" } });
+      expect(preview.getByText("x [202]")).toBeVisible();
+      fireEvent.click(setup.getByRole("button", { name: "Cancel" }));
+      expect(probe()).toBe("|");
+      expect(screen.queryByRole("dialog", { name: "Add Scirocco Kulfan" })).toBeNull();
+    });
+
+    it("switches Zephyr Mesh releases in setup and places the previewed interface", async () => {
+      await openMenu();
+      await userEvent.click(menu().getByTitle("Configure Zephyr Mesh"));
+      const setup = within(screen.getByRole("dialog", { name: "Add Zephyr Mesh" }));
+      fireEvent.change(setup.getByLabelText("ny"), { target: { value: "4" } });
+      expect(setup.getByText("eta [5]")).toBeVisible();
+      await userEvent.selectOptions(setup.getByLabelText("Version"), "v0.1.0");
+      expect(setup.queryByLabelText("y_duplicated")).toBeNull();
+      expect(setup.getByLabelText("cosine_spanwise_spacing")).toHaveValue("false");
+      expect(setup.queryByText("eta [5]")).toBeNull();
+      expect(setup.getByText("yle [5]")).toBeVisible();
+      await userEvent.click(setup.getByRole("button", { name: "Add" }));
+      expect(screen.getByTestId("probe-ports").textContent).toBe("chord,twist,xle,yle,zle|mesh");
+    });
+
+    it("places a configured Philote discipline with its chosen ports", async () => {
+      await openMenu();
+      await userEvent.click(menu().getByRole("button", { name: "Configure Bora" }));
+      const preview = within(screen.getByRole("region", { name: "Variable preview" }));
+      expect(preview.queryByText("mach [1]")).toBeNull();
+      expect(preview.queryByText("mach_dd [1]")).toBeNull();
+      await userEvent.selectOptions(screen.getByLabelText("include_corrections"), "true");
+      expect(preview.getByRole("list", { name: "Inputs" })).toHaveTextContent("mach [1]");
+      expect(preview.getByRole("list", { name: "Outputs" })).toHaveTextContent("mach_dd [1]");
+      await userEvent.type(screen.getByLabelText("control_surface_hinge_points"), "0.7,0.8");
+      expect(screen.getByText("control_surface_deflections [2]")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Add" }));
+      expect(screen.getByTestId("probe-ports").textContent).toBe(
+        "upper_weights,lower_weights,leading_edge_weight,TE_thickness,alpha,Re,n_crit,xtr_upper,xtr_lower,mach,control_surface_deflections|" +
+        "CL,CD,CM,Top_Xtr,Bot_Xtr,analysis_confidence,Cpmin,Cpmin_0,mach_crit,mach_dd",
+      );
     });
 
     it("deconflicts only the id when that type is placed again", async () => {
-      const builtin = BUILTIN_ELEMENT_TEMPLATES[0]!;
+      const builtin = BUILTIN_ELEMENT_TEMPLATES.find(t => t.type === "driver")!;
       await openMenu();
 
       await act(async () => {
@@ -1100,7 +1260,7 @@ describe("N2Diagram", () => {
       fireEvent.click(add);
       const search = screen.getByTestId("template-search");
       act(() => search.focus());
-      const type = BUILTIN_ELEMENT_TEMPLATES[0]!;
+      const type = BUILTIN_ELEMENT_TEMPLATES.find(t => t.type === "driver")!;
       await userEvent.keyboard(type.name);
       const result = screen.getAllByTestId("add-from-template")[0];
       fireEvent(result, pointerEvent("pointerdown", 100, 150, pointerType));
@@ -1135,10 +1295,10 @@ describe("N2Diagram", () => {
       await userEvent.tab();
       await userEvent.keyboard("{Enter}");
       await waitFor(() => expect(screen.getByTestId("template-search")).toHaveFocus());
-      await userEvent.keyboard("{ArrowDown}{Enter}");
+      await userEvent.keyboard("DOE{ArrowDown}{Enter}");
       expect(svg).toHaveFocus();
       expect(svg.querySelector(".keyboard-target rect")).toBeInTheDocument();
-      expect(svg).toHaveAccessibleDescription(expect.stringContaining(BUILTIN_ELEMENT_TEMPLATES[0]!.name));
+      expect(svg).toHaveAccessibleDescription(expect.stringContaining("DOE"));
     });
 
     it.each(["Insert before B", "Add element"])("anchors search at the centre of %s for an off-centre tap", async name => {
@@ -1159,7 +1319,7 @@ describe("N2Diagram", () => {
       fireEvent.click(append);
       expect(screen.getByLabelText("Position")).toHaveValue("2");
       expect(addBtn).toBeVisible();
-      fireEvent.click(screen.getAllByTestId("add-from-template")[0]);
+      fireEvent.click(screen.getByTitle("Add a new element of type DOE"));
       expect(svg.querySelectorAll(".edit-click-handle")).toHaveLength(3);
       expect(screen.getByRole("button", { name: "Add element" }).style.transform).not.toBe(before);
     });
@@ -1884,7 +2044,7 @@ describe("group name tabs", () => {
     expect(container.querySelectorAll(".diagram-add")).toHaveLength(5);
     fireEvent.click(add);
     expect(screen.getByLabelText("Position")).toHaveDisplayValue(`At end of ${name}`);
-    fireEvent.click(screen.getAllByTestId("add-from-template")[0]);
+    fireEvent.click(screen.getByTitle("Add a new element of type DOE"));
     fireEvent.click(screen.getByRole("button", { name: `Add element to ${name}` }));
     expect(screen.getByLabelText("Position")).toHaveValue("3");
     await waitFor(() => expect(screen.getByTestId("template-search")).toHaveFocus());
@@ -2405,7 +2565,7 @@ describe("N2Diagram leaving for Home", () => {
       addBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 100, clientY: 100 }));
     });
     await act(async () => {
-      await userEvent.click(screen.getAllByTestId("add-from-template")[0]!);
+      await userEvent.click(screen.getByTitle("Add a new element of type DOE"));
     });
 
     fireEvent.keyDown(document, { key: "h", metaKey: true, shiftKey: true });

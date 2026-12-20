@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
+import { disciplines } from "./philote";
+import { ports } from "./philote/ports";
+
 /** Serializable rules only. No expression in a diagram is executable. */
 export const kinds = ["bool", "int", "float", "string", "dict"] as const;
 export const operators = ["=", "!=", "in", "<", "<=", ">", ">="] as const;
@@ -26,6 +29,7 @@ export interface Variable {
   repeat?: string;
 }
 export interface Configuration {
+  philote?: keyof typeof disciplines;
   options: Option[];
   variables: Variable[];
   exclusions: { when: Rule; message: string }[];
@@ -46,7 +50,7 @@ export interface Resolved {
 }
 export const emptyConfiguration = (): Configuration => ({ options: [], variables: [], exclusions: [] });
 export function hasRules(c?: Configuration) {
-  return !!c && !!(c.options.length || c.variables.length || c.exclusions.length);
+  return !!c && !!(c.philote || c.options.length || c.variables.length || c.exclusions.length);
 }
 function check(ok: unknown, message: string): asserts ok {
   if (!ok) throw new Error(message);
@@ -88,6 +92,20 @@ function validated(o: Option, text: string) {
   if (o.max) check(Number(value) <= Number(o.max), o.name + " must be at most " + o.max + ".");
   return value;
 }
+/** Only carry explicit values whose meaning and constraints still match. */
+export function compatibleChoices(choices: Choices, from?: Configuration, to?: Configuration): Choices {
+  return Object.fromEntries(Object.entries(choices).filter(([name, value]) => {
+    const target = to?.options.find(o => o.name === name);
+    if (!target || from?.options.find(o => o.name === name)?.type !== target.type) return false;
+    try {
+      validated(target, value);
+      return true;
+    } catch {
+      return false;
+    }
+  }));
+}
+
 function compare(left: Value | undefined, op: (typeof operators)[number], right: Value) {
   if (left === undefined) return false;
   switch (op) {
@@ -115,6 +133,10 @@ export function configurationError(t: Definition): string | undefined {
   if (c === undefined) return;
   try {
     check(c && [c.options, c.variables, c.exclusions].every(Array.isArray), "Invalid configuration.");
+    if (c.philote !== undefined) {
+      check(typeof c.philote === "string" && Object.prototype.hasOwnProperty.call(disciplines, c.philote),
+        "Unknown Philote discipline.");
+    }
     const options = new Map(c.options.map((o) => [o.name, o]));
     check(options.size === c.options.length, "Use a unique name for each option.");
     function inspect(rule: Rule, depth = 0): string[] {
@@ -221,6 +243,27 @@ export function configurationError(t: Definition): string | undefined {
   }
 }
 
+/** Optional values may stay unset. The resolver checks required values,
+ * active dimensions, exclusions and discipline-specific dependencies. */
+export function canPlaceWithDefaults(t: Definition) {
+  return !!t.configuration && resolveConfiguration(t).errors.length === 0;
+}
+
+/** Display inherited values without turning them into instance overrides. */
+export function optionField(o: Option, overrides: Choices, result: Resolved) {
+  const resolved = result.options[o.name];
+  const choices = o.choices ? split(o.choices) : o.type === "bool" ? ["true", "false"] : [];
+  const inherited = !Object.prototype.hasOwnProperty.call(overrides, o.name);
+  const fallback = typeof resolved === "object" ? JSON.stringify(resolved)
+    : typeof resolved === "number" ? choices.find(v => Number(v) === resolved) ?? String(resolved)
+    : String(resolved ?? "");
+  return {
+    name: o.name, required: !!o.required, choices,
+    value: inherited ? fallback : overrides[o.name],
+    hint: [o.description, o.type, inherited && fallback ? "Default" : ""].filter(Boolean).join(" · "),
+  };
+}
+
 /** Values stay as text while being edited. Save typed values on each instance. */
 export function resolveConfiguration(t: Definition, choices: Choices = {}): Resolved {
   const result: Resolved = {
@@ -287,6 +330,13 @@ export function resolveConfiguration(t: Definition, choices: Choices = {}): Reso
       names.add(name);
       result[v.side === "input" ? "inputs" : "outputs"].push(name);
       if (shape.length) result.shapes[name] = shape;
+    }
+  }
+  if (c.philote && !result.errors.length) {
+    try {
+      disciplines[c.philote](ports(result, 4096 - generated));
+    } catch (e) {
+      result.errors.push(e instanceof Error ? e.message : "Invalid Philote options.");
     }
   }
   return result;

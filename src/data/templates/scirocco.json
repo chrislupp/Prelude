@@ -1,0 +1,61 @@
+{
+  "name": "Scirocco",
+  "type": "explicit",
+  "origin": "https://github.com/chrislupp/Scirocco",
+  "authors": ["Christopher A. Lupp"],
+  "license": "Apache-2.0",
+  "versions": ["v0.2.0", "v0.3.0", "v0.3.1", "v0.4.0", "develop"],
+  "defaultVersion": "v0.4.0",
+  "versionDefinitions": {
+    "v0.2.0": {
+      "inputs": ["x", "alpha", "Re", "Ma"],
+      "outputs": ["cl", "cd", "cm"],
+      "configuration": {
+        "philote": "scirocco",
+        "options": [
+          {"name": "naca", "type": "string", "description": "Optional initial airfoil, e.g. 0012. Leave blank if using coordinates."},
+          {"name": "coordinates", "type": "dict", "description": "Optional alternative to naca. Supply equal x and z arrays of at least four points."},
+          {"name": "npanel", "type": "int", "default": "199", "min": "4", "max": "4096"},
+          {"name": "hdf5_file", "type": "string", "description": "Iteration file on an HDF5-enabled server."}
+        ],
+        "variables": [],
+        "exclusions": []
+      }
+    },
+    "v0.3.0": "v0.2.0",
+    "v0.3.1": "v0.2.0",
+    "v0.4.0": {
+      "inputs": ["x", "alpha", "Re", "Ma"],
+      "outputs": ["cl", "cd", "cm"],
+      "configuration": {
+        "philote": "scirocco",
+        "options": [
+          {"name": "naca", "type": "string", "description": "Optional initial airfoil, e.g. 0012. Leave blank if using coordinates."},
+          {"name": "coordinates", "type": "dict", "description": "Optional alternative to naca. Supply equal x and z arrays of at least four points."},
+          {"name": "npanel", "type": "int", "default": "199", "min": "4", "max": "4096"},
+          {"name": "hdf5_file", "type": "string", "description": "Iteration file on an HDF5-enabled server."},
+          {"name": "warm_start", "type": "bool", "default": "false"}
+        ],
+        "variables": [],
+        "exclusions": []
+      }
+    },
+    "develop": {
+      "inputs": ["x", "alpha", "Re", "Ma"],
+      "outputs": ["cl", "cd", "cm"],
+      "configuration": {
+        "philote": "scirocco",
+        "options": [
+          {"name": "naca", "type": "string", "description": "Optional initial airfoil, e.g. 0012. Leave blank if using coordinates."},
+          {"name": "coordinates", "type": "dict", "description": "Optional alternative to naca. Supply equal x and z arrays of at least four points."},
+          {"name": "npanel", "type": "int", "default": "199", "min": "4", "max": "4096"},
+          {"name": "hdf5_file", "type": "string", "description": "Iteration file on an HDF5-enabled server."},
+          {"name": "warm_start", "type": "bool", "default": "false"},
+          {"name": "cf_laminar_floor", "type": "bool", "default": "true", "description": "Laminar skin-friction floor."}
+        ],
+        "variables": [],
+        "exclusions": []
+      }
+    }
+  }
+}

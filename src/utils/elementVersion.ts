@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import type { N2Element, N2Template } from "mdo-n2";
-import { defaultVersionOf, templateMetadata } from "./templateMetadata";
+import { templateVersions, versionOf, type VersionedDefinition } from "./templateMetadata";
 
 /**
  * Which version of its type an element uses.
@@ -35,7 +35,7 @@ export function elementVersion(el: N2Element): string {
  */
 export function setElementVersion(el: N2Element, version: string, template: N2Template | undefined): void {
   const v = version.trim();
-  if (v && template && templateMetadata(template).versions.includes(v)) (el as N2ElementWithVersion).version = v;
+  if (v && template && templateVersions(template).includes(v)) (el as N2ElementWithVersion).version = v;
   else delete (el as N2ElementWithVersion).version;
 }
 
@@ -52,12 +52,10 @@ export interface ResolvedVersion {
 }
 
 /** The version the element uses, and why. */
-export function resolveElementVersion(el: N2Element, template: N2Template | undefined): ResolvedVersion {
+export function resolveElementVersion(el: N2Element, template: VersionedDefinition | undefined): ResolvedVersion {
   if (!template) return { version: "", source: "unspecified" };
-  const { versions, defaultVersion } = templateMetadata(template);
   const chosen = elementVersion(el);
-  if (chosen && versions.includes(chosen)) return { version: chosen, source: "chosen" };
-  if (defaultVersion) return { version: defaultVersion, source: "default" };
-  const latest = defaultVersionOf(template);
-  return latest ? { version: latest, source: "latest" } : { version: "", source: "unspecified" };
+  const version = versionOf(template, chosen);
+  const source = !version ? "unspecified" : version === chosen ? "chosen" : template.defaultVersion ? "default" : "latest";
+  return { version, source };
 }

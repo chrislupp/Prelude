@@ -30,7 +30,8 @@ import { EditorDraftProvider, useOptionalEditorDrafts, useEditorDrafts, useDraft
 import { current, version } from "../application/editorDraft";
 import AddElementMenu from "../components/AddElementMenu";
 import ConfirmDialog from "../components/ConfirmDialog";
-import { configurationOf } from "../utils/configuredElements";
+import { definitionFor } from "../utils/templateMetadata";
+import { canPlaceWithDefaults } from "../utils/configuration";
 import type { N2Template } from "mdo-n2";
 import ConnectionPopover, { isDriverLike } from "../components/ConnectionPopover";
 import type { PopoverPlacement } from "../components/ConnectionPopover";
@@ -3093,16 +3094,15 @@ function EditorCanvas() {
     setMenuAnchor(null);
   };
 
-  /**
-   * Fixed types place immediately. Configurable ones open a draft first so
-   * required values and connections are resolved in one undoable edit.
-   */
-  const handleMenuSelectTemplate = (tmpl: N2Template, version?: string) => {
+  const handleMenuSelectTemplate = (tmpl: N2Template, version?: string, configure = false) => {
+    if (!current(diagram, sceneVersion)) return;
     // Every element of a type carries that type's name; only the id has to be
     // unique, so that is the one that gets numbered.
     const id = numberedElementId(tmpl.name, allIds);
-    if (configurationOf(tmpl)) {
-      if (current(diagram, sceneVersion) && drafts.element.begin({ template: tmpl, id, version, index: insertIndex ?? undefined, parentId: insertParentId })) {
+    // Leave inherited defaults out of the instance's overrides on direct placement.
+    const definition = definitionFor(tmpl, version);
+    if (definition.configuration && (configure || !canPlaceWithDefaults(definition))) {
+      if (drafts.element.begin({ template: tmpl, id, version, index: insertIndex ?? undefined, parentId: insertParentId })) {
         began.current.element = true;
         setMenuAnchor(null);
       }
@@ -3113,8 +3113,8 @@ function EditorCanvas() {
       id,
       tmpl.type,
       insertIndex ?? undefined,
-      [...tmpl.inputs],
-      [...tmpl.outputs],
+      [...definition.inputs],
+      [...definition.outputs],
       tmpl,
       insertParentId ?? undefined,
       version,

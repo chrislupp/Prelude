@@ -47,7 +47,7 @@ const {
 } = await import("./savedTemplates");
 const { BUILTIN_ELEMENT_TEMPLATES } = await import("./builtinTemplates");
 const { slugTemplateId } = await import("./templateNaming");
-const { setTemplateMetadata, templateMetadata } = await import("./templateMetadata");
+const { metadataFields, setTemplateMetadata, templateMetadata } = await import("./templateMetadata");
 
 const DIR = "/home/u/.prelude/templates";
 
@@ -70,6 +70,25 @@ describe("savedTemplates", () => {
     fs.clear();
     dirs.clear();
     fileStorage = true;
+  });
+
+  it("saves, reopens and duplicates all version definitions", async () => {
+    const versionDefinitions = {
+      "1": { inputs: ["alpha"], outputs: ["lift"] },
+      "2": { inputs: [], outputs: ["drag"], configuration: {
+        options: [{ name: "fast", type: "bool" as const, default: "false" }], variables: [], exclusions: [],
+      } },
+    };
+    await createSavedTemplate({ name: "Flow", type: "explicit", inputs: [], outputs: [],
+      versions: ["1", "2"], defaultVersion: "1", versionDefinitions }, []);
+    const [flow] = await loadSavedTemplates();
+    expect(flow.inputs).toEqual(["alpha"]);
+    expect(templateMetadata(flow).versionDefinitions).toEqual(versionDefinitions);
+    const copy = await duplicateTemplateToLibrary(flow, [flow]);
+    expect(templateMetadata(copy!).versionDefinitions).toEqual(versionDefinitions);
+    setTemplateMetadata(copy!, { defaultVersion: "2" });
+    expect(copy!.outputs).toEqual(["drag"]);
+    expect(flow.outputs).toEqual(["lift"]);
   });
 
   describe("duplicateTemplateToLibrary", () => {
@@ -151,7 +170,9 @@ describe("savedTemplates", () => {
           type: shipped.type,
           inputs: [...shipped.inputs],
           outputs: [...shipped.outputs],
+          ...metadataFields(shipped),
         });
+        expect(templateMetadata((await loadSavedTemplates())[0]!)).toEqual(templateMetadata(shipped));
         // The shipped entry is frozen; duplicating must not have touched it.
         expect(Object.isFrozen(shipped.inputs)).toBe(true);
       },
