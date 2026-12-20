@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { StrictMode } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
@@ -14,14 +44,8 @@ import type { EditorDrafts } from "./EditorDraftContext";
 import { version } from "../application/editorDraft";
 import type { DraftController, DraftMeta } from "../application/editorDraft";
 import { createElementDraft, isElementDraftCommand } from "../application/elementDraft";
-
-import { isConnectionDraftCommand } from "../application/connectionDraft";
-import { isProcessDraftCommand } from "../application/processDraft";
 import ConnectionPopover from "../components/ConnectionPopover";
-import { isEditorFormsCommand, nativeElementDraft } from "../platform/preludeEditorFormsContract";
-import type { ElementDraftSnapshot } from "../application/elementDraft";
 import { setTemplateMetadata } from "../utils/templateMetadata";
-import fixtures from "../../docs/plans/fixtures/native-editor-drafts.json";
 
 let diagram: ReturnType<typeof useDiagram>;
 let drafts: EditorDrafts;
@@ -135,9 +159,6 @@ describe("shared editor form authority", () => {
     expect(send(drafts.element, { kind: "setVersion", value: "1.0" }).status).toBe("invalid");
     expect(isElementDraftCommand({ kind: "setVersion", value: "1.0" })).toBe(true);
     expect(isElementDraftCommand({ kind: "setVersion", value: 1 })).toBe(false);
-    // The native form has no version picker, so the wire never carries one
-    expect(isEditorFormsCommand({ form: "element", intent: { draftId: "e", draftRevision: 0, document: null, command: { kind: "setVersion", value: "1.0" } } })).toBe(false);
-    expect(nativeElementDraft(element("a").getSnapshot()).values).not.toHaveProperty("version");
   });
 
   it("enforces parent/subtree/ancestor and populated-container restrictions with immediate member transactions", () => {
@@ -364,28 +385,4 @@ describe("existing process draft", () => {
 it("disposes non-React controllers without leaving accepted handlers", () => {
   setup(); const c = createElementDraft(diagram); c.begin({ elementId: "a" }); const before = diagram.getDocumentState(); c.dispose();
   expect(c.dispatch(c.intent({ kind: "commit" })).status).toBe("invalid"); expect(c.begin({})).toBe(false); expect(diagram.getDocumentState()).toEqual(before);
-});
-
-
-it("freezes the explicit form DTO and command fixtures for native consumers", () => {
-  setup();
-  act(() => {
-    drafts.element.begin({});
-    drafts.element.dispatch(drafts.element.intent({ kind: "setName", value: "New Element" }));
-    drafts.element.dispatch(drafts.element.intent({ kind: "addPort", side: "input", name: " temperature " }));
-    drafts.connection.begin("a", "b");
-    drafts.connection.dispatch(drafts.connection.intent({ kind: "selectPort", side: "out", name: "x" }));
-    drafts.process.begin({ document: version(diagram)!, index: 0 });
-  });
-  for (const [key, controller] of Object.entries({ element: drafts.element, connection: drafts.connection, process: drafts.process })) {
-    // The wire form of the element draft leaves out the version (see nativeElementDraft).
-    const snapshot = key === "element" ? nativeElementDraft(controller.getSnapshot() as ElementDraftSnapshot) : controller.getSnapshot();
-    expect(JSON.parse(JSON.stringify({ ...snapshot, draftId: `${key}-fixture`, document: { documentId: "document-fixture", revision: 1 } }).split(snapshot.document!.documentId).join("document-fixture"))).toEqual(fixtures.snapshots[key as keyof typeof fixtures.snapshots]);
-  }
-  const validators = { element: isElementDraftCommand, connection: isConnectionDraftCommand, process: isProcessDraftCommand };
-  for (const key of ["element", "connection", "process"] as const) {
-    for (const intent of fixtures.intents[key]) expect(validators[key](intent.command)).toBe(true);
-    expect(validators[key]({ kind: "unknown" })).toBe(false);
-    expect(validators[key]({ kind: "commit", extra: true })).toBe(false);
-  }
 });

@@ -1,11 +1,40 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { useState, useEffect, useRef, useLayoutEffect } from "react";
 import type { ConnectionDraftController, ConnectionDraftCommand, ConnectionSide as Side } from "../application/connectionDraft";
 import { DRIVER_PORT } from "../application/connectionDraft";
 import { useDraftSnapshot } from "../context/EditorDraftContext";
-import { useNativeEditorForm } from "../hooks/useNativeEditorForms";
 import { isDriverLike } from "../utils/elementTree";
 import { formatKey } from "../utils/shortcuts";
 import { placeInView } from "../utils/uncovered";
@@ -15,9 +44,7 @@ export type { PairConnection } from "../application/connectionDraft";
 
 interface ConnectionPopoverProps {
   /**
-   * The connection draft this popover presents. The same controller drives
-   * the native patch bay on a phone, so both wire through one authority; while
-   * the native one is showing, this renders nothing.
+   * The connection draft this popover presents.
    */
   controller: ConnectionDraftController;
   onClose: () => void;
@@ -55,7 +82,6 @@ interface PortGeom {
  */
 export default function ConnectionPopover({ controller, onClose, anchorX, anchorY, placement = "below-right" }: ConnectionPopoverProps) {
   const state = useDraftSnapshot(controller);
-  const nativeActive = useNativeEditorForm("connection", state, onClose);
   const { open, source, target, connections, selected, driverSide } = state;
   const send = (command: ConnectionDraftCommand) => controller.dispatch(controller.intent(command));
   const close = () => { send({ kind: "cancel" }); onClose(); };
@@ -68,7 +94,7 @@ export default function ConnectionPopover({ controller, onClose, anchorX, anchor
 
   // Keep the popover inside the viewport
   useLayoutEffect(() => {
-    if (!open || nativeActive) return;
+    if (!open) return;
     const el = popoverRef.current;
     if (!el) {
       setPos({ x: anchorX, y: anchorY });
@@ -79,10 +105,9 @@ export default function ConnectionPopover({ controller, onClose, anchorX, anchor
       placement === "below-left" ? anchorX - rect.width - PLACEMENT_OFFSET : placement === "above-right" ? anchorX + PLACEMENT_OFFSET : anchorX;
     const preferredY =
       placement === "above-right" ? anchorY - rect.height - PLACEMENT_OFFSET : placement === "below-left" ? anchorY + PLACEMENT_OFFSET : anchorY;
-    // Held 8px inside the window, and clear of the toolbar's strip where it
-    // stands in one along an edge (iPhone Duo)
+    // Held 8px inside the window
     setPos(placeInView(preferredX, preferredY, rect.width, rect.height));
-  }, [open, nativeActive, anchorX, anchorY, placement, connections.length]);
+  }, [open, anchorX, anchorY, placement, connections.length]);
 
   // Wires attach to the row ports, so their endpoints come from the DOM.
   // Runs every render; the equality guard keeps it from looping.
@@ -110,14 +135,14 @@ export default function ConnectionPopover({ controller, onClose, anchorX, anchor
   });
 
   useEffect(() => {
-    if (!open || nativeActive) return;
+    if (!open) return;
     const panel = popoverRef.current;
     (bayRef.current?.querySelector("button") ?? panel?.querySelector("button"))?.focus({ preventScroll: true });
-  }, [open, nativeActive, state.draftId]);
+  }, [open, state.draftId]);
 
   // Close on outside click
   useEffect(() => {
-    if (!open || nativeActive) return;
+    if (!open) return;
     const handleClick = (e: PointerEvent) => {
       const target = e.target as Node;
       // Ignore clicks on nodes React already unmounted — they'd misreport as
@@ -129,9 +154,9 @@ export default function ConnectionPopover({ controller, onClose, anchorX, anchor
     };
     document.addEventListener("pointerdown", handleClick);
     return () => document.removeEventListener("pointerdown", handleClick);
-  }, [open, nativeActive, onClose, controller]);
+  }, [open, onClose, controller]);
 
-  if (nativeActive || !open || !source || !target) return null;
+  if (!open || !source || !target) return null;
 
   const outputs = state.outputs.map(p => p.name);
   const inputs = state.inputs.map(p => p.name);
@@ -221,7 +246,7 @@ export default function ConnectionPopover({ controller, onClose, anchorX, anchor
     <div
       ref={popoverRef}
       role="dialog" aria-label={`Connect ${source.name} to ${target.name}`}
-      className="fixed z-50 max-h-[calc(100dvh-1rem)] overflow-y-auto w-[26rem] max-w-[calc(100vw-var(--strip-left,0px)-var(--strip-right,0px)-1rem)] rounded-xl bg-chrome-900 p-3 shadow-float"
+      className="fixed z-50 max-h-[calc(100dvh-1rem)] overflow-y-auto w-[26rem] max-w-[calc(100vw-1rem)] rounded-xl bg-chrome-900 p-3 shadow-float"
       style={{ left: pos.x, top: pos.y }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {

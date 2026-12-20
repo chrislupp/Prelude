@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
+- The iPhone and iPhone Duo app is withdrawn and will be designed again from scratch. Its native screens, the Duo's side-strip layout, and their design notes are removed. iPad, the desktop, and the web are unchanged.
 - Give each analysis version its own options, defaults, inputs, outputs and dimensions. Switching versions previews the interface, keeps compatible settings and pauses incompatible connections.
 - Add versioned Philote disciplines for Scirocco, Scirocco Kulfan, Zephyr Mesh, Zephyr VLM, Bora and Perseus. Each defaults to the latest tagged release and previews the selected release’s inputs, outputs and dimensions.
 - Define typed options, conditional inputs and outputs, shapes and repeated variables on an element type. Preview configurations and choose values per element. Connections pause and resume as variables change.
@@ -48,7 +49,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Returning Home on desktop offers Save, Don’t Save and Cancel. Discard clears recovery, and closing a window checks unfinished element edits.
 - SVG and PDF preserve group names and dashed boundaries. SVG uses the requested physical size and PDF keeps sans-serif labels. The preview stays clear of the controls and restores the editor view on exit.
 - The element inspector and diagram color fields expose their labels to assistive technology. Home has one main landmark.
-- On an iPhone, selecting an element the selection bar comes up over no longer leaves the diagram slightly zoomed out. The bar says how much it covers a moment after it appears, often once the camera has started gliding the element clear, and a glide briefly pulls back as it pans; the second move started from that pulled-back zoom and kept it. It now starts from where the first glide was going.
 
 ### Security
 
@@ -57,7 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
-- Target iPad only for iOS builds and TestFlight archives. Disable iPhone and Duo presentation tests while retaining iPad checks.
+- Prelude has been cleared for public release as case AFRL-2026-2487. Every source file now opens with the copyright, the Apache-2.0 license, the Distribution A statement with that case number, and the DoD disclaimers. The public-release packet (`.papercut.yaml`) carries the number in place of the `AFRL-2026-XXXX` placeholder.
+- iOS builds and TestFlight archives target iPad only. The iPad shell's tests run under the `AppTests` scheme.
 - Document how element options and variable rules work in the editor and diagram files.
 - Reviewed desktop keyboard navigation and accessibility, with [reproduction steps and screenshots](docs/desktop-accessibility-review.md) for Custom Element and process editing.
 - Reviewed the desktop app for external testing and recorded reproducible issues with editing, saving, and figure export in [the desktop release review](docs/desktop-release-review.md).

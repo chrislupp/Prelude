@@ -1,8 +1,36 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
 
-import type { MountNativeLibrary } from "./preludeLibraryContract";
-import type { MountNativeSettings } from "./preludeSettingsContract";
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
 import type { AppIcon } from "../../electron/appIcon";
 import type { UpdateSettings, UpdateState } from "../../electron/updateTypes";
 import type {
@@ -125,63 +153,25 @@ export interface NativeMenuGroup {
 }
 
 /**
- * Where the system keeps its vertical bar: the strip along one edge that
- * iPhone Duo moves toolbars into, beside its own status items. `top` is how far
- * down from the top the system's own items reach in that strip, and `bottom`
- * how far up from the foot, in CSS pixels: the folded Duo in landscape keeps
- * them at the foot.
+ * A question the host asks with its own dialog, in place of the web view's
+ * `window.confirm`, which can only say "Cancel / OK".
+ *
+ * - `unsavedChanges` — leaving a diagram with unsaved changes: Save, Discard
+ *   Changes, or Cancel.
+ * - `discardRecovery` — throwing away a recovered diagram: Discard or Cancel.
+ *
+ * The host builds the dialog's words itself; only the diagram's name crosses.
  */
-export interface VerticalBar {
-  side: "left" | "right" | "none";
-  top: number;
-  bottom: number;
-  /**
-   * The system's items in the band across the top of the screen, wherever
-   * they stand in it — the status bar's, on a display without a side strip —
-   * for a page that sits in that band beside them.
-   */
-  statusItems: ScreenRect[];
-}
+export type NativeDialogRequest =
+  | { kind: "unsavedChanges"; name: string }
+  | { kind: "discardRecovery"; name: string };
+export type NativeDialogChoice = "save" | "discard" | "cancel";
 
-export interface ScreenRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export type HomeControlCommand = "new" | "open" | "library" | "settings";
-
-export interface NativeHomeControlsState {
-  enabled: HomeControlCommand[];
-  appearance: "light" | "dark" | "system";
-}
-
-/** Total excluded edges of the full web view in CSS pixels, not additive padding. */
-export interface NativeContentInsets {
-  top: number;
-  right: number;
-  bottom: number;
-  left: number;
-}
-
-export interface NativeHomePresentation {
-  active: boolean;
-  /** Every value must be finite and nonnegative, even when inactive. */
-  insets: NativeContentInsets;
-}
-
-export interface NativeHomeControlsSession {
-  /** Initial acknowledged snapshot; later snapshots arrive through update/events. */
-  presentation: NativeHomePresentation;
-  update(state: NativeHomeControlsState): Promise<NativeHomePresentation>;
-  /** Immediately stops callbacks; resolves once native ownership and listeners are removed. */
-  dispose(): Promise<void>;
-}
-
-export interface NativeHomeControlsCallbacks {
-  onCommand(command: HomeControlCommand): void;
-  onPresentation(presentation: NativeHomePresentation): void;
+export interface NativeDialogTransport {
+  /** Synchronous, so a decision the host cannot take stays in its event turn, as `window.confirm` does. */
+  available(): boolean;
+  /** Null when the host could not present the dialog; the caller then asks the way it always has. */
+  ask(request: NativeDialogRequest): Promise<NativeDialogChoice | null>;
 }
 
 export interface MenuState {
@@ -331,30 +321,8 @@ export interface PlatformBridge {
   selectionFeedback(): void;
 
   /**
-   * The system's vertical bar, now and whenever it moves. Called at once with
-   * the current one where the host knows it; never called where there is none.
-   * Returns an unsubscribe.
+   * Asks a question with the host's own dialog rather than `window.confirm`.
+   * Present only where the host can (Electron).
    */
-  onVerticalBar(listener: (bar: VerticalBar) => void): () => void;
-
-  /** Library root overlay capability; active acknowledgement alone replaces its DOM. */
-  mountLibrary?: MountNativeLibrary;
-  mountSettings?: MountNativeSettings;
-  mountHomeShelf?: import("./preludeHomeShelfContract").MountNativeHomeShelf;
-  /**
-   * Asks a question with the shell's own alert rather than `window.confirm`.
-   * Present only where the shell can; see `preludeDialog.ts`.
-   */
-  nativeDialog?: import("./preludeDialog").NativeDialogTransport;
-  /** Hands the app theme's colors to a native shell whose controls draw their own. */
-  applyTheme?: (theme: import("./preludeTheme").NativeTheme) => Promise<void>;
-  mountTypes?: import("./preludeTypesContract").MountNativeTypes;
-  mountEditor?: import("./preludeEditorContract").MountNativeEditor;
-  mountEditorForms?: import("./preludeEditorFormsContract").MountNativeEditorForms;
-
-  /** An attempt is supported; only an acknowledged active snapshot replaces web controls. */
-  mountHomeControls?(
-    state: NativeHomeControlsState,
-    callbacks: NativeHomeControlsCallbacks,
-  ): Promise<NativeHomeControlsSession | null>;
+  nativeDialog?: NativeDialogTransport;
 }

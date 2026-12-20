@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { describe, it, expect, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -8,7 +38,6 @@ import { N2Template } from "mdo-n2";
 import AddElementMenu from "./AddElementMenu";
 import { setTemplateMetadata } from "../utils/templateMetadata";
 import { resetInputKind } from "../utils/inputKind";
-import { clearStripInsets, setStripInsets } from "../utils/uncovered";
 import type { ElementTypeChoice } from "../hooks/useTemplateLibrary";
 import type { SavedGroup } from "../utils/savedGroups";
 
@@ -384,29 +413,5 @@ describe("AddElementMenu placement", () => {
       inputHeight.mockRestore();
       vi.unstubAllGlobals();
     }
-  });
-
-  // The toolbar's strip on an iPhone Duo covers one edge: the menu flips and
-  // is held clear of it, as it is of the window's own edge.
-  it("keeps clear of a toolbar strip along the right edge", () => {
-    Object.defineProperty(window, "innerWidth", { value: 874, configurable: true });
-    Object.defineProperty(window, "innerHeight", { value: 402, configurable: true });
-    const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(224);
-    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(240);
-    setStripInsets(0, 74);
-    const props = { onClose: vi.fn(), onSelectCustom: vi.fn(), onSelectTemplate: vi.fn(), onSelectGroup: vi.fn(), choices: CHOICES, groups: [] };
-    const { unmount } = render(<AddElementMenu open {...props} anchorX={620} anchorY={40} />);
-    // 800 is where the strip starts: 620 + 224 would run under it, so it flips
-    expect(screen.getByTestId("add-element-menu").style.left).toBe("396px");
-    unmount();
-
-    clearStripInsets();
-    render(<AddElementMenu open {...props} anchorX={620} anchorY={40} />);
-    // With no strip the same menu has the whole window, and opens where asked
-    expect(screen.getByTestId("add-element-menu").style.left).toBe("620px");
-    width.mockRestore();
-    height.mockRestore();
-    Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true });
-    Object.defineProperty(window, "innerHeight", { value: 768, configurable: true });
   });
 });

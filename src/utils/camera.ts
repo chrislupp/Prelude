@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 export interface Box {
   x: number;
@@ -22,7 +52,7 @@ export const MAX_SCALE = 5;
 export interface FitOptions {
   /** Width covered on the left by chrome — the toolbar, and a panel beside it. */
   insetLeft?: number;
-  /** Width covered on the right: the toolbar where it stands in a strip on that edge. */
+  /** Width covered on the right: a panel standing on that edge. */
   insetRight?: number;
   /** Height covered across the top: a bar standing there. */
   insetTop?: number;
@@ -48,26 +78,6 @@ export function fitTransform(box: Box, viewport: { width: number; height: number
   const offsetX = insetLeft + padding + (availableWidth - box.width * k) / 2;
   const offsetY = insetTop + padding + (availableHeight - box.height * k) / 2;
   return { k, x: offsetX - box.x * k, y: offsetY - box.y * k };
-}
-
-export interface AnchorOptions extends FitOptions {
-  /** Never zoom out past this to fit: a diagram that needs more is panned instead. */
-  minScale?: number;
-}
-
-/**
- * The camera a phone opens with: the box's top-left corner at the top-left of
- * the viewport's uncovered part, `padding` in. At 100% where the whole box fits;
- * otherwise zoomed out just enough to fit, but never past `minScale`, below
- * which the labels stop being readable, so a larger box runs on past the edge.
- */
-export function anchoredTransform(box: Box, viewport: { width: number; height: number }, options: AnchorOptions = {}): CameraTransform {
-  const { insetLeft = 0, insetRight = 0, insetTop = 0, insetBottom = 0, padding = 24, maxScale = 1, minScale = 0.7 } = options;
-  const availableWidth = Math.max(1, viewport.width - insetLeft - insetRight - padding * 2);
-  const availableHeight = Math.max(1, viewport.height - insetTop - insetBottom - padding * 2);
-  const fit = Math.min(availableWidth / Math.max(box.width, 1), availableHeight / Math.max(box.height, 1));
-  const k = Math.min(maxScale, Math.max(minScale, fit));
-  return { k, x: insetLeft + padding - box.x * k, y: insetTop + padding - box.y * k };
 }
 
 /**

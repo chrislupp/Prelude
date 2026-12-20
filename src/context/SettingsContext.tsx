@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
@@ -15,11 +45,9 @@ import { useNavigation } from "./NavigationContext";
 const SettingsContext = createContext<SettingsController | null>(null);
 
 /**
- * A palette as a settings snapshot carries it. The native Settings screen
- * validates this shape key for key (`preludeSettingsContract.ts` and its Swift
- * twin), so what the React picker alone shows — a description, the field-border
- * step, the hover of a solid fill — stays out of it. `accentForeground` is the
- * ink a solid accent fill carries.
+ * A palette as a settings snapshot carries it: the tones, not what only the
+ * React picker shows (a description, the field-border step, the hover of a
+ * solid fill). `accentForeground` is the ink a solid accent fill carries.
  */
 const settingsTones = ({ chrome, accent, solid }: PaletteTokens): SettingsPalette["modes"]["light"] => ({
   chrome: { 950: chrome[950], 900: chrome[900], 800: chrome[800], 700: chrome[700], 600: chrome[600], 400: chrome[400], 300: chrome[300], 200: chrome[200], 100: chrome[100] },

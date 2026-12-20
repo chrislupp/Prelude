@@ -325,30 +325,15 @@ validation/conversion, layout, SVG rendering, and export helpers.
   `Main.storyboard`. Native subclasses must be named there; editing the
   storyboard alone compiles and ships but never runs.
 
-### iPhone and iPhone Duo (disabled)
+### iPhone
 
-- Build, test and distribute for iPad only. Keep the phone presentation sources
-  available for future work. The shared `HomeControlsTests` scheme selects the
-  iPad checks and Vitest omits dedicated phone presentation suites.
-
-- Phone-idiom devices (iPhone and iPhone Duo) use a native presentation layer:
-  UIKit screens under `ios/App/App/Native*` (and `PreludeHomeControlsPlugin`),
-  reached through typed transports in `src/platform/prelude*.ts`, acting on
-  shared controllers in `src/application/*`. iPad, the desktop, and the web use
-  the React presentation. `docs/plans/native-ui-completion.md` describes the
-  layer.
-- The decision is made in one place, `ios/App/App/PreludePresentationGate.swift`:
-  every presentation plugin's `activate` asks it first and rejects as
-  `UNAVAILABLE` off the phone idiom. The transports read that as "no native
-  presentation", and a page hides its own controls only once a native surface
-  has acknowledged that it is showing. Never check the device in a component.
-  The menu bar, files, cloud, app icon, bars, and theme plugins are not
-  presentation and stay available on every device.
-- `DESIGN.md`'s material rules describe the desktop and iPad. The phone follows
-  Apple's "Designing for iPhone Duo" guidance instead: content edge to edge,
-  system-style controls in the Duo's side strip.
-- For shared controller changes run the React page and shared controller tests.
-  Keep the disabled phone transports compatible with their existing wire shapes.
+- There is no iPhone app. The app targets iPad only (`TARGETED_DEVICE_FAMILY`
+  is 2), and a phone presentation will be designed again from scratch. Do not
+  restore the earlier UIKit phone layer, its `prelude*` transports, or the Duo
+  strip layout from history as a starting point.
+- The `AppTests` scheme runs the iPad shell's tests
+  (`ios/App/AppTests/PreludeIPadTests.swift`) on an iPad simulator, after
+  `bun run sync:ios` has copied the web bundle in.
 
 ### Website
 
@@ -616,9 +601,43 @@ changes. Use only the repository's existing labels; do not create new ones.
 
 Prelude is distributed under Apache-2.0. See `LICENSE` and `NOTICE`.
 
-New first-party source files (`.ts`, `.tsx`, `.mjs`) carry an SPDX header:
+Prelude is cleared for public release as case AFRL-2026-2487. Every
+first-party source file (`.ts`, `.tsx`, `.mjs`, `.swift`, `.css`) opens with this
+header, after a `#!` line if it has one; `index.html` carries it as an HTML
+comment after the doctype. Copy it from an existing file when adding one. The
+exception is `ios/App/CapApp-SPM/Package.swift`, which `cap sync` regenerates.
 
 ```ts
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 ```

@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { useState, useEffect, useRef, type Ref } from "react";
 import type { SavedView } from "../utils/diagramFile";
@@ -32,12 +62,6 @@ interface ViewControlsProps {
   onOpenChange?: (open: boolean) => void;
   /** The pill and its flyout, for chrome that keeps clear of them. */
   rootRef?: Ref<HTMLDivElement>;
-  /**
-   * Where the pill starts, in pixels from the window's left edge, when the
-   * toolbar stands in a strip on that edge (iPhone Duo) and `left-4` would sit
-   * on it. Unset everywhere else, where the pill keeps its corner.
-   */
-  pillLeft?: number;
 }
 
 /**
@@ -62,7 +86,7 @@ const pillBtn = "rounded-md p-[7px] text-chrome-300 transition-colors hover:bg-c
  * views. Click a row to glide there, "+" captures the current view instantly,
  * the hover actions recapture/rename/delete, double-click renames.
  */
-export default function ViewControls({ views, activeViewId, onSave, onLoad, onUpdate, onRename, onDelete, zoomLevel = 1, onZoomChange, onResetView, onFitToScreen, open: openProp, onOpenChange, rootRef, pillLeft }: ViewControlsProps) {
+export default function ViewControls({ views, activeViewId, onSave, onLoad, onUpdate, onRename, onDelete, zoomLevel = 1, onZoomChange, onResetView, onFitToScreen, open: openProp, onOpenChange, rootRef }: ViewControlsProps) {
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
   const setOpen = (next: boolean | ((o: boolean) => boolean)) => {
@@ -138,16 +162,13 @@ export default function ViewControls({ views, activeViewId, onSave, onLoad, onUp
   return (
     <div
       ref={rootRef}
-      // Measured from the strip, so the safe-area inset is already in it
-      style={pillLeft !== undefined ? { left: pillLeft, marginLeft: 0 } : undefined}
       className="safe-b safe-l fixed bottom-6 left-4 z-40"
       data-testid="view-controls"
     >
       {zoomError && <p id="zoom-error" role="alert" className="absolute bottom-full z-10 mb-2 rounded-md bg-chrome-900 px-3 py-1 text-xs text-error-400 shadow-float">Enter a zoom from 30% to 500%.</p>}
-      {/* left-14 keeps the flyout clear of the vertical toolbar column; beside a strip the pill already is */}
+      {/* left-14 keeps the flyout clear of the vertical toolbar column */}
       {open && (
         <div
-          style={pillLeft !== undefined ? { left: 0 } : undefined}
           className="flyout-in absolute bottom-full left-14 mb-2 w-64 origin-bottom-left rounded-xl bg-chrome-900 shadow-float"
           id="views-panel" role="region" aria-label="Saved views"
           onKeyDown={event => {
