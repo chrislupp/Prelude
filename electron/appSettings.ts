@@ -31,6 +31,7 @@
     control over the information you may find at these locations.
 */
 
+import { app } from "electron";
 import { join } from "node:path";
 import { promises as fs } from "node:fs";
 import { appDataDirectory, assertConfigPath } from "./appData";
@@ -77,14 +78,16 @@ async function writeSettingsEntry(key: string, value: unknown): Promise<void> {
 }
 
 export async function readUpdateSettings(): Promise<UpdateSettings> {
-  return parseUpdateSettings(await readSettingsFile());
+  return parseUpdateSettings(await readSettingsFile(), app.getVersion());
 }
 
 export async function writeUpdateSettings(patch: Partial<UpdateSettings>): Promise<UpdateSettings> {
-  const current = parseUpdateSettings(await readSettingsFile());
-  const next: UpdateSettings = { ...current, ...sanitizeUpdateSettingsPatch(patch) };
-  await writeSettingsEntry("updates", next);
-  return next;
+  // Changing automatic checks must not turn the version-dependent default
+  // into a permanent opt-in when a beta tester returns to a stable build.
+  const stored = sanitizeUpdateSettingsPatch((await readSettingsFile())?.updates);
+  const updates = { ...stored, ...sanitizeUpdateSettingsPatch(patch) };
+  await writeSettingsEntry("updates", updates);
+  return parseUpdateSettings({ updates }, app.getVersion());
 }
 
 export async function readAppIcon(): Promise<AppIcon> {

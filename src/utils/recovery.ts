@@ -60,6 +60,8 @@ export interface RecoverySnapshot {
   savedAt: string;
   /** Where the diagram was last saved or opened from; null if never saved. */
   filePath: string | null;
+  /** Filename stem for a detached copy. Never used as a destination. */
+  suggestedName?: string;
   diagram: DiagramJSON;
 }
 
@@ -73,12 +75,13 @@ const sessionId = createIdentity();
 const recoveryFile = (id: string) => appDataPath(RECOVERY_DIR, `${id}.json`);
 
 /** Writes this session's snapshot, replacing the previous one. */
-export async function writeRecovery(diagram: DiagramJSON, filePath: string | null): Promise<void> {
+export async function writeRecovery(diagram: DiagramJSON, filePath: string | null, suggestedName?: string): Promise<void> {
   if (!hasFileStorage()) return;
   const snapshot: RecoverySnapshot = {
     version: RECOVERY_VERSION,
     savedAt: new Date().toISOString(),
     filePath,
+    suggestedName,
     diagram,
   };
   await mkdir(await appDataPath(RECOVERY_DIR));
@@ -109,6 +112,7 @@ function isSnapshot(value: unknown): value is RecoverySnapshot {
     typeof v.savedAt === "string" &&
     !Number.isNaN(Date.parse(v.savedAt)) &&
     (v.filePath === null || typeof v.filePath === "string") &&
+    (v.suggestedName === undefined || (typeof v.suggestedName === "string" && !/[\\/:*?"<>|]/.test(v.suggestedName))) &&
     !!v.diagram &&
     typeof v.diagram === "object"
   );

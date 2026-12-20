@@ -14,7 +14,8 @@ opens with, and the smallest one that has real feedback in it.
 
 If **Getting Started** is open, choose **Go to Home** on the first step.
 Home also offers short practice exercises and the full **Editor Tour**.
-Choose **New** on Home (<kbd>Ctrl/⌘</kbd>+<kbd>N</kbd>) for a blank canvas.
+For a finished model you can edit and save, choose **Open editable wing example**
+when Recent is empty. To build the model yourself, choose **New** on Home (<kbd>Ctrl/⌘</kbd>+<kbd>N</kbd>) for a blank canvas.
 
 ## 2. Add the disciplines
 
@@ -22,7 +23,7 @@ Choose **Add first element** to open the chooser in Edit mode.
 Use the **+** at the end of the diagonal to add each subsequent element.
 To insert one earlier, choose the **+** at that gap.
 
-A menu opens with three sections:
+The chooser offers these options as they become available.
 
 - **Custom Element** — define a new one here.
 - **In this diagram** — types this diagram already uses.
@@ -34,7 +35,7 @@ outputs. Add these four, in order:
 
 | Name | Type | Inputs | Outputs |
 | --- | --- | --- | --- |
-| Optimizer | Driver | `range`, `stress` | `twist`, `thickness` |
+| Optimizer | Driver | Leave empty | Leave empty |
 | Aerodynamics | Explicit | `twist`, `displacement` | `lift`, `drag` |
 | Structures | Implicit | `thickness`, `lift` | `displacement`, `stress`, `mass` |
 | Performance | Explicit | `drag`, `mass` | `range` |
@@ -49,27 +50,35 @@ Library section — they come with the app already typed as drivers.
 
 ## 3. Wire the couplings
 
-Switch to **Edit connections** with <kbd>C</kbd>, then click the off-diagonal
-cell where two elements meet. A panel opens with the source's **outputs** on the
-left and the target's **inputs** on the right. Click one on each side to connect
-them.
+Switch to **Edit connections** with <kbd>C</kbd>. The row gives the source
+and the column gives the target.
 
-Make these connections:
+1. Click the circle in the **Optimizer** row and **Aerodynamics** column.
+   The driver has one fixed port. Click **twist** under Aerodynamics to connect it.
+2. In the **Aerodynamics** row and **Structures** column, click **lift** under
+   Outputs and **lift** under Inputs. Between disciplines, select both ends.
 
-| From | To |
+Use this table to check the first two connections and add the rest. For any row
+involving the optimizer, select only the variable on the discipline side.
+
+| Source → target | Variables to select |
 | --- | --- |
-| `Optimizer` → `Aerodynamics` | `twist` → `twist` |
-| `Optimizer` → `Structures` | `thickness` → `thickness` |
+| `Optimizer` → `Aerodynamics` | `twist` |
+| `Optimizer` → `Structures` | `thickness` |
 | `Aerodynamics` → `Structures` | `lift` → `lift` |
 | `Structures` → `Aerodynamics` | `displacement` → `displacement` |
 | `Aerodynamics` → `Performance` | `drag` → `drag` |
 | `Structures` → `Performance` | `mass` → `mass` |
-| `Performance` → `Optimizer` | `range` → `range` |
-| `Structures` → `Optimizer` | `stress` → `stress` |
+| `Performance` → `Optimizer` | `range` |
+| `Structures` → `Optimizer` | `stress` |
 
 The `Structures → Aerodynamics` link lands **below** the diagonal. That is the
 feedback that makes the wing problem coupled, and seeing it is the reason to
 draw the chart at all.
+
+Open **Problems**. Aerodynamics and Structures form a loop without a solver.
+Select the warning and choose the wand to add one. The **Solve a Loop**
+exercise on Home lets you practice this separately.
 
 ## 4. Save it
 

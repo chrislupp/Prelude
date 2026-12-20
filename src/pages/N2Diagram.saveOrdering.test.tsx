@@ -180,7 +180,7 @@ describe("shared editor and close-save ordering", () => {
     expect(diagram.hasPendingDocumentSaves()).toBe(false);
     expect(host.clearRecovery).not.toHaveBeenCalled();
     if (change !== "clean replacement") expect(host.writeRecovery).toHaveBeenLastCalledWith(
-      expect.objectContaining({ disciplines: expect.arrayContaining([expect.objectContaining({ id: "later" })]) }), diagram.filePath,
+      expect.objectContaining({ disciplines: expect.arrayContaining([expect.objectContaining({ id: "later" })]) }), diagram.filePath, undefined,
     );
   });
 

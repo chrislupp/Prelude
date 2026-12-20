@@ -287,7 +287,7 @@ export async function saveDiagramFile(data: N2Data, path?: string | null, name?:
     }
     target = await saveDialog({ filters: JSON_FILTER, defaultPath: fileName });
     if (!target) return null;
-    if (!target.endsWith(".json")) target += ".json";
+    if (!target.toLowerCase().endsWith(".json")) target += ".json";
   }
   await writeTextFile(target, content);
   await addRecentFile(target);
@@ -337,8 +337,8 @@ export function diagramFileLabel(path: string): { name: string; location: string
   const cloud = decodeCloudPath(path);
   if (cloud) return { name: cloud.name, location: CLOUD_PROVIDER_LABELS[cloud.provider] };
   if (isBookmark(path)) return { name: decodeBookmark(path).name, location: "" };
-  const name = path.split("/").pop() ?? path;
-  return { name, location: path.slice(0, Math.max(0, path.length - name.length - 1)) };
+  const split = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  return { name: path.slice(split + 1), location: split < 0 ? "" : path.slice(0, split) };
 }
 
 const MAX_RECENT = 6;

@@ -36,6 +36,7 @@ import { useDiagram } from "../context/DiagramContext";
 import { useEditorSnapshot } from "../context/EditorContext";
 import { useDraftSnapshot, useEditorDrafts } from "../context/EditorDraftContext";
 import { useHardwareKeyboard, useTouchPointer } from "../hooks/useInputKind";
+import { MIN_READABLE_FONT_PT } from "./ExportControls";
 import { addElementStep } from "../tutorials/addElement";
 import type { PracticeTask } from "../tutorials";
 import type { Problem } from "../utils/diagnostics";
@@ -45,7 +46,7 @@ interface PracticeGuideProps {
   menuAnchor: { x: number; y: number } | null;
   problems: Problem[];
   activeProblem: Problem | null;
-  figure: { format: string; width: number; unit: string; clipped: boolean; autoFit: boolean };
+  figure: { format: string; width: number; unit: string; fontPt: number; clipped: boolean; autoFit: boolean };
   onEnd: () => void;
 }
 
@@ -70,6 +71,11 @@ export default function PracticeGuide({ task, menuAnchor, problems, activeProble
   useEffect(() => {
     if (task === "edit" && renamed) setSawRename(true);
   }, [task, renamed]);
+
+  const [sizedColumn, setSizedColumn] = useState(false);
+  useEffect(() => {
+    if (task === "export" && figure.unit === "in" && figure.width === 4) setSizedColumn(true);
+  }, [task, figure.unit, figure.width]);
 
   function currentStep() {
     switch (task) {
@@ -124,10 +130,17 @@ export default function PracticeGuide({ task, menuAnchor, problems, activeProble
 
       case "export":
         if (editor.mode !== "export" || figure.format !== "pdf") return prompt("Choose a format", "In Export, select PDF.");
-        if (figure.unit !== "in" || figure.width !== 4) return prompt("Size the page", "Set the unit to inches (in) and the width to 4.");
+        if (figure.unit !== "in" || !sizedColumn) {
+          return prompt("Size the page", "Set the unit to inches (in) and the width to 4.");
+        }
         if (figure.clipped) return prompt("Fit the wing", "Choose Fit to page to bring the whole diagram into view.");
         if (!figure.autoFit) return prompt("Check the font size", "Review the text size, then select Auto-fit on page resize.");
-        return complete("The preview fits a four-inch PDF page. Auto-fit will keep it in view as you resize the page.");
+        if (figure.fontPt < MIN_READABLE_FONT_PT) {
+          return prompt("Make the labels readable", figure.width === 4
+            ? "The wing fits, but the labels are small. Increase the width to 5 inches and watch the font size change."
+            : "Enlarge the page until the font reaches at least 8 pt. Increase the height if a wider page makes no difference.");
+        }
+        return complete("The wing fits. Check the labels at print size before publishing.");
     }
   }
 
@@ -141,14 +154,21 @@ export default function PracticeGuide({ task, menuAnchor, problems, activeProble
     : onRight ? "safe-t safe-r top-20 right-4"
     : "safe-t safe-l top-20 left-24";
 
+  // The last insertion point sits below the center of the practice wing.
+  // Keep the guide above it even with secondary instructions expanded.
+  const adding = task === "add" && !element.open && !menuAnchor;
   const size = task === "add"
-    ? "w-[22rem] max-w-[clamp(12rem,100%-28rem,22rem)] max-h-[calc(100%-7rem-var(--safe-top)-var(--safe-bottom)-var(--keyboard-inset,0px))]"
+    ? "w-[22rem] max-w-[clamp(12rem,100%-28rem,22rem)]"
     : "w-[304px] max-w-[clamp(12rem,100%-28rem,19rem)]";
+
+  const height = adding
+    ? "max-h-[calc(50%_-_1rem_-_var(--safe-top))]"
+    : "max-h-[calc(100%-7rem-var(--safe-top)-var(--safe-bottom)-var(--keyboard-inset,0px))]";
 
   return (
     <section
       aria-label="Tutorial"
-      className={`touch-roomy absolute ${position} ${size} flex flex-col items-start rounded-xl bg-chrome-900 px-4 py-3 shadow-float`}>
+      className={`touch-roomy absolute ${position} ${size} ${height} flex flex-col items-start rounded-xl bg-chrome-900 px-4 py-3 shadow-float`}>
       <div role="status" aria-atomic="true" className="min-h-0 overflow-y-auto">
         <h2 className="title-display text-sm text-chrome-100">{step.title}</h2>
         <div className="mt-1 space-y-2 text-sm text-chrome-300 [&_strong]:font-semibold [&_strong]:text-chrome-100 [&_code]:font-mono [&_code]:text-xs">{step.body}</div>

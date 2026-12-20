@@ -71,7 +71,7 @@ function practice(json: unknown, name: string): () => N2Data {
   };
 }
 
-const wing = practice(aerostructuralWing, "wing");
+export const wing = practice(aerostructuralWing, "wing");
 const pair = [
   { id: "aero", name: "Aerodynamics", type: "explicit", outputs: ["lift"] },
   { id: "struct", name: "Structures", type: "explicit", inputs: ["lift"] },
@@ -132,7 +132,7 @@ export const TUTORIALS: Tutorial[] = [
     id: "figure", name: "Export a Figure", description: "Size the wing for a publication",
     diagram: wing, task: "export",
     steps: exercise("Prepare a figure",
-      "Fit this wing into a four-inch column. The white page in Export shows what the file will contain.",
+      "Start with a four-inch column, then check the labels at print size. The white page shows what the file will contain.",
       "Export", "Size and check the page",
       "Choose Try it to open Export. You’ll size a PDF preview and check the fit and font size without saving a file."),
   },

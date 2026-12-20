@@ -251,7 +251,7 @@ describe("late close saves", () => {
     expect(diagram.dirty).toBe(true);
     expect(diagram.filePath).toBe("/d/new.json");
     expect(host.clearRecovery).not.toHaveBeenCalled();
-    expect(host.writeRecovery).toHaveBeenLastCalledWith(expect.objectContaining({ disciplines: expect.arrayContaining([expect.objectContaining({ id: "later" })]) }), "/d/new.json");
+    expect(host.writeRecovery).toHaveBeenLastCalledWith(expect.objectContaining({ disciplines: expect.arrayContaining([expect.objectContaining({ id: "later" })]) }), "/d/new.json", undefined);
   });
 
   it("does not attach a late Save As or permit close on a replacement document", async () => {
@@ -308,7 +308,7 @@ describe("late close saves", () => {
     act(() => diagram.addElement("Late", "late", "explicit"));
     await act(async () => { finish(); expect(await closing).toBe(false); });
     expect(diagram.dirty).toBe(true);
-    expect(host.writeRecovery).toHaveBeenLastCalledWith(expect.objectContaining({ disciplines: expect.arrayContaining([expect.objectContaining({ id: "late" })]) }), "/d/wing.json");
+    expect(host.writeRecovery).toHaveBeenLastCalledWith(expect.objectContaining({ disciplines: expect.arrayContaining([expect.objectContaining({ id: "late" })]) }), "/d/wing.json", undefined);
   });
 });
 
@@ -326,5 +326,5 @@ it("does not run queued recovery removals after newer edits arrive", async () =>
   await act(async () => { finishWrite(); expect(await closing).toBe(false); });
   expect(host.clearRecovery).not.toHaveBeenCalled();
   expect(diagram.dirty).toBe(true);
-  expect(host.writeRecovery).toHaveBeenLastCalledWith(expect.objectContaining({ disciplines: expect.arrayContaining([expect.objectContaining({ id: "later" })]) }), "/d/wing.json");
+  expect(host.writeRecovery).toHaveBeenLastCalledWith(expect.objectContaining({ disciplines: expect.arrayContaining([expect.objectContaining({ id: "later" })]) }), "/d/wing.json", undefined);
 });

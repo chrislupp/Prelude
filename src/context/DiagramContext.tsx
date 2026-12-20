@@ -94,7 +94,7 @@ export interface DiagramContextValue {
   dismissOpenWarning: (index: number) => void;
   dismissOpenWarnings: () => void;
   filePath: string | null;
-  setFilePath: (path: string | null) => void;
+  setFilePath: (path: string | null, suggestedName?: string) => void;
   dirty: boolean;
   documentId: string | null;
   revision: number;
@@ -341,7 +341,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   const [savedRevision, setSavedRevision] = useState<number | null>(null);
   const currentRef = useRef<N2Data | null>(null);
   const getCurrentModel = useCallback(() => currentRef.current, []);
-  const stateRef = useRef({ documentId: null as string | null, revision: 0, savedRevision: null as number | null, filePath: null as string | null, dirty: false, isTutorial: false });
+  const stateRef = useRef({ documentId: null as string | null, revision: 0, savedRevision: null as number | null, filePath: null as string | null, suggestedName: undefined as string | undefined, dirty: false, isTutorial: false });
   const lastDirtyRevision = useRef(0);
 
   const advanceRevision = useCallback(() => {
@@ -353,7 +353,8 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     stateRef.current.dirty = value;
     _setDirty(value);
   }, []);
-  const setFilePath = useCallback((path: string | null) => {
+  const setFilePath = useCallback((path: string | null, suggestedName?: string) => {
+    stateRef.current.suggestedName = path ? undefined : suggestedName;
     stateRef.current.filePath = path;
     _setFilePath(path);
   }, []);
@@ -380,6 +381,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setN2Data = useCallback((data: N2Data | null, warnings: string[] = [], dropped: DroppedConnection[] = [], tutorial = false) => {
+    stateRef.current.suggestedName = undefined;
     stateRef.current.isTutorial = tutorial;
     setIsTutorial(tutorial);
     currentRef.current = data;
@@ -419,7 +421,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     const state = getDocumentState();
     const data = currentRef.current;
     if (!state || state.isTutorial || !data) return null;
-    return Object.freeze({ documentId: state.documentId, revision: state.revision, filePath: state.filePath, content: JSON.stringify(serializeN2Data(data), null, 2) });
+    return Object.freeze({ documentId: state.documentId, revision: state.revision, filePath: state.filePath, suggestedName: state.suggestedName, content: JSON.stringify(serializeN2Data(data), null, 2) });
   }, [getDocumentState]);
 
   const markSaved = useCallback((snapshot: DocumentSnapshot, path: string): SaveAcknowledgment => {

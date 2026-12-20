@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
+- Open an editable wing example from an empty Recent list. Help now directs feedback to GitHub Issues.
 - The iPhone and iPhone Duo app is withdrawn and will be designed again from scratch. Its native screens, the Duo's side-strip layout, and their design notes are removed. iPad, the desktop, and the web are unchanged.
 - Give each analysis version its own options, defaults, inputs, outputs and dimensions. Switching versions previews the interface, keeps compatible settings and pauses incompatible connections.
 - Add versioned Philote disciplines for Scirocco, Scirocco Kulfan, Zephyr Mesh, Zephyr VLM, Bora and Perseus. Each defaults to the latest tagged release and previews the selected release’s inputs, outputs and dimensions.
@@ -26,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Keep the first insertion point clear during Getting Started and guide users through small text warnings during export practice.
+- Show filenames separately from folders on Windows and respect existing uppercase JSON extensions.
+- Keep beta downloads on the published beta tag. Fresh prerelease installations check for prerelease updates unless you choose otherwise.
+- Restore unsaved diagrams as separate copies so saving after a crash cannot silently replace newer local or iCloud changes.
 - Optional settings no longer interrupt placement. Add Scirocco without entering initial geometry, or use the sliders beside a type to change options and preview inputs, outputs and dimensions.
 - The final **+** stays on the last element’s corner when the diagram slides back after an edit.
 - In the element inspector, Tab moves between fields and then to **Add** or **Save**. Shift+Tab reverses the order. On iPad, physical keyboards no longer miss Tab presses while typing.
@@ -57,6 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- Link directly to downloads and documentation, clarify driver connections and solver loops in the quick start, and test release links in website CI.
 - Prelude has been cleared for public release as case AFRL-2026-2487. Every source file now opens with the copyright, the Apache-2.0 license, the Distribution A statement with that case number, and the DoD disclaimers. The public-release packet (`.papercut.yaml`) carries the number in place of the `AFRL-2026-XXXX` placeholder.
 - iOS builds and TestFlight archives target iPad only. The iPad shell's tests run under the `AppTests` scheme.
 - Document how element options and variable rules work in the editor and diagram files.

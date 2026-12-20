@@ -78,7 +78,7 @@ export default function DocumentGuard() {
     const snapshot = state?.dirty ? captureDocumentSnapshot() : null;
     if (snapshot) {
       written.current = true;
-      return enqueue(() => writeRecovery(JSON.parse(snapshot.content), snapshot.filePath));
+      return enqueue(() => writeRecovery(JSON.parse(snapshot.content), snapshot.filePath, snapshot.suggestedName));
     }
     if (!written.current) return queue.current;
     written.current = false;
@@ -93,7 +93,7 @@ export default function DocumentGuard() {
   }, [enqueue, getDocumentState, captureDocumentSnapshot]);
 
   const edited = dirty && !!n2Data;
-  const name = filePath ? diagramFileLabel(filePath).name : "Untitled";
+  const name = filePath ? diagramFileLabel(filePath).name : getDocumentState()?.suggestedName ?? "Untitled";
   const needsPrompt = edited || (!isTutorial && draftDirty);
   useEffect(() => setDocumentState(needsPrompt, name), [needsPrompt, name]);
   useEffect(() => () => setDocumentState(false, ""), []);

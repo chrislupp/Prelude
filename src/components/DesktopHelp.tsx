@@ -31,10 +31,10 @@
     control over the information you may find at these locations.
 */
 
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import changelog from "../../CHANGELOG.md?raw";
 import { version } from "../../package.json";
-import { APP_MENU, commandShortcut } from "../utils/appMenu";
+import { APP_MENU, commandShortcut, FEEDBACK_URL } from "../utils/appMenu";
 import { formatActionShortcut, formatKey, formatShiftKey } from "../utils/shortcuts";
 
 const titles = { shortcuts: "Keyboard Shortcuts", "release-notes": "Release Notes", feedback: "Give Feedback" };
@@ -44,6 +44,35 @@ const groups = { file: "File", mode: "Editor", arrange: "Selection", view: "View
 // gets dated after the installers have been verified.
 const notes = changelog.split(/^## /m).slice(1).find(section => /^- /m.test(section))
   ?.replace(/^.*?\n/, `Prelude ${version}\n`).split("### Documentation & Infrastructure")[0];
+
+function Feedback() {
+  const address = useRef<HTMLInputElement>(null);
+  const [status, setStatus] = useState("");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(FEEDBACK_URL);
+      setStatus("Link copied.");
+    } catch {
+      address.current?.select();
+      setStatus("Link selected. Press " + formatActionShortcut("c") + " to copy.");
+    }
+  };
+  return (
+    <div className="space-y-3">
+      <p>Report an issue or suggest a feature on GitHub.</p>
+      <div className="flex items-center gap-2">
+        <input ref={address} aria-label="GitHub Issues address" readOnly value={FEEDBACK_URL}
+          onFocus={event => event.currentTarget.select()}
+          className="min-w-0 flex-1 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1.5" />
+        <button title="Copy the GitHub Issues link" onClick={copy}
+          className="rounded-md bg-accent-solid px-3 py-1.5 font-medium text-accent-ink hover:bg-accent-solid-hover">Copy link</button>
+      </div>
+      <p role="status" className="text-accent-400 empty:hidden">{status}</p>
+      <p className="select-text">Include Prelude {version}, your operating system, what you tried, what you expected and what happened.</p>
+      <p>Reports are public. Remove sensitive data from diagrams and screenshots before sharing them.</p>
+    </div>
+  );
+}
 
 function Shortcuts() {
   return APP_MENU.map(group => {
@@ -106,12 +135,7 @@ export default function DesktopHelp({ topic, onClose }: { topic: keyof typeof ti
             ? <p key={i} className="mb-3 leading-relaxed">{plain.slice(2)}</p>
             : <h3 key={i} className="mb-3 font-semibold text-chrome-100">{plain.replace(/^### /, "")}</h3>;
         })}
-        {topic === "feedback" && (
-          <div className="space-y-3">
-            <p>Send feedback to the person who invited you to try Prelude. Include your operating system and Prelude version {version}.</p>
-            <p>Describe what you tried, what you expected, and what happened. For a diagram issue, include a small example with any sensitive data removed.</p>
-          </div>
-        )}
+        {topic === "feedback" && <Feedback />}
       </div>
     </dialog>
   );

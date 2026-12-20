@@ -36,6 +36,8 @@ import { useFormFeedback } from "./FormFeedback";
 import { formatKey } from "../utils/shortcuts";
 import SelectField from "./SelectField";
 
+export const MIN_READABLE_FONT_PT = 8;
+
 export type ExportFormat = "svg" | "pdf";
 
 interface ExportControlsProps {
@@ -295,7 +297,7 @@ export default function ExportControls({
       )}
       <div aria-live="polite" className="max-w-56 text-xs leading-relaxed text-warning-400">
         {clipped && <p className="mb-2">Part of the diagram is outside the page and will be cropped.</p>}
-        {fontSize < 8 && invalid["export-font"] === undefined && (
+        {fontSize < MIN_READABLE_FONT_PT && invalid["export-font"] === undefined && (
           <p className="mb-2">{fontSize < 6 ? "Very small text" : "Small text"} at {fontSize} pt. Check readability at print size.</p>
         )}
       </div>

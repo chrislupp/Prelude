@@ -36,7 +36,7 @@ import type { ErrorInfo, ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useDiagram } from "../context/DiagramContext";
 import { hasFileStorage } from "../utils/desktop";
-import { saveDiagramFile } from "../utils/diagramFile";
+import { diagramFileLabel, saveDiagramFile } from "../utils/diagramFile";
 
 interface FallbackProps {
   error: Error;
@@ -78,7 +78,7 @@ function CrashFallback({ error }: FallbackProps) {
         <pre className="mt-3 max-h-32 overflow-auto rounded-md bg-chrome-950 p-2.5 font-mono text-[11px] leading-snug whitespace-pre-wrap text-error-400">
           {error.message || String(error)}
         </pre>
-        {saved && <p className="mt-3 text-xs text-chrome-300">Saved a copy as {saved.split("/").pop()}.</p>}
+        {saved && <p className="mt-3 text-xs text-chrome-300">Saved a copy as {diagramFileLabel(saved).name}.</p>}
         {saveError && <p className="mt-3 text-xs text-error-400">The copy could not be saved: {saveError}</p>}
         <div className="touch-roomy mt-5 flex flex-wrap justify-end gap-2">
           <button

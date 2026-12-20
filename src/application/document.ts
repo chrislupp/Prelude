@@ -42,6 +42,7 @@ export interface DocumentState extends DocumentVersion {
   /** Practice copies keep their history but never participate in document saves or recovery. */
   readonly isTutorial?: boolean;
   readonly filePath: string | null;
+  readonly suggestedName?: string;
   readonly dirty: boolean;
   readonly savedRevision: number | null;
 }
@@ -49,6 +50,7 @@ export interface DocumentState extends DocumentVersion {
 /** Detached JSON text: no mutable N2Data, style, view or history references escape. */
 export interface DocumentSnapshot extends DocumentVersion {
   readonly filePath: string | null;
+  readonly suggestedName?: string;
   readonly content: string;
 }
 
