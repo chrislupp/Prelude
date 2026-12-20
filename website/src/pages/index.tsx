@@ -43,7 +43,8 @@ import {
   detectPlatform,
   downloadSize,
   downloadUrl,
-  fetchLatestRelease,
+  bundledRelease,
+  fetchRelease,
   formatSize,
 } from "../lib/release";
 import styles from "./index.module.css";
@@ -264,21 +265,19 @@ function AppWindow({ src, title, alt }: { src: string; title: string; alt: strin
 }
 
 function useLatestRelease(fields: SiteFields): ReleaseInfo {
-  const [release, setRelease] = useState<ReleaseInfo>(() => ({
-    version: fields.appVersion,
-    assets: [],
-    pageUrl: `https://github.com/${fields.repoOwner}/${fields.repoName}/releases/latest`,
-  }));
+  const [release, setRelease] = useState<ReleaseInfo>(() =>
+    bundledRelease(fields.repoOwner, fields.repoName, fields.appVersion),
+  );
 
   useEffect(() => {
     let cancelled = false;
-    fetchLatestRelease(fields.repoOwner, fields.repoName).then((latest) => {
+    fetchRelease(fields.repoOwner, fields.repoName, fields.appVersion).then((latest) => {
       if (latest && !cancelled) setRelease(latest);
     });
     return () => {
       cancelled = true;
     };
-  }, [fields.repoOwner, fields.repoName]);
+  }, [fields.repoOwner, fields.repoName, fields.appVersion]);
 
   return release;
 }

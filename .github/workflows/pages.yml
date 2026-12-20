@@ -46,6 +46,10 @@ jobs:
         working-directory: Prelude/website
         run: bun install --frozen-lockfile
 
+      - name: Test release links
+        working-directory: Prelude/website
+        run: bun test
+
       # The landing page reads the app's version out of the root package.json at
       # build time, so a release commit landing on main is what refreshes the
       # download links even though nothing under website/ changed.

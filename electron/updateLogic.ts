@@ -159,15 +159,12 @@ export function isUpdateSupported(platform: NodeJS.Platform, isPackaged: boolean
   return false;
 }
 
-export function parseUpdateSettings(raw: unknown): UpdateSettings {
-  const updates = (raw as { updates?: unknown } | null)?.updates as Record<string, unknown> | undefined;
-  if (!updates || typeof updates !== "object") return { ...DEFAULT_UPDATE_SETTINGS };
+/** Follow the installed channel until the user explicitly chooses one. */
+export function parseUpdateSettings(raw: unknown, version = ""): UpdateSettings {
   return {
-    autoCheck: typeof updates["autoCheck"] === "boolean" ? updates["autoCheck"] : DEFAULT_UPDATE_SETTINGS.autoCheck,
-    allowPrerelease:
-      typeof updates["allowPrerelease"] === "boolean"
-        ? updates["allowPrerelease"]
-        : DEFAULT_UPDATE_SETTINGS.allowPrerelease,
+    ...DEFAULT_UPDATE_SETTINGS,
+    allowPrerelease: /^\d+\.\d+\.\d+-/.test(version),
+    ...sanitizeUpdateSettingsPatch((raw as { updates?: unknown } | null)?.updates),
   };
 }
 

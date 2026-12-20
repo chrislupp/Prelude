@@ -87,11 +87,12 @@ const cloud = vi.hoisted(() => ({
 }));
 vi.mock("../hooks/useCloudAccounts", () => ({ useCloudAccounts: () => cloud.accounts }));
 
-const native = vi.hoisted(() => ({ storage: false, dialog: false, ask: vi.fn() }));
+const native = vi.hoisted(() => ({ storage: false, dialog: false, ask: vi.fn(), saveDialog: vi.fn() }));
 vi.mock("../utils/desktop", async (importOriginal) => ({
   ...await importOriginal<typeof import("../utils/desktop")>(),
   cloudProviders: () => cloud.providers,
   hasFileStorage: () => native.storage,
+  saveDialog: native.saveDialog,
   canAskNativeDialog: () => native.dialog,
   askNativeDialog: native.ask,
 }));
@@ -151,6 +152,7 @@ function renderHome(onData?: (data: unknown) => void) {
 
 beforeEach(() => {
   native.storage = false;
+  native.saveDialog.mockReset();
   recent.open.mockReset();
   recent.read.mockReset();
   recent.remove.mockReset().mockResolvedValue(undefined);
@@ -191,28 +193,35 @@ describe("Home recovery", () => {
     expect(screen.queryByText(/Prelude closed before/)).toBeNull();
   });
 
-  it("restores into the file it came from, with the changes still unsaved", async () => {
-    recovery.list = [snapshot("/d/wing.json")];
-    recent.peek.mockResolvedValue({ path: "/d/wing.json", content: "{}" });
-    renderHome(() => {});
-    await userEvent.click(await screen.findByRole("button", { name: "Restore" }));
-    await screen.findByTestId("diagram-page");
-    expect(pageDiagram!.filePath).toBe("/d/wing.json");
-    expect(pageDiagram!.dirty).toBe(true);
-    expect(pageDiagram!.n2Data!.disciplines.map((d) => d.id)).toEqual(["aero"]);
-    // Carried into this session's snapshot before the old one goes.
-    expect(recovery.write).toHaveBeenCalledWith(snapshot("/d/wing.json").diagram, "/d/wing.json");
-    expect(recovery.discard).toHaveBeenCalledWith("old-session");
-    expect(recovery.write.mock.invocationCallOrder[0]).toBeLessThan(recovery.discard.mock.invocationCallOrder[0]);
-  });
+  it.each(["/d/wing.json", "C:\\models\\wing.json", "cloud:icloud:wing:rec-1", "bookmark:wing.json:opaque"])(
+    "keeps recovery separate from a potentially newer %s", async (path) => {
+      native.storage = true;
+      native.saveDialog.mockResolvedValue(null);
+      recovery.list = [snapshot(path)];
+      recent.peek.mockResolvedValue({ path, content: '{"disciplines":[]}' });
+      renderHome(() => {});
+      await userEvent.click(await screen.findByRole("button", { name: "Restore a copy" }));
+      await screen.findByTestId("diagram-page");
+      expect(recent.peek).not.toHaveBeenCalled();
+      expect(pageDiagram!.captureDocumentSnapshot()).toMatchObject({ filePath: null, suggestedName: "wing (recovered)" });
+      await act(async () => { expect(await pageDiagram!.saveDocument()).toBeNull(); });
+      expect(native.saveDialog).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: "wing (recovered).json" }));
+      expect(pageDiagram!.dirty).toBe(true);
+      expect(pageDiagram!.n2Data!.disciplines.map((d) => d.id)).toEqual(["aero"]);
+      // Carried into this session's snapshot before the old one goes.
+      expect(recovery.write).toHaveBeenCalledWith(snapshot(path).diagram, null, "wing (recovered)");
+      expect(recovery.discard).toHaveBeenCalledWith("old-session");
+      expect(recovery.write.mock.invocationCallOrder[0]).toBeLessThan(recovery.discard.mock.invocationCallOrder[0]);
+    },
+  );
 
-  it("restores as untitled when the original file is gone", async () => {
-    recovery.list = [snapshot("/d/wing.json")];
-    recent.peek.mockResolvedValue(null);
+  it("keeps the copy name through another crash without adding a second suffix", async () => {
+    recovery.list = [{ ...snapshot(null), suggestedName: "wing (recovered)" }];
     renderHome(() => {});
-    await userEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Restore a copy" }));
     await screen.findByTestId("diagram-page");
     expect(pageDiagram!.filePath).toBeNull();
+    expect(pageDiagram!.captureDocumentSnapshot()?.suggestedName).toBe("wing (recovered)");
     expect(pageDiagram!.dirty).toBe(true);
   });
 
@@ -223,7 +232,6 @@ describe("Home recovery", () => {
     const atDeletion: ReturnType<typeof context.captureDocumentSnapshot>[] = [];
     const dirtyAtDeletion: boolean[] = [];
     recovery.list = [entry];
-    recent.peek.mockResolvedValue({ path: entry.filePath, content: "{}" });
     recovery.write.mockImplementation(async (diagram) => { copies.set("current-session", diagram); });
     recovery.discard.mockImplementation(async (id) => {
       // Context exposes synchronous snapshots even before React rerenders.
@@ -233,11 +241,11 @@ describe("Home recovery", () => {
       copies.delete(id);
     });
     renderHome();
-    fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore a copy" }));
     await waitFor(() => expect(recovery.discard).toHaveBeenCalledWith(entry.id));
     expect(atDeletion[0]).not.toBeNull();
     expect(JSON.parse(atDeletion[0]!.content).disciplines).toMatchObject(entry.diagram.disciplines);
-    expect(atDeletion[0]!.filePath).toBe(entry.filePath);
+    expect(atDeletion[0]!.filePath).toBeNull();
     expect(dirtyAtDeletion).toEqual([true]);
     // Navigation must not wait for removal. Leaving the route now retains the
     // recovered document in context, even if another backup takes its slot.
@@ -275,7 +283,7 @@ describe("Home recovery", () => {
       copies.set("current-session", diagram);
     });
     renderHome();
-    fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore a copy" }));
     await waitFor(() => expect(recovery.write).toHaveBeenCalledTimes(1));
     act(() => go("/library"));
     const newer = new N2Data();
@@ -307,7 +315,7 @@ describe("Home recovery", () => {
     recovery.list = [snapshot(null)];
     recovery.write.mockRejectedValueOnce(new Error("storage full"));
     renderHome(() => {});
-    fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore a copy" }));
     await screen.findByTestId("diagram-page");
     expect(pageDiagram!.n2Data!.disciplines.map((d) => d.id)).toEqual(["aero"]);
     expect(pageDiagram!.dirty).toBe(true);
@@ -318,7 +326,7 @@ describe("Home recovery", () => {
     recovery.list = [snapshot(null)];
     recovery.discard.mockRejectedValueOnce(new Error("removal failed"));
     renderHome(() => {});
-    fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore a copy" }));
     await screen.findByTestId("diagram-page");
     expect(pageDiagram!.n2Data!.disciplines.map((d) => d.id)).toEqual(["aero"]);
     expect(pageDiagram!.dirty).toBe(true);
@@ -331,7 +339,7 @@ describe("Home recovery", () => {
     try {
       renderHome();
       const before = context.captureDocumentSnapshot();
-      fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Restore a copy" }));
       await screen.findByTestId("error-dialog");
       expect(context.captureDocumentSnapshot()).toEqual(before);
       expect(recovery.discard).not.toHaveBeenCalled();
@@ -452,13 +460,27 @@ describe("Home", () => {
     expect(settings).toHaveAttribute("aria-keyshortcuts", "Control+,");
   });
 
-  it("uses one empty shelf message and describes the actions to screen readers", async () => {
+  it("describes the empty shelf and actions to screen readers", async () => {
     renderHome();
     const empty = await screen.findByTestId("recent-empty");
-    expect(empty).toHaveTextContent(/^No recent diagrams$/);
+    expect(empty).toHaveTextContent("No recent diagrams");
     expect(screen.getByRole("button", { name: "New" })).toHaveAccessibleDescription("Start a blank diagram");
     expect(screen.getByRole("button", { name: "Open" })).toHaveAccessibleDescription("Open a saved diagram");
     expect(screen.queryByTestId("recent-files")).toBeNull();
+  });
+
+  it("opens a saveable copy of the wing without starting a tutorial", async () => {
+    renderHome(() => {});
+    await userEvent.click(await screen.findByRole("button", { name: "Open editable wing example" }));
+    await screen.findByTestId("diagram-page");
+    expect(currentTour()).toBeNull();
+    expect(pageDiagram!.n2Data?.findElement("aero")?.name).toBe("Aerodynamics");
+    expect(pageDiagram!.captureDocumentSnapshot()).toMatchObject({ filePath: null, suggestedName: "Aerostructural wing" });
+    expect(pageDiagram!.dirty).toBe(false);
+    act(() => pageDiagram!.addElement("New", "new", "explicit"));
+    expect(pageDiagram!.dirty).toBe(true);
+    act(() => pageDiagram!.setN2Data(new N2Data()));
+    expect(pageDiagram!.captureDocumentSnapshot()?.suggestedName).toBeUndefined();
   });
 
   it("clicking Open triggers file input", async () => {
@@ -860,7 +882,7 @@ describe("Home operation guards", () => {
     act(() => {
       for (const key of ["n", "o", "l", ","]) fireEvent.keyDown(document, { key, ctrlKey: true });
       fireEvent.click(screen.getByRole("button", { name: /recent.json/ }));
-      fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+      fireEvent.click(screen.getByRole("button", { name: "Restore a copy" }));
       fireEvent.click(screen.getByRole("button", { name: "Discard" }));
     });
     expect(recent.open).toHaveBeenCalledTimes(1);
@@ -892,7 +914,7 @@ describe("Home operation guards", () => {
     expect(screen.getByRole("button", { name: "New" })).toBeEnabled();
   });
 
-  it.each(["open", "recent", "restore"])("ignores late %s completion after leaving Home and returning to a fresh visit", async (kind) => {
+  it.each(["open", "recent"])("ignores late %s completion after leaving Home and returning to a fresh visit", async (kind) => {
     native.storage = true;
     const pending = deferred<{ path: string; content: string } | null>();
     recent.open.mockReturnValue(pending.promise);
@@ -904,7 +926,6 @@ describe("Home operation guards", () => {
     await screen.findByRole("button", { name: /recent.json/ });
     if (kind === "open") fireEvent.click(screen.getByRole("button", { name: "Open" }));
     if (kind === "recent") fireEvent.click(await screen.findByRole("button", { name: /recent.json/ }));
-    if (kind === "restore") fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
     act(() => go("/library"));
     const documentBefore = new N2Data();
     act(() => {

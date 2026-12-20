@@ -45,6 +45,7 @@ import { canExportDocuments, exportDocument, hasFileStorage, saveDialog, writeTe
  */
 export async function saveDocumentSnapshot(snapshot: DocumentSnapshot, path: string | null = snapshot.filePath): Promise<string | null> {
   const { content } = snapshot;
+  const fileName = (snapshot.suggestedName ?? "diagram") + ".json";
   if (path && isCloudPath(path)) {
     const saved = await saveCloudDiagram(path, content);
     await addRecentFile(saved);
@@ -55,23 +56,23 @@ export async function saveDocumentSnapshot(snapshot: DocumentSnapshot, path: str
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = path?.split("/").pop() ?? "diagram.json";
+    a.download = path?.split("/").pop() ?? fileName;
     a.click();
     URL.revokeObjectURL(url);
-    return path ?? "diagram.json";
+    return path ?? fileName;
   }
 
   let target = path;
   if (!target) {
     if (canExportDocuments()) {
-      const exported = await exportDocument("diagram.json", content);
+      const exported = await exportDocument(fileName, content);
       if (!exported) return null;
       await addRecentFile(exported);
       return exported;
     }
-    target = await saveDialog({ filters: [{ name: "N2 Diagram", extensions: ["json"] }], defaultPath: "diagram.json" });
+    target = await saveDialog({ filters: [{ name: "N2 Diagram", extensions: ["json"] }], defaultPath: fileName });
     if (!target) return null;
-    if (!target.endsWith(".json")) target += ".json";
+    if (!target.toLowerCase().endsWith(".json")) target += ".json";
   }
   await writeTextFile(target, content);
   await addRecentFile(target);

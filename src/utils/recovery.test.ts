@@ -84,6 +84,12 @@ describe("recovery snapshots", () => {
     expect(Date.parse(saved.savedAt)).not.toBeNaN();
   });
 
+  it("keeps a copy name across sessions without storing a write target", async () => {
+    await writeRecovery(diagram, null, "Wing (recovered)");
+    fs.set(DIR + "/older.json", fs.get(DIR + "/" + recoverySessionId() + ".json")!);
+    expect(await listRecoveries()).toMatchObject([{ filePath: null, suggestedName: "Wing (recovered)" }]);
+  });
+
   it("never offers this session's own snapshot back", async () => {
     await writeRecovery(diagram, null);
     await expect(listRecoveries()).resolves.toEqual([]);

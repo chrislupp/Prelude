@@ -105,6 +105,16 @@ describe("RecentFiles", () => {
     expect(screen.getAllByText("…/projects/aircraft")).toHaveLength(2);
   });
 
+  it("distinguishes Windows paths by folder while preserving the original paths for opening", async () => {
+    const paths = ["C:\\Users\\Pat\\work\\wing.json", "\\\\lab\\share\\archive\\wing.json"];
+    files.peek.mockResolvedValue(null);
+    const open = renderRecent(paths);
+    expect(await screen.findAllByText("wing.json")).toHaveLength(2);
+    expect(screen.getByText("…\\Pat\\work")).toBeInTheDocument();
+    await userEvent.click(screen.getByText("…\\share\\archive"));
+    expect(open).toHaveBeenCalledWith(paths[1]);
+  });
+
   it("draws the diagram as the tile's preview image", async () => {
     files.peek.mockResolvedValue({ path: WING, content: DIAGRAM });
     renderRecent([WING]);

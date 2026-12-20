@@ -97,7 +97,8 @@ export interface MenuGroup {
 
 const DIAGRAM: MenuRoute[] = ["diagram"];
 
-export const DOCS_URL = "https://chrislupp.github.io/Prelude/docs/keyboard-shortcuts";
+export const DOCS_URL = "https://github.com/chrislupp/Prelude/blob/main/website/docs/keyboard-shortcuts.md";
+export const FEEDBACK_URL = "https://github.com/chrislupp/Prelude/issues";
 export const RELEASES_URL = "https://github.com/chrislupp/Prelude/releases";
 
 export const APP_MENU: MenuGroup[] = [
@@ -167,6 +168,7 @@ export const APP_MENU: MenuGroup[] = [
       [
         { id: "shortcuts", title: "Keyboard Shortcuts", url: DOCS_URL },
         { id: "release-notes", title: "Release Notes", url: RELEASES_URL },
+        { id: "feedback", title: "Give Feedback", url: FEEDBACK_URL },
       ],
     ],
   },

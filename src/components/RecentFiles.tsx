@@ -58,10 +58,10 @@ type PreviewState =
  * path stays on the tile's tooltip for anyone with a pointer.
  */
 export function shortLocation(location: string): string {
-  const parts = location.split("/").filter(Boolean);
+  const separator = location.includes("\\") ? "\\" : "/";
+  const parts = location.split(separator).filter(Boolean);
   if (parts.length === 0) return "";
-  const tail = parts.slice(-2).join("/");
-  return parts.length > 2 ? `…/${tail}` : location.startsWith("/") ? `/${tail}` : tail;
+  return parts.length > 2 ? ["…", ...parts.slice(-2)].join(separator) : location;
 }
 
 interface RecentFilesProps {

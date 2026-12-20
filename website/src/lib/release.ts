@@ -133,21 +133,30 @@ export function formatSize(bytes: number | null): string {
   return mb >= 1000 ? `${(mb / 1000).toFixed(2)} GB` : `${Math.round(mb)} MB`;
 }
 
-/**
- * The latest release, or null if it cannot be read. A rate-limited or blocked
- * request is not an error worth showing: the page already has a working answer
- * from build time, and the only thing lost is the file sizes.
- */
-export async function fetchLatestRelease(owner: string, repo: string): Promise<ReleaseInfo | null> {
+/** GitHub's latest endpoint excludes prereleases. Keep the site, its
+ * fallback links and the API on the same beta tag even with a stable release. */
+export function bundledRelease(owner: string, repo: string, version: string): ReleaseInfo {
+  return {
+    version,
+    assets: [],
+    pageUrl: `https://github.com/${owner}/${repo}/releases/tag/${version}`,
+  };
+}
+
+export async function fetchRelease(owner: string, repo: string, version: string): Promise<ReleaseInfo | null> {
+  const prerelease = version.includes("-");
+  const endpoint = prerelease ? `tags/${version}` : "latest";
   try {
-    const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/latest`, {
+    const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/${endpoint}`, {
       headers: { Accept: "application/vnd.github+json" },
     });
     if (!response.ok) return null;
     const data = (await response.json()) as ApiRelease;
     if (typeof data?.tag_name !== "string" || !Array.isArray(data.assets)) return null;
+    const tag = data.tag_name.replace(/^v/, "");
+    if (prerelease && tag !== version) return null;
     return {
-      version: data.tag_name.replace(/^v/, ""),
+      version: tag,
       pageUrl: data.html_url,
       assets: data.assets.map((a) => ({
         name: a.name,

@@ -58,10 +58,13 @@ export function addElementStep(element: ElementDraftSnapshot, choosing: boolean,
   if (!element.open || element.mode !== "add") return {
     title: "Add an element",
     body: <>
-      <p>In Edit, {touch ? "tap" : "click"} the <strong>+</strong> at the bottom right of <strong>Performance</strong> to add the next element.</p>
-      <p>Other diagonal <strong>+</strong> buttons insert before the first element or between elements.</p>
-      <p>The <strong>+</strong> inside a group or partition adds its last member. The one on its bottom-right corner inserts after the container.</p>
-      {keyboard && <p>From the canvas, press {formatKey("Tab")} to reach the final <strong>+</strong>, then {formatKey("Enter")} to open it.</p>}
+      <p>In Edit, {touch ? "tap" : "click"} the <strong>+</strong> at the bottom right of <strong>Performance</strong>.</p>
+      {keyboard && <p>From the canvas, press {formatKey("Tab")}, then {formatKey("Enter")}.</p>}
+      <details>
+        <summary className="cursor-pointer text-accent-400">Other insertion points</summary>
+        <p className="mt-2">The other diagonal <strong>+</strong> buttons insert before the first element or between elements.</p>
+        <p className="mt-2">The <strong>+</strong> inside a group or partition adds its last member. The one on its bottom-right corner inserts after the container.</p>
+      </details>
     </>,
   };
 

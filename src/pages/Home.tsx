@@ -44,7 +44,6 @@ import {
   removeRecentFile,
   diagramFileLabel,
   applyExtraFields,
-  peekDiagramFile,
 } from "../utils/diagramFile";
 import { discardRecovery, listRecoveries, writeRecovery } from "../utils/recovery";
 import type { RecoveryEntry } from "../utils/recovery";
@@ -59,9 +58,9 @@ import { decodeCloudPath, documentIdentity, isCloudPath } from "../utils/cloudDo
 import { connectedCloudProviders } from "../utils/cloudAccounts";
 import { useCloudAccounts } from "../hooks/useCloudAccounts";
 import { endTour, firstRunTutorialSeen, markFirstRunTutorialSeen, requestTour } from "../utils/tour";
-import { TUTORIALS, type Tutorial } from "../tutorials";
+import { TUTORIALS, type Tutorial, wing } from "../tutorials";
 
-/** The four things Home offers to do. */
+/** Home actions that have keyboard shortcuts. */
 type HomeCommand = "new" | "open" | "library" | "settings";
 const HOME_COMMANDS: HomeCommand[] = ["new", "open", "library", "settings"];
 
@@ -277,10 +276,9 @@ export default function Home() {
   }, []);
 
   /**
-   * Opens a recovery snapshot as an unsaved diagram. It is reattached to the
-   * file it came from when that file is still there, so Save writes the
-   * changes back where they belong; reading it again is what regains access
-   * after a relaunch. A file that has gone leaves the diagram untitled.
+   * Recovery stores the edited contents, but no base revision. Reading the
+   * current file would give old edits the latest cloud change tag. Keep only
+   * a name suggestion and require a fresh destination even for local files.
    *
    * The snapshot is carried over to this session's own before the old one
    * goes, and the document is only replaced if this visit to Home still owns
@@ -290,29 +288,22 @@ export default function Home() {
     const operation = begin();
     if (!operation) return;
     try {
-      let path: string | null = null;
-      if (entry.filePath) {
-        try {
-          path = (await peekDiagramFile(entry.filePath))?.path ?? null;
-        } catch {
-          path = null;
-        }
-      }
-      if (!isCurrent(operation)) return;
+      const stem = recoveryName(entry).replace(/\.json$/i, "").replace(/[\\/:*?"<>|]/g, "-").trim();
+      const suggestedName = entry.suggestedName ?? (entry.filePath && stem ? stem + " (recovered)" : "Recovered diagram");
       const { data, warnings } = convert(entry.diagram as N2Input);
       applyExtraFields(data, entry.diagram);
       const dropped = droppedConnections(entry.diagram as N2Input, data);
       let carriedForward = false;
       try {
-        await writeRecovery(entry.diagram, path);
+        await writeRecovery(entry.diagram, null, suggestedName);
         carriedForward = true;
       } catch {
         // The old snapshot stays and is offered again; better twice than never.
       }
       if (!isCurrent(operation)) return;
       setN2Data(data, warnings, dropped);
+      setFilePath(null, suggestedName);
       markUnsaved();
-      setFilePath(path);
       leave(operation, "/diagram");
       // The document is installed and the route asked for before the old
       // snapshot starts to go. This session's copy alone is not durable:
@@ -425,13 +416,14 @@ export default function Home() {
    * The one way a Home action starts, whether it was a row, a chord, or a menu
    * command replayed as a chord.
    */
-  const dispatch = (command: HomeCommand) => {
+  const dispatch = (command: HomeCommand | "example") => {
     const operation = begin();
     if (!operation) return;
     switch (command) {
       case "new":
-        setN2Data(new N2Data());
-        setFilePath(null);
+      case "example":
+        setN2Data(command === "new" ? new N2Data() : wing());
+        setFilePath(null, command === "example" ? "Aerostructural wing" : undefined);
         leave(operation, "/diagram");
         break;
       case "open":
@@ -751,7 +743,17 @@ export default function Home() {
                     )),
                   )}
                 </svg>
-                <p className="text-sm font-medium text-chrome-200">No recent diagrams</p>
+                <div>
+                  <p className="text-sm font-medium text-chrome-200">No recent diagrams</p>
+                  <button
+                    title="Open an editable copy of the aerostructural wing to save as your own"
+                    onClick={() => dispatch("example")}
+                    disabled={unavailable}
+                    className="mt-1 rounded-md py-2 text-left text-sm font-medium text-accent-400 hover:underline disabled:opacity-50"
+                  >
+                    Open editable wing example
+                  </button>
+                </div>
               </div>
             )}
 

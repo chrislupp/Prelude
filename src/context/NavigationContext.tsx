@@ -134,7 +134,8 @@ export function NavigationDocumentGuard() {
     return false;
   };
   const ask = async (decision: NavigationDecision): Promise<boolean> => {
-    const choice = await askNativeDialog({ kind: "unsavedChanges", name: documentDisplayName(getDocumentState()?.filePath) });
+    const state = getDocumentState();
+    const choice = await askNativeDialog({ kind: "unsavedChanges", name: state?.suggestedName ?? documentDisplayName(state?.filePath) });
     if (choice === null) return window.confirm(LEAVE_PROMPT);
     if (choice === "discard") return true;
     if (choice === "save") return saveThenLeave(decision);

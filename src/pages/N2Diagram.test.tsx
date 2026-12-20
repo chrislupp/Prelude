@@ -153,6 +153,9 @@ describe("hands-on tutorials", () => {
     expect(guide()).toHaveTextContent("tap the +");
     expect(guide()).toHaveTextContent(/tab/i);
     expect(guide()).toHaveTextContent("Performance");
+    const more = within(guide()).getByText("Other insertion points");
+    expect(more.closest("details")).not.toHaveAttribute("open");
+    fireEvent.click(more);
     expect(guide()).toHaveTextContent("group or partition");
     expect(screen.queryByTestId("element-inspector")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Add element" }));
@@ -250,7 +253,7 @@ describe("hands-on tutorials", () => {
     expect(guide()).toHaveTextContent("Done");
   });
 
-  it("finishes export practice with a fitted four-inch PDF preview without writing a file", async () => {
+  it("teaches how to resolve small type before finishing PDF practice", async () => {
     await start("figure");
     fireEvent.click(screen.getByText("PDF"));
     fireEvent.change(screen.getByLabelText("Figure width"), { target: { value: "4" } });
@@ -258,7 +261,11 @@ describe("hands-on tutorials", () => {
     fireEvent.click(screen.getByText("Fit to page"));
     expect(guide()).toHaveTextContent("Auto-fit on page resize");
     fireEvent.click(screen.getByLabelText("Auto-fit on page resize"));
+    expect(guide()).toHaveTextContent("Increase the width to 5");
+    expect(guide()).not.toHaveTextContent("Tutorial complete");
+    fireEvent.change(screen.getByLabelText("Figure width"), { target: { value: "5" } });
     expect(guide()).toHaveTextContent("Done");
+    expect(screen.queryByText(/Small text at/)).toBeNull();
   });
 });
 

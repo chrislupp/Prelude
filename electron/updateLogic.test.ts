@@ -153,6 +153,14 @@ describe("parseUpdateSettings", () => {
     });
   });
 
+  it("follows the installed release channel unless the user made a choice", () => {
+    expect(parseUpdateSettings(null, "0.9.0-beta.1").allowPrerelease).toBe(true);
+    expect(parseUpdateSettings({ updates: { autoCheck: false } }, "0.9.0-rc.1")).toEqual({ autoCheck: false, allowPrerelease: true });
+    expect(parseUpdateSettings(null, "0.9.0").allowPrerelease).toBe(false);
+    expect(parseUpdateSettings({ updates: { allowPrerelease: false } }, "0.9.0-beta.2").allowPrerelease).toBe(false);
+    expect(parseUpdateSettings({ updates: { allowPrerelease: true } }, "0.9.0").allowPrerelease).toBe(true);
+  });
+
   it("reads stored booleans", () => {
     expect(parseUpdateSettings({ updates: { autoCheck: false, allowPrerelease: true } })).toEqual({
       autoCheck: false,

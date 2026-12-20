@@ -65,6 +65,17 @@ describe("snapshot file boundary", () => {
     expect(host.saveDialog).not.toHaveBeenCalled();
   });
 
+  it("asks where to save a recovered copy and never writes on cancellation", async () => {
+    host.saveDialog.mockResolvedValueOnce(null);
+    const recovered = { ...snapshot, filePath: null, suggestedName: "Wing (recovered)" };
+    expect(await saveDocumentSnapshot(recovered)).toBeNull();
+    expect(host.saveDialog).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: "Wing (recovered).json" }));
+    expect(host.writeTextFile).not.toHaveBeenCalled();
+    host.saveDialog.mockResolvedValueOnce("/d/copy.JSON");
+    expect(await saveDocumentSnapshot(recovered)).toBe("/d/copy.JSON");
+    expect(host.writeTextFile).toHaveBeenCalledWith("/d/copy.JSON", snapshot.content);
+  });
+
   it("waits for Save As and adds the extension only to a selected desktop path", async () => {
     let choose!: (path: string) => void;
     host.saveDialog.mockImplementationOnce(() => new Promise((resolve) => { choose = resolve; }));

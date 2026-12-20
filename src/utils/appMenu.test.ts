@@ -77,6 +77,9 @@ describe("app menu", () => {
     // Shown and matched on the + keycap; replayed as =.
     expect(flat.find((e) => e.id === "zoom-in")).toMatchObject({ input: "+", modifiers: ["command"] });
     expect(flat.find((e) => e.id === "mode-pan")).toMatchObject({ input: "v", modifiers: [] });
+    expect(flat.find((e) => e.id === "feedback")).toMatchObject({
+      title: "Give Feedback", url: "https://github.com/chrislupp/Prelude/issues",
+    });
     expect(flat.find((e) => e.id === "release-notes")).toEqual({
       id: "release-notes",
       title: "Release Notes",

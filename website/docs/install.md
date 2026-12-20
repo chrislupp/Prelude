@@ -6,9 +6,10 @@ sidebar_position: 2
 
 # Install
 
-The home page offers the build for the machine you are reading on. Older
-versions are on the
-[releases page](https://github.com/chrislupp/Prelude/releases).
+Choose a version on the [releases page](https://github.com/chrislupp/Prelude/releases)
+and expand **Assets** for its installers. Betas are marked **Pre-release**.
+The [latest stable release](https://github.com/chrislupp/Prelude/releases/latest)
+is listed separately.
 
 ## System requirements
 
@@ -63,7 +64,13 @@ also ask at any time:
 
 Updates install in place on all three.
 
-*Help → Release Notes* opens the release page for the version you are running.
+A fresh beta installation checks for prereleases. Change **Include prerelease
+versions** in **Settings → Updates** to switch channels. Prelude remembers
+your choice across upgrades.
+
+*Help → Release Notes* shows the changes in your version. Use
+[GitHub Issues](https://github.com/chrislupp/Prelude/issues) to report a problem.
+Remove sensitive information from any examples before posting.
 
 ## Uninstall
 

@@ -644,7 +644,7 @@ function EditorCanvas() {
   const saveToFile = (name: string) => saveFromSheet((data) => saveDiagramFile(data, null, name));
 
   /** What the save sheet starts from: the open document's name, without its extension. */
-  const saveTargetName = filePath ? diagramFileLabel(filePath).name.replace(/\.json$/i, "") : "Untitled Diagram";
+  const saveTargetName = filePath ? diagramFileLabel(filePath).name.replace(/\.json$/i, "") : diagram.getDocumentState()?.suggestedName ?? "Untitled Diagram";
   const handleSaveRef = useRef(handleSave);
   handleSaveRef.current = handleSave;
   const navigateFromEditor = (to: "home" | "settings" | "types") => {
@@ -3650,7 +3650,7 @@ function EditorCanvas() {
           menuAnchor={menuAnchor}
           problems={problems}
           activeProblem={activeProblem}
-          figure={{ format: exportFormat, width: figureWidth, unit: figureUnit, clipped, autoFit }}
+          figure={{ format: exportFormat, width: figureWidth, unit: figureUnit, fontPt: displayFontPt, clipped, autoFit }}
           onEnd={() => setPractice(undefined)}
         />
       )}

@@ -45,7 +45,7 @@ interface RecoveredDiagramsProps {
 }
 
 export function recoveryName(entry: RecoveryEntry): string {
-  return entry.filePath ? diagramFileLabel(entry.filePath).name : "Untitled diagram";
+  return entry.filePath ? diagramFileLabel(entry.filePath).name : entry.suggestedName ?? "Untitled diagram";
 }
 
 function savedAtLabel(savedAt: string): string {
@@ -114,10 +114,10 @@ export default function RecoveredDiagrams({ entries, onRestore, onDiscard }: Rec
                 </button>
                 <button
                   onClick={() => onRestore(entry)}
-                  title={`Open ${name} with its unsaved changes`}
+                  title={`Open the unsaved changes to ${name} as a separate copy`}
                   className="rounded-md bg-accent-solid px-3 py-1.5 text-xs font-medium text-accent-ink hover:bg-accent-solid-hover"
                 >
-                  Restore
+                  Restore a copy
                 </button>
               </span>
             </li>
