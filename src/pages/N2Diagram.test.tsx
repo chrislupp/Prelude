@@ -1657,6 +1657,16 @@ describe("connection cells", () => {
     return cell;
   }
 
+  it("inspects a coupling after leaving Export for Pan", async () => {
+    const { container } = renderDiagramWithData(makePairCase(true));
+    await userEvent.keyboard("e");
+    expect(container.querySelector(".export-overlay")).toBeInTheDocument();
+    await userEvent.keyboard("v");
+
+    fireEvent.mouseEnter(container.querySelector(".connection-inspect-target")!);
+    expect(screen.getByTestId("connection-inspect-tooltip")).toHaveTextContent("loads");
+  });
+
   it("marks only unwired, usable pairs and focuses connections with a ring", async () => {
     const data = makePairCase(false);
     data.disciplines[1].inputs = ["force"];
@@ -2208,6 +2218,27 @@ describe("group name tabs", () => {
       await userEvent.keyboard("{Escape}");
     });
     expect(tab().style.fill).toBe(darkLabel);
+  });
+
+  it("opens a group member after leaving Export for Edit", async () => {
+    const { container } = renderDiagramWithData(makeGrouped());
+    await userEvent.keyboard("e");
+    expect(container.querySelector(".export-overlay")).toBeInTheDocument();
+    await userEvent.keyboard("a");
+
+    fireEvent.click(container.querySelector('.edit-click-handle[data-element-id="a"]')!);
+    expect(screen.getByTestId("element-name-input")).toHaveValue("A");
+  });
+
+  it("collapses a group after leaving Export for Pan", async () => {
+    const { container } = renderDiagramWithData(makeGrouped());
+    await userEvent.keyboard("e");
+    expect(container.querySelector(".export-overlay")).toBeInTheDocument();
+    await userEvent.keyboard("v");
+
+    expect(container.querySelector("rect#a")).toBeInTheDocument();
+    fireEvent.click(container.querySelector(".collapse-toggle-btn")!);
+    expect(container.querySelector("rect#a")).not.toBeInTheDocument();
   });
 
   it("keeps the dashed group styling and tab after an export round-trip", async () => {

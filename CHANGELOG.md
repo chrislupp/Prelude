@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- After leaving Export, you can immediately edit elements, collapse groups and inspect couplings again.
 - Keep the first insertion point clear during Getting Started and guide users through small text warnings during export practice.
 - Show filenames separately from folders on Windows and respect existing uppercase JSON extensions.
 - Keep beta downloads on the published beta tag. Fresh prerelease installations check for prerelease updates unless you choose otherwise.

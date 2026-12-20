@@ -1493,6 +1493,21 @@ function EditorCanvas() {
     }
   }, [toolMode, tokens]);
 
+  // Leaving Export redraws the whole SVG group. Restore the diagram before
+  // the mode effects below attach controls and handlers to its new contents.
+  useEffect(() => {
+    if (toolMode === "export" || !originalStyleRef.current.saved) return;
+    const data = dataRef.current;
+    data.style = originalStyleRef.current.style;
+    data.isDarkMode = theme === "dark";
+    originalStyleRef.current = { saved: false, style: undefined };
+    const n2 = n2GroupRef.current;
+    if (n2) {
+      data.redraw(n2);
+      restyleAfterRedraw(n2);
+    }
+  }, [toolMode]);
+
   // Add/remove "+" buttons when tool mode changes (without re-rendering the diagram)
   useEffect(() => {
     const n2 = n2GroupRef.current;
@@ -2576,7 +2591,7 @@ function EditorCanvas() {
     setExportFrame({ x: box.x + (box.width - w) / 2, y: box.y + (box.height - h) / 2, w, h });
   };
 
-  // Initialize export frame when entering export mode; restore style on exit
+  // Fit the export frame after the previous mode has removed its controls.
   useEffect(() => {
     if (toolMode === "export") {
       // Save original style and read current font size
@@ -2605,24 +2620,10 @@ function EditorCanvas() {
       setExportFrame(null);
       setAutoFit(false);
       setClipped(false);
-      // Restore original style and redraw on exit
-      if (originalStyleRef.current.saved) {
-        const data = dataRef.current;
-        data.style = originalStyleRef.current.style;
-        data.isDarkMode = theme === "dark";
-        originalStyleRef.current = { saved: false, style: undefined };
-        const n2 = n2GroupRef.current;
-        if (n2) {
-          data.redraw(n2);
-          restyleAfterRedraw(n2);
-        }
-      }
     }
   }, [toolMode]);
 
   // The chosen problem, outlined on the canvas while the panel is open.
-  // Declared after the export effect above on purpose: leaving export redraws
-  // the whole diagram, and an overlay drawn before that would be wiped by it.
   const highlightedKeyRef = useRef<string | null>(null);
   useEffect(() => {
     const n2 = n2GroupRef.current;
