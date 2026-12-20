@@ -6,10 +6,10 @@ import type { ReactNode } from "react";
 import { N2Data, N2Element, N2Template, convert } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { serializeN2Data, applyExtraFields } from "../utils/diagramFile";
-import { applyInterface, configurationOf, connectionError, detachConfiguration, inactiveOf, reconcileConnections, retainedChoices } from "../utils/configuredElements";
+import { applyInterface, managesInterface, connectionError, detachConfiguration, inactiveOf, reconcileConnections, projectInstance } from "../utils/configuredElements";
 import { resolveConfiguration } from "../utils/configuration";
 import type { Choices } from "../utils/configuration";
-import { setTemplateMetadata } from "../utils/templateMetadata";
+import { copyTemplate, definitionFor, setTemplateMetadata } from "../utils/templateMetadata";
 import { pruneElementVersion, setElementVersion } from "../utils/elementVersion";
 import type { TemplateMetadata } from "../utils/templateMetadata";
 import type { DiagramJSON, SavedView, N2DataWithViews, N2ElementWithTab, GroupTabAnchor } from "../utils/diagramFile";
@@ -506,7 +506,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       const current = n2Data ?? new N2Data();
       const elem = new N2Element(name, id, type);
       const actual = template && (current.templates.find(t => t.name === template.name) ?? template);
-      const configured = actual && configurationOf(actual) ? resolveConfiguration(actual, choices) : undefined;
+      const configured = actual && managesInterface(actual) ? resolveConfiguration(definitionFor(actual, version), choices) : undefined;
       if (configured?.errors.length) return;
       if (template) elem.templateId = linkTemplate(current, template);
       // Checked against the diagram's own copy of the type, which is the one
@@ -565,9 +565,9 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       const elem = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
       if (!elem) return;
       const template = n2Data.templates.find(t => t.id === elem.templateId);
-      const overrides = choices ?? retainedChoices(elem, configurationOf(template));
-      const result = template && configurationOf(template) ? resolveConfiguration(template, overrides) : undefined;
-      if (result?.errors.length) return;
+      const projection = template && managesInterface(template)
+        ? projectInstance(elem, template, template, version, choices) : undefined;
+      if (projection?.result.errors.length) return;
       // A view that kept the old id would silently expand the renamed
       // container when applied; a connection or step that kept it would point
       // at nothing
@@ -578,7 +578,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       if (version !== undefined) setElementVersion(elem, version, n2Data.templates.find((t) => t.id === elem.templateId));
       // The editor shows no variables for a group or partition and submits
       // empty lists for one, which can't mean "remove them all"
-      if (result) applyInterface(elem, result, overrides);
+      if (projection) applyInterface(elem, projection.result, projection.overrides);
       else if ((inputs || outputs) && !CONTAINER_TYPES.has(type)) {
         setVariables(n2Data, elem, inputs ?? elem.inputs, outputs ?? elem.outputs);
       }
@@ -925,7 +925,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       const n2Data = currentRef.current;
       if (!n2Data) return;
       const el = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
-      if (!el || configurationOf(n2Data.templates.find(t => t.id === el.templateId))) return;
+      if (!el || managesInterface(n2Data.templates.find(t => t.id === el.templateId))) return;
       for (const name of names) {
         if (side === "output") el.addOutput(name);
         else el.addInput(name);
@@ -1022,28 +1022,25 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       if (!n2Data) return;
       const tmpl = n2Data.templates.find((t) => t.id === templateId);
       if (!tmpl) return;
-      const config = metadata?.configuration ?? configurationOf(tmpl);
+      const next = copyTemplate(tmpl, templateId, name);
+      next.inputs = [...inputs];
+      next.outputs = [...outputs];
+      next.type = type;
+      if (metadata) setTemplateMetadata(next, metadata);
       const linked = findAllElements(n2Data.disciplines).filter(el => el.templateId === templateId);
-      const projected = linked.map(el => {
-        const overrides = retainedChoices(el, config);
-        return { el, overrides, result: resolveConfiguration({ inputs, outputs, configuration: config }, overrides) };
-      });
+      const projected = linked.map(el => projectInstance(el, tmpl, next));
       if (projected.some(p => p.result.errors.length)) return;
-      tmpl.name = name;
-      tmpl.type = type;
-      tmpl.inputs = [...inputs];
-      tmpl.outputs = [...outputs];
-      if (metadata) setTemplateMetadata(tmpl, metadata);
+      n2Data.templates[n2Data.templates.indexOf(tmpl)] = next;
       // Propagate to all linked elements, keeping the connections of every
       // variable the type still has
       for (const { el, overrides, result } of projected) {
         el.type = type;
-        if (configurationOf(tmpl)) applyInterface(el, result, overrides);
+        if (managesInterface(next)) applyInterface(el, result, overrides);
         else {
           detachConfiguration(el);
-          setVariables(n2Data, el, inputs, outputs);
+          setVariables(n2Data, el, result.inputs, result.outputs);
         }
-        pruneElementVersion(el, tmpl);
+        pruneElementVersion(el, next);
       }
       commit(n2Data);
     },

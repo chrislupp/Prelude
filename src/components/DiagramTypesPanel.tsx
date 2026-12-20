@@ -17,8 +17,9 @@ import TemplateFields, {
 import type { TemplateValues } from "./TemplateFields";
 import ConfirmDialog from "./ConfirmDialog";
 import { libraryMutations } from "../application/libraryMutations";
-import { retainedChoices, affectedConnections, configurationOf } from "../utils/configuredElements";
-import { resolveConfiguration, hasRules } from "../utils/configuration";
+import { projectInstance, affectedConnections, managesInterface } from "../utils/configuredElements";
+import type { Resolved } from "../utils/configuration";
+import { versionDefinitionsError } from "../utils/templateMetadata";
 import { walkElements } from "../utils/elementTree";
 import { templateDTO } from "../application/catalog";
 import KindFilter, { countKinds } from "./KindFilter";
@@ -144,12 +145,12 @@ export default function DiagramTypesPanel({
 
   const otherNames = templates.filter((t) => t.id !== selected?.id).map((t) => t.name);
   const duplicateName = isDuplicateTemplateName(draft.name, otherNames);
-  const changes = new Map<string, ReturnType<typeof resolveConfiguration>>();
+  const changes = new Map<string, Resolved>();
   let conflict: string | undefined;
-  if (dirty && selected && (configurationOf(selected) || hasRules(draft.configuration))) {
+  if (dirty && selected && !versionDefinitionsError(draft) && (managesInterface(selected) || managesInterface(draft))) {
     for (const {el} of walkElements(disciplines)) {
       if (el.templateId !== selected.id) continue;
-      const resolved = resolveConfiguration(draft, retainedChoices(el, draft.configuration));
+      const { result: resolved } = projectInstance(el, selected, draft);
       if (resolved.errors.length) { conflict = el.id + " — " + resolved.errors[0]; break; }
       changes.set(el.id, resolved);
     }
@@ -283,7 +284,7 @@ export default function DiagramTypesPanel({
         />
         <InspectorBody testId="diagram-edit-pane">
           {conflict && <p role="alert" className="text-xs text-error-400">{conflict}</p>}
-          {!!affected.length && <p role="status" className="break-words text-xs text-warning-400">Saving will {hasRules(draft.configuration) ? "pause" : "remove"} {affected.join(", ")}.</p>}
+          {!!affected.length && <p role="status" className="break-words text-xs text-warning-400">Saving will {managesInterface(draft) ? "pause" : "remove"} {affected.join(", ")}.</p>}
           <TemplateFields key={selected?.id ?? "new"} values={draft} onChange={setDraft} feedback={feedback} nameInputRef={nameRef} />
         </InspectorBody>
         <InspectorFooter>

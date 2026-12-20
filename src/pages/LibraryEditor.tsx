@@ -3,6 +3,9 @@
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useLocation } from "react-router";
+import { ConfigurationPreview } from "../components/ConfigurationEditor";
+import { definitionFor, versionOf, type VersionedDefinition } from "../utils/templateMetadata";
+import SelectField from "../components/SelectField";
 import { FormSummary } from "../components/FormFeedback";
 import TemplateFields, { useTemplateFeedback } from "../components/TemplateFields";
 import type { TemplateValues } from "../components/TemplateFields";
@@ -19,6 +22,8 @@ import {
   InspectorFooter,
   InspectorHeader,
   FieldLabel,
+  inspectorField,
+  inspectorFieldOk,
   LibraryBar,
   LibraryBarActions,
   barControl,
@@ -259,20 +264,8 @@ export default function LibraryEditor() {
         <>
           <InspectorHeader title={tmpl.name} action={<span className="text-xs text-chrome-400">Read-only</span>} />
           <InspectorBody testId="builtin-pane">
-            <TemplateMetadataView template={tmpl} testIdPrefix="builtin" showVersions />
-            {tmpl.inputs.length + tmpl.outputs.length === 0 ? (
-              // Every shipped optimizer: two empty lists would say less than one line.
-              <p className="text-[13px] text-chrome-300" data-testid="builtin-no-ports">
-                It declares no inputs or outputs.
-              </p>
-            ) : (
-              <>
-                <FieldLabel count={tmpl.inputs.length}>Inputs</FieldLabel>
-                <PortRows values={tmpl.inputs} testId="builtin-inputs" />
-                <FieldLabel count={tmpl.outputs.length}>Outputs</FieldLabel>
-                <PortRows values={tmpl.outputs} testId="builtin-outputs" />
-              </>
-            )}
+            <TemplateMetadataView template={tmpl} testIdPrefix="builtin" showVersions={!draft.versionDefinitions} />
+            <BuiltinInterface key={tmpl.id} template={tmpl} />
           </InspectorBody>
           <InspectorFooter>
             <button
@@ -487,6 +480,44 @@ export default function LibraryEditor() {
         />
       )}
     </div>
+    </>
+  );
+}
+
+function BuiltinInterface({ template }: { template: VersionedDefinition }) {
+  const [version, select] = useState(() => versionOf(template));
+  const definition = definitionFor(template, version);
+  return (
+    <>
+      {template.versionDefinitions && (
+        <>
+          <FieldLabel htmlFor="builtin-version">Preview version</FieldLabel>
+          <SelectField
+            id="builtin-version"
+            value={version}
+            onChange={e => select(e.target.value)}
+            className={`${inspectorField} ${inspectorFieldOk}`}
+          >
+            {template.versions?.map(v => (
+              <option key={v} value={v}>{v}{v === versionOf(template) ? " (default)" : ""}</option>
+            ))}
+          </SelectField>
+        </>
+      )}
+      {definition.configuration ? (
+        <ConfigurationPreview key={version} definition={definition} />
+      ) : definition.inputs.length + definition.outputs.length === 0 ? (
+        <p className="text-[13px] text-chrome-300" data-testid="builtin-no-ports">
+          It declares no inputs or outputs.
+        </p>
+      ) : (
+        <>
+          <FieldLabel count={definition.inputs.length}>Inputs</FieldLabel>
+          <PortRows values={definition.inputs} testId="builtin-inputs" />
+          <FieldLabel count={definition.outputs.length}>Outputs</FieldLabel>
+          <PortRows values={definition.outputs} testId="builtin-outputs" />
+        </>
+      )}
     </>
   );
 }

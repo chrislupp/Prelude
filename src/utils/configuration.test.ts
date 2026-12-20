@@ -2,7 +2,7 @@
 // Copyright 2026 Christopher Lupp
 
 import { describe, expect, it } from "vitest";
-import { configurationError, resolveConfiguration } from "./configuration";
+import { configurationError, canPlaceWithDefaults, resolveConfiguration } from "./configuration";
 import type { Definition, Rule } from "./configuration";
 
 const viscous: Rule = { option: "fidelity", op: "in", value: "viscous, high" };
@@ -34,6 +34,22 @@ const aero: Definition = {
   },
 };
 describe("element configurations", () => {
+  it("skips unset optional values but still checks required values, active dimensions and exclusions", () => {
+    const t = structuredClone(aero);
+    const [n, fidelity, fast, , scale] = t.configuration!.options;
+    expect(canPlaceWithDefaults(t)).toBe(false);
+    scale.default = "0";
+    expect(canPlaceWithDefaults(t)).toBe(true);
+    expect(resolveConfiguration(t).options).not.toHaveProperty("data");
+    // n is optional, but load repeats n times so a count is necessary.
+    delete n.default;
+    expect(canPlaceWithDefaults(t)).toBe(false);
+    fidelity.default = "high";
+    expect(canPlaceWithDefaults(t)).toBe(true);
+    fast.default = "true";
+    n.defaults![0].value = "1";
+    expect(canPlaceWithDefaults(t)).toBe(false);
+  });
   it("resolves nested rules, typed values, dependent defaults, shape and multiplicity", () => {
     const result = resolveConfiguration(aero, { fidelity: "high", fast: "true", data: '{"x":[1]}', scale: "0.5" });
     expect(result).toEqual({

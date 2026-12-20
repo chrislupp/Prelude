@@ -3,8 +3,10 @@
 
 import type { N2Data, N2Element, N2Template } from "mdo-n2";
 import { isDriverLike, walkElements } from "./elementTree";
-import { resolveConfiguration } from "./configuration";
-import type { Choices, Configuration, Definition, Resolved } from "./configuration";
+import { definitionFor, versionOf, type VersionedDefinition } from "./templateMetadata";
+import { elementVersion } from "./elementVersion";
+import { compatibleChoices, hasRules, resolveConfiguration } from "./configuration";
+import type { Choices, Definition, Resolved } from "./configuration";
 
 interface Suspended {
   targetElementId: string;
@@ -19,6 +21,8 @@ export interface InstanceFields {
 }
 type Element = N2Element & InstanceFields;
 export const configurationOf = (t?: N2Template) => (t as Definition | undefined)?.configuration;
+// Even a version with fixed ports must be able to pause and resume edges.
+export const managesInterface = (t?: VersionedDefinition) => !!t && (!!t.versionDefinitions || hasRules(t.configuration));
 export const overridesOf = (el: Element) => ({ ...el.optionOverrides });
 export const inactiveOf = (el: Element) => el.inactiveConnections ?? [];
 export function instanceFields(el: Element): InstanceFields {
@@ -43,14 +47,25 @@ export function detachConfiguration(el: Element) {
   delete el.optionOverrides;
   delete el.shapes;
 }
-export function retainedChoices(el: Element, c?: Configuration) {
-  const known = new Set(c?.options.map((o) => o.name));
-  return Object.fromEntries(Object.entries(overridesOf(el)).filter(([name]) => known.has(name)));
+/** Project a change before mutating either the element or its type. A switch
+ * takes compatible overrides. Editing a definition in place still flags an
+ * invalid override instead of silently resetting the user's value. */
+export function projectInstance(el: Element, previous: VersionedDefinition, next: VersionedDefinition,
+                                version = elementVersion(el), choices?: Choices) {
+  const old = elementVersion(el);
+  const definition = definitionFor(next, version);
+  const config = definition.configuration;
+  const switching = versionOf(previous, old) !== versionOf(next, version);
+  const overrides = choices ?? (switching
+    ? compatibleChoices(overridesOf(el), definitionFor(previous, old).configuration, config)
+    : Object.fromEntries(Object.entries(overridesOf(el)).filter(([name]) => config?.options.some(o => o.name === name))));
+  return { el, overrides, result: resolveConfiguration(definition, overrides) };
 }
 
 export function loadInstance(el: Element, template: N2Template | undefined, raw: InstanceFields) {
-  const c = configurationOf(template);
-  if (template && c) {
+  if (template && managesInterface(template)) {
+    const definition = definitionFor(template, elementVersion(el));
+    const c = definition.configuration;
     if (raw.options !== undefined && (!raw.options || typeof raw.options !== "object" || Array.isArray(raw.options)))
       throw new Error("Invalid options on " + el.id);
     const overrides =
@@ -62,11 +77,11 @@ export function loadInstance(el: Element, template: N2Template | undefined, raw:
       !overrides ||
       typeof overrides !== "object" ||
       Array.isArray(overrides) ||
-      Object.entries(overrides).some(([name, v]) => typeof v !== "string" || !c.options.some((o) => o.name === name))
+      Object.entries(overrides).some(([name, v]) => typeof v !== "string" || !c?.options.some((o) => o.name === name))
     ) {
       throw new Error("Invalid options on " + el.id);
     }
-    const result = resolveConfiguration(template, overrides);
+    const result = resolveConfiguration(definition, overrides);
     if (result.errors.length) throw new Error(el.id + " — " + result.errors.join(" "));
     applyInterface(el, result, overrides);
   }

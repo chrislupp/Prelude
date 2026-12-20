@@ -66,6 +66,7 @@ function renderPage(entry: string | typeof FROM_DIAGRAM = "/library") {
   );
 }
 
+const explicitBuiltins = BUILTIN_ELEMENT_TEMPLATES.filter(t => t.type === "explicit");
 const list = () => within(screen.getByTestId("library-list"));
 const pane = () => within(screen.getByTestId("editor-pane"));
 
@@ -126,7 +127,7 @@ describe("LibraryEditor", () => {
     expect(screen.getByTestId("type-count-all")).toHaveTextContent(
       String(BUILTIN_ELEMENT_TEMPLATES.length + 1),
     );
-    expect(screen.getByTestId("type-count-explicit")).toHaveTextContent("1");
+    expect(screen.getByTestId("type-count-explicit")).toHaveTextContent(String(1 + explicitBuiltins.length));
 
     await userEvent.type(screen.getByTestId("type-search"), "aer");
     expect(screen.getByTestId("type-count-all")).toHaveTextContent("1");
@@ -291,6 +292,35 @@ describe("LibraryEditor", () => {
       expect(templateMetadata(mockUpdateSavedTemplate.mock.calls[0]![0])).toMatchObject({
         versions: ["1.0", "1.1", "2.0"],
         defaultVersion: "1.1",
+      });
+    });
+
+    it("branches independent interfaces and keeps editing separate from the default", async () => {
+      saved = [makeSaved()];
+      renderPage();
+      await openRow("Aero");
+      const add = async (list: string, name: string) =>
+        userEvent.type(pane().getByTestId("template-" + list + "-text"), name + "{Enter}");
+      await add("version", "1");
+      await add("input", "mach");
+      await add("version", "2");
+      expect(pane().getByLabelText("Edit version")).toHaveValue("2");
+      await userEvent.click(pane().getByRole("button", { name: "Remove input mach" }));
+      await add("output", "drag");
+      await userEvent.click(pane().getByText("Add option"));
+      fireEvent.change(pane().getByLabelText("Option name"), { target: { value: "fast" } });
+      await userEvent.selectOptions(pane().getByLabelText("Default version"), "1");
+      expect(pane().getByLabelText("Edit version")).toHaveValue("2");
+      await userEvent.selectOptions(pane().getByLabelText("Edit version"), "1");
+      expect(pane().getByText("mach")).toBeVisible();
+      expect(pane().queryByLabelText("Option name")).toBeNull();
+      expect(pane().queryByText("drag")).toBeNull();
+      await userEvent.click(screen.getByTestId("save-library-type-btn"));
+      const written = mockUpdateSavedTemplate.mock.calls[0]![0];
+      expect(written.inputs).toEqual(["alpha", "mach"]);
+      expect(templateMetadata(written).versionDefinitions).toMatchObject({
+        "1": { inputs: ["alpha", "mach"], outputs: ["CL"] },
+        "2": { inputs: ["alpha"], outputs: ["CL", "drag"], configuration: { options: [{ name: "fast" }] } },
       });
     });
 
@@ -606,7 +636,22 @@ describe("LibraryEditor", () => {
   });
 
   describe("built-in types", () => {
-    const builtin = BUILTIN_ELEMENT_TEMPLATES[0]!;
+    const builtin = BUILTIN_ELEMENT_TEMPLATES.find(t => t.type === "driver")!;
+
+    it("previews built-in options locally and resets them when switching types", async () => {
+      renderPage();
+      await selectRow("Bora");
+      expect(pane().queryByText(/mach_dd/)).toBeNull();
+      await userEvent.selectOptions(pane().getByLabelText(/include_corrections/), "true");
+      expect(pane().getByText(/mach_dd/)).toBeInTheDocument();
+      await userEvent.selectOptions(pane().getByLabelText("Preview version"), "v0.2.0");
+      expect(pane().queryByLabelText(/include_corrections/)).toBeNull();
+      expect(pane().queryByText(/mach_dd/)).toBeNull();
+      await selectRow("Zephyr Mesh");
+      expect(pane().getByText(/mesh \[12\]/)).toBeInTheDocument();
+      await selectRow("Bora");
+      expect(pane().queryByText(/mach_dd/)).toBeNull();
+    });
 
     it("shows them read-only rather than in the form", async () => {
       renderPage();
@@ -732,7 +777,7 @@ describe("LibraryEditor", () => {
       await userEvent.click(screen.getByTestId("group-by-kind-btn"));
 
       expect(screen.getByTestId("group-by-kind-btn")).toHaveAttribute("aria-pressed", "true");
-      expect(list().getByTestId("type-group-explicit")).toHaveTextContent("Explicit2");
+      expect(list().getByTestId("type-group-explicit")).toHaveTextContent(`Explicit${2 + explicitBuiltins.length}`);
       expect(list().getByTestId("type-group-driver")).toHaveTextContent(
         `Driver${BUILTIN_ELEMENT_TEMPLATES.filter((t) => t.type === "driver").length}`,
       );
@@ -749,8 +794,9 @@ describe("LibraryEditor", () => {
       const names = list()
         .getAllByTestId("type-row-name")
         .map((n) => n.textContent);
-      // Explicit comes before Driver, so the saved types lead the built-ins.
-      expect(names.slice(0, 2)).toEqual(["Aero", "Mass"]);
+      // The two saved disciplines and all shipped disciplines precede every driver.
+      const explicit = explicitBuiltins.map(t => t.name);
+      expect(names.slice(0, explicit.length + 2)).toEqual(["Aero", "Mass", ...explicit].sort());
     });
 
     it("toggles on G and remembers the choice for the next visit", async () => {

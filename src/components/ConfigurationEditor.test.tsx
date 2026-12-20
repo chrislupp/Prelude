@@ -3,7 +3,8 @@
 
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { convert, N2Data, N2Template, validateInput } from "mdo-n2";
 import { createElementDraft } from "../application/elementDraft";
 import { templateDTO, templateFromDTO } from "../application/catalog";
@@ -54,11 +55,44 @@ describe("configurable types", () => {
     click("Add condition");
     set("Value", "true");
     expect(screen.queryByText("drag")).toBeNull();
-    set("fast · false", "true");
+    expect(screen.getByLabelText("fast")).toHaveValue("false");
+    set("fast", "true");
     expect(screen.getByText("drag")).toBeVisible();
     click("Reset preview");
+    expect(screen.getByLabelText("fast")).toHaveValue("false");
     expect(screen.queryByText("drag")).toBeNull();
     expect(screen.getByLabelText("Default")).toHaveValue("false");
+  });
+
+  it("fills dependent defaults, lets users replace them, and keeps inherited values out of overrides", async () => {
+    const model = new N2Data();
+    const template = aero();
+    const configuration = structuredClone(configurationOf(template)!);
+    configuration.options[1].default = "2";
+    configuration.options[1].defaults = [{ when: { option: "fast", op: "=", value: "true" }, value: "4" }];
+    setTemplateMetadata(template, { configuration });
+    renderDraft(model, deps => {
+      const controller = createElementDraft(deps);
+      controller.begin({ template, id: "first" });
+      return <AddElementModal controller={controller} templates={[template]} onClose={() => {}} />;
+    });
+    const n = screen.getByLabelText("n");
+    const fast = screen.getByLabelText("fast");
+    expect(fast).toHaveValue("false");
+    expect(n).toHaveValue("2");
+    await userEvent.selectOptions(fast, "true");
+    expect(n).toHaveValue("4");
+    await userEvent.clear(n);
+    await userEvent.type(n, "12");
+    expect(screen.getByText("drag [12]")).toBeVisible();
+    await userEvent.clear(n);
+    await userEvent.tab();
+    expect(n).toHaveValue("4");
+    await userEvent.selectOptions(fast, "");
+    expect(fast).toHaveValue("false");
+    expect(n).toHaveValue("2");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(model.disciplines[0]).toMatchObject({ options: { fast: false, n: 2 }, optionOverrides: {} });
   });
 
   it("requires valid options before placement", () => {
@@ -80,6 +114,35 @@ describe("configurable types", () => {
       inputs: ["alpha", "mach"],
       outputs: ["lift", "drag"],
       options: { fast: true, n: 4 },
+    });
+  });
+
+  it("starts on the chosen version and adds the linked type with the revised choices", async () => {
+    const model = new N2Data();
+    const template = aero();
+    setTemplateMetadata(template, { versions: ["1.0", "2.0"] });
+    renderDraft(model, (deps) => {
+      const controller = createElementDraft(deps);
+      controller.begin({ template, id: "aero_1", version: "1.0" });
+      return <AddElementModal controller={controller} templates={[template]} onClose={() => {}} />;
+    });
+    const version = screen.getByLabelText("Version");
+    await waitFor(() => expect(version).toHaveFocus());
+    expect(version).toHaveValue("1.0");
+    await userEvent.selectOptions(version, "2.0");
+    await userEvent.tab();
+    expect(screen.getByLabelText("fast")).toHaveFocus();
+    await userEvent.selectOptions(screen.getByLabelText("fast"), "true");
+    await userEvent.tab();
+    await userEvent.keyboard("4{Tab}");
+    expect(screen.getByRole("button", { name: "Add" })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole("region", { name: "Variable preview" })).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    await userEvent.keyboard("{Enter}");
+    expect(model.disciplines[0]).toMatchObject({
+      name: "Aero", id: "aero_1", templateId: "aero", version: "2.0",
+      inputs: ["alpha", "mach"], outputs: ["lift", "drag"], shapes: { drag: [4] },
     });
   });
 

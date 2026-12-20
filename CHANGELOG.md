@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
+- Give each analysis version its own options, defaults, inputs, outputs and dimensions. Switching versions previews the interface, keeps compatible settings and pauses incompatible connections.
+- Add versioned Philote disciplines for Scirocco, Scirocco Kulfan, Zephyr Mesh, Zephyr VLM, Bora and Perseus. Each defaults to the latest tagged release and previews the selected release’s inputs, outputs and dimensions.
 - Define typed options, conditional inputs and outputs, shapes and repeated variables on an element type. Preview configurations and choose values per element. Connections pause and resume as variables change.
 - In Edit, drag elements along the diagonal or into and out of groups and partitions. The diagram previews the new order and invalid drops spring back. Dragging replaces **Place inside** in the desktop and iPad inspector.
 - On desktop and iPad, Home stays to the left of the diagram name, with Save, Undo and Redo on the right. The dot beside the name marks unsaved changes. Export joins the other tools directly below Processes.
@@ -23,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Optional settings no longer interrupt placement. Add Scirocco without entering initial geometry, or use the sliders beside a type to change options and preview inputs, outputs and dimensions.
 - The final **+** stays on the last element’s corner when the diagram slides back after an edit.
 - In the element inspector, Tab moves between fields and then to **Add** or **Save**. Shift+Tab reverses the order. On iPad, physical keyboards no longer miss Tab presses while typing.
 - In the element inspector, **Add** and **Save** stay in place during a tap with the on-screen keyboard open. Tapping **+** keeps the variable field focused for the next entry.

@@ -1,0 +1,126 @@
+{
+  "name": "Zephyr VLM",
+  "type": "explicit",
+  "origin": "https://github.com/chrislupp/Zephyr",
+  "authors": ["Christopher A. Lupp"],
+  "license": "GPL-3.0-or-later",
+  "versions": ["v0.1.0", "v0.2.0", "v0.3.0", "v0.4.0", "v0.5.0", "v0.6.0", "v0.7.0", "v0.8.0", "v0.9.0"],
+  "versionDefinitions": {
+    "v0.1.0": {
+      "inputs": ["reference_area", "reference_chord", "reference_span", "moment_ref_x", "moment_ref_y", "moment_ref_z", "alpha", "beta", "mach", "dynamic_pressure", "roll_rate", "pitch_rate", "yaw_rate"],
+      "outputs": ["CL", "CD", "CY", "Cl", "Cm", "Cn"],
+      "configuration": {
+        "philote": "zephyr_vlm_v01",
+        "options": [
+          {"name": "num_surfaces", "type": "int", "min": "1", "max": "4096", "description": "Number of surface mesh inputs.", "default": "1"},
+          {"name": "surface_names", "type": "string", "description": "Mesh name per surface, comma-separated. Supply one value for each surface.", "required": true},
+          {"name": "surface_nx", "type": "string", "description": "Chordwise panel count per surface, comma-separated. Supply one value for each surface.", "required": true},
+          {"name": "surface_ny", "type": "string", "description": "Spanwise panel count per surface, comma-separated. Supply one value for each surface.", "required": true},
+          {"name": "surface_has_wake", "type": "string", "description": "Wake flags per surface, default true."},
+          {"name": "surface_y_duplicated", "type": "string", "description": "Mirror flags per surface, default false."},
+          {"name": "surface_y_duplicate_plane", "type": "string", "description": "Mirror plane per surface, default 0."},
+          {"name": "surface_component_index", "type": "string", "description": "Component index per surface, default 0."},
+          {"name": "surface_affected_by_freestream", "type": "string", "description": "Freestream flags per surface, default true."}
+        ],
+        "variables": [],
+        "exclusions": []
+      }
+    },
+    "v0.2.0": "v0.1.0",
+    "v0.3.0": {
+      "inputs": ["reference_area", "reference_chord", "reference_span", "moment_ref_x", "moment_ref_y", "moment_ref_z", "alpha", "beta", "mach", "dynamic_pressure", "roll_rate", "pitch_rate", "yaw_rate"],
+      "outputs": ["CL", "CD", "CY", "Cl", "Cm", "Cn"],
+      "configuration": {
+        "philote": "zephyr_vlm_v03",
+        "options": [
+          {"name": "num_surfaces", "type": "int", "min": "1", "max": "4096", "description": "Number of surface mesh inputs.", "default": "1"},
+          {"name": "surface_names", "type": "string", "description": "Comma-separated mesh inputs. Defaults to surface_0, surface_1, …"},
+          {"name": "surface_nx", "type": "string", "description": "Chordwise panel counts, comma-separated. Defaults to 1 per surface."},
+          {"name": "surface_ny", "type": "string", "description": "Spanwise panel counts, comma-separated. Defaults to 1 per surface."},
+          {"name": "surface_has_wake", "type": "string", "description": "Wake flags per surface, default true."},
+          {"name": "surface_y_duplicated", "type": "string", "description": "Mirror flags per surface, default false."},
+          {"name": "surface_y_duplicate_plane", "type": "string", "description": "Mirror plane per surface, default 0."},
+          {"name": "surface_component_index", "type": "string", "description": "Component index per surface, default 0."},
+          {"name": "surface_affected_by_freestream", "type": "string", "description": "Freestream flags per surface, default true."}
+        ],
+        "variables": [],
+        "exclusions": []
+      }
+    },
+    "v0.4.0": "v0.3.0",
+    "v0.5.0": "v0.3.0",
+    "v0.6.0": {
+      "inputs": ["reference_area", "reference_chord", "reference_span", "moment_ref_x", "moment_ref_y", "moment_ref_z", "dynamic_pressure", "mach"],
+      "outputs": [],
+      "configuration": {
+        "philote": "zephyr_vlm_v06",
+        "options": [
+          {"name": "num_surfaces", "type": "int", "min": "1", "max": "4096", "description": "Number of surface mesh inputs.", "default": "1"},
+          {"name": "surface_names", "type": "string", "description": "Comma-separated mesh inputs. Defaults to surface_0, surface_1, …"},
+          {"name": "surface_nx", "type": "string", "description": "Chordwise panel counts, comma-separated. Defaults to 1 per surface."},
+          {"name": "surface_ny", "type": "string", "description": "Spanwise panel counts, comma-separated. Defaults to 1 per surface."},
+          {"name": "surface_has_wake", "type": "string", "description": "Wake flags per surface, default true."},
+          {"name": "surface_y_duplicated", "type": "string", "description": "Mirror flags per surface, default false."},
+          {"name": "surface_y_duplicate_plane", "type": "string", "description": "Mirror plane per surface, default 0."},
+          {"name": "surface_component_index", "type": "string", "description": "Component index per surface, default 0."},
+          {"name": "surface_affected_by_freestream", "type": "string", "description": "Freestream flags per surface, default true."},
+          {"name": "controls", "type": "string", "description": "JSON array of controls with surface, name, span_start, span_end and hinge."},
+          {"name": "trim", "type": "string", "description": "JSON object with variables, balances and optional mixer. Solved inputs become outputs."},
+          {"name": "outputs", "type": "string", "default": "CL,CD,CY,Cl,Cm,Cn", "description": "Comma-separated coefficients CL, CD, CY, Cl, Cm, Cn or loads Fx, Fy, Fz, Mx, My, Mz."},
+          {"name": "fixed_inputs", "type": "string", "description": "Comma-separated inputs without derivatives."},
+          {"name": "analysis_outputs", "type": "string", "description": "Selective analysis coefficients, comma-separated."},
+          {"name": "analysis_gradients", "type": "dict", "description": "Selective analysis output names mapped to input lists."},
+          {"name": "analysis_mode", "type": "string", "choices": "full,half_wing", "description": "Selective analysis excludes controls, trim, fixed inputs and custom outputs."},
+          {"name": "consistent_forces", "type": "bool", "default": "true", "choices": "true"},
+          {"name": "mirror_reuse", "type": "bool", "default": "false"},
+          {"name": "symmetric_factorization", "type": "bool", "default": "false"}
+        ],
+        "variables": [],
+        "exclusions": []
+      }
+    },
+    "v0.7.0": "v0.6.0",
+    "v0.8.0": "v0.6.0",
+    "v0.9.0": {
+      "inputs": ["reference_area", "reference_chord", "reference_span", "moment_ref_x", "moment_ref_y", "moment_ref_z", "dynamic_pressure", "mach"],
+      "outputs": [],
+      "configuration": {
+        "philote": "zephyr_vlm",
+        "options": [
+          {"name": "num_surfaces", "type": "int", "min": "1", "max": "4096", "description": "Inferred from surface_names, otherwise one."},
+          {"name": "surface_names", "type": "string", "description": "Comma-separated mesh inputs. Defaults to Wing or surface_0, surface_1, …"},
+          {"name": "surface_nx", "type": "string", "description": "Chordwise panel counts, comma-separated. Defaults to 1 per surface."},
+          {"name": "surface_ny", "type": "string", "description": "Spanwise panel counts, comma-separated. Defaults to 1 per surface."},
+          {"name": "surface_has_wake", "type": "string", "description": "Wake flags per surface, default true."},
+          {"name": "surface_y_duplicated", "type": "string", "description": "Mirror flags per surface, default false."},
+          {"name": "surface_y_duplicate_plane", "type": "string", "description": "Mirror plane per surface, default 0."},
+          {"name": "surface_component_index", "type": "string", "description": "Component index per surface, default 0."},
+          {"name": "surface_affected_by_freestream", "type": "string", "description": "Freestream flags per surface, default true."},
+          {"name": "controls", "type": "string", "description": "JSON array of controls with surface, name, span_start, span_end and hinge."},
+          {"name": "control_geometry_inputs", "type": "bool", "default": "false"},
+          {"name": "trim", "type": "string", "description": "JSON object with variables, balances and optional mixer. Solved inputs become outputs."},
+          {"name": "outputs", "type": "string", "default": "CL,CD,CY,Cl,Cm,Cn", "description": "Comma-separated coefficients, forces, moments, far-field or hinge outputs."},
+          {"name": "fixed_inputs", "type": "string", "description": "Comma-separated inputs without derivatives."},
+          {"name": "declared_partials", "type": "dict", "description": "Map outputs to differentiable input lists."},
+          {"name": "panel_outputs", "type": "bool", "default": "false"},
+          {"name": "strip_loads", "type": "bool", "default": "false"},
+          {"name": "profile_drag", "type": "dict", "description": "Bora settings for strip loads. An empty object enables defaults."},
+          {"name": "stability_outputs", "type": "bool", "default": "false"},
+          {"name": "dynamic_modes", "type": "bool", "default": "false"},
+          {"name": "analysis_outputs", "type": "string", "description": "Selective analysis coefficients, comma-separated."},
+          {"name": "analysis_gradients", "type": "dict", "description": "Selective analysis output names mapped to input lists."},
+          {"name": "analysis_mode", "type": "string", "choices": "full,half_wing", "description": "Setting this enables selective analysis."},
+          {"name": "y_symmetry", "type": "string", "choices": "none,symmetric,antisymmetric", "default": "none"},
+          {"name": "y_symmetry_plane", "type": "float", "default": "0"},
+          {"name": "z_symmetry", "type": "string", "choices": "none,symmetric,antisymmetric", "default": "none"},
+          {"name": "z_symmetry_plane", "type": "float", "default": "0"},
+          {"name": "consistent_forces", "type": "bool", "default": "true", "choices": "true"},
+          {"name": "mirror_reuse", "type": "bool", "default": "false"},
+          {"name": "symmetric_factorization", "type": "bool", "default": "false"}
+        ],
+        "variables": [],
+        "exclusions": []
+      }
+    }
+  }
+}

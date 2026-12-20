@@ -170,11 +170,12 @@ function applyElementFields(elements: N2Element[], discs: unknown[], templates: 
       // records as the default or latest is recomputed from the type, so the
       // element keeps following it. A hand-written version with no source is
       // taken as a choice, which is what writing one down by hand means.
-      if (el) loadInstance(el, el.templateId ? templateById.get(el.templateId) : undefined, d as InstanceFields);
       const chosen = disc?.versionSource === undefined || disc.versionSource === "chosen";
       if (el && chosen && typeof disc.version === "string") {
         setElementVersion(el, disc.version, el.templateId ? templateById.get(el.templateId) : undefined);
       }
+      // Restore the selected version before validating its options and ports.
+      if (el) loadInstance(el, el.templateId ? templateById.get(el.templateId) : undefined, d as InstanceFields);
       if (Array.isArray(disc?.disciplines)) walk(disc.disciplines);
     }
   };

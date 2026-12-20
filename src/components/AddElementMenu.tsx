@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Christopher Lupp
 
-import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import type { N2Template } from "mdo-n2";
 import type { ElementTypeChoice } from "../hooks/useTemplateLibrary";
 import type { SavedGroup } from "../utils/savedGroups";
 import TypeBadge from "./TypeBadge";
-import { defaultVersionOf, templateMetadata } from "../utils/templateMetadata";
+import { defaultVersionOf, definitionFor, templateVersions } from "../utils/templateMetadata";
+import { canPlaceWithDefaults } from "../utils/configuration";
 import { lastPointerIsTouch } from "../utils/inputKind";
 import { placeAtPoint, visibleArea, type ViewportArea } from "../utils/viewportPlacement";
 import { uncoveredBounds } from "../utils/uncovered";
@@ -20,7 +21,7 @@ interface AddElementMenuProps {
    * `version` is passed only when one was picked from the type's version list;
    * picking the type itself leaves the element on the type's default.
    */
-  onSelectTemplate: (template: N2Template, version?: string) => void;
+  onSelectTemplate: (template: N2Template, version?: string, configure?: boolean) => void;
   /** Placing a saved group stamps its whole subtree in at once. */
   onSelectGroup: (group: SavedGroup) => void;
   /** Diagram types and library types in one list, already deduplicated. */
@@ -69,11 +70,6 @@ function menuArea(): ViewportArea {
   return { ...area, left, width: right - left };
 }
 
-/** A type's versions, oldest first; empty when it lists none. */
-function versionsOf(choice: ElementTypeChoice): string[] {
-  return templateMetadata(choice.template).versions;
-}
-
 export default function AddElementMenu({ open, placement, onClose, onSelectCustom, onSelectTemplate, onSelectGroup, choices, groups, anchorX, anchorY }: AddElementMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
@@ -83,6 +79,8 @@ export default function AddElementMenu({ open, placement, onClose, onSelectCusto
   const [activeIndex, setActiveIndex] = useState(0);
   /** The type whose version list is open, by `choiceKey`. */
   const [expanded, setExpanded] = useState<string | null>(null);
+  // Resolve the defaults once per opening, not on each pointer move or keystroke.
+  const withDefaults = useMemo(() => new Set(open ? choices.map(c => c.template).filter(canPlaceWithDefaults) : []), [open, choices]);
 
   const query = search.trim().toLowerCase();
   const filtered = choices.filter(
@@ -100,7 +98,7 @@ export default function AddElementMenu({ open, placement, onClose, onSelectCusto
   const pushChoice = (choice: ElementTypeChoice) => {
     items.push({ type: "choice", choice });
     if (expanded === choiceKey(choice)) {
-      for (const version of versionsOf(choice)) items.push({ type: "version", choice, version });
+      for (const version of templateVersions(choice.template)) items.push({ type: "version", choice, version });
     }
   };
   if ("custom element".includes(query)) items.push({ type: "custom" });
@@ -231,7 +229,7 @@ export default function AddElementMenu({ open, placement, onClose, onSelectCusto
       // while there is a search to edit.
       const item = items[activeIndex];
       if (!item || (item.type !== "choice" && item.type !== "version")) return;
-      if (e.key === "ArrowRight" && item.type === "choice" && versionsOf(item.choice).length > 0 && !search) {
+      if (e.key === "ArrowRight" && item.type === "choice" && templateVersions(item.choice.template).length > 0 && !search) {
         e.preventDefault();
         setExpanded(choiceKey(item.choice));
       } else if (e.key === "ArrowLeft" && expanded === choiceKey(item.choice) && (!search || item.type === "version")) {
@@ -254,7 +252,7 @@ export default function AddElementMenu({ open, placement, onClose, onSelectCusto
       role="dialog"
       aria-label="Add element"
       tabIndex={-1}
-      className={`fixed z-50 flex w-56 rounded-xl bg-chrome-900 shadow-float outline-none ${position?.above ? "flex-col-reverse" : "flex-col"}`}
+      className={`fixed z-50 flex ${withDefaults.size ? "w-64" : "w-56"} rounded-xl bg-chrome-900 shadow-float outline-none ${position?.above ? "flex-col-reverse" : "flex-col"}`}
       style={{
         left: position?.left ?? anchorX, top: position?.top ?? anchorY,
         transform: position?.above ? "translateY(-100%)" : undefined,
@@ -360,26 +358,48 @@ export default function AddElementMenu({ open, placement, onClose, onSelectCusto
 
           const tmpl = item.choice.template;
           const key = choiceKey(item.choice);
+          const version = item.type === "version" ? item.version : undefined;
+          const definition = definitionFor(tmpl, version);
+          const canUseDefaults = version ? canPlaceWithDefaults(definition) : withDefaults.has(tmpl);
+          const needsSetup = !!definition.configuration && !canUseDefaults;
+          const label = version ? `Configure ${tmpl.name} at version ${version}` : `Configure ${tmpl.name}`;
+          const settings = canUseDefaults && (
+            <button
+              onClick={() => onSelectTemplate(tmpl, version, true)}
+              aria-haspopup="dialog"
+              aria-label={label}
+              title={label}
+              className="flex w-9 shrink-0 items-center justify-center text-chrome-300 hover:bg-chrome-800 hover:text-chrome-100"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" className="h-4 w-4">
+                <path d="M3 7h4m5 0h9M3 17h9m5 0h4" />
+                <circle cx="9.5" cy="7" r="2.5" />
+                <circle cx="14.5" cy="17" r="2.5" />
+              </svg>
+            </button>
+          );
+          const action = needsSetup ? `Configure ${tmpl.name}` : `Add a new element of type ${tmpl.name}`;
 
           if (item.type === "version") {
             const isDefault = item.version === defaultVersionOf(tmpl);
             return (
-              <div key={`${key}@${item.version}`}>
+              <div key={`${key}@${item.version}`} className={`flex ${bg}`} onFocus={() => setActiveIndex(i)} onPointerMove={followPointer(i)}>
                 <button
                   onClick={() => onSelectTemplate(tmpl, item.version)}
-                  onFocus={() => setActiveIndex(i)} onPointerMove={followPointer(i)}
-                  title={`Add a new element of type ${tmpl.name} at version ${item.version}`}
-                  className={`flex w-full items-center justify-between py-1.5 pl-7 pr-3 text-left font-mono text-xs text-chrome-200 hover:bg-chrome-800 ${bg}`}
+                  aria-haspopup={needsSetup ? "dialog" : undefined}
+                  title={`${action} at version ${item.version}`}
+                  className="flex min-w-0 flex-1 items-center justify-between py-1.5 pl-7 pr-3 text-left font-mono text-xs text-chrome-200 hover:bg-chrome-800"
                   data-testid="add-from-template-version"
                 >
                   <span className="min-w-0 truncate">{item.version}</span>
                   {isDefault && <span className="ml-2 shrink-0 font-sans text-[11px] text-chrome-400">default</span>}
                 </button>
+                {settings}
               </div>
             );
           }
 
-          const versions = versionsOf(item.choice);
+          const versions = templateVersions(item.choice.template);
           const isOpen = expanded === key;
           return (
             <div key={key}>
@@ -387,17 +407,15 @@ export default function AddElementMenu({ open, placement, onClose, onSelectCusto
               <div className={`flex w-full items-stretch text-sm text-chrome-200 ${bg}`} onFocus={() => setActiveIndex(i)} onPointerMove={followPointer(i)}>
                 <button
                   onClick={() => onSelectTemplate(tmpl)}
-                  title={
-                    versions.length > 0
-                      ? `Add a new element of type ${tmpl.name} at its default version, ${defaultVersionOf(tmpl)}`
-                      : `Add a new element of type ${tmpl.name}`
-                  }
-                  className={`flex min-w-0 flex-1 items-center justify-between py-2 pl-3 text-left hover:bg-chrome-800 ${versions.length > 0 ? "pr-1" : "pr-3"}`}
+                  aria-haspopup={needsSetup ? "dialog" : undefined}
+                  title={versions.length > 0 ? `${action} at its default version, ${defaultVersionOf(tmpl)}` : action}
+                  className={`flex min-w-0 flex-1 items-center justify-between py-2 pl-3 text-left hover:bg-chrome-800 ${canUseDefaults || versions.length > 0 ? "pr-1" : "pr-3"}`}
                   data-testid="add-from-template"
                 >
                   <span className="min-w-0 truncate">{tmpl.name}</span>
                   <TypeBadge type={tmpl.type} className="ml-2" />
                 </button>
+                {settings}
                 {versions.length > 0 && (
                   <button
                     onClick={() => setExpanded(isOpen ? null : key)}

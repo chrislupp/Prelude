@@ -1,0 +1,132 @@
+{
+  "name": "Perseus",
+  "type": "explicit",
+  "origin": "https://github.com/chrislupp/Perseus",
+  "authors": ["Christopher A. Lupp"],
+  "license": "GPL-3.0-or-later",
+  "versions": ["v0.1.0", "v0.2.0", "v0.3.0", "v0.4.0"],
+  "versionDefinitions": {
+    "v0.1.0": {
+      "inputs": ["stiffness", "velocity", "alpha", "rho", "node_positions", "mass", "airfoil"],
+      "outputs": ["strain", "tip_displacement", "total_lift", "total_drag", "total_moment", "converged"],
+      "configuration": {
+        "philote": "perseus_beam",
+        "options": [
+          {"name": "nel", "type": "int", "min": "1", "required": true, "description": "Number of beam elements."},
+          {"name": "span", "type": "float", "required": true, "description": "Positive beam span."},
+          {"name": "chord", "type": "float", "required": true, "description": "Positive airfoil chord."},
+          {"name": "ref_axis", "type": "float", "default": "0.25"},
+          {"name": "coupling_mode", "type": "string", "default": "monolithic", "choices": "monolithic,partitioned"},
+          {"name": "tolerance", "type": "float", "default": "1e-8"},
+          {"name": "max_iterations", "type": "int", "default": "100", "min": "0"},
+          {"name": "freestream_axis", "type": "string", "choices": "x,y", "description": "Freestream direction.", "default": "y"}
+        ],
+        "variables": [],
+        "exclusions": []
+      }
+    },
+    "v0.2.0": {
+      "inputs": ["velocity", "alpha", "rho", "stress_recovery"],
+      "outputs": [],
+      "configuration": {
+        "philote": "perseus_v02",
+        "options": [
+          {"name": "nodes", "type": "dict", "description": "Node IDs mapped to x, y, z coordinates."},
+          {"name": "elements", "type": "dict", "description": "Element IDs mapped to node1, node2, property and optional member."},
+          {"name": "properties", "type": "dict", "description": "Section stiffness, mass, centre of gravity and inertia by property ID."},
+          {"name": "point_masses", "type": "dict", "description": "Mass specifications indexed consecutively from zero."},
+          {"name": "design_groups", "type": "dict", "description": "Named groups of stiffness_props, mass_props, nodes and point_masses."},
+          {"name": "outputs", "type": "dict", "description": "Boolean flags for strain_energy, failure_qr and failure_ks."},
+          {"name": "failure", "type": "dict", "description": "Failure settings sigma_yield, safety_factor and ks_rho."},
+          {"name": "gravity", "type": "dict", "description": "Acceleration components x, y, z."},
+          {"name": "airfoils", "type": "dict", "description": "Named strip polars with strip assignments."},
+          {"name": "members", "type": "dict", "description": "Named members with method none, structure, strip or vlm."},
+          {"name": "ref_axis", "type": "float", "default": "0.25"},
+          {"name": "tolerance", "type": "float", "default": "1e-8"},
+          {"name": "max_iterations", "type": "int", "default": "100", "min": "0"},
+          {"name": "freestream_axis", "type": "string", "choices": "x,y", "description": "Defaults to y, or x for VLM."},
+          {"name": "cold_start", "type": "bool", "default": "false"},
+          {"name": "hdf5_output", "type": "bool", "default": "false", "description": "Requires an HDF5-enabled server."},
+          {"name": "hdf5_output_dir", "type": "string", "default": "."},
+          {"name": "hdf5_prefix", "type": "string", "default": "perseus_iter"},
+          {"name": "cross_section_file", "type": "string", "description": "Optional cross-section file on the server."}
+        ],
+        "variables": [],
+        "exclusions": []
+      }
+    },
+    "v0.3.0": {
+      "inputs": ["velocity", "alpha", "rho", "stress_recovery"],
+      "outputs": [],
+      "configuration": {
+        "philote": "perseus_v03",
+        "options": [
+          {"name": "analysis_mode", "type": "string", "default": "static", "choices": "static,trim"},
+          {"name": "inertia_relief", "type": "dict", "description": "Set enabled to true for six accelerations. Optional reference point."},
+          {"name": "trim", "type": "dict", "description": "Controls, initial values, constraints and bindings for trim mode."},
+          {"name": "nodes", "type": "dict", "description": "Node IDs mapped to x, y, z coordinates."},
+          {"name": "root_node", "type": "int", "min": "0"},
+          {"name": "elements", "type": "dict", "description": "Element IDs mapped to node1, node2, property and optional member."},
+          {"name": "properties", "type": "dict", "description": "Section stiffness, mass, centre of gravity and inertia by property ID."},
+          {"name": "point_masses", "type": "dict", "description": "Mass specifications indexed consecutively from zero."},
+          {"name": "design_groups", "type": "dict", "description": "Named groups of stiffness_props, mass_props, nodes, point_masses, inertia_props and point_inertias."},
+          {"name": "outputs", "type": "dict", "description": "Boolean flags for strain_energy, failure_qr, failure_ks, failure, lift and drag."},
+          {"name": "failure", "type": "dict", "description": "Failure settings recovery_points, members, sigma_yield, safety_factor, ks_rho and qr_tau."},
+          {"name": "gravity", "type": "dict", "description": "Acceleration components x, y, z."},
+          {"name": "airfoils", "type": "dict", "description": "Named strip polars with strip assignments."},
+          {"name": "members", "type": "dict", "description": "Named members with method none, structure, strip or vlm. VLM members can use mirror."},
+          {"name": "ref_axis", "type": "float", "default": "0.25"},
+          {"name": "tolerance", "type": "float", "default": "1e-8"},
+          {"name": "max_iterations", "type": "int", "default": "100", "min": "0"},
+          {"name": "freestream_axis", "type": "string", "choices": "x,y", "description": "Defaults to y, or x for VLM."},
+          {"name": "cold_start", "type": "bool", "default": "false"},
+          {"name": "jacobian_reuse", "type": "bool", "default": "false"},
+          {"name": "jacobian_reuse_aitken", "type": "bool", "default": "false"},
+          {"name": "hdf5_output", "type": "bool", "default": "false", "description": "Requires an HDF5-enabled server."},
+          {"name": "hdf5_output_dir", "type": "string", "default": "."},
+          {"name": "hdf5_prefix", "type": "string", "default": "perseus_iter"},
+          {"name": "cross_section_file", "type": "string", "description": "Optional cross-section file on the server."}
+        ],
+        "variables": [],
+        "exclusions": []
+      }
+    },
+    "v0.4.0": {
+      "inputs": ["velocity", "alpha", "rho", "stress_recovery"],
+      "outputs": [],
+      "configuration": {
+        "philote": "perseus",
+        "options": [
+          {"name": "analysis_mode", "type": "string", "default": "static", "choices": "static,trim"},
+          {"name": "inertia_relief", "type": "dict", "description": "Set enabled to true for six accelerations. Optional reference point."},
+          {"name": "trim", "type": "dict", "description": "Controls, initial values, constraints and bindings for trim mode."},
+          {"name": "nodes", "type": "dict", "description": "Node IDs mapped to x, y, z coordinates."},
+          {"name": "root_node", "type": "int", "min": "0"},
+          {"name": "elements", "type": "dict", "description": "Element IDs mapped to node1, node2, property and optional member."},
+          {"name": "properties", "type": "dict", "description": "Section stiffness, mass, centre of gravity and inertia by property ID."},
+          {"name": "point_masses", "type": "dict", "description": "Mass specifications indexed consecutively from zero."},
+          {"name": "design_groups", "type": "dict", "description": "Named groups of stiffness_props, mass_props, nodes, point_masses, inertia_props and point_inertias."},
+          {"name": "outputs", "type": "dict", "description": "Boolean flags for strain_energy, failure_qr, failure_ks, failure, lift, drag and section_lift_ks."},
+          {"name": "failure", "type": "dict", "description": "Recovery method, recovery_points, members, sigma_yield, safety_factor, ks_rho and qr_tau."},
+          {"name": "section_lift", "type": "dict", "description": "VLM member cl_min and cl_max limits and optional ks_rho."},
+          {"name": "gravity", "type": "dict", "description": "Acceleration components x, y, z."},
+          {"name": "airfoils", "type": "dict", "description": "Named strip polars with strip assignments."},
+          {"name": "members", "type": "dict", "description": "Named members with method none, structure, strip or vlm. Set bora to true on VLM members for CST inputs."},
+          {"name": "ref_axis", "type": "float", "default": "0.25"},
+          {"name": "tolerance", "type": "float", "default": "1e-8"},
+          {"name": "max_iterations", "type": "int", "default": "100", "min": "0"},
+          {"name": "freestream_axis", "type": "string", "choices": "x,y", "description": "Defaults to y, or x for VLM."},
+          {"name": "cold_start", "type": "bool", "default": "false"},
+          {"name": "jacobian_reuse", "type": "bool", "default": "false"},
+          {"name": "jacobian_reuse_aitken", "type": "bool", "default": "false"},
+          {"name": "hdf5_output", "type": "bool", "default": "false", "description": "Requires an HDF5-enabled server."},
+          {"name": "hdf5_output_dir", "type": "string", "default": "."},
+          {"name": "hdf5_prefix", "type": "string", "default": "perseus_iter"},
+          {"name": "cross_section_file", "type": "string", "description": "Optional cross-section file on the server."}
+        ],
+        "variables": [],
+        "exclusions": []
+      }
+    }
+  }
+}

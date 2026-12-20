@@ -1,0 +1,29 @@
+{
+  "name": "Scirocco Kulfan",
+  "type": "explicit",
+  "origin": "https://github.com/chrislupp/Scirocco",
+  "authors": ["Christopher A. Lupp"],
+  "license": "Apache-2.0",
+  "versions": ["v0.2.0", "v0.3.0", "v0.3.1", "v0.4.0"],
+  "versionDefinitions": {
+    "v0.2.0": {
+      "inputs": ["cst_upper", "cst_lower"],
+      "outputs": ["x", "smoothness_upper", "smoothness_lower"],
+      "configuration": {
+        "philote": "scirocco_kulfan",
+        "options": [
+          {"name": "n_cst_upper", "type": "int", "default": "6", "min": "3", "max": "256"},
+          {"name": "n_cst_lower", "type": "int", "default": "6", "min": "3", "max": "256"},
+          {"name": "npanel", "type": "int", "default": "200", "min": "4", "max": "4096", "description": "Even panel count."},
+          {"name": "te_upper", "type": "float", "default": "0", "description": "Upper trailing-edge ordinate."},
+          {"name": "te_lower", "type": "float", "default": "0", "description": "Lower trailing-edge ordinate."}
+        ],
+        "variables": [],
+        "exclusions": []
+      }
+    },
+    "v0.3.0": "v0.2.0",
+    "v0.3.1": "v0.2.0",
+    "v0.4.0": "v0.2.0"
+  }
+}

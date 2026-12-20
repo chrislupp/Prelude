@@ -20,7 +20,7 @@ export function addElementStep(element: ElementDraftSnapshot, choosing: boolean,
     title: "Choose Custom Element",
     body: <>
       <p><strong>Position</strong> sets the order along the diagonal. Choose <strong>Custom Element</strong> to define it yourself.</p>
-      <p>To reuse a type, pick one from <strong>In this diagram</strong> or <strong>Library</strong>. Prelude adds it immediately with its inputs and outputs.</p>
+      <p>Pick a type from <strong>In this diagram</strong> or <strong>Library</strong>. If it has a sliders button, choose the name to use all defaults or the sliders to change options and preview inputs and outputs.</p>
       <p>If you’ve saved a group, choose it under <strong>Groups</strong> to insert all its members at once.</p>
     </>,
   };
@@ -33,6 +33,11 @@ export function addElementStep(element: ElementDraftSnapshot, choosing: boolean,
       <p>The <strong>+</strong> inside a group or partition adds its last member. The one on its bottom-right corner inserts after the container.</p>
       {keyboard && <p>From the canvas, press {formatKey("Tab")} to reach the final <strong>+</strong>, then {formatKey("Enter")} to open it.</p>}
     </>,
+  };
+
+  if (element.linkedType) return {
+    title: `Configure ${element.linkedType.name}`,
+    body: <p>Choose the options and check the inputs and outputs in <strong>Preview</strong>. Choose <strong>Add</strong> to place the element.</p>,
   };
 
   return {

@@ -8,6 +8,7 @@ import {
   hasRules,
   kinds,
   operators,
+  optionField,
   resolveConfiguration,
 } from "../utils/configuration";
 import type { Choices, Configuration, Definition, Option, Rule, Variable } from "../utils/configuration";
@@ -18,7 +19,7 @@ import SelectField from "./SelectField";
 const control = inspectorField + " " + inspectorFieldOk + " min-w-0";
 const row = "space-y-2 border-t border-chrome-700 py-3";
 const pair = "grid grid-cols-2 gap-2";
-const caption = "block min-w-0 space-y-1 text-xs text-chrome-300";
+const caption = "block min-w-0 space-y-1 break-words text-xs text-chrome-300";
 
 function Action({ label, run }: { label: string; run: () => void }) {
   return (
@@ -238,49 +239,68 @@ function OptionRow({
   );
 }
 
-export function InstanceOptions({
-  config,
-  set,
-}: {
+interface InstanceOptionsProps {
   config: NonNullable<ElementDraftSnapshot["configuration"]>;
   set: (name: string, value: string) => void;
+}
+
+function OptionControl({ field, set }: {
+  field: ReturnType<typeof optionField>;
+  set: InstanceOptionsProps["set"];
 }) {
+  // Clearing removes the override immediately, but leave the field empty
+  // until blur so a replacement can be typed without appending to the default.
+  const [cleared, setCleared] = useState(false);
+  const { name, value, choices } = field;
+  return (
+    <div className="space-y-1">
+      <label className={caption}>
+        <span className="font-mono">{name}</span>
+        {field.required && " (required)"}
+        {choices.length ? (
+          <SelectField
+            aria-label={name}
+            wrapperClassName="w-full"
+            className={control}
+            value={value}
+            onChange={(e) => set(name, e.target.value)}
+          >
+            <option value="">{value ? "Type default" : "Unset"}</option>
+            {choices.map((c) => <option key={c}>{c}</option>)}
+          </SelectField>
+        ) : (
+          <input
+            className={control}
+            aria-label={name}
+            value={cleared ? "" : value}
+            autoCapitalize="off"
+            spellCheck={false}
+            onChange={(e) => {
+              setCleared(e.target.value === "");
+              set(name, e.target.value);
+            }}
+            onBlur={() => setCleared(false)}
+          />
+        )}
+      </label>
+      <p className="break-words text-xs text-chrome-300">{field.hint}</p>
+    </div>
+  );
+}
+
+export function OptionFields({ config, set }: InstanceOptionsProps) {
   return (
     <section id="element-options" tabIndex={-1} className="mb-4 space-y-2">
-      <h3 className="label-section text-chrome-400">Options</h3>
-      {config.fields.map((f) => (
-        <div key={f.name} className="space-y-1">
-          <label className={caption}>
-            <span className="font-mono">{f.name}</span>
-            {f.required && " (required)"}
-            {f.choices.length ? (
-              <SelectField
-                aria-label={f.name}
-                wrapperClassName="w-full"
-                className={control}
-                value={f.value}
-                onChange={(e) => set(f.name, e.target.value)}
-              >
-                <option value="">Type default</option>
-                {f.choices.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </SelectField>
-            ) : (
-              <input
-                className={control}
-                aria-label={f.name}
-                value={f.value}
-                placeholder="Type default"
-                autoCapitalize="off"
-                spellCheck={false}
-                onChange={(e) => set(f.name, e.target.value)}
-              />
-            )}
-          </label>
-          <p className="break-words text-xs text-chrome-300">{f.hint}</p>
-        </div>
-      ))}
+      {!!config.fields.length && <h3 className="label-section text-chrome-400">Options</h3>}
+      {config.fields.map(field => <OptionControl key={field.name} field={field} set={set} />)}
+    </section>
+  );
+}
+
+export function InstanceOptions({ config, set }: InstanceOptionsProps) {
+  return (
+    <div className="mb-4 space-y-2">
+      <OptionFields config={config} set={set} />
       {config.error && (
         <p role="alert" className="text-xs text-error-400">
           {config.error}
@@ -291,37 +311,32 @@ export function InstanceOptions({
           {config.warning}
         </p>
       )}
-      {config.dimensions.map((d) => (
-        <p key={d} className="break-words font-mono text-xs">
-          {d}
+      {Object.entries(config.shapes).map(([name, shape]) => (
+        <p key={name} className="break-words font-mono text-xs">
+          {name} [{shape.join(" × ")}]
         </p>
       ))}
-    </section>
+    </div>
   );
 }
 
-function Preview({ definition }: { definition: Definition }) {
+export function ConfigurationPreview({ definition }: { definition: Definition }) {
   const [values, setValues] = useState<Choices>({});
   const result = resolveConfiguration(definition, values);
   return (
     <section className={row}>
       <h4 className="label-section text-chrome-400">Preview</h4>
-      {definition.configuration?.options.map((o, i) => {
-        const resolved = result.options[o.name];
-        const fallback = typeof resolved === "object" ? JSON.stringify(resolved) : String(resolved ?? "Unset");
-        const choice = Object.prototype.hasOwnProperty.call(values, o.name) ? values[o.name] : "";
-        const label = o.name + (choice ? "" : " · " + fallback);
-        const set = (value: string) => {
-          const next = { ...values, [o.name]: value };
-          if (!value) delete next[o.name];
-          setValues(next);
-        };
-        return choices(o).length ? (
-          <Pick key={i} label={label} items={["", ...choices(o)]} value={choice} set={set} />
-        ) : (
-          <Text key={i} label={label} value={choice} set={set} hint="Type default" />
-        );
-      })}
+      {definition.configuration?.options.map((o, i) => (
+        <OptionControl
+          key={i}
+          field={optionField(o, values, result)}
+          set={(name, value) => {
+            const next = { ...values, [name]: value };
+            if (!value) delete next[name];
+            setValues(next);
+          }}
+        />
+      ))}
       <Action label="Reset preview" run={() => setValues({})} />
       <div aria-live="polite" className="space-y-1 text-xs">
         {result.errors.length ? (
@@ -421,7 +436,7 @@ export function ConfigurationEditor({
           {error}
         </p>
       ) : (
-        hasRules(c) && <Preview definition={definition} />
+        hasRules(c) && <ConfigurationPreview definition={definition} />
       )}
     </section>
   );
