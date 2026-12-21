@@ -352,33 +352,36 @@ export default function Home() {
   const loadContent = (operation: HomeOperation, content: string, path: string | null, name?: string) => {
     if (!isCurrent(operation)) return;
     const subject = name ? `“${name}”` : "That file";
+    let json: unknown;
     try {
-      const json = JSON.parse(content);
-
-      const validation = validateInput(json);
-      if (!validation.valid) {
-        setFileError({
-          title: "Not a diagram",
-          message: `${subject} is not a valid N2 diagram.`,
-          detail: validation.errors.join("\n"),
-        });
-        return;
-      }
-
-      // What mdo-n2 repaired or dropped on the way in goes to the editor's
-      // Problems panel, under When opened.
-      const { data, warnings } = convert(json as N2Input);
-      applyExtraFields(data, json);
-      setN2Data(data, warnings, droppedConnections(json as N2Input, data));
-      setFilePath(path);
-      leave(operation, "/diagram");
+      json = JSON.parse(content);
     } catch (err) {
       setFileError({
         title: "Could not read file",
         message: `${subject} is not valid JSON.`,
         detail: (err as Error).message,
       });
+      return;
     }
+    const invalidDiagram = (detail: string) => setFileError({
+      title: "Not a diagram",
+      message: `${subject} is not a valid N2 diagram.`,
+      detail,
+    });
+    try {
+      const validation = validateInput(json);
+      if (!validation.valid) return invalidDiagram(validation.errors.join("\n"));
+
+      // What mdo-n2 repaired or dropped on the way in goes to the editor's
+      // Problems panel, under When opened.
+      const { data, warnings } = convert(json as N2Input);
+      applyExtraFields(data, json);
+      setN2Data(data, warnings, droppedConnections(json as N2Input, data));
+    } catch (err) {
+      return invalidDiagram(err instanceof Error ? err.message : String(err));
+    }
+    setFilePath(path);
+    leave(operation, "/diagram");
   };
 
   const handleOpen = async (operation: HomeOperation) => {

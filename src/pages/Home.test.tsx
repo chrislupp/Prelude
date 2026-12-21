@@ -561,6 +561,24 @@ describe("Home", () => {
     alertSpy.mockRestore();
   });
 
+  it.each(["top-level", "nested"])("identifies a bad %s connection path in valid JSON", async (location) => {
+    renderHome();
+    const connections = [{ source: "aero", sink: "struct.lift" }];
+    const json = JSON.stringify({
+      disciplines: [
+        { id: "aero", name: "Aero", type: "explicit", ...(location === "nested" && { connections }) },
+        { id: "struct", name: "Structure", type: "explicit" },
+      ],
+      ...(location === "top-level" && { connections }),
+    });
+    await userEvent.upload(screen.getByTestId("file-input"), new File([json], "wing.json", { type: "application/json" }));
+
+    expect(await screen.findByTestId("error-dialog")).toHaveTextContent("“wing.json” is not a valid N2 diagram.");
+    expect(screen.getByTestId("error-dialog-detail")).toHaveTextContent("Invalid dotted path 'aero'");
+    expect(screen.getByTestId("error-dialog-detail")).toHaveTextContent("element.variable");
+    expect(screen.queryByTestId("diagram-page")).toBeNull();
+  });
+
   it("explains malformed JSON in a dialog", async () => {
     const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
     renderHome();

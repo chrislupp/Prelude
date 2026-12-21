@@ -20,10 +20,10 @@ The panel that opens lists the source's outputs on the left and the target's
 inputs on the right. Click one on each side and they are wired. A filled port
 marks a variable that already carries a connection.
 
-Prelude refuses a connection whose output or input does not exist, a duplicate
-of one already there, and an element connected to itself. That is the point of
-building the chart here rather than drawing it: a coupling on the diagram is one
-the model actually has.
+The panel offers existing outputs and inputs. You can’t add the same
+connection twice or connect an element to itself. When you
+[open a diagram file](file-format.md#connections), Prelude adds missing
+variables referenced by connections and lists them in **Problems**.
 
 ## Drivers and solvers
 

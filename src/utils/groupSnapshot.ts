@@ -107,7 +107,8 @@ export function snapshotGroup(data: N2Data, elementId: string): GroupSnapshot | 
   const inside = subtreeIds(el);
 
   const collected: N2ConnectionInput[] = [];
-  const discipline = serializeElement(el, collected, data.templates);
+  // Every solver needs an explicit id so a second copy can remap all members.
+  const discipline = serializeElement(el, collected, data.templates, "explicit");
 
   let dropped = 0;
   const internal = (disc: N2DisciplineInput) => {

@@ -40,36 +40,17 @@ import WebKit
 /// bar's responder chain, renderer recovery, and the bundled stylesheet's
 /// selection rules.
 @MainActor final class PreludeIPadTests: XCTestCase {
-    private struct Harness {
-        let window: UIWindow
-        let content: PreludeViewController
-        let webView: WKWebView
-        func close() {
-            window.isHidden = true
-            window.rootViewController = nil
-        }
-    }
-
-    private func harness() async throws -> Harness {
+    // Use the scene's live bridge. Loading a fixture into a second controller
+    // would replace Capacitor's initial navigation and bypass the app's Tab handler.
+    private func harness() async throws -> (content: PreludeViewController, webView: WKWebView) {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        let content = PreludeViewController()
-        window.rootViewController = content
-        window.makeKeyAndVisible()
-        content.view.layoutIfNeeded()
+        let content = try XCTUnwrap(scene.windows.compactMap { $0.rootViewController as? PreludeViewController }.first)
         let webView = try XCTUnwrap(content.webView)
-        webView.loadHTMLString("""
-        <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"></head>
-        <body><script>window.keydowns = 0; document.addEventListener('keydown', () => window.keydowns++);</script>Fixture</body></html>
-        """, baseURL: URL(string: "capacitor://localhost"))
-        let result = Harness(window: window, content: content, webView: webView)
-        do {
-            try await until("HTML fixture did not load") { !webView.isLoading }
-        } catch {
-            result.close()
-            throw error
+        try await until("Prelude did not render") {
+            guard !webView.isLoading else { return false }
+            return try await webView.evaluateJavaScript("!!document.getElementById('root')?.firstElementChild") as? Bool == true
         }
-        return result
+        return (content, webView)
     }
 
     private func until(_ message: String, _ check: () async throws -> Bool) async throws {
@@ -82,35 +63,58 @@ import WebKit
         return view.subviews.lazy.compactMap { self.find($0, id) }.first
     }
 
+    func testBridgeLeavesTheNativePromptInPlaceAfterStartup() async throws {
+        let host = try await harness()
+        let nativePrompt = try await host.webView.evaluateJavaScript(
+            "Function.prototype.toString.call(window.prompt).includes('[native code]')"
+        )
+        XCTAssertEqual(nativePrompt as? Bool, true)
+    }
+
     func testIPadTabCommandsReachTheFocusedWebField() async throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Tab forwarding is claimed on iPad only")
         let host = try await harness()
-        defer { host.close() }
         let web = host.webView
+        // The first-run tour traps Tab outside dialogs. Give the test fields
+        // their own modal focus scope on both fresh and returning launches.
         _ = try await web.evaluateJavaScript("""
-            document.body.innerHTML = '<input id="name"><input id="id">'
-            document.querySelector('#name').focus()
-            document.addEventListener('keydown', event => {
-                if (event.key !== 'Tab' || event.target !== document.activeElement || !event.cancelable) return
-                event.preventDefault()
-                document.querySelector(event.shiftKey ? '#name' : '#id').focus()
-            })
+            {
+                const fields = document.createElement('dialog')
+                fields.id = 'tab-fixture'
+                fields.innerHTML = '<input id="test-name"><input id="test-id">'
+                document.body.append(fields)
+                fields.showModal()
+                fields.dataset.keydowns = '0'
+                fields.addEventListener('keydown', event => {
+                    if (event.key === 'Tab' && event.target === document.activeElement && event.cancelable)
+                        fields.dataset.keydowns = String(Number(fields.dataset.keydowns) + 1)
+                })
+            }
             """)
-        for (modifiers, destination) in [(UIKeyModifierFlags(), "id"), (.shift, "name")] {
+        defer { web.evaluateJavaScript("document.getElementById('tab-fixture')?.remove()", completionHandler: nil) }
+        // Wait for the web view to accept focus before sending a hardware key.
+        try await until("The first field did not take focus") {
+            try await web.evaluateJavaScript("""
+                document.getElementById('test-name').focus()
+                document.activeElement.id === 'test-name'
+                """) as? Bool == true
+        }
+        for (modifiers, destination) in [(UIKeyModifierFlags(), "test-id"), (.shift, "test-name")] {
             let command = try XCTUnwrap(web.keyCommands?.first { $0.input == "\t" && $0.modifierFlags == modifiers })
             XCTAssertTrue(command.wantsPriorityOverSystemBehavior)
             let action = try XCTUnwrap(command.action)
             XCTAssertTrue(UIApplication.shared.sendAction(action, to: web, from: command, for: nil))
-            let focused = try await web.evaluateJavaScript("document.activeElement.id")
-            XCTAssertEqual(focused as? String, destination)
+            // forwardTab dispatches into WebKit asynchronously.
+            try await until("Tab did not focus \(destination)") {
+                try await web.evaluateJavaScript("document.activeElement.id") as? String == destination
+            }
         }
-        let count = try await web.evaluateJavaScript("window.keydowns")
+        let count = try await web.evaluateJavaScript("Number(document.getElementById('tab-fixture').dataset.keydowns)")
         XCTAssertEqual(count as? Int, 2)
     }
 
     func testMenuCommandsReachTheControllerBehindTheWebView() async throws {
         let host = try await harness()
-        defer { host.close() }
         let menu = PreludeMenuModel.shared
         let enabled = menu.enabled
         let checked = menu.checked
@@ -122,10 +126,12 @@ import WebKit
 
     func testAReloadCoversThePageUntilTheRendererIsBack() async throws {
         let host = try await harness()
-        defer { host.close() }
         XCTAssertNil(find(host.content.view, "native-renderer-recovery"))
         host.webView.reload()
         XCTAssertNotNil(find(host.content.view, "native-renderer-recovery"))
+        try await until("Recovery cover did not clear after reload") {
+            self.find(host.content.view, "native-renderer-recovery") == nil
+        }
     }
 
     // Exercise the bundled stylesheet in WebKit, including the iPad long-press callout.

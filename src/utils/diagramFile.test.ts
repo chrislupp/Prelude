@@ -133,6 +133,70 @@ describe("serializeN2Data", () => {
   });
 });
 
+describe("imported discipline metadata", () => {
+  const solvers = {
+    nonlinear: { name: "Newton", options: { maxiter: 25, search: { bounds: [0, 1] } } },
+    linear: { name: "GMRES", options: { restart: false } },
+  };
+  const input: N2Input = {
+    disciplines: [{
+      id: "loop", name: "Loop", type: "group", solvers,
+      disciplines: [{
+        id: "aero", name: "Aero", type: "explicit", classifier: "analysis",
+        aliases: [{ from: "lift", to: "L" }],
+      }],
+    }],
+  };
+
+  function open(json: N2Input) {
+    const { data } = convert(json);
+    applyExtraFields(data, json);
+    return data;
+  }
+
+  it("keeps aliases, classifiers and both solver definitions without duplicating injected children", () => {
+    const data = open(input);
+    const saved = serializeN2Data(data);
+    expect(saved).toEqual(input);
+    expect(saved.disciplines[0].solvers?.nonlinear?.options).not.toBe(solvers.nonlinear.options);
+    const reopened = open(JSON.parse(JSON.stringify(saved)));
+    expect(reopened.disciplines[0].children.map(el => el.id)).toEqual(["loop_nl_solver", "loop_l_solver", "aero"]);
+    expect(serializeN2Data(reopened)).toEqual(input);
+  });
+
+  it("rejects an explicit element whose id conflicts with an injected solver", () => {
+    expect(() => open({
+      disciplines: [...input.disciplines, { id: "loop_l_solver", name: "Other", type: "explicit" }],
+    })).toThrow(/Duplicate element id.*loop_l_solver/);
+  });
+
+  it("keeps edits to imported solvers and never recreates a deleted solver", () => {
+    const data = open(input);
+    const children = data.disciplines[0].children;
+    children.shift();
+    children[0].name = "Direct";
+    const saved = serializeN2Data(data);
+    expect(saved.disciplines[0].solvers).toEqual({ linear: { ...solvers.linear, name: "Direct" } });
+    expect(open(saved).disciplines[0].children.map(el => el.name)).toEqual(["Direct", "Aero"]);
+  });
+
+  it("keeps the order, ports and options of a moved solver across saves", () => {
+    const data = open(input);
+    const children = data.disciplines[0].children;
+    const solver = children.shift()!;
+    solver.addOutput("x");
+    children.push(solver);
+    const saved = serializeN2Data(data);
+    const reopened = open(saved);
+    expect(reopened.disciplines[0].children.map(el => el.id)).toEqual(["loop_l_solver", "aero", "loop_nl_solver"]);
+    expect(reopened.disciplines[0].children[2].outputs).toEqual(["x"]);
+    expect(saved.disciplines[0].disciplines?.[1]).toMatchObject({
+      solverDefinition: { kind: "nonlinear", options: solvers.nonlinear.options },
+    });
+    expect(serializeN2Data(reopened)).toEqual(saved);
+  });
+});
+
 describe("collapsed state", () => {
   it("serializes the collapsed flag and round-trips it", () => {
     const { data } = convert(sample);

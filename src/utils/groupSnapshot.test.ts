@@ -104,6 +104,24 @@ describe("snapshotGroup", () => {
     expect(elementCount).toBe(3);
   });
 
+  it("remaps an imported solver when placing a second copy without losing its options", () => {
+    const data = load({
+      disciplines: [{
+        id: "loop", name: "Loop", type: "group",
+        solvers: { nonlinear: { name: "Newton", options: { maxiter: 10 } } },
+      }],
+    });
+    const { json } = snapshot(data);
+    expect(groupFileElementCount(json)).toBe(2);
+    const copy = instantiateGroup(json, data)!;
+    expect(copy.children).toHaveLength(1);
+    expect(copy.children[0].id).not.toBe("loop_nl_solver");
+    data.disciplines.push(copy);
+    expect(snapshot(data, copy.id).json.disciplines[0].disciplines?.[0]).toMatchObject({
+      solverDefinition: { kind: "nonlinear", options: { maxiter: 10 } },
+    });
+  });
+
   it("keeps the connections inside the group and drops the ones crossing out of it", () => {
     const { json, connectionCount, droppedConnections } = snapshot();
 
