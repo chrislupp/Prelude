@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-21
+
 ### Features
 
 - Save the OpenMDAO report plugin from desktop Help and generate an editable Prelude diagram during a normal model run. The [setup guide](website/docs/openmdao.md) covers installation and report selection.
@@ -445,5 +447,7 @@ change before the first stable major release.
 
 [0.7.0]: https://github.com/chrislupp/Prelude/releases/tag/0.7.0
 
-[Unreleased]: https://github.com/chrislupp/Prelude/compare/0.8.0...HEAD
 [0.8.0]: https://github.com/chrislupp/Prelude/releases/tag/0.8.0
+
+[Unreleased]: https://github.com/chrislupp/Prelude/compare/0.9.0...HEAD
+[0.9.0]: https://github.com/chrislupp/Prelude/releases/tag/0.9.0
