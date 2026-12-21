@@ -84,8 +84,10 @@ This is the diagram the [quick start](./quick-start.md) builds:
 | `disciplines` | array | Nested elements, for a `group` or a `partition`. |
 | `collapsed` | boolean | Whether a container opens folded. |
 | `templateId` | string | The element type this one follows. |
-| `solvers` | object | `nonlinear` and `linear` solver names and options. |
-| `aliases` | array | `{ "from": …, "to": … }` renamings applied to variables crossing this element. |
+| `solvers` | object | `nonlinear` and `linear` solver names and options. Prelude places these solvers first inside the element and preserves their options. |
+| `solverDefinition` | object | An imported solver’s `kind` and optional `options` when saved as an explicit child. |
+| `aliases` | array | `{ "from": …, "to": … }` pairs preserved for other tools. Prelude leaves variable names unchanged. |
+| `classifier` | string | Classification preserved for other tools. |
 | `connections` | array | Connections declared on the element instead of at the top level. |
 | `version` | string | The version of its type this element uses, or `unspecified` when the template lists none. Written for every element with a `templateId`. |
 | `options` | object | Resolved option values with their JSON types. |
@@ -93,6 +95,11 @@ This is the diagram the [quick start](./quick-start.md) builds:
 | `shapes` | object | Active variable names mapped to dimension arrays. |
 | `inactiveConnections` | array | Paused links sourced here, each with `targetElementId`, `outputName` and `inputName`. |
 | `versionSource` | string | Why it is that version: `chosen` for one picked for this element, `default` or `latest` for one it takes from its template, or `unspecified`. |
+
+A solver from `solvers` normally saves in that same field. If you move it,
+change its ID or give it ports, Prelude can store it as an ordinary element
+with `solverDefinition` to preserve the edit. Saved library groups always use
+explicit elements so each solver can get a unique ID when you reuse the group.
 
 ## Templates
 

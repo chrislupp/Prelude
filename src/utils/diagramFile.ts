@@ -94,6 +94,33 @@ export interface DiagramJSON extends N2Input {
   views?: SavedView[];
 }
 
+type SolverKind = keyof NonNullable<N2DisciplineInput["solvers"]>;
+type ImportedFields = Pick<N2DisciplineInput, "aliases" | "classifier"> & {
+  solverDefinition?: { kind: SolverKind; options?: Record<string, unknown> };
+};
+
+function solverId(parent: string, kind: SolverKind) {
+  return parent + (kind === "nonlinear" ? "_nl_solver" : "_l_solver");
+}
+
+// mdo-n2 expands the shorthand into the first children, nonlinear before
+// linear. Only fold them back when expansion would reproduce the same tree.
+// A moved solver or one with its own ports keeps its definition on the child.
+function compactSolvers(parent: N2DisciplineInput) {
+  const children = parent.disciplines;
+  if (!children) return;
+  for (const kind of ["nonlinear", "linear"] as const) {
+    const child: (N2DisciplineInput & ImportedFields) | undefined = children[0];
+    if (child?.solverDefinition?.kind !== kind) continue;
+    const { id, name, type, solverDefinition, ...extra } = child;
+    if (type !== "solver" || id !== solverId(parent.id, kind) || Object.keys(extra).length) break;
+    const { options } = solverDefinition;
+    (parent.solvers ??= {})[kind] = options === undefined ? { name } : { name, options };
+    children.shift();
+  }
+  if (!children.length) delete parent.disciplines;
+}
+
 /**
  * Serializes one element and its subtree, appending every connection it sources
  * to `connections`. Exported for the group library, which saves a subtree as a
@@ -105,13 +132,21 @@ export interface DiagramJSON extends N2Input {
  * `versionSource` says which it is, so the editor can tell a choice from a
  * default when the file is opened again.
  */
-export function serializeElement(el: N2Element, connections: N2ConnectionInput[], templates: readonly N2Template[] = []): N2DisciplineInput {
-  const disc: N2DisciplineInput = {
+export function serializeElement(
+  el: N2Element & ImportedFields,
+  connections: N2ConnectionInput[],
+  templates: readonly N2Template[] = [],
+  solverFormat: "explicit" | "compact" = "compact",
+): N2DisciplineInput {
+  const disc: N2DisciplineInput & ImportedFields = {
     ...instanceFields(el),
     id: el.id,
     name: el.name,
     type: el.type as N2DisciplineInput["type"],
   };
+  if (el.aliases) disc.aliases = structuredClone(el.aliases);
+  if (el.classifier !== undefined) disc.classifier = el.classifier;
+  if (el.solverDefinition) disc.solverDefinition = structuredClone(el.solverDefinition);
   if (el.templateId) disc.templateId = el.templateId;
   if (el.collapsed) disc.collapsed = true;
   const anchor = (el as N2ElementWithTab).tabAnchor;
@@ -125,7 +160,8 @@ export function serializeElement(el: N2Element, connections: N2ConnectionInput[]
   if (el.inputs.length > 0) disc.inputs = [...el.inputs];
   if (el.outputs.length > 0) disc.outputs = [...el.outputs];
   if (el.children.length > 0) {
-    disc.disciplines = el.children.map((c) => serializeElement(c, connections, templates));
+    disc.disciplines = el.children.map((c) => serializeElement(c, connections, templates, solverFormat));
+    if (solverFormat === "compact") compactSolvers(disc);
   }
   for (const c of el.conn) {
     connections.push({
@@ -176,13 +212,15 @@ function isValidView(v: unknown): v is SavedView {
 
 /**
  * Copies the app-level element fields from input disciplines onto the converted
- * elements: valid tab anchors, and versions the element's type lists.
+ * elements, including metadata that mdo-n2 does not use for rendering.
  */
 function applyElementFields(elements: N2Element[], discs: unknown[], templates: readonly N2Template[]): void {
   const templateById = new Map(templates.map((t) => [t.id, t]));
-  const byId = new Map<string, N2Element>();
+  const byId = new Map<string, N2Element & ImportedFields>();
   const index = (els: N2Element[]) => {
     for (const el of els) {
+      // validateInput checks explicit ids before convert injects solvers.
+      if (byId.has(el.id)) throw new Error("Duplicate element id after expanding solvers: " + el.id);
       byId.set(el.id, el);
       index(el.children);
     }
@@ -191,8 +229,27 @@ function applyElementFields(elements: N2Element[], discs: unknown[], templates: 
 
   const walk = (list: unknown[]) => {
     for (const d of list) {
-      const disc = d as { id?: unknown; tabAnchor?: unknown; version?: unknown; versionSource?: unknown; disciplines?: unknown };
+      const disc = d as N2DisciplineInput & ImportedFields & {
+        tabAnchor?: unknown; version?: unknown; versionSource?: unknown;
+      };
       const el = typeof disc?.id === "string" ? byId.get(disc.id) : undefined;
+      if (el) {
+        if (Array.isArray(disc.aliases)) el.aliases = structuredClone(disc.aliases);
+        if (typeof disc.classifier === "string") el.classifier = disc.classifier;
+        if (disc.solverDefinition?.kind === "linear" || disc.solverDefinition?.kind === "nonlinear") {
+          el.solverDefinition = structuredClone(disc.solverDefinition);
+        }
+        for (const kind of ["nonlinear", "linear"] as const) {
+          const solver = disc.solvers?.[kind];
+          if (!solver) continue;
+          const child = byId.get(solverId(el.id, kind));
+          if (!child || typeof solver.name !== "string" || !solver.name.trim()) {
+            throw new Error("Invalid " + kind + " solver on " + el.id);
+          }
+          child.solverDefinition = { kind };
+          if (solver.options !== undefined) child.solverDefinition.options = structuredClone(solver.options);
+        }
+      }
       if (el && GROUP_TAB_ANCHORS.includes(disc.tabAnchor as GroupTabAnchor)) {
         if (el.type === "group" || el.type === "partition") (el as N2ElementWithTab).tabAnchor = disc.tabAnchor as GroupTabAnchor;
       }

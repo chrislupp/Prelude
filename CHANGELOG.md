@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Preserve aliases, classifiers and solver options when saving imported diagrams. Report malformed connection paths as diagram errors with the offending path.
 - After leaving Export, you can immediately edit elements, collapse groups and inspect couplings again.
 - Keep the first insertion point clear during Getting Started and guide users through small text warnings during export practice.
 - Show filenames separately from folders on Windows and respect existing uppercase JSON extensions.
@@ -63,6 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- Document how imported solver settings, aliases and missing connection variables are handled.
 - Link directly to downloads and documentation, clarify driver connections and solver loops in the quick start, and test release links in website CI.
 - Prelude has been cleared for public release as case AFRL-2026-2487. Every source file now opens with the copyright, the Apache-2.0 license, the Distribution A statement with that case number, and the DoD disclaimers. The public-release packet (`.papercut.yaml`) carries the number in place of the `AFRL-2026-XXXX` placeholder.
 - iOS builds and TestFlight archives target iPad only. The iPad shell's tests run under the `AppTests` scheme.
