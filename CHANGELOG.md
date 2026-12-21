@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
+- Fix a blank screen when launching or reloading Prelude on iPadOS 27.
 - Preserve aliases, classifiers and solver options when saving imported diagrams. Report malformed connection paths as diagram errors with the offending path.
 - After leaving Export, you can immediately edit elements, collapse groups and inspect couplings again.
 - Keep the first insertion point clear during Getting Started and guide users through small text warnings during export practice.

@@ -93,7 +93,36 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
         bridge?.registerPluginInstance(menuPlugin)
     }
 
+    // On iPadOS 27 WebKit can stall in a synchronous prompt before it
+    // finishes loading the first document. Capacitor 8.5.3 uses two such
+    // prompts to read plugin flags at document start. Supply the same values
+    // before the bridge runs, then give prompt back to the page.
+    private var bridgeFlags: WKUserScript?
+
+    override func webViewConfiguration(for config: InstanceConfiguration) -> WKWebViewConfiguration {
+        if #available(iOS 27, *) {
+            let cookies = config.getPluginConfig("CapacitorCookies").getBoolean("enabled", false)
+            let http = config.getPluginConfig("CapacitorHttp").getBoolean("enabled", false)
+            bridgeFlags = WKUserScript(source: """
+                (() => {
+                    const prompt = window.prompt
+                    window.prompt = function(message, ...args) {
+                        if (message === '{"type":"CapacitorCookies.isEnabled"}') return '\(cookies)'
+                        if (message === '{"type":"CapacitorHttp"}') {
+                            window.prompt = prompt
+                            return '\(http)'
+                        }
+                        return prompt.call(window, message, ...args)
+                    }
+                })()
+                """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        }
+        return super.webViewConfiguration(for: config)
+    }
+
     override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
+        // Capacitor installs its content controller after webViewConfiguration.
+        if let bridgeFlags { configuration.userContentController.addUserScript(bridgeFlags) }
         let webView = PreludeWebView(frame: frame, configuration: configuration)
         webView.onReload = { [weak self] in self?.showRendererRecovery() }
         recoveryObservation = webView.observe(\.isLoading, options: [.new]) { [weak self] _, change in
