@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { useMemo } from "react";
 import { useTheme } from "../context/ThemeContext";
@@ -15,7 +45,7 @@ interface RecoveredDiagramsProps {
 }
 
 export function recoveryName(entry: RecoveryEntry): string {
-  return entry.filePath ? diagramFileLabel(entry.filePath).name : "Untitled diagram";
+  return entry.filePath ? diagramFileLabel(entry.filePath).name : entry.suggestedName ?? "Untitled diagram";
 }
 
 function savedAtLabel(savedAt: string): string {
@@ -48,12 +78,9 @@ export default function RecoveredDiagrams({ entries, onRestore, onDiscard }: Rec
     <section className="mb-8 max-w-[62rem]" data-testid="recovered-diagrams" aria-labelledby="recovered-heading">
       <p
         id="recovered-heading"
-        className="rise-in mb-1 label-section text-warning-400"
+        className="rise-in mb-4 label-section text-warning-400"
       >
         Unsaved changes
-      </p>
-      <p className="rise-in mb-4 text-xs text-chrome-400">
-        Prelude closed before {entries.length === 1 ? "this diagram was" : "these diagrams were"} saved.
       </p>
       <ul className="flex flex-col gap-3">
         {entries.map((entry) => {
@@ -73,7 +100,7 @@ export default function RecoveredDiagrams({ entries, onRestore, onDiscard }: Rec
                   <img src={previewDataUrl(preview)} alt="" draggable={false} className="h-full w-full object-contain" />
                 )}
               </span>
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex min-w-0 flex-1 items-baseline gap-3">
                 <span className="truncate text-sm font-medium text-chrome-100">{name}</span>
                 <span className="truncate text-xs text-chrome-400">Last changed {savedAtLabel(entry.savedAt)}</span>
               </span>
@@ -87,10 +114,10 @@ export default function RecoveredDiagrams({ entries, onRestore, onDiscard }: Rec
                 </button>
                 <button
                   onClick={() => onRestore(entry)}
-                  title={`Open ${name} with its unsaved changes`}
+                  title={`Open the unsaved changes to ${name} as a separate copy`}
                   className="rounded-md bg-accent-solid px-3 py-1.5 text-xs font-medium text-accent-ink hover:bg-accent-solid-hover"
                 >
-                  Restore
+                  Restore a copy
                 </button>
               </span>
             </li>

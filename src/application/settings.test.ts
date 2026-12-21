@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { describe, expect, it, vi } from "vitest";
 import { createSettingsController, isSettingsCommand } from "./settings";
@@ -193,18 +223,3 @@ describe("Settings draft transactions and asynchronous owners", () => {
 // Compile-time command surface stays usable by typed presentation adapters.
 const typedExample: SettingsCommand = { kind: "begin-color", field: "explicit" };
 void typedExample;
-
-// Fixtures are consumed by the next native presentation task; keep their
-// discriminated variants aligned with the actual application boundary.
-import commandFixtures from "../../docs/plans/fixtures/native-settings-commands.json";
-import snapshotFixture from "../../docs/plans/fixtures/native-settings-snapshot.json";
-import variantFixtures from "../../docs/plans/fixtures/native-settings-variants.json";
-it("keeps native handoff fixtures aligned with command and snapshot variants", () => {
-  for (const command of commandFixtures) expect(isSettingsCommand(command), JSON.stringify(command)).toBe(true);
-  const snapshot: import("./settings").SettingsSnapshot = snapshotFixture as import("./settings").SettingsSnapshot;
-  expect(Object.keys(snapshot.style.colors)).toHaveLength(11);
-  expect(Object.keys(snapshot.style.numbers)).toEqual(Object.keys(snapshot.style.ranges));
-  expect(variantFixtures.updateStates.map((s) => s.status)).toEqual(["idle", "checking", "available", "downloading", "downloaded", "up-to-date", "unavailable", "error", "unsupported"]);
-  expect(variantFixtures.outcomes.map((o) => o.status)).toEqual(["applied", "invalid", "blocked", "unsupported", "stale", "failed"]);
-  expect(variantFixtures.icons.map((i) => i.capability)).toEqual(expect.arrayContaining(["none", "running", "installed"]));
-});

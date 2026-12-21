@@ -42,6 +42,7 @@ process line drawn over the matrix shows the order the whole thing executes in.
 | --- | --- |
 | Install the app | [Install](./install.md) |
 | Build your first diagram | [Quick start](./quick-start.md) |
+| Start from an OpenMDAO model | [Export from OpenMDAO](./openmdao.md) |
 | Understand elements and containers | [Elements](./elements.md) |
 | Wire up couplings | [Connections](./connections.md) |
 | Produce a figure for a paper | [Exporting](./exporting.md) |

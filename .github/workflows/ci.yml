@@ -51,6 +51,22 @@ jobs:
         working-directory: Prelude
         run: bun run test
 
+  openmdao:
+    name: OpenMDAO report (${{ matrix.version }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        version: ["==3.39.0", ">=3.39,<4"]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install and test the report plugin
+        run: |
+          python -m pip install ./openmdao-report "openmdao${{ matrix.version }}"
+          python -m unittest discover -s openmdao-report/tests -v
+
   windows:
     name: Build and test on Windows
     if: github.event_name == 'pull_request'

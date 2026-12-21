@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { N2Template } from "mdo-n2";
@@ -47,7 +77,7 @@ const {
 } = await import("./savedTemplates");
 const { BUILTIN_ELEMENT_TEMPLATES } = await import("./builtinTemplates");
 const { slugTemplateId } = await import("./templateNaming");
-const { setTemplateMetadata, templateMetadata } = await import("./templateMetadata");
+const { metadataFields, setTemplateMetadata, templateMetadata } = await import("./templateMetadata");
 
 const DIR = "/home/u/.prelude/templates";
 
@@ -70,6 +100,25 @@ describe("savedTemplates", () => {
     fs.clear();
     dirs.clear();
     fileStorage = true;
+  });
+
+  it("saves, reopens and duplicates all version definitions", async () => {
+    const versionDefinitions = {
+      "1": { inputs: ["alpha"], outputs: ["lift"] },
+      "2": { inputs: [], outputs: ["drag"], configuration: {
+        options: [{ name: "fast", type: "bool" as const, default: "false" }], variables: [], exclusions: [],
+      } },
+    };
+    await createSavedTemplate({ name: "Flow", type: "explicit", inputs: [], outputs: [],
+      versions: ["1", "2"], defaultVersion: "1", versionDefinitions }, []);
+    const [flow] = await loadSavedTemplates();
+    expect(flow.inputs).toEqual(["alpha"]);
+    expect(templateMetadata(flow).versionDefinitions).toEqual(versionDefinitions);
+    const copy = await duplicateTemplateToLibrary(flow, [flow]);
+    expect(templateMetadata(copy!).versionDefinitions).toEqual(versionDefinitions);
+    setTemplateMetadata(copy!, { defaultVersion: "2" });
+    expect(copy!.outputs).toEqual(["drag"]);
+    expect(flow.outputs).toEqual(["lift"]);
   });
 
   describe("duplicateTemplateToLibrary", () => {
@@ -151,7 +200,9 @@ describe("savedTemplates", () => {
           type: shipped.type,
           inputs: [...shipped.inputs],
           outputs: [...shipped.outputs],
+          ...metadataFields(shipped),
         });
+        expect(templateMetadata((await loadSavedTemplates())[0]!)).toEqual(templateMetadata(shipped));
         // The shipped entry is frozen; duplicating must not have touched it.
         expect(Object.isFrozen(shipped.inputs)).toBe(true);
       },

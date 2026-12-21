@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 /**
  * The sliver of OKLCH arithmetic the palette derivation needs.
@@ -89,31 +119,6 @@ export function relativeLuminance({ l, c, h }: Oklch): number {
     -0.0041960863 * lCube - 0.7034186147 * mCube + 1.707614701 * sCube,
   ].map((channel) => clamp(channel, 0, 1));
   return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
-}
-
-/**
- * The `#rrggbb` a color is drawn as on an sRGB screen, clamped into the gamut.
- * The native shell takes its theme colors in this form: UIKit has no OKLCH.
- */
-export function toHex({ l, c, h }: Oklch): string {
-  const rad = (h * Math.PI) / 180;
-  const a = c * Math.cos(rad);
-  const b = c * Math.sin(rad);
-  const lCube = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const mCube = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const sCube = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  const linear = [
-    4.0767416621 * lCube - 3.3077115913 * mCube + 0.2309699292 * sCube,
-    -1.2684380046 * lCube + 2.6097574011 * mCube - 0.3413193965 * sCube,
-    -0.0041960863 * lCube - 0.7034186147 * mCube + 1.707614701 * sCube,
-  ];
-  return `#${linear
-    .map((channel) => {
-      const x = clamp(channel, 0, 1);
-      const encoded = x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055;
-      return Math.round(clamp(encoded, 0, 1) * 255).toString(16).padStart(2, "0");
-    })
-    .join("")}`;
 }
 
 /** WCAG contrast ratio, 1 (identical) to 21 (black on white). */

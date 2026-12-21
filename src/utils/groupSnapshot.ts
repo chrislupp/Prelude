@@ -1,10 +1,43 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { convert, parseDottedPath, validateInput } from "mdo-n2";
 import type { N2Data, N2Element, N2ConnectionInput, N2DisciplineInput, N2TemplateInput } from "mdo-n2";
 import { serializeElement, applyExtraFields } from "./diagramFile";
 import type { DiagramJSON } from "./diagramFile";
+import { managesInterface, inactiveOf } from "./configuredElements";
+import type { InstanceFields } from "./configuredElements";
+import { uniqueTemplateName } from "./templateNaming";
 import { linkTemplate } from "./diagramTemplates";
 import { copyTemplate, serializeTemplate } from "./templateMetadata";
 import { pruneElementVersion } from "./elementVersion";
@@ -74,10 +107,22 @@ export function snapshotGroup(data: N2Data, elementId: string): GroupSnapshot | 
   const inside = subtreeIds(el);
 
   const collected: N2ConnectionInput[] = [];
-  const discipline = serializeElement(el, collected, data.templates);
+  // Every solver needs an explicit id so a second copy can remap all members.
+  const discipline = serializeElement(el, collected, data.templates, "explicit");
 
-  const kept: N2ConnectionInput[] = [];
   let dropped = 0;
+  const internal = (disc: N2DisciplineInput) => {
+    const fields = disc as InstanceFields;
+    if (fields.inactiveConnections) {
+      const links = fields.inactiveConnections.filter(c => inside.has(c.targetElementId));
+      dropped += fields.inactiveConnections.length - links.length;
+      if (links.length) fields.inactiveConnections = links;
+      else delete fields.inactiveConnections;
+    }
+    disc.disciplines?.forEach(internal);
+  };
+  internal(discipline);
+  const kept: N2ConnectionInput[] = [];
   for (const conn of collected) {
     const sinks = sinkPaths(conn);
     const insideSinks = sinks.filter((path) => inside.has(parseDottedPath(path).elementId));
@@ -91,7 +136,7 @@ export function snapshotGroup(data: N2Data, elementId: string): GroupSnapshot | 
   // warning that counted only half of them would understate the damage.
   for (const { el: other } of walkElements(data.disciplines)) {
     if (inside.has(other.id)) continue;
-    for (const c of other.conn) {
+    for (const c of [...other.conn, ...inactiveOf(other)]) {
       if (inside.has(c.targetElementId)) dropped++;
     }
   }
@@ -127,7 +172,14 @@ export function isGroupFile(json: unknown): json is GroupFileJSON {
   if (!Array.isArray(obj.disciplines) || obj.disciplines.length !== 1) return false;
   const root = obj.disciplines[0];
   if (!root || !CONTAINER_TYPES.has(root.type as string)) return false;
-  return validateInput(obj).valid;
+  if (!validateInput(obj).valid) return false;
+  try {
+    const { data } = convert(obj);
+    applyExtraFields(data, obj);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Parses group-file text, returning null for anything else. */
@@ -209,6 +261,11 @@ export function remapGroupIds(json: GroupFileJSON, takenIds: Iterable<string>): 
     discs.map((disc) => ({
       ...disc,
       id: ids.get(disc.id) ?? disc.id,
+      ...((disc as InstanceFields).inactiveConnections && {
+        inactiveConnections: (disc as InstanceFields).inactiveConnections!.map(c => ({
+          ...c, targetElementId: ids.get(c.targetElementId) ?? c.targetElementId,
+        })),
+      }),
       ...(disc.disciplines ? { disciplines: rename(disc.disciplines) } : {}),
     }));
 
@@ -249,6 +306,7 @@ export function instantiateGroup(json: GroupFileJSON, data: N2Data): N2Element |
   // The file's template ids mean nothing in the target diagram, so every member
   // is relinked through the diagram's own catalog before the tree is handed on.
   const fileTemplates = new Map(loaded.templates.map((t) => [t.id, t]));
+  const linked = new Map<string, string>();
   for (const { el } of [{ el: root }, ...walkElements(root.children)]) {
     if (!el.templateId) continue;
     const source = fileTemplates.get(el.templateId);
@@ -257,7 +315,18 @@ export function instantiateGroup(json: GroupFileJSON, data: N2Data): N2Element |
       pruneElementVersion(el, undefined);
       continue;
     }
-    el.templateId = linkTemplate(data, copyTemplate(source, source.id));
+    let destination = linked.get(source.id);
+    if (!destination) {
+      // A different rule set with the same display name could change the
+      // interface on the next open, or make required choices impossible.
+      const existing = data.templates.find(t => t.name === source.name);
+      const conflict = existing && (managesInterface(existing) || managesInterface(source)) &&
+        JSON.stringify(serializeTemplate(existing)) !== JSON.stringify({ ...serializeTemplate(source), id: existing.id });
+      const name = conflict ? uniqueTemplateName(source.name, data.templates.map(t => t.name)) : source.name;
+      destination = linkTemplate(data, copyTemplate(source, source.id, name));
+      linked.set(source.id, destination);
+    }
+    el.templateId = destination;
     // The diagram may already have this type, listing other versions than the
     // group's copy did; a version it does not list falls back to its default.
     pruneElementVersion(el, data.templates.find((t) => t.id === el.templateId));

@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import UIKit
 import Capacitor
@@ -18,7 +48,6 @@ import WebKit
 class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegate {
 
     private let menuPlugin = PreludeMenuPlugin()
-    private let barsPlugin = PreludeBarsPlugin()
     private var recoveryObservation: NSKeyValueObservation?
     private var rendererRecovery: UIView?
     private var recoveryGeneration = 0
@@ -50,14 +79,6 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
             }
         }
     }
-    let homeControlsPlugin = PreludeHomeControlsPlugin()
-    let libraryPlugin = PreludeLibraryPlugin()
-    let settingsPlugin = PreludeSettingsPlugin()
-    let homeShelfPlugin = PreludeHomeShelfPlugin()
-    let typesPlugin = PreludeTypesPlugin()
-    let editorPlugin = PreludeEditorPlugin()
-    let editorFormsPlugin = PreludeEditorFormsPlugin()
-    let dialogPlugin = PreludeDialogPlugin()
 
     /// Capacitor only auto-registers plugins named in the generated
     /// capacitor.config.json, which `cap sync` fills from installed npm
@@ -66,132 +87,48 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
     /// "not implemented".
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
-        // Read on the main thread, before a plugin can be asked to present.
-        _ = PreludePresentationGate.idiom
         bridge?.registerPluginInstance(PreludeFilesPlugin())
         bridge?.registerPluginInstance(PreludeAppIconPlugin())
         bridge?.registerPluginInstance(PreludeCloudPlugin())
         bridge?.registerPluginInstance(menuPlugin)
-        bridge?.registerPluginInstance(barsPlugin)
-        bridge?.registerPluginInstance(PreludeThemePlugin())
-        dialogPlugin.attach(to: self)
-        bridge?.registerPluginInstance(dialogPlugin)
-        homeControlsPlugin.attach(to: self)
-        bridge?.registerPluginInstance(homeControlsPlugin)
-        libraryPlugin.attach(to: self)
-        bridge?.registerPluginInstance(libraryPlugin)
-        settingsPlugin.attach(to: self)
-        bridge?.registerPluginInstance(settingsPlugin)
-        homeShelfPlugin.attach(to: self)
-        bridge?.registerPluginInstance(homeShelfPlugin)
-        typesPlugin.attach(to: self)
-        bridge?.registerPluginInstance(typesPlugin)
-        editorPlugin.attach(to: self)
-        bridge?.registerPluginInstance(editorPlugin)
-        editorFormsPlugin.attach(to: self)
-        bridge?.registerPluginInstance(editorFormsPlugin)
+    }
+
+    // On iPadOS 27 WebKit can stall in a synchronous prompt before it
+    // finishes loading the first document. Capacitor 8.5.3 uses two such
+    // prompts to read plugin flags at document start. Supply the same values
+    // before the bridge runs, then give prompt back to the page.
+    private var bridgeFlags: WKUserScript?
+
+    override func webViewConfiguration(for config: InstanceConfiguration) -> WKWebViewConfiguration {
+        if #available(iOS 27, *) {
+            let cookies = config.getPluginConfig("CapacitorCookies").getBoolean("enabled", false)
+            let http = config.getPluginConfig("CapacitorHttp").getBoolean("enabled", false)
+            bridgeFlags = WKUserScript(source: """
+                (() => {
+                    const prompt = window.prompt
+                    window.prompt = function(message, ...args) {
+                        if (message === '{"type":"CapacitorCookies.isEnabled"}') return '\(cookies)'
+                        if (message === '{"type":"CapacitorHttp"}') {
+                            window.prompt = prompt
+                            return '\(http)'
+                        }
+                        return prompt.call(window, message, ...args)
+                    }
+                })()
+                """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        }
+        return super.webViewConfiguration(for: config)
     }
 
     override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
-        let webView = PreludeHomeWebView(frame: frame, configuration: configuration)
-        webView.onReload = { [weak self] in
-            self?.homeControlsPlugin.rendererWillReload()
-            self?.libraryPlugin.rendererWillReload()
-            self?.settingsPlugin.rendererWillReload()
-            self?.editorFormsPlugin.rendererWillReload()
-            self?.editorPlugin.rendererWillReload()
-            self?.typesPlugin.rendererWillReload()
-            self?.homeShelfPlugin.rendererWillReload()
-            self?.showRendererRecovery()
-        }
+        // Capacitor installs its content controller after webViewConfiguration.
+        if let bridgeFlags { configuration.userContentController.addUserScript(bridgeFlags) }
+        let webView = PreludeWebView(frame: frame, configuration: configuration)
+        webView.onReload = { [weak self] in self?.showRendererRecovery() }
         recoveryObservation = webView.observe(\.isLoading, options: [.new]) { [weak self] _, change in
             if change.newValue == false { self?.checkRendererRecovery() }
         }
         return webView
-    }
-
-    override func viewSafeAreaInsetsDidChange() {
-        super.viewSafeAreaInsetsDidChange()
-        homeControlsPlugin.layoutDidChange()
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        homeControlsPlugin.viewportBecameReady()
-    }
-
-    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
-        let generation = homeControlsPlugin.transitionWillBegin()
-        super.viewWillTransition(to: size, with: coordinator)
-        let scheduled = coordinator.animate(alongsideTransition: nil) { [weak self] _ in
-            self?.homeControlsPlugin.transitionDidEnd(generation)
-        }
-        if !scheduled { homeControlsPlugin.transitionDidEnd(generation) }
-    }
-
-    override func willMove(toParent parent: UIViewController?) {
-        // Clear the old container while it is still reachable through parent.
-        if parent == nil { homeControlsPlugin.controllerDidTearDown(); libraryPlugin.controllerDidTearDown(); settingsPlugin.controllerDidTearDown(); editorFormsPlugin.controllerDidTearDown(); editorPlugin.controllerDidTearDown(); typesPlugin.controllerDidTearDown(); homeShelfPlugin.controllerDidTearDown() }
-        super.willMove(toParent: parent)
-    }
-
-    deinit { homeControlsPlugin.controllerDidTearDown(); libraryPlugin.controllerDidTearDown(); settingsPlugin.controllerDidTearDown(); editorFormsPlugin.controllerDidTearDown(); editorPlugin.controllerDidTearDown(); typesPlugin.controllerDidTearDown(); homeShelfPlugin.controllerDidTearDown() }
-
-    // MARK: Vertical bar
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        reportVerticalBar()
-        homeControlsPlugin.layoutDidChange()
-    }
-
-    /// The edge the system keeps its vertical bar on, and how far its own
-    /// items reach into it from the top and from the bottom, for the
-    /// renderer's toolbar to follow. Which end they hold depends on the pose:
-    /// the outer display in landscape keeps the camera and its status items at
-    /// the foot of the strip, not the head.
-    ///
-    /// `statusBarFrame` says nothing useful once the status bar is vertical,
-    /// so the reach is read from the active occlusions that sit in the strip:
-    /// the status bar and the camera with its Dynamic Island, which grows down
-    /// the strip as Live Activities arrive. Measured on every layout pass,
-    /// since the region changes size without changing a trait.
-    ///
-    /// Reported on the phone idiom only. The strip is an iPhone Duo's, and the
-    /// status band is one a phone's page moves into; an iPad's page stays where
-    /// it is, so there the plugin keeps answering that there is no bar.
-    private func reportVerticalBar() {
-        guard PreludePresentationGate.isPhone else { return }
-        guard #available(iOS 27.1, *), let webView else { return }
-        let ltr = webView.effectiveUserInterfaceLayoutDirection == .leftToRight
-        let side: String
-        switch traitCollection.verticalBarEdge {
-        case .leading: side = ltr ? "left" : "right"
-        case .trailing: side = ltr ? "right" : "left"
-        default: side = "none"
-        }
-        let bounds = webView.bounds
-        let insets = webView.safeAreaInsets
-        // The status items in the band across the top, wherever that band
-        // holds them, so a page can sit beside them rather than beneath
-        let statusItems: [[String: Double]] = webView.reservedRegions(kind: .occlusion)
-            .filter { $0.isActive && $0.frame.minY < insets.top }
-            .map { ["x": $0.frame.minX, "y": $0.frame.minY, "width": $0.frame.width, "height": $0.frame.height] }
-        var top: CGFloat = 0
-        var bottom: CGFloat = 0
-        if side != "none" {
-            let strip = side == "right"
-                ? CGRect(x: bounds.maxX - insets.right, y: 0, width: insets.right, height: bounds.height)
-                : CGRect(x: 0, y: 0, width: insets.left, height: bounds.height)
-            for region in webView.reservedRegions(kind: .occlusion) where region.isActive && region.frame.intersects(strip) {
-                if region.frame.midY < bounds.midY {
-                    top = max(top, region.frame.maxY)
-                } else {
-                    bottom = max(bottom, bounds.height - region.frame.minY)
-                }
-            }
-        }
-        barsPlugin.update(edge: side, top: Double(top), bottom: Double(bottom), statusItems: statusItems)
     }
 
     // MARK: Menu bar
@@ -246,13 +183,6 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
             NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)
         ]
         webView?.addGestureRecognizer(pinch)
-
-        if #available(iOS 27.1, *) {
-            registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (self: Self, _) in
-                self.reportVerticalBar()
-                self.homeControlsPlugin.layoutDidChange()
-            }
-        }
     }
 
     func gestureRecognizer(
@@ -289,5 +219,40 @@ class PreludeViewController: CAPBridgeViewController, UIGestureRecognizerDelegat
             phase, recognizer.scale, point.x, point.y
         )
         webView?.evaluateJavaScript(script)
+    }
+}
+
+/// The app's web view: Tab forwarding on iPad, and a hook for renderer reloads.
+final class PreludeWebView: WKWebView {
+    // iPadOS can take Tab as a text-editing command before WebKit sends a
+    // keydown. Claim just Tab and Shift+Tab on the web view's responder
+    // chain. The focused field and the page still decide where focus goes.
+    override var keyCommands: [UIKeyCommand]? {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return super.keyCommands }
+        let tabs = [UIKeyModifierFlags(), .shift].map { flags in
+            let command = UIKeyCommand(input: "\t", modifierFlags: flags, action: #selector(forwardTab(_:)))
+            command.wantsPriorityOverSystemBehavior = true
+            return command
+        }
+        return tabs + (super.keyCommands ?? [])
+    }
+
+    @objc private func forwardTab(_ command: UIKeyCommand) {
+        let backwards = command.modifierFlags.contains(.shift)
+        evaluateJavaScript("""
+            document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', {
+                key: 'Tab', code: 'Tab', shiftKey: \(backwards), bubbles: true, cancelable: true
+            }))
+            """)
+    }
+
+    var onReload: (() -> Void)?
+    override func reload() -> WKNavigation? {
+        onReload?()
+        return super.reload()
+    }
+    override func reloadFromOrigin() -> WKNavigation? {
+        onReload?()
+        return super.reloadFromOrigin()
     }
 }

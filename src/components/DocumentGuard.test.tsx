@@ -1,9 +1,42 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, waitFor } from "@testing-library/react";
 import { N2Data } from "mdo-n2";
+import { MemoryRouter } from "react-router";
+import { NavigationProvider } from "../context/NavigationContext";
+import { EditorDraftProvider, useEditorDrafts } from "../context/EditorDraftContext";
 import { DiagramProvider, useDiagram } from "../context/DiagramContext";
 
 const host = vi.hoisted(() => ({
@@ -63,6 +96,55 @@ beforeEach(() => {
 });
 
 describe("DocumentGuard", () => {
+  it("keeps practice edits and unfinished drafts out of close prompts and recovery", async () => {
+    let element!: ReturnType<typeof useEditorDrafts>["element"];
+    function Draft() { element = useEditorDrafts().element; return null; }
+    render(<MemoryRouter><DiagramProvider><NavigationProvider><EditorDraftProvider>
+      <Capture /><Draft /><DocumentGuard />
+    </EditorDraftProvider></NavigationProvider></DiagramProvider></MemoryRouter>);
+    act(() => diagram.openTutorial(new N2Data()));
+    act(() => diagram.addElement("Wing", "wing", "explicit"));
+    act(() => diagram.undo());
+    act(() => diagram.redo());
+    act(() => {
+      element.begin({ elementId: "wing" });
+      element.dispatch(element.intent({ kind: "setName", value: "Practice" }));
+    });
+    expect(element.hasChanges()).toBe(true);
+    expect(diagram.getDocumentState()?.dirty).toBe(false);
+    expect(host.setDocumentState).not.toHaveBeenCalledWith(true, expect.anything());
+    await act(async () => { window.dispatchEvent(new Event("pagehide")); });
+    expect(host.writeRecovery).not.toHaveBeenCalled();
+    expect(host.clearRecovery).not.toHaveBeenCalled();
+    await expect(diagram.saveDocument(true)).resolves.toBeNull();
+    expect(host.saveDocumentSnapshot).not.toHaveBeenCalled();
+    act(() => diagram.setN2Data(new N2Data()));
+    act(() => diagram.addElement("Real", "real", "explicit"));
+    expect(diagram.dirty).toBe(true);
+    expect(host.setDocumentState).toHaveBeenLastCalledWith(true, "Untitled");
+  });
+
+  it("guards an unfinished inspector edit and includes it in Save on close", async () => {
+    let element!: ReturnType<typeof useEditorDrafts>["element"];
+    function Draft() {
+      element = useEditorDrafts().element;
+      return null;
+    }
+    render(<MemoryRouter><DiagramProvider><NavigationProvider><EditorDraftProvider>
+      <Capture /><Draft /><DocumentGuard />
+    </EditorDraftProvider></NavigationProvider></DiagramProvider></MemoryRouter>);
+    act(() => diagram.setN2Data(new N2Data()));
+    act(() => {
+      element.begin({});
+      element.dispatch(element.intent({ kind: "setName", value: "Wing" }));
+      element.dispatch(element.intent({ kind: "setOutputText", value: "lift" }));
+    });
+    expect(host.setDocumentState).toHaveBeenLastCalledWith(true, "Untitled");
+    await act(async () => { expect(await host.closeHandler!("save")).toBe(true); });
+    const saved = host.saveDocumentSnapshot.mock.calls[0][0] as unknown as { content: string };
+    expect(JSON.parse(saved.content).disciplines[0]).toMatchObject({ name: "Wing", outputs: ["lift"] });
+  });
+
   it("tells the host when there are unsaved changes, by the file's name", () => {
     renderGuard();
     expect(host.setDocumentState).toHaveBeenLastCalledWith(false, "Untitled");
@@ -169,7 +251,7 @@ describe("late close saves", () => {
     expect(diagram.dirty).toBe(true);
     expect(diagram.filePath).toBe("/d/new.json");
     expect(host.clearRecovery).not.toHaveBeenCalled();
-    expect(host.writeRecovery).toHaveBeenLastCalledWith(expect.objectContaining({ disciplines: expect.arrayContaining([expect.objectContaining({ id: "later" })]) }), "/d/new.json");
+    expect(host.writeRecovery).toHaveBeenLastCalledWith(expect.objectContaining({ disciplines: expect.arrayContaining([expect.objectContaining({ id: "later" })]) }), "/d/new.json", undefined);
   });
 
   it("does not attach a late Save As or permit close on a replacement document", async () => {
@@ -226,7 +308,7 @@ describe("late close saves", () => {
     act(() => diagram.addElement("Late", "late", "explicit"));
     await act(async () => { finish(); expect(await closing).toBe(false); });
     expect(diagram.dirty).toBe(true);
-    expect(host.writeRecovery).toHaveBeenLastCalledWith(expect.objectContaining({ disciplines: expect.arrayContaining([expect.objectContaining({ id: "late" })]) }), "/d/wing.json");
+    expect(host.writeRecovery).toHaveBeenLastCalledWith(expect.objectContaining({ disciplines: expect.arrayContaining([expect.objectContaining({ id: "late" })]) }), "/d/wing.json", undefined);
   });
 });
 
@@ -244,5 +326,5 @@ it("does not run queued recovery removals after newer edits arrive", async () =>
   await act(async () => { finishWrite(); expect(await closing).toBe(false); });
   expect(host.clearRecovery).not.toHaveBeenCalled();
   expect(diagram.dirty).toBe(true);
-  expect(host.writeRecovery).toHaveBeenLastCalledWith(expect.objectContaining({ disciplines: expect.arrayContaining([expect.objectContaining({ id: "later" })]) }), "/d/wing.json");
+  expect(host.writeRecovery).toHaveBeenLastCalledWith(expect.objectContaining({ disciplines: expect.arrayContaining([expect.objectContaining({ id: "later" })]) }), "/d/wing.json", undefined);
 });

@@ -1,12 +1,40 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Directory } from "@capacitor/filesystem";
 import { createCapacitorBridge, normalizePath, resolvePath } from "./capacitorBridge";
 import { PlatformUnsupportedError } from "./types";
-import settingsSnapshot from "../../docs/plans/fixtures/native-settings-snapshot.json";
-import type { SettingsSnapshot } from "../application/settings";
 
 const fs = vi.hoisted(() => ({
   stat: vi.fn(),
@@ -32,9 +60,6 @@ const native = vi.hoisted(() => ({
   remove: vi.fn(),
   selectionChanged: vi.fn(),
   addListener: vi.fn(),
-  activate: vi.fn(),
-  update: vi.fn(),
-  deactivate: vi.fn(),
 }));
 
 vi.mock("@capacitor/core", () => ({ registerPlugin: () => native }));
@@ -73,50 +98,6 @@ describe("normalizePath", () => {
 });
 
 describe("capacitor bridge", () => {
-  it("wires native Home acquisition to the session transport", async () => {
-    const remove = vi.fn(async () => {});
-    native.addListener.mockResolvedValue({ remove });
-    native.activate.mockImplementation(async ({ ownerId, revision }) => ({
-      ownerId, revision, active: false, insets: { top: 0, right: 0, bottom: 0, left: 0 },
-    }));
-    native.deactivate.mockResolvedValue(undefined);
-    const session = await createCapacitorBridge().mountHomeControls?.(
-      { enabled: [], appearance: "system" }, { onCommand: vi.fn(), onPresentation: vi.fn() },
-    );
-    expect(session?.presentation.active).toBe(false);
-    expect(native.addListener.mock.calls.map(([event]) => event)).toEqual(["command", "presentation"]);
-    await session?.dispose();
-    expect(remove).toHaveBeenCalledTimes(2);
-    expect(native.deactivate).toHaveBeenCalledExactlyOnceWith({ ownerId: native.activate.mock.calls[0][0].ownerId });
-  });
-
-  it("falls back on a shell without the Home controls plugin", async () => {
-    native.addListener.mockRejectedValue({ code: "UNIMPLEMENTED" });
-    await expect(createCapacitorBridge().mountHomeControls?.(
-      { enabled: [], appearance: "system" }, { onCommand: vi.fn(), onPresentation: vi.fn() },
-    )).resolves.toBeNull();
-    expect(native.activate).not.toHaveBeenCalled();
-  });
-
-  // The shell presents natively on the phone idiom only; an iPad's activate is
-  // refused as UNAVAILABLE (`PreludePresentationGate`). That must leave no
-  // session, so the page keeps its React controls, and no error behind.
-  it("keeps the React presentation where the shell refuses native presentation", async () => {
-    const remove = vi.fn(async () => {});
-    native.addListener.mockResolvedValue({ remove });
-    native.activate.mockRejectedValue({ code: "UNAVAILABLE", message: "Native presentation is for iPhone" });
-    // As the shell answers for an owner it never admitted: nothing to release.
-    native.deactivate.mockResolvedValue(undefined);
-    const bridge = createCapacitorBridge();
-    const home = { onCommand: vi.fn(), onPresentation: vi.fn() };
-    await expect(bridge.mountHomeControls?.({ enabled: [], appearance: "system" }, home)).resolves.toBeNull();
-    const settings = { onCommand: vi.fn(), onPresentation: vi.fn() };
-    await expect(bridge.mountSettings?.(settingsSnapshot as SettingsSnapshot, settings)).resolves.toBeNull();
-    expect(native.activate).toHaveBeenCalledTimes(2);
-    expect(remove).toHaveBeenCalledTimes(native.addListener.mock.calls.length);
-    for (const callback of [home.onCommand, home.onPresentation, settings.onCommand]) expect(callback).not.toHaveBeenCalled();
-  });
-
   it("has storage, a document picker, and an installed app icon, but no updates", () => {
     expect(createCapacitorBridge().capabilities).toEqual({
       fileStorage: true,

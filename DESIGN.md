@@ -233,7 +233,7 @@ components:
     backgroundColor: "{colors.chrome-900}"
     textColor: "{colors.chrome-100}"
     rounded: "{rounded.xl}"
-    padding: "6px 12px 6px 8px"
+    padding: "4px 4px 4px 8px"
   tooltip:
     backgroundColor: "{colors.chrome-900}"
     textColor: "{colors.chrome-100}"
@@ -271,7 +271,7 @@ Two ramps and one accent: a navy-tinted chrome ramp that inverts between appeara
 
 ### Primary
 - **Ocean Blue** (`accent-500`, #70b9ee dark / #2672af light): the keyboard focus ring, the unsaved dot, the feedback cells of the spy glyph, the border a tile takes on hover, a focused field's border, and the tint behind anything selected or open (10 to 20% of this color over the surface).
-- **Solid Key** (`accent-solid` with `accent-ink` written on it): a filled accent surface. The current tool in the toolbar, the primary action of a bar or dialog, Home's New row, and the "+" and collapse discs on the canvas. Fill and ink are held to 4.5:1 in every palette and appearance. Hover moves the fill away from its ink (`accent-solid-hover`), so hovering never costs contrast.
+- **Solid Key** (`accent-solid` with `accent-ink` written on it): a filled accent surface. The current tool in the toolbar, the primary action of a bar or dialog, Home's New row, the collapse disc, and the **+** on hover or press. Fill and ink are held to 4.5:1 in every palette and appearance. Hover moves the fill away from its ink (`accent-solid-hover`), so hovering never costs contrast.
 - **Accent text steps** (`accent-400`, `accent-300`): text and glyphs on a tinted surface, such as a selected Settings row, an active saved view, an output variable chip, an open-panel toggle. The light ramp runs darker because pale tints do not read on white.
 
 ### Neutral
@@ -336,7 +336,7 @@ Every screen is a shell exactly the size of the window. The document itself neve
 
 - **Column and paper (Home, Settings).** An ink column 256px wide on the left, marked off by a hairline, with 16px of padding inside it and rows on a single icon axis. The rest is the page. Home's page is padded 24px at the sides and 28px above and below, 32px all round from 768px up, and lists diagrams as a grid of tiles with a 16px gap: one column, two from 640px, three from 1280px, capped at 62rem so a tile never stretches into a banner. Settings pads its panel 40px and caps it at 72rem. Below 768px Home's column stacks above the page and its actions run across in three columns from 640px.
 - **Table and inspector (Library).** An ink header bar 56px high carries the screen's title and its section tabs. Under it, each tab is a 46px bar (what narrows the list on the left, actions on the right) over a ruled table that takes the width, with an inspector column 400px wide (never more than 46% of the window) down the right edge, divided from the table by a hairline. Table, bar, and inspector are padded 24px at the sides so their left edges agree. Below 1024px the table drops its secondary columns before anything gets narrower.
-- **Canvas and plates (the editor).** The canvas runs edge to edge. Plates float over it, anchored to its edges: the document chip 16px from the top left; the toolbar a vertical strip 16px from the left edge, centered vertically; the view pill 16px from the left and 24px from the bottom; an action bar centered 24px from the bottom; export controls 24px from the bottom right; the inspector docked down the right side at 320px wide with a 16px margin all round. A flyout that grows from the view pill starts 56px in, clear of the toolbar.
+- **Canvas and plates (the editor).** The canvas runs edge to edge. Plates float over it, anchored to its edges: the document chip 16px from the top left; the toolbar a vertical strip 16px from the left edge, centered vertically; the view pill 16px from the left and 24px from the bottom; an action bar centered 24px from the bottom; export controls 24px from the bottom right, with the sheet fitted between them and the toolbar; the inspector docked down the right side at 320px wide with a 16px margin all round. On an empty canvas a centered **Add first element** plate opens the chooser and disappears once an element is placed. A flyout that grows from the view pill starts 56px in, clear of the toolbar.
 
 Inside a plate the rhythm is tight: 4px of padding around the buttons and 2px between them. Paddings here and below are given as vertical by horizontal: a text button is padded 8px by 16px, or 6px by 12px in an action bar; a field 8px by 12px.
 
@@ -365,7 +365,7 @@ Corners are tight and come in two sizes that say what a thing is: a control is 6
 
 Borders are single 1px hairlines in `chrome-700`; a field's is the stronger `chrome-500`. An empty shelf is outlined with a dashed hairline. Nothing is outlined on one side only as decoration; a rule appears where one region ends and another begins.
 
-Icons are drawn inline as 24-unit outlines in the current text color with round caps and joins: 1.75 stroke at 20px on the toolbar, 1.5 at 18px on the view pill, 2 at 16px and smaller. Where a tool edits a part of the notation, its icon is drawn from that part: Connections is a data band turning down through a coupling ring, Processes a stepped process line ending in an arrow. Home is a closed house whose door is that same coupling ring, the open head the mark has; it is the one Home glyph on every device.
+Icons are drawn inline as 24-unit outlines in the current text color with round caps and joins: 1.75 stroke at 20px on the toolbar, 1.5 at 18px on the view pill, 2 at 16px and smaller. Where a tool edits a part of the notation, its icon is drawn from that part. Connections is a data band turning down through a coupling ring. Processes shows one feed-forward step, running right and then down with an arrowhead at the bottom. Home is a closed house whose door is that same coupling ring, the open head the mark has; it is the one Home glyph on every device.
 
 Inside the diagram, shape belongs to the notation: drivers and solvers are pills, other elements take the diagram style's corner radius, group boundaries are dashed.
 
@@ -388,13 +388,19 @@ Quiet until needed. Most controls are text or an icon with no fill at rest; fill
 The two standing plates of the editor: a vertical strip of tools on the left, a horizontal pill of view controls at the bottom left.
 - **Plate:** panel color, 10px radius, 4px padding, 2px between buttons, the float shadow. No border of its own.
 - **Tool button:** a 20px icon in 8px of padding (36px). At rest `chrome-300`; hover raised with primary text; pressed one step further (`chrome-700`). The pill's buttons are 32px around 18px icons.
+- **Tool labels.** Settings → Appearance can add a 10px Mona Sans caption under each icon on the vertical toolbar. The preference starts off. Labelled buttons are 44px tall, compacting to 36px in short desktop windows. The document bar and view pill keep their icons.
 - **Current tool:** the solid key. It has to be findable from across a room on a projector.
 - **Open panel:** tinted (`accent-500` at 15% under `accent-400`), never solid.
-- **Groups:** separated by a hairline rule, inset 6px; the pill uses a 1px by 20px divider.
-- **Indicators:** a 6px accent dot at the corner of Save when there are unsaved changes; a 16px pill on Problems counting errors and warnings, filled with the worst severity counted and ringed in the plate color.
-- **Pan and Edit:** the same arrow, filled for Pan and outlined for Edit. See the rule below.
-- **Zoom:** the percentage is an editable mono figure; actual size is the text "1:1", not a house, because the toolbar's house leaves the diagram.
-- **Short windows:** the strip is centered in a band that stops 92px short of the window's top and bottom, clear of the document chip and the view pill. When the whole strip does not fit that band, its least-used buttons move into a **More** button at its foot (three dots), in a fixed order: Settings, Types, Home, Save, Redo, Undo. More opens a menu plate beside the strip that lists them with their icons and names, top to bottom in the strip's order, and closes on a choice. A tool never moves into it, so the solid key is always on the strip. The strip is never wrapped into a second column and never runs under the pill.
+- **Groups:** Types sits above the five modes (Pan, Edit, Connections, Processes, Export). Problems and Settings sit below them. A hairline inset 6px separates each group. The view pill uses a 1px by 20px divider.
+- **Indicators:** a 16px pill on Problems counts errors and warnings. It takes the color of the worst severity counted and a ring in the plate color.
+- **Pan and Edit:** a slim filled cursor for Pan and an outlined pencil for Edit.
+- **Zoom:** the percentage is an editable mono figure; actual size is the text "1:1", not a house, because the house in the document bar leaves the diagram.
+- **Short windows:** the strip is centered in a band that stops 92px short of the window's top and bottom (72px with captions), clear of the document chip and the view pill. When the whole strip does not fit that band, its least-used buttons move into a **More** button at its foot (three dots), starting with Settings and then Types. More opens a menu plate beside the strip that lists them with their icons and names, top to bottom in the strip's order, and closes on a choice. A tool never moves into it, so the solid key is always on the strip. The strip is never wrapped into a second column and never runs under the pill.
+
+### Connection hints and export feedback
+In Connections, faint hollow circles mark empty intersections with usable ports. The radius follows the coupling point. Keyboard focus rings the intersection. Hints leave with the tool and stay out of figures.
+
+The export panel uses warning text for content outside the page and effective type below 8 pt, with a stronger warning below 6 pt. Warnings leave Export available. Auto-fit on page resize is opt-in for the current export. Manually moving the frame or changing scale, font size or font linking returns to manual framing.
 
 ### Action bars
 A plate centered at the bottom of the canvas (padding 8px by 10px, 10px gap) that exists only while there is something to act on: the selection bar, the process draft bar. It holds the subject as chips, then the primary action, then secondary and ghost actions, each label followed by its formatted shortcut.
@@ -403,6 +409,8 @@ A plate centered at the bottom of the canvas (padding 8px by 10px, 10px gap) tha
 - **Placement:** the view pill owns the bottom-left corner. A bar that would run under it starts 12px past it instead; where there is no room beside the pill either, the bar sits one row above it, centered. A bar takes its content's width, up to the window less 16px a side, and is never wrapped onto two lines. A chip's name is cut with an ellipsis at 160px.
 
 ### Chips and badges
+- In the element inspector, editable variable chips wrap below their text field and its **+** button. Adding another row keeps the entry controls in place.
+- Tab moves through the inspector’s enabled fields in reading order, then to **Add** or **Save**, then through the inline buttons and **Cancel**. Shift+Tab moves back through the same controls. Focus can leave the inspector in either direction.
 - **Variable chip:** on the canvas's plates (the element inspector, the connection editor), a pill (2px by 8px) in mono at 12px. An input is neutral (`chrome-800` under `chrome-200`); an output is tinted (`accent-500` at 15% under `accent-300`). A removable chip carries a 12px cross.
 - **Selection chip:** a 6px-cornered neutral chip in body text inside an action bar. Clicking it removes that element from the selection, and its hover says so by turning to the error tint.
 - **Badge:** the badge label on a 4px-cornered `chrome-800` ground, or outlined with a hairline as a pill.
@@ -413,8 +421,8 @@ How a diagram is shown on Home and on a cloud shelf.
 - **Background:** the plate color, with a 4:3 preview well in the page color above a footer row.
 - **Shadow Strategy:** none (the Flat Shelf Rule).
 - **Border:** a hairline (`chrome-700`); the whole border becomes `accent-500` on hover and press.
-- **Footer:** padded 12px above and below and 14px at the sides: the model's spy glyph at 30px, its name (600), its count of feedback couplings in mono (a blank line when it has none), and its location in mono, muted, cut down to the last two folders.
-- **Empty shelf:** a dashed hairline outline around a 4 by 4 matrix with only its diagonal tinted, and two lines of text. It is drawn as the thing that would fill it.
+- **Footer:** padded 12px above and below and 14px at the sides: the model's spy glyph at 30px, its name (600) and its location in mono, muted, on one row. The location shows the last two folders. The tooltip gives the full location and any feedback coupling count. Screen readers also get the count.
+- **Empty shelf:** a dashed hairline outline around a 4 by 4 matrix with only its diagonal tinted, and one short message. When Recent is empty, a secondary text button opens an editable copy of the wing. Recovered work opens as a separate unsaved copy.
 
 ### Inputs / Fields
 - **Style:** a well: the page color inside the plate, a 1px `chrome-500` border, 6px radius, 8px by 12px padding, body text, muted placeholder. Its label is a section label 6px above it.
@@ -422,13 +430,13 @@ How a diagram is shown on Home and on a cloud shelf.
 - **Error / Disabled:** the border takes `error-500` at 70% and a caption in `error-400` sits under the field; a locked field drops to 60% opacity.
 - **Select:** the same well, with the app's own chevron (`SelectField`) in place of the browser's: a 16px outline glyph in `chrome-300` whose stroke sits 12px in from the right edge, the distance the text sits in from the left. The browser's arrow ignores the field's padding and lands 5px from the border. A short select in a dense row (a unit) uses the compact form: a 14px glyph, 7px in. The menu that opens is the host's.
 - **Code:** a field that holds an id is set in mono.
-- **Native controls:** checkboxes, radios, and ranges take `accent-solid`; text selection is `accent-500` at 32%; scrollbars are thin with a `chrome-600` thumb.
+- **Native controls:** checkboxes, radios, and ranges take `accent-solid`. Text selection uses `accent-500` at 32% in fields, copyable metadata and preformatted details. Long presses and drags on the canvas and menus leave their labels unselected. Scrollbars are thin with a `chrome-600` thumb.
 
 ### Navigation
 - **Ink column:** 256px, the plate step of the ink ramp, a hairline on its inner edge. Rows are 6px-cornered, padded 10px by 12px, with a 20px icon and 12px gap on one axis down the column. Hover is the raised step under primary text.
-- **Home rows:** a name (600) over a one-line description in caption, muted. New is the page's one primary action and is the solid key. Settings sits alone at the foot of the column in muted text, with empty column as the only separation.
+- **Home rows:** a single name (600) beside the icon. Screen readers get the action description separately. New is the page's one primary action and is the solid key. Under the actions, 24px down, a Tutorials group: a section label over one quiet row per tutorial, in the same style, in the order `src/tutorials/index.ts` lists them. Settings sits alone at the foot of the column in muted text, with empty column as the only separation.
 - **Settings rows:** the selected section is `accent-500` at 10% under `accent-300` at weight 500. The way out sits above the screen's title.
-- **Account row (Settings › Cloud):** one line between two hairlines, 56px high: a 20px cloud glyph, the service's name (600) over where the account stands in caption, muted, and at the right the one thing that can be done about it — the solid key, reading Sign In, a raised ghost to sign out, nothing where the system holds the account. Under the lower rule, a caption of at most 36rem says what signing in is for, or what being signed in means. It is a row, not a card: no border of its own, no radius. This row is the only place an account is connected; Home and the save sheet show a cloud only once it is.
+- **Account row (Settings › Cloud):** one line between two hairlines, 56px high: a 20px cloud glyph, the service's name (600) beside its status in caption, muted, and at the right the one thing that can be done about it — the solid key, reading Sign In, a raised ghost to sign out, nothing where the system holds the account. On desktop, only an error adds a line below the account. It is a row, not a card: no border of its own, no radius. This row is the only place an account is connected; Home and the save sheet show a cloud only once it is.
 - **Section tabs (Library):** text on the bar at weight 550 with a 2px rule under the current one, on the bar's bottom edge: `accent-500` on the ink header, primary text on a tab's own bar. Every tab keeps one weight, so choosing one moves nothing. A kind tab carries the kind's swatch before its name and its count after, in mono; a kind with nothing in it is dimmed, not removed. Where the table's bar is narrower than 44rem the kind tabs give way to a picker in the bar's control height, each kind with its count; the bar never wraps.
 - **Small screens:** below 768px Home's column stacks on top.
 
@@ -438,18 +446,52 @@ How the Library lists what is saved, on all three of its tabs.
 - **Table:** the plate color, edge to edge. A sticky header row 32px high of section labels over a hairline; rows 38px high (60px where a row leads with a group's drawing) separated by `chrome-800` rules. One grid serves every row, so a column never moves: grouped, the name runs across the Kind track.
 - **Row:** the name at weight 600, the kind as a swatch and a word, then inputs and outputs written out by name in mono, cut off with an ellipsis and given in full by the cell's tooltip. A dash stands where there are none. A type that cannot be edited ends in a small lock; in a diagram the last column is the number of elements using the type. Hover is the page color; the open row is `accent-500` at 10%. The name is the row's button and its hit area is the whole row.
 - **Grouping:** Group by kind (G) puts the rows under kind headings, in the vocabulary's own order: a 36px band in the page color with the kind's swatch, its name as a section label, and its count. The Kind column folds into the headings. The choice is one for both type tabs and is remembered.
-- **Inspector column:** the page color, flush to the window's edge and the full height of the tab. It is part of the screen's frame, not a plate, so it has no radius and no shadow. A header with the open row's stored name as a title and one line saying what it is; a scrolling body of labelled fields; a footer over a hairline with the primary action first, Revert beside it, and the destructive action at the far end. Fields here are the plate color, since the column around them is the page color.
+- **Inspector column:** the page color, flush to the window's edge and the full height of the tab. It is part of the screen's frame, not a plate, so it has no radius and no shadow. The header shows the stored name with any read-only or unsaved status alongside. The body of labelled fields scrolls. The footer puts the usage count beside Save, Revert beside Save and the destructive action at the far end. Fields here are the plate color, since the column around them is the page color.
 - **Variable lists:** in the Library a variable is a ruled row 30px high in mono with a cross at its end, and the last row is where the next one is typed. It is not a chip here: a list that is read down and edited one line at a time is a list.
-- **Empty states:** two lines of text where the rows or the form would be, top-aligned in the inspector and centered in the table. No icon.
+- **Empty states:** one short message where the rows or the form would be, top-aligned in the inspector and centered in the table. No icon.
+
+### Configurable types
+In the Library, **Default version** sets the version followed by unpinned elements. **Edit version** selects the inputs, outputs, options and rules shown below it. Adding a version copies the interface on screen and selects the copy. Read-only types with separate interfaces use **Preview version**. The table shows the default interface. Each version in the add menu offers the controls appropriate to its own options.
+
+When the available defaults yield a valid interface, the type name places the element immediately and a sliders button beside it opens setup. Optional fields can stay empty. The name opens setup directly when a required value is missing or the configuration is invalid. The docked panel is titled **Add** followed by the type name. The only fields are the version, when available, and the type’s options. Each field shows its current value, including inherited defaults. A read-only preview above the footer groups inputs and outputs by name and shows array dimensions beside each name. The preview scrolls independently so it stays visible as the options scroll. Opening the panel by touch leaves the keyboard down.
+
+The Library keeps unconditional variables in the usual ruled lists. **Add rule** moves a variable into the rules section. Option declarations, variable rules and exclusions use labelled fields between hairlines. Each level of a condition group has a thin indent line. The preview shows the resolved names and dimensions in mono. A question mark in the type table marks a conditional variable and `_…` marks a repeated one. The element inspector shows choices above its resolved, read-only variables. A warning lists connections that will pause before Save. Only active connections appear on the canvas.
 
 ### Inspector
 An element is added and edited in a panel docked down the right side of the canvas, not in a dialog. Where an on-screen keyboard comes up, the panel stands on it rather than running under it, so the footer stays in reach; an element opened by a tap does not take the caret, and so does not raise the keyboard, until a field is tapped. It is a plate (320px wide, 16px from the window's edges, 10px radius, the float shadow) with three bands separated by hairlines: a header with the title in the expanded cut at 14px and a close button; a scrolling body of labelled fields (padded 20px at the sides, 16px above and below); a footer with a ghost Cancel and a primary action on the right. The canvas stays live beside it.
 
+### Subtitles and explanatory notes
+Use one label per action. Omit subtitles and explanatory paragraphs below controls, settings sections and panels. Put optional guidance in tooltips or accessible descriptions. Keep current status, warnings and validation messages visible where they apply.
+
+### Field feedback
+Mark required fields in the label and on the control. When someone leaves an invalid field or tries to submit, explain the correction beside the field. Keep the focus ring distinct from the error border. In a scrolling inspector, repeat the first correction in the footer and announce it. Keep the primary action reachable so it can bring the first invalid control into view and focus it. When the document itself has changed underneath a draft, explain how to reopen it and block submission.
+
+### Moving elements in Edit
+
+Drag an element by its body. The lifted element follows the pointer while a
+dashed accent outline marks its destination. Neighbours, connections and
+process paths move into place over 150ms. Hit targets stay at their original
+positions so the preview cannot change the drop under a stationary pointer.
+Inside an expanded boundary the move changes membership. The two diagonal
+corners place the element outside. A valid drop is one undo step.
+
+An invalid position shows an error outline and no destination. Releasing
+there or pressing Escape springs the element home over 460ms. Reduced motion
+makes the preview and return instant. The container's **Members** controls
+remain available for keyboard changes to membership.
+
+### Keyboard editing on the canvas
+In Edit, outlined **+** buttons mark the start of the diagonal and the bottom-right corner of each element, including the last. Between members they insert inside the container. An expanded group or partition has a separate **+** inside its boundary, usually near the top right, for appending a member. Its bottom-right corner inserts outside the container. At 100% each disc is 20px across with a 44px touch target. An opaque `chrome-900` backing extends just beyond the rim. The discs sit above diagram artwork, corner controls and highlight outlines. Add, Delete, Save Group and Collapse scale with the diagram. The view pill stays fixed.
+
+Tab from the canvas reaches the final **+**. The chooser’s **Position** field selects a gap among siblings. The search field stays level with the centre of the button that opened it, within the visible window above the keyboard. Results scroll below the fields or open above them when space is tight. Filtering leaves the fields in place.
+
+The canvas has one Tab stop in Edit, Connections and Processes. Arrows move an accent outline between visible elements or connection cells. A small plate names the target and gives the available keys. The outline and instructions disappear when focus leaves or a pointer takes over. Inserting an element sets the starting point for keyboard navigation. Only Tab or a canvas navigation key reveals the outline. These cues belong to the editor and stay out of the exported figure.
+
 ### Context menu
-A secondary click on an element in Edit mode selects it and opens a menu at the pointer: a plate 224px wide with the float shadow, rows padded 8px by 12px in body text with the shortcut at the right in caption, muted. It lists what the selection bar offers, in the bar's order, with a hairline between sections and Delete last in destructive text. It closes on a choice, on Escape, and on a press anywhere else, and it flips to the other side of the pointer rather than run off the window. A finger does not open it: a long press already means "select".
+In Edit mode, a secondary click opens the menu at the pointer. Shift+F10 or the context menu key opens it beside the keyboard target. Both select the element if needed. The menu is a plate 224px wide with the float shadow, rows padded 8px by 12px in body text with the shortcut at the right in caption, muted. It lists what the selection bar offers, in the bar's order, with a hairline between sections and Delete last in destructive text. Arrow keys, Home and End move focus between actions. It closes on a choice, on Escape, on Tab and on a press anywhere else, and it flips to the other side of the pointer rather than run off the window. A finger does not open it: a long press already means "select".
 
 ### Dialogs
-For a question that must be answered before going on: save where, confirm a loss, an error. A plate (10px radius, hairline border, 24px padding, 320 or 384px wide) centered over a 40% black scrim, headed by a panel title, with the ghost and primary actions at the bottom right.
+Use a dialog to choose where to save, confirm a loss or acknowledge an error. Tab stays inside until dismissal. Focus starts on the first field or on Cancel before a destructive action, and returns to the opener when it is still available. A plate (10px radius, hairline border, 24px padding, 320 or 384px wide) centered over a 40% black scrim, headed by a panel title, with the ghost and primary actions at the bottom right.
 
 ### Tooltips
 Drawn by one layer for the whole app from each control's `title`: a small plate (6px radius, 4px by 8px, 12px at weight 500, the float shadow). It appears 350ms after a pointer rests and at once on keyboard focus, fades in over 120ms, sits below the control or to the right of a vertical strip or column (the toolbar, Home's navigation), and never appears for a finger.
@@ -469,17 +511,22 @@ The note has two cuts. `assets/brand/mark.svg` is the icon cut, heavier so that 
 A model's coupling matrix as a mark: an n by n grid of square cells with the diagonal in `chrome-500`, feed-forward couplings above the diagonal in `chrome-100`, and feedback below it in `accent-500`. Feedback is what an engineer looks for first, so it is the part in color. The gap between cells closes as the matrix grows (18% of a cell up to 8 elements, 12% up to 16, 4% beyond, where cells also lose their rounding and snap to pixel edges), so a large model reads as a texture and not as a gray square. It is drawn wherever a model is named: at 30px on a tile, at 22px in the document chip. It is decorative beside a name and hidden from assistive technology. Never caption it with its size as "n × n": a count of elements says nothing about an N2 diagram.
 
 ### Document chip
-Says which model is open, at the top left of the canvas: a plate holding the spy glyph, the name (600, 13px), and a 6px accent dot when there are unsaved changes. It is not a control and takes no pointer events, so it never gets between a click and the diagram.
+The document bar at the top left starts with Home and a hairline divider, followed by the spy glyph, the name (600, 13px), and a 6px accent dot when there are unsaved changes. The dot keeps its space when hidden. A hairline separates the name from Save, Undo, and Redo, in that order, styled like toolbar buttons. Long names truncate so all four buttons stay visible. Below 400px, the bar hides the decorative glyph and tightens the spacing to make room for the name. The name lets gestures through to the canvas. Export stays in the vertical toolbar and the preview fits below the document bar.
+
+### Tour
+A tutorial is a walk across the editor's controls on a practice diagram of its own, started from its row in Home's Tutorials group. Getting Started opens once on the practice wing when Home has no pending recovery or edits. It walks through adding an element, renaming Aerodynamics and undoing the rename. Four more exercises cover connections, loops, processes and export. Each starts with a short introduction. On iPad, Getting Started and the Editor Tour include a step covering touch, Apple Pencil, trackpad, mouse and hardware keyboard. The step remains available when the input changes. Try it opens the tool and switches to hands-on guidance. The full Editor Tour remains available from Home. Skip Tour, End Tour and Done leave the example open. The document bar identifies it as Practice Diagram and omits Save and the unsaved dot. Practice edits support Undo and Redo and stay in memory until the user leaves the diagram. Returning Home closes the example without a prompt or recovery entry. The window is dimmed by the dialog scrim (black at 40%) with one hole cut in it, 6px larger than the control and 10px-cornered, ringed by a 2px `accent-500` line. Undo and Redo are lit together. Home is introduced with the document bar. Beside the hole stands a plate (304px, the float shadow): a title in the expanded cut at 14px followed by its shortcuts as hairline keycaps, a sentence or three of body text, and a footer over a hairline with a ghost End Tour, the count in mono (`4 / 13`), a ghost Back, and the primary Next (Try it for a task or Done for the full tour on the last step). The plate goes right of what is lit, else below, above, or left, and over it only when it fills the window. A step whose control is not drawn is dropped from the count; one the toolbar has moved into More lights More and says so. While the spotlight is visible it holds every pointer and key: arrows and Enter step, Escape ends it, Tab stays in the plate. The verbs follow the input in use: tap for a finger, click and point for a pointer.
+
+During practice the scrim disappears. A compact plate shows the current action beside the work, announces changes without moving focus, and leaves the editor live. The guide follows the draft and the diagram as the learner works. While adding an element, it explains the insertion points, the chooser and the custom fields in turn. The first insertion step keeps secondary instructions in a disclosure above the final insertion point. Its text scrolls above the on-screen keyboard, keeping End Tour in reach. End Tour dismisses it at any point. Once the task is complete, Done leaves the practice diagram open.
 
 ### Motion
 State only. Color transitions on hover and press. Home fades in over 150ms, all at once. A flyout grows from the plate it belongs to (scale 0.95 to 1, 200ms, `cubic-bezier(0.16, 1, 0.3, 1)`). A control on the canvas grows in over 140ms from 30% scale and fades out over 120ms. The camera glides for 700ms on `cubic-bezier(0.32, 0.72, 0, 1)`. The stylesheet's entrances are removed under `prefers-reduced-motion`.
 
 ### Named Rules
-**The Arrow Pair Rule.** Pan is a filled arrow and Edit is the same arrow in outline, as in Adobe's two selection tools. The fill is the difference, on purpose. Do not replace Pan with a hand or give Edit a different glyph.
+**Pan and Edit.** Keep the two tools distinct by silhouette. Pan's upright cursor has a slim stem and a 1.05-unit stroke around its fill. Edit's pencil uses the toolbar's usual 1.75-unit outline. The solid key still identifies the current tool.
 
-**The Finger Selects Rule.** A pointer reveals a control by hovering, and a finger cannot hover, so a finger is never given a hover-revealed control. In Edit mode a tap selects an element and the selection bar carries its actions; a tap on the element already selected opens it; once several are selected a tap adds or removes one; a tap on bare canvas lets the selection go. The corner discs (delete, save) are not drawn for a finger at all. The one control a finger still needs on the canvas is the "+", which belongs to a place rather than to an element: a tap near an insertion point pins it there, with a 44px target, until it is used or another tap moves it. Which input is in use is read from the pointer events themselves, never from a media query: an iPad with a trackpad gets the hover path, and the same iPad under a finger gets this one.
+**The Finger Selects Rule.** A pointer reveals a control by hovering, and a finger cannot hover, so a finger is never given a hover-revealed control. In Edit mode a tap selects an element and the selection bar carries its actions; a tap on the element already selected opens it; once several are selected a tap adds or removes one; a tap on bare canvas lets the selection go. The corner discs (delete, save) are not drawn for a finger at all. Every visible **+** opens the chooser on the first tap. Which input is in use is read from the pointer events themselves, never from a media query: an iPad with a trackpad gets the hover path, and the same iPad under a finger gets this one.
 
-**The No Standing Instruction Rule.** An editor bar appears only when it has something to act on, and carries actions, never a sentence telling the user what to tap. A bar with nothing to act on is not drawn.
+**The No Standing Instruction Rule.** An editor bar appears only when it has something to act on, and carries actions, never a sentence telling the user what to tap. A bar with nothing to act on is not drawn. A tutorial's plate is the one exception, chosen by the user: it explains, but only while a tutorial is running, it can be skipped or ended at every step, and nothing of it is left behind when it ends.
 
 **The Rows Not Cards Rule.** A list of like things is a table: one line each between hairlines, columns that can be read across and compared. Nothing in a list gets a border, a radius, or a shadow of its own, and a value is not put in a pill to make it look like data. Corners belong to controls and to plates that float. A tile is kept for the one place a picture is the content, a diagram on Home.
 

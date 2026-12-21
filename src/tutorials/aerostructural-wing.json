@@ -1,0 +1,57 @@
+{
+  "disciplines": [
+    {
+      "id": "opt",
+      "name": "Optimizer",
+      "type": "driver",
+      "inputs": ["range", "stress"],
+      "outputs": ["twist", "thickness"]
+    },
+    {
+      "id": "mda",
+      "name": "Multidisciplinary Analysis",
+      "type": "group",
+      "disciplines": [
+        {
+          "id": "nlbgs",
+          "name": "NLBGS",
+          "type": "solver",
+          "inputs": ["displacement"],
+          "outputs": ["displacement"]
+        },
+        {
+          "id": "aero",
+          "name": "Aerodynamics",
+          "type": "explicit",
+          "inputs": ["twist", "displacement"],
+          "outputs": ["lift", "drag"]
+        },
+        {
+          "id": "struct",
+          "name": "Structures",
+          "type": "implicit",
+          "inputs": ["thickness", "lift"],
+          "outputs": ["displacement", "stress", "mass"]
+        }
+      ]
+    },
+    {
+      "id": "perf",
+      "name": "Performance",
+      "type": "explicit",
+      "inputs": ["drag", "mass"],
+      "outputs": ["range"]
+    }
+  ],
+  "connections": [
+    { "source": "opt.twist", "sink": "aero.twist" },
+    { "source": "opt.thickness", "sink": "struct.thickness" },
+    { "source": "aero.lift", "sink": "struct.lift" },
+    { "source": "nlbgs.displacement", "sink": "aero.displacement" },
+    { "source": "struct.displacement", "sink": "nlbgs.displacement" },
+    { "source": "aero.drag", "sink": "perf.drag" },
+    { "source": "struct.mass", "sink": "perf.mass" },
+    { "source": "perf.range", "sink": "opt.range" },
+    { "source": "struct.stress", "sink": "opt.stress" }
+  ]
+}

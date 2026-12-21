@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, within, waitFor, fireEvent } from "@testing-library/react";
@@ -66,6 +96,7 @@ function renderPage(entry: string | typeof FROM_DIAGRAM = "/library") {
   );
 }
 
+const explicitBuiltins = BUILTIN_ELEMENT_TEMPLATES.filter(t => t.type === "explicit");
 const list = () => within(screen.getByTestId("library-list"));
 const pane = () => within(screen.getByTestId("editor-pane"));
 
@@ -126,7 +157,7 @@ describe("LibraryEditor", () => {
     expect(screen.getByTestId("type-count-all")).toHaveTextContent(
       String(BUILTIN_ELEMENT_TEMPLATES.length + 1),
     );
-    expect(screen.getByTestId("type-count-explicit")).toHaveTextContent("1");
+    expect(screen.getByTestId("type-count-explicit")).toHaveTextContent(String(1 + explicitBuiltins.length));
 
     await userEvent.type(screen.getByTestId("type-search"), "aer");
     expect(screen.getByTestId("type-count-all")).toHaveTextContent("1");
@@ -167,6 +198,25 @@ describe("LibraryEditor", () => {
   describe("editing a saved type", () => {
     beforeEach(() => {
       saved = [makeSaved()];
+    });
+
+    it("moves an existing input into a rule and saves it with the library type", async () => {
+      renderPage();
+      await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
+      await selectRow("Aero");
+      const click = (name: string) => fireEvent.click(pane().getByRole("button", { name }));
+      click("Add option");
+      fireEvent.change(pane().getByLabelText("Option name"), { target: { value: "use_alpha" } });
+      fireEvent.click(pane().getByTitle("Set a condition, shape or repeat count for alpha"));
+      click("Add condition");
+      fireEvent.change(pane().getByLabelText("Value"), {target: {value:"true"}});
+      fireEvent.click(screen.getByTestId("save-library-type-btn"));
+      await waitFor(() => expect(mockUpdateSavedTemplate).toHaveBeenCalled());
+      const type = mockUpdateSavedTemplate.mock.lastCall![0];
+      expect(type.inputs).not.toContain("alpha");
+      expect(templateMetadata(type).configuration?.variables[0]).toMatchObject({
+        name:"alpha", side:"input", when:{match:"all", rules:[{option:"use_alpha",op:"=",value:"true"}]},
+      });
     });
 
     it("loads the type into the form when its row is selected", async () => {
@@ -275,6 +325,35 @@ describe("LibraryEditor", () => {
       });
     });
 
+    it("branches independent interfaces and keeps editing separate from the default", async () => {
+      saved = [makeSaved()];
+      renderPage();
+      await openRow("Aero");
+      const add = async (list: string, name: string) =>
+        userEvent.type(pane().getByTestId("template-" + list + "-text"), name + "{Enter}");
+      await add("version", "1");
+      await add("input", "mach");
+      await add("version", "2");
+      expect(pane().getByLabelText("Edit version")).toHaveValue("2");
+      await userEvent.click(pane().getByRole("button", { name: "Remove input mach" }));
+      await add("output", "drag");
+      await userEvent.click(pane().getByText("Add option"));
+      fireEvent.change(pane().getByLabelText("Option name"), { target: { value: "fast" } });
+      await userEvent.selectOptions(pane().getByLabelText("Default version"), "1");
+      expect(pane().getByLabelText("Edit version")).toHaveValue("2");
+      await userEvent.selectOptions(pane().getByLabelText("Edit version"), "1");
+      expect(pane().getByText("mach")).toBeVisible();
+      expect(pane().queryByLabelText("Option name")).toBeNull();
+      expect(pane().queryByText("drag")).toBeNull();
+      await userEvent.click(screen.getByTestId("save-library-type-btn"));
+      const written = mockUpdateSavedTemplate.mock.calls[0]![0];
+      expect(written.inputs).toEqual(["alpha", "mach"]);
+      expect(templateMetadata(written).versionDefinitions).toMatchObject({
+        "1": { inputs: ["alpha", "mach"], outputs: ["CL"] },
+        "2": { inputs: ["alpha"], outputs: ["CL", "drag"], configuration: { options: [{ name: "fast" }] } },
+      });
+    });
+
     it("puts the type back on its latest when the default version is removed", async () => {
       const aero = makeSaved("aero", "Aero");
       setTemplateMetadata(aero, { versions: ["1.0", "2.0"], defaultVersion: "1.0" });
@@ -334,8 +413,23 @@ describe("LibraryEditor", () => {
       await userEvent.clear(screen.getByTestId("template-name-input"));
       await userEvent.type(screen.getByTestId("template-name-input"), "Mass");
 
+      await userEvent.tab();
       expect(screen.getByTestId("duplicate-name-error")).toBeInTheDocument();
-      expect(screen.getByTestId("save-library-type-btn")).toBeDisabled();
+      await userEvent.click(screen.getByTestId("save-library-type-btn"));
+      expect(screen.getByTestId("template-name-input")).toBeInvalid();
+      expect(screen.getByTestId("template-name-input")).toHaveFocus();
+    });
+
+    it("explains whitespace in optional list entries and clears the error when empty", async () => {
+      renderPage();
+      await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
+      await selectRow("Aero");
+      const field = screen.getByTestId("template-author-text");
+      await userEvent.type(field, "   {Enter}");
+      expect(field).toHaveAccessibleDescription(/nonblank author/);
+      expect(field).toBeInvalid();
+      await userEvent.clear(field);
+      expect(field).toBeValid();
     });
 
     it("does not call its own name a duplicate", async () => {
@@ -535,7 +629,9 @@ describe("LibraryEditor", () => {
       expect(screen.getByTestId("template-name-input")).toHaveValue("");
       expect(screen.getByTestId("save-library-type-btn")).toHaveTextContent("Create");
       // A nameless draft cannot be created.
-      expect(screen.getByTestId("save-library-type-btn")).toBeDisabled();
+      await userEvent.click(screen.getByTestId("save-library-type-btn"));
+      expect(screen.getByTestId("template-name-input")).toBeInvalid();
+      expect(screen.getByTestId("template-name-input")).toHaveFocus();
 
       await userEvent.type(screen.getByTestId("template-name-input"), "Brand New");
       await userEvent.click(screen.getByTestId("save-library-type-btn"));
@@ -550,10 +646,13 @@ describe("LibraryEditor", () => {
       expect(screen.queryByTestId("delete-library-type-btn")).toBeNull();
     });
 
-    it("opens the blank form on N", () => {
+    it("focuses a blank Name on N and returns to New Type on Escape", async () => {
       renderPage();
-      fireEvent.keyDown(document, { key: "n" });
+      await userEvent.keyboard("n");
+      expect(screen.getByTestId("template-name-input")).toHaveFocus();
       expect(screen.getByTestId("template-name-input")).toHaveValue("");
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(screen.getByTestId("new-library-type-btn")).toHaveFocus());
     });
 
     // ⌘N belongs to Home's New Diagram. Arriving here with the key still down
@@ -567,12 +666,28 @@ describe("LibraryEditor", () => {
   });
 
   describe("built-in types", () => {
-    const builtin = BUILTIN_ELEMENT_TEMPLATES[0]!;
+    const builtin = BUILTIN_ELEMENT_TEMPLATES.find(t => t.type === "driver")!;
+
+    it("previews built-in options locally and resets them when switching types", async () => {
+      renderPage();
+      await selectRow("Bora");
+      expect(pane().queryByText(/mach_dd/)).toBeNull();
+      await userEvent.selectOptions(pane().getByLabelText(/include_corrections/), "true");
+      expect(pane().getByText(/mach_dd/)).toBeInTheDocument();
+      await userEvent.selectOptions(pane().getByLabelText("Preview version"), "v0.2.0");
+      expect(pane().queryByLabelText(/include_corrections/)).toBeNull();
+      expect(pane().queryByText(/mach_dd/)).toBeNull();
+      await selectRow("Zephyr Mesh");
+      expect(pane().getByText(/mesh \[12\]/)).toBeInTheDocument();
+      await selectRow("Bora");
+      expect(pane().queryByText(/mach_dd/)).toBeNull();
+    });
 
     it("shows them read-only rather than in the form", async () => {
       renderPage();
       await selectRow(builtin.name);
 
+      expect(screen.getByTitle(`View ${builtin.name}`)).toBeInTheDocument();
       expect(screen.getByTestId("builtin-pane")).toBeInTheDocument();
       // A shipped optimizer declares no variables: one line, not two empty lists.
       expect(screen.getByTestId("builtin-no-ports")).toBeInTheDocument();
@@ -692,7 +807,7 @@ describe("LibraryEditor", () => {
       await userEvent.click(screen.getByTestId("group-by-kind-btn"));
 
       expect(screen.getByTestId("group-by-kind-btn")).toHaveAttribute("aria-pressed", "true");
-      expect(list().getByTestId("type-group-explicit")).toHaveTextContent("Explicit2");
+      expect(list().getByTestId("type-group-explicit")).toHaveTextContent(`Explicit${2 + explicitBuiltins.length}`);
       expect(list().getByTestId("type-group-driver")).toHaveTextContent(
         `Driver${BUILTIN_ELEMENT_TEMPLATES.filter((t) => t.type === "driver").length}`,
       );
@@ -709,8 +824,9 @@ describe("LibraryEditor", () => {
       const names = list()
         .getAllByTestId("type-row-name")
         .map((n) => n.textContent);
-      // Explicit comes before Driver, so the saved types lead the built-ins.
-      expect(names.slice(0, 2)).toEqual(["Aero", "Mass"]);
+      // The two saved disciplines and all shipped disciplines precede every driver.
+      const explicit = explicitBuiltins.map(t => t.name);
+      expect(names.slice(0, explicit.length + 2)).toEqual(["Aero", "Mass", ...explicit].sort());
     });
 
     it("toggles on G and remembers the choice for the next visit", async () => {

@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import darkAppIcon from "../assets/app-icon-dark.svg";
 import lightAppIcon from "../assets/app-icon-light.svg";
@@ -19,12 +49,6 @@ const APP_ICONS: { value: AppIcon; label: string; src: string }[] = [
   { value: "light", label: "Light", src: lightAppIcon },
   { value: "dark", label: "Dark", src: darkAppIcon },
 ];
-
-/** What the choice reaches, which depends on how far the host lets it go. */
-const APP_ICON_NOTES = {
-  running: "Shown in the Dock or taskbar while Prelude is open. Once it quits, the installed light icon returns.",
-  installed: "Used wherever the system shows Prelude's icon, and kept after it quits.",
-} as const;
 
 /**
  * A palette's own colors, laid out the way the app lays them out: page,
@@ -100,7 +124,7 @@ function AppIconSection() {
             onClick={() => void choose(option.value)}
             data-testid={`app-icon-${option.value}-btn`}
             aria-pressed={icon === option.value}
-            title={`Use the ${option.label.toLowerCase()} app icon`}
+            title={`Use the ${option.label.toLowerCase()} app icon${scope === "running" ? " while Prelude is open" : ""}`}
             className={choiceClasses(icon === option.value)}
           >
             <img src={option.src} alt="" draggable={false} className="h-16 w-16" />
@@ -108,19 +132,15 @@ function AppIconSection() {
           </button>
         ))}
       </div>
-      <p className="mt-3 max-w-2xl text-xs text-chrome-400" data-testid="app-icon-note">
-        {APP_ICON_NOTES[scope]}
-      </p>
     </div>
   );
 }
 
 export default function AppearancePanel() {
   const controller = useSettingsController();
-  // What is chosen comes from the settings service, which the native Settings
-  // screen reads too. The palettes drawn come from the theme itself: a snapshot
-  // carries the tones a native screen needs, not a palette's description.
-  const { palettes } = useTheme();
+  // What is chosen comes from the settings service. The palettes drawn come
+  // from the theme itself: a snapshot carries tones, not a palette's description.
+  const { palettes, toolbarLabels, setToolbarLabels } = useTheme();
   const { resolved: theme, mode: appearanceMode, paletteId } = useSettingsSnapshot().appearance;
   const palette = palettes.find((p) => p.id === paletteId) ?? palettes[0];
   const setAppearanceMode = (mode: AppearanceMode) => { void controller.dispatch({ kind: "set-appearance", mode }); };
@@ -160,24 +180,26 @@ export default function AppearancePanel() {
               onClick={() => setPaletteId(option.id)}
               data-testid={`palette-${option.id}-btn`}
               aria-pressed={palette.id === option.id}
-              title={`Use the ${option.label} theme`}
+              title={`Use the ${option.label} theme — ${option.description}`}
+              aria-description={option.description}
               className={choiceClasses(palette.id === option.id)}
             >
               <PalettePreview tokens={option.modes[theme]} />
               <span className="text-sm font-medium text-chrome-100">{option.label}</span>
-              <span className={`text-xs ${palette.id === option.id ? "text-chrome-300" : "text-chrome-400"}`}>{option.description}</span>
             </button>
           ))}
         </div>
       </div>
 
+      <div>
+        <SectionLabel>Editor</SectionLabel>
+        <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-sm text-chrome-100">
+          <input type="checkbox" checked={toolbarLabels} onChange={e => setToolbarLabels(e.target.checked)}
+            className="size-4 accent-accent-500" />
+          Show labels under toolbar icons
+        </label>
+      </div>
       <AppIconSection />
-
-      <p className="max-w-2xl text-xs text-chrome-400">
-        Your choice is saved as the default for future launches. Themes cover the app and the
-        editor&rsquo;s on-canvas controls; the colors of the elements themselves live under Diagram
-        Style.
-      </p>
     </div>
   );
 }

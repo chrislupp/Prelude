@@ -11,24 +11,41 @@ a block of data, or a container holding others.
 
 ## Adding one
 
-Move the pointer near the diagonal in any mode. A single **+** follows the
-cursor, snapping to the nearest place an element can be inserted — before the
-first, between two, or after the last.
+In **Edit**, choose **Add first element** on an empty diagram. After that,
+the **+** at the end of the diagonal adds the next element.
 
-On a touchscreen there is no cursor to follow: in Edit mode, tap the canvas near
-where the element should go. The **+** appears at the nearest place and stays
-there until you tap it or tap somewhere else.
+Choose the **+** before the first element or between elements to insert there.
+The **+** inside a group or partition, usually near the top right, adds its
+last member. The **+** on the bottom-right corner inserts **after** the
+container. Expand a collapsed group to see its members and insertion points.
 
-Click or tap the **+** and choose what to add:
+On a keyboard, press **Tab** from the canvas
+to focus the final **+**, then **Enter** to open the chooser. Use **Position**
+above the search field to choose an earlier spot.
+
+Choose what to add from the same menu.
 
 - **Custom Element** — name it, type it, and list its inputs and outputs here.
 - **In this diagram** — a type this diagram already uses.
 - **Library** — anything in your [type library](./element-types.md). Choosing
   one copies the type into this diagram.
 
-A type that lists [versions](./element-types.md#versions) places at its default
-version. To place another, open its versions with the arrow beside it — or
-<kbd>→</kbd> from the keyboard — and choose one.
+Choose the type name to place it with the available defaults. Optional fields
+can stay blank. To adjust the [options](./element-types.md#options-and-variable-rules)
+first, choose the sliders beside the name. For example, the sliders beside
+**Scirocco Kulfan** open **Add Scirocco Kulfan** with `npanel` set to 200.
+
+When a required value is missing or the combination is invalid, setup opens
+automatically. The fields show the available defaults. The read-only
+**Preview** updates the inputs, outputs and array dimensions as you change
+options. Choose **Add** to place the element. You can change the options
+later in **Edit**.
+
+A type that lists [versions](./element-types.md#versions) starts with its default
+version. To choose another from the menu, open its versions with the arrow beside it — or
+<kbd>→</kbd> from the keyboard — and choose one. The sliders beside an
+individual version open its own options and preview. Changing **Version**
+in setup also updates the fields and preview.
 
 Where you click decides where on the diagonal the element lands, and that is
 also its position in the execution order — the thing that determines which of
@@ -52,8 +69,7 @@ boundary. [Diagram styles](./styling.md) control what each type looks like.
 ## Editing one
 
 Press <kbd>A</kbd> for **Edit mode** and click an element. The editor opens with
-its name, id, type, inputs, outputs, and — for a nested element — which
-container it sits inside. An element that follows a type also shows the type's
+its name, id, type, inputs and outputs. An element that follows a type also shows the type's
 version it uses, which can be changed here, and where the type comes from.
 
 On a touchscreen the first tap selects the element, and a bar at the bottom of
@@ -64,6 +80,17 @@ Right-clicking an element opens a menu with the same choices.
 Renaming a variable here keeps the connections that use it. Removing one removes
 the connections that depended on it, because a coupling with no variable behind
 it would be a claim the model cannot support.
+
+## Moving one
+
+In **Edit**, drag an element along the diagonal. The other elements and their
+connections shift to preview the new order. Release when the dashed outline
+marks the position you want. If there’s no outline, the element springs back.
+Press <kbd>Esc</kbd> to cancel a drag or use **Undo** after a move.
+
+Drag inside an expanded group or partition to make the element a member.
+To move it out, drag to a position outside the boundary, such as the
+bottom-right corner. To move a whole group, drag its boundary.
 
 ## Deleting one
 
@@ -87,9 +114,8 @@ On a touchscreen, a long press on an element does the same as
 <kbd>Ctrl/⌘</kbd>-click; once two or more are selected, a tap adds or removes
 one.
 
-To move an element in or out of an existing container afterwards, open the
-container in the element editor: its members are listed there, with everything
-else in the diagram available to add.
+You can also change membership with the keyboard. Open the container in
+the element editor and use **Members** to add or remove elements.
 
 A group's **name tab** can be dragged onto a different edge of its boundary in
 Edit mode, for when the default corner collides with something.

@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 /**
  * The native menu bar, for hosts that draw one from the renderer's
@@ -12,8 +42,7 @@
  * keys do. That replay is also what keeps the shortcut working at all: the
  * system matches a key equivalent before the web view is told about the key.
  *
- * Electron keeps its own menu (`electron/menu.ts`), which is built from roles
- * and never reaches the renderer.
+ * Electron builds its own menu and replays File commands through this same path.
  */
 
 import type { MenuPlacement, NativeMenuEntry, NativeMenuGroup } from "./desktop";
@@ -68,7 +97,8 @@ export interface MenuGroup {
 
 const DIAGRAM: MenuRoute[] = ["diagram"];
 
-export const DOCS_URL = "https://chrislupp.github.io/Prelude/docs/keyboard-shortcuts";
+export const DOCS_URL = "https://github.com/chrislupp/Prelude/blob/main/website/docs/keyboard-shortcuts.md";
+export const FEEDBACK_URL = "https://github.com/chrislupp/Prelude/issues";
 export const RELEASES_URL = "https://github.com/chrislupp/Prelude/releases";
 
 export const APP_MENU: MenuGroup[] = [
@@ -138,6 +168,7 @@ export const APP_MENU: MenuGroup[] = [
       [
         { id: "shortcuts", title: "Keyboard Shortcuts", url: DOCS_URL },
         { id: "release-notes", title: "Release Notes", url: RELEASES_URL },
+        { id: "feedback", title: "Give Feedback", url: FEEDBACK_URL },
       ],
     ],
   },

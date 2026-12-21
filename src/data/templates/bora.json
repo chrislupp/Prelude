@@ -1,0 +1,89 @@
+{
+  "name": "Bora",
+  "type": "explicit",
+  "origin": "https://github.com/chrislupp/Bora",
+  "authors": ["Christopher A. Lupp"],
+  "license": "Apache-2.0",
+  "versions": ["v0.1.0", "v0.2.0", "v0.3.0", "v0.4.0"],
+  "versionDefinitions": {
+    "v0.1.0": {
+      "inputs": ["upper_weights", "lower_weights", "leading_edge_weight", "TE_thickness", "alpha", "Re", "n_crit", "xtr_upper", "xtr_lower"],
+      "outputs": ["CL", "CD", "CM", "Top_Xtr", "Bot_Xtr", "analysis_confidence"],
+      "configuration": {
+        "philote": "bora",
+        "options": [
+          {"name": "model_size", "type": "string", "choices": "xxsmall,xsmall,small,medium,large,xlarge,xxlarge,xxxlarge", "default": "xlarge"},
+          {"name": "data_directory", "type": "string", "description": "Optional directory of NeuralFoil weights on the server."},
+          {"name": "include_boundary_layer", "type": "bool", "default": "false"}
+        ],
+        "variables": [
+          {"side": "output", "name": "upper_theta", "shape": "32", "when": {"option": "include_boundary_layer", "op": "=", "value": "true"}},
+          {"side": "output", "name": "upper_H", "shape": "32", "when": {"option": "include_boundary_layer", "op": "=", "value": "true"}},
+          {"side": "output", "name": "upper_ue_over_vinf", "shape": "32", "when": {"option": "include_boundary_layer", "op": "=", "value": "true"}},
+          {"side": "output", "name": "lower_theta", "shape": "32", "when": {"option": "include_boundary_layer", "op": "=", "value": "true"}},
+          {"side": "output", "name": "lower_H", "shape": "32", "when": {"option": "include_boundary_layer", "op": "=", "value": "true"}},
+          {"side": "output", "name": "lower_ue_over_vinf", "shape": "32", "when": {"option": "include_boundary_layer", "op": "=", "value": "true"}}
+        ],
+        "exclusions": []
+      }
+    },
+    "v0.2.0": "v0.1.0",
+    "v0.3.0": {
+      "inputs": ["upper_weights", "lower_weights", "leading_edge_weight", "TE_thickness", "alpha", "Re", "n_crit", "xtr_upper", "xtr_lower"],
+      "outputs": ["CL", "CD", "CM", "Top_Xtr", "Bot_Xtr", "analysis_confidence"],
+      "configuration": {
+        "philote": "bora",
+        "options": [
+          {"name": "model_size", "type": "string", "choices": "xxsmall,xsmall,small,medium,large,xlarge,xxlarge,xxxlarge", "default": "xlarge"},
+          {"name": "data_directory", "type": "string", "description": "Optional directory of NeuralFoil weights on the server."},
+          {"name": "include_boundary_layer", "type": "bool", "default": "false"},
+          {"name": "include_corrections", "type": "bool", "default": "false"},
+          {"name": "include_360_deg_effects", "type": "bool", "default": "true", "description": "Blend post-stall effects when corrections are enabled."}
+        ],
+        "variables": [
+          {"side": "input", "name": "mach", "when": {"option": "include_corrections", "op": "=", "value": "true"}},
+          {"side": "output", "name": "Cpmin", "when": {"option": "include_corrections", "op": "=", "value": "true"}},
+          {"side": "output", "name": "Cpmin_0", "when": {"option": "include_corrections", "op": "=", "value": "true"}},
+          {"side": "output", "name": "mach_crit", "when": {"option": "include_corrections", "op": "=", "value": "true"}},
+          {"side": "output", "name": "mach_dd", "when": {"option": "include_corrections", "op": "=", "value": "true"}},
+          {"side": "output", "name": "upper_theta", "shape": "32", "when": {"option": "include_boundary_layer", "op": "=", "value": "true"}},
+          {"side": "output", "name": "upper_H", "shape": "32", "when": {"option": "include_boundary_layer", "op": "=", "value": "true"}},
+          {"side": "output", "name": "upper_ue_over_vinf", "shape": "32", "when": {"option": "include_boundary_layer", "op": "=", "value": "true"}},
+          {"side": "output", "name": "lower_theta", "shape": "32", "when": {"option": "include_boundary_layer", "op": "=", "value": "true"}},
+          {"side": "output", "name": "lower_H", "shape": "32", "when": {"option": "include_boundary_layer", "op": "=", "value": "true"}},
+          {"side": "output", "name": "lower_ue_over_vinf", "shape": "32", "when": {"option": "include_boundary_layer", "op": "=", "value": "true"}}
+        ],
+        "exclusions": []
+      }
+    },
+    "v0.4.0": {
+      "inputs": ["upper_weights", "lower_weights", "leading_edge_weight", "TE_thickness", "alpha", "Re", "n_crit", "xtr_upper", "xtr_lower"],
+      "outputs": ["CL", "CD", "CM", "Top_Xtr", "Bot_Xtr", "analysis_confidence"],
+      "configuration": {
+        "philote": "bora",
+        "options": [
+          {"name": "model_size", "type": "string", "choices": "xxsmall,xsmall,small,medium,large,xlarge,xxlarge,xxxlarge", "default": "xlarge"},
+          {"name": "data_directory", "type": "string", "description": "Optional directory of NeuralFoil weights on the server."},
+          {"name": "include_boundary_layer", "type": "bool", "default": "false"},
+          {"name": "include_corrections", "type": "bool", "default": "false"},
+          {"name": "include_360_deg_effects", "type": "bool", "default": "true", "description": "Blend post-stall effects when corrections are enabled."},
+          {"name": "control_surface_hinge_points", "type": "string", "description": "Hinge x/c values separated by commas or spaces. Requires corrections."}
+        ],
+        "variables": [
+          {"side": "input", "name": "mach", "when": {"option": "include_corrections", "op": "=", "value": "true"}},
+          {"side": "output", "name": "Cpmin", "when": {"option": "include_corrections", "op": "=", "value": "true"}},
+          {"side": "output", "name": "Cpmin_0", "when": {"option": "include_corrections", "op": "=", "value": "true"}},
+          {"side": "output", "name": "mach_crit", "when": {"option": "include_corrections", "op": "=", "value": "true"}},
+          {"side": "output", "name": "mach_dd", "when": {"option": "include_corrections", "op": "=", "value": "true"}},
+          {"side": "output", "name": "upper_theta", "shape": "32", "when": {"option": "include_boundary_layer", "op": "=", "value": "true"}},
+          {"side": "output", "name": "upper_H", "shape": "32", "when": {"option": "include_boundary_layer", "op": "=", "value": "true"}},
+          {"side": "output", "name": "upper_ue_over_vinf", "shape": "32", "when": {"option": "include_boundary_layer", "op": "=", "value": "true"}},
+          {"side": "output", "name": "lower_theta", "shape": "32", "when": {"option": "include_boundary_layer", "op": "=", "value": "true"}},
+          {"side": "output", "name": "lower_H", "shape": "32", "when": {"option": "include_boundary_layer", "op": "=", "value": "true"}},
+          {"side": "output", "name": "lower_ue_over_vinf", "shape": "32", "when": {"option": "include_boundary_layer", "op": "=", "value": "true"}}
+        ],
+        "exclusions": []
+      }
+    }
+  }
+}

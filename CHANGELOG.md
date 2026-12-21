@@ -7,6 +7,75 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Features
+
+- Save the OpenMDAO report plugin from desktop Help and generate an editable Prelude diagram during a normal model run. The [setup guide](website/docs/openmdao.md) covers installation and report selection.
+- Open an editable wing example from an empty Recent list. Help now directs feedback to GitHub Issues.
+- The iPhone and iPhone Duo app is withdrawn and will be designed again from scratch. Its native screens, the Duo's side-strip layout, and their design notes are removed. iPad, the desktop, and the web are unchanged.
+- Give each analysis version its own options, defaults, inputs, outputs and dimensions. Switching versions previews the interface, keeps compatible settings and pauses incompatible connections.
+- Add versioned Philote disciplines for Scirocco, Scirocco Kulfan, Zephyr Mesh, Zephyr VLM, Bora and Perseus. Each defaults to the latest tagged release and previews the selected release’s inputs, outputs and dimensions.
+- Define typed options, conditional inputs and outputs, shapes and repeated variables on an element type. Preview configurations and choose values per element. Connections pause and resume as variables change.
+- In Edit, drag elements along the diagonal or into and out of groups and partitions. The diagram previews the new order and invalid drops spring back. Dragging replaces **Place inside** in the desktop and iPad inspector.
+- On desktop and iPad, Home stays to the left of the diagram name, with Save, Undo and Redo on the right. The dot beside the name marks unsaved changes. Export joins the other tools directly below Processes.
+- In Edit, **+** buttons stay visible along the diagonal. Use the **+** inside a group or partition to add its last member. Add, Delete, Save Group and Collapse scale with the diagram.
+- Tab to the canvas and use the arrow keys to edit elements, wire connections and build processes from the keyboard.
+- New diagrams offer **Add first element**. The Editor Tour explains its practice wing and offers a shortcut to Home or a hands-on edit.
+- Desktop File lists the commands available on Home and in the editor. Help includes offline keyboard shortcuts, release notes and feedback instructions.
+- Export fits the diagram to the page on entry. **Fit to page** restores the full figure after resizing or cropping. Desktop exports suggest the diagram name and confirm the saved filename.
+- Getting Started explains insertion points, reusable types and the Add Custom Element fields before you rename a discipline. Home also offers exercises for connections, solver loops, processes and export. On iPad, Getting Started and the Editor Tour explain touch, Apple Pencil, trackpad, mouse and keyboard controls.
+- Faint circles show available connections. Settings → Appearance can show small labels under toolbar icons.
+- Export warns about cropping and small type. Select **Auto-fit on page resize** to keep the diagram fitted while changing page size.
+
+### Bug Fixes
+
+- Fix a blank screen when launching or reloading Prelude on iPadOS 27.
+- Preserve aliases, classifiers and solver options when saving imported diagrams. Report malformed connection paths as diagram errors with the offending path.
+- After leaving Export, you can immediately edit elements, collapse groups and inspect couplings again.
+- Keep the first insertion point clear during Getting Started and guide users through small text warnings during export practice.
+- Show filenames separately from folders on Windows and respect existing uppercase JSON extensions.
+- Keep beta downloads on the published beta tag. Fresh prerelease installations check for prerelease updates unless you choose otherwise.
+- Restore unsaved diagrams as separate copies so saving after a crash cannot silently replace newer local or iCloud changes.
+- Optional settings no longer interrupt placement. Add Scirocco without entering initial geometry, or use the sliders beside a type to change options and preview inputs, outputs and dimensions.
+- The final **+** stays on the last element’s corner when the diagram slides back after an edit.
+- In the element inspector, Tab moves between fields and then to **Add** or **Save**. Shift+Tab reverses the order. On iPad, physical keyboards no longer miss Tab presses while typing.
+- In the element inspector, **Add** and **Save** stay in place during a tap with the on-screen keyboard open. Tapping **+** keeps the variable field focused for the next entry.
+- Tutorial diagrams stay temporary after the guide ends. Practice edits leave no unsaved dot or recovery entry, and returning Home or quitting skips the save prompt.
+- Adding a discipline with a mouse, trackpad, finger or Apple Pencil no longer leaves a keyboard outline around it.
+- In Edit, **+** buttons have opaque backgrounds and stay above diagram lines, labels and highlights.
+- Input and output chips now appear below their fields in the element inspector, keeping the field and **+** button steady as you add variables.
+- Practice tutorials now stay open after **Try it**, show the next action as you work and confirm completion. Saving a renamed discipline now prompts you to use Undo.
+- Long presses and drags no longer highlight text on the diagram or in menus. Text fields still support selection, copy and paste.
+- Add Element keeps search level with the **+** as you filter. Tapping a result selects it before the on-screen keyboard closes.
+- The Library labels read-only built-in types as View and keeps editable copies separate.
+- Removed desktop subtitles and explanatory footnotes from navigation, settings, inspectors and dialogs. File locations and edit status appear alongside their labels.
+- More and element action menus support keyboard navigation and return focus on dismissal. Blocking dialogs keep Tab inside and focus Cancel before destructive actions.
+- Process steps and variables identify missing or invalid entries. Export explains linked font limits and accepts fractional measurements.
+- Searching for **Custom Element** finds it. Enter activates the focused choice, and pressing Enter on Cancel discards a draft process.
+- Forms explain missing or duplicate values and focus the first field to fix. Element drafts keep duplicate entries available for correction. Export, zoom and style controls explain invalid values.
+- Views, connection editing and New Type move keyboard focus into the panel and back on dismissal. Library filters are easier to read, and assistive technology can identify the selected tool and export format.
+- The toolbar distinguishes Pan and Edit with a slim cursor and pencil. The Processes arrow runs right then down, matching a feed-forward step in the diagram.
+- Enter respects the focused inspector button, Add and Save include typed variables, and the insertion menu keeps its initial choice until the pointer moves.
+- Returning Home on desktop offers Save, Don’t Save and Cancel. Discard clears recovery, and closing a window checks unfinished element edits.
+- SVG and PDF preserve group names and dashed boundaries. SVG uses the requested physical size and PDF keeps sans-serif labels. The preview stays clear of the controls and restores the editor view on exit.
+- The element inspector and diagram color fields expose their labels to assistive technology. Home has one main landmark.
+
+### Security
+
+- Updated `semver` to 7.8.6 to fix a denial-of-service vulnerability when parsing version ranges in the desktop updater and build tools.
+- Updated the website’s CSS selector parser, `css-what`, to 8.1.0 to resolve three security advisories.
+
+### Documentation & Infrastructure
+
+- Document how imported solver settings, aliases and missing connection variables are handled.
+- Link directly to downloads and documentation, clarify driver connections and solver loops in the quick start, and test release links in website CI.
+- Prelude has been cleared for public release as case AFRL-2026-2487. Every source file now opens with the copyright, the Apache-2.0 license, the Distribution A statement with that case number, and the DoD disclaimers. The public-release packet (`.papercut.yaml`) carries the number in place of the `AFRL-2026-XXXX` placeholder.
+- iOS builds and TestFlight archives target iPad only. The iPad shell's tests run under the `AppTests` scheme.
+- Document how element options and variable rules work in the editor and diagram files.
+- Reviewed desktop keyboard navigation and accessibility, with [reproduction steps and screenshots](docs/desktop-accessibility-review.md) for Custom Element and process editing.
+- Reviewed the desktop app for external testing and recorded reproducible issues with editing, saving, and figure export in [the desktop release review](docs/desktop-release-review.md).
+- The release workflow merges `main` back into `develop` after a release again. GitHub skips a job when any job upstream of it was skipped, unless the job says otherwise, and the rebuild of an existing tag is skipped on every merged release PR, so the merge-back never ran: after 0.8.0, `develop` still listed that release's changes under Unreleased until it was merged by hand.
+- `bun run testflight [tag]` uploads a release tag's iOS build to TestFlight from a local Mac and hands it to the external Beta group. It builds the tag in a temporary worktree, so the working copy is left alone, and signs and uploads with an App Store Connect API key kept outside the repository, so Xcode needs no signed-in Apple Account. Once App Store Connect has processed the build, the script fills in TestFlight's "What to Test" from the release's changelog section, adds the build to the Beta group, and submits it for Beta App Review; `--distribute-only` finishes that for an upload whose distribution did not complete. The agent guidelines make this the step after every release. The app declares in its Info.plist that it uses no non-exempt encryption, so a build needs no export-compliance answer before testers can install it.
+
 ## [0.8.0] - 2026-12-05
 
 ### Features

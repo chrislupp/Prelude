@@ -1,6 +1,38 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
 
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
+import ModalSurface from "./ModalSurface";
+import { Required, useFormFeedback } from "./FormFeedback";
 import { useEffect, useRef, useState } from "react";
 import type { CloudProviderId } from "../utils/desktop";
 import { formatKey } from "../utils/shortcuts";
@@ -61,13 +93,13 @@ export default function SaveDiagramModal({
     nameRef.current?.select();
   }, [open, initialName]);
 
+  const feedback = useFormFeedback(open, { "save-diagram-name": name.trim() ? undefined : "Enter a diagram name." });
   if (!open) return null;
 
   const trimmed = name.trim();
-  const canSave = trimmed !== "" && saving === null;
 
   const run = async (destination: string, work: () => Promise<void>) => {
-    if (!canSave) return;
+    if (saving !== null || !feedback.validate()) return;
     setSaving(destination);
     try {
       await work();
@@ -80,10 +112,7 @@ export default function SaveDiagramModal({
   const saveToFile = () => void run("file", () => onSaveToFile(trimmed));
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      onCancel();
-    } else if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && e.target instanceof HTMLInputElement) {
       e.preventDefault();
       if (primary) void run(primary.id, () => onSaveToCloud(primary.id, trimmed));
       else saveToFile();
@@ -94,23 +123,22 @@ export default function SaveDiagramModal({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
       onClick={onCancel}
-      onKeyDown={handleKeyDown}
       data-testid="save-diagram-backdrop"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
+      <ModalSurface
+        onDismiss={onCancel}
+        onKeyDown={handleKeyDown}
         aria-label="Save Diagram"
-        className="w-96 max-w-[90vw] rounded-xl bg-chrome-900 p-6 shadow-float"
+        className="modal-fit w-96 rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="mb-4 title-display text-lg text-chrome-100">Save Diagram</h2>
 
         <label htmlFor="save-diagram-name" className="mb-1.5 block label-section text-chrome-400">
-          Name
+          Name<Required />
         </label>
         <input
-          id="save-diagram-name"
+          required {...feedback.field("save-diagram-name")}
           ref={nameRef}
           type="text"
           value={name}
@@ -119,13 +147,14 @@ export default function SaveDiagramModal({
           data-testid="save-diagram-name"
         />
 
+        <div role="status">{feedback.error("save-diagram-name")}</div>
         {error && (
-          <p className="mb-1 text-xs text-error-400" data-testid="save-diagram-error">
+          <p className="mb-1 text-xs text-error-400" role="alert" data-testid="save-diagram-error">
             {error}
           </p>
         )}
 
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
           <button
             onClick={onCancel}
             title={`Close without saving (${formatKey("escape")})`}
@@ -136,7 +165,7 @@ export default function SaveDiagramModal({
           </button>
           <button
             onClick={saveToFile}
-            disabled={!canSave}
+            disabled={saving !== null}
             title={primary ? "Choose a file to save the diagram to" : `Choose a file to save the diagram to (${formatKey("enter")})`}
             className={
               primary
@@ -151,7 +180,7 @@ export default function SaveDiagramModal({
             <button
               key={cloud.id}
               onClick={() => void run(cloud.id, () => onSaveToCloud(cloud.id, trimmed))}
-              disabled={!canSave}
+              disabled={saving !== null}
               title={
                 index === 0
                   ? `Save the diagram to ${cloud.label} (${formatKey("enter")})`
@@ -168,7 +197,7 @@ export default function SaveDiagramModal({
             </button>
           ))}
         </div>
-      </div>
+      </ModalSurface>
     </div>
   );
 }

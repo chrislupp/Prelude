@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { parseAppIcon } from "../../electron/appIcon";
@@ -8,19 +38,9 @@ import { Haptics } from "@capacitor/haptics";
 import { PreludeAppIcon } from "./preludeAppIcon";
 import { PreludeMenu } from "./preludeMenu";
 import { createCapacitorCloudStore } from "./preludeCloud";
-import { PreludeBars } from "./preludeBars";
-import { PreludeTheme } from "./preludeTheme";
-import { createLibraryTransport } from "./preludeLibrary";
-import { createHomeControlsTransport } from "./preludeHomeControls";
-import { createHomeShelfTransport } from "./preludeHomeShelf";
-import { createTypesTransport } from "./preludeTypes";
-import { createEditorTransport } from "./preludeEditor";
-import { createEditorFormsTransport } from "./preludeEditorForms";
-import { createSettingsTransport } from "./preludeSettings";
-import { createDialogTransport } from "./preludeDialog";
 import { PreludeFiles, decodeBookmark, encodeBookmark, isBookmark } from "./preludeFiles";
 import { PlatformUnsupportedError } from "./types";
-import type { PlatformBridge, ScreenRect, VerticalBar } from "./types";
+import type { PlatformBridge } from "./types";
 
 /**
  * iOS/iPadOS bridge over the Capacitor Filesystem plugin.
@@ -238,21 +258,6 @@ export function createCapacitorBridge(): PlatformBridge {
     setDocumentState: () => {},
     onCloseRequested: () => () => {},
 
-    // Native presentation. Each of these is an attempt: the shell acknowledges
-    // it on the phone idiom only (`PreludePresentationGate` in Swift), and a
-    // refusal leaves the page with its React controls, which is what iPad shows.
-    mountHomeControls: createHomeControlsTransport(),
-    mountSettings: createSettingsTransport(),
-    mountEditorForms: createEditorFormsTransport(),
-    mountEditor: createEditorTransport(),
-    mountTypes: createTypesTransport(),
-    mountHomeShelf: createHomeShelfTransport(),
-    applyTheme: (theme) => PreludeTheme.apply(theme),
-    mountLibrary: createLibraryTransport(),
-    // Save / Discard / Cancel as a native alert on the phone; iPad answers that
-    // it does not present them and keeps `window.confirm`.
-    nativeDialog: createDialogTransport(),
-
     // Drawn natively; a failure leaves the system's own menus, which is a
     // smaller menu bar rather than a broken app.
     setAppMenu: (menu) => void PreludeMenu.setMenu({ menu }).catch(() => {}),
@@ -276,36 +281,6 @@ export function createCapacitorBridge(): PlatformBridge {
         if (removed) void h.remove();
         else handle = h;
       });
-      return () => {
-        removed = true;
-        void handle?.remove();
-      };
-    },
-
-    // Asked once, then followed. A host without the plugin (an older native
-    // shell) rejects, which leaves the toolbar where it has always been.
-    onVerticalBar: (listener) => {
-      let removed = false;
-      let handle: { remove: () => Promise<void> } | null = null;
-      const reach = (value: unknown) => (typeof value === "number" ? value : 0);
-      const rects = (value: unknown): ScreenRect[] =>
-        Array.isArray(value)
-          ? value.filter((r): r is ScreenRect => ["x", "y", "width", "height"].every((k) => typeof r?.[k] === "number"))
-          : [];
-      const deliver = (bar: { side?: string; top?: unknown; bottom?: unknown; statusItems?: unknown }) => {
-        if (removed) return;
-        const side = bar.side === "left" || bar.side === "right" ? bar.side : "none";
-        listener({ side, top: reach(bar.top), bottom: reach(bar.bottom), statusItems: rects(bar.statusItems) } satisfies VerticalBar);
-      };
-      void PreludeBars.addListener("layout", ({ edge, top, bottom, statusItems }) => deliver({ side: edge, top, bottom, statusItems }))
-        .then((h) => {
-          if (removed) void h.remove();
-          else handle = h;
-        })
-        .catch(() => {});
-      void PreludeBars.getLayout()
-        .then(({ edge, top, bottom, statusItems }) => deliver({ side: edge, top, bottom, statusItems }))
-        .catch(() => {});
       return () => {
         removed = true;
         void handle?.remove();

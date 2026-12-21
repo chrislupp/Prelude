@@ -1,6 +1,38 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
 
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
+import ModalSurface from "./ModalSurface";
+import { Required, useFormFeedback } from "./FormFeedback";
 import { useEffect, useMemo, useRef, useState } from "react";
 import GroupPreview from "./GroupPreview";
 import { groupFileName, withGroupMeta } from "../utils/groupSnapshot";
@@ -53,7 +85,9 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
   }, [snapshot]);
 
   const duplicate = isDuplicateGroupName(name, existing);
-  const canSave = name.trim() !== "" && !duplicate && !saving;
+  const feedback = useFormFeedback(snapshot, {
+    "save-group-name": !name.trim() ? "Enter a group name." : duplicate ? "Your library already has a group with that name. Choose another name." : undefined,
+  });
 
   // The preview draws the group under the name being typed, so a rename is
   // visible on the tab before it is committed.
@@ -65,7 +99,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
   if (!snapshot) return null;
 
   const submit = async () => {
-    if (!canSave) return;
+    if (saving || !feedback.validate()) return;
     setSaving(true);
     try {
       await onSave(name.trim(), description.trim());
@@ -75,10 +109,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      onCancel();
-    } else if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && e.target instanceof HTMLInputElement) {
       e.preventDefault();
       void submit();
     }
@@ -90,17 +121,16 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
       onClick={onCancel}
-      onKeyDown={handleKeyDown}
       data-testid="save-group-backdrop"
     >
-      <div
+      <ModalSurface
+        onDismiss={onCancel}
+        onKeyDown={handleKeyDown}
+        aria-label="Save Group"
         className="modal-fit w-96 rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="mb-1 title-display text-lg text-chrome-100">Save Group</h2>
-        <p className="mb-4 text-xs text-chrome-400">
-          Saved to your library, ready to place in any diagram.
-        </p>
+        <h2 className="mb-4 title-display text-lg text-chrome-100">Save Group</h2>
 
         <div
           className="mb-4 flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg border border-chrome-700 bg-chrome-950"
@@ -110,26 +140,22 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
         </div>
 
         <label htmlFor="save-group-name" className="mb-1.5 block label-section text-chrome-400">
-          Name
+          Name<Required />
         </label>
         <input
-          id="save-group-name"
+          required {...feedback.field("save-group-name")}
           ref={nameRef}
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
           className={`w-full rounded-md border bg-chrome-950 px-3 py-2 text-sm text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${
-            duplicate
+            feedback.message("save-group-name")
               ? "mb-1 border-error-500/70 focus:border-error-500 focus:ring-error-500"
               : "mb-3 border-chrome-500 focus:border-accent-500 focus:ring-accent-500"
           }`}
           data-testid="save-group-name-input"
         />
-        {duplicate && (
-          <p className="mb-3 text-xs text-error-400" data-testid="duplicate-group-name-error">
-            Your library already has a group called "{name.trim()}"
-          </p>
-        )}
+        <div role="status">{feedback.error("save-group-name", "duplicate-group-name-error")}</div>
 
         <label htmlFor="save-group-description" className="mb-1.5 block label-section text-chrome-400">
           Description <span className="font-normal text-chrome-400">(optional)</span>
@@ -156,7 +182,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
           </p>
         )}
         {error && (
-          <p className="mb-1 text-xs text-error-400" data-testid="save-group-error">
+          <p className="mb-1 text-xs text-error-400" role="alert" data-testid="save-group-error">
             {error}
           </p>
         )}
@@ -172,7 +198,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
           </button>
           <button
             onClick={() => void submit()}
-            disabled={!canSave}
+            disabled={saving}
             title={`Save the group to your library (${formatKey("enter")})`}
             className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
             data-testid="confirm-save-group-btn"
@@ -180,7 +206,7 @@ export default function SaveGroupModal({ snapshot, existing, onCancel, onSave, e
             Save to Library
           </button>
         </div>
-      </div>
+      </ModalSurface>
     </div>
   );
 }

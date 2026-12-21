@@ -1,0 +1,76 @@
+{
+  "typeFlow": [
+    {
+      "kind": "transition",
+      "expectedRevision": 0,
+      "intent": {
+        "kind": "selectType",
+        "target": {
+          "source": "saved",
+          "id": "a",
+          "revision": "{\"id\":\"a\",\"name\":\"Alpha\",\"type\":\"explicit\",\"inputs\":[],\"outputs\":[]}"
+        }
+      }
+    },
+    {
+      "kind": "editType",
+      "draftId": "library-1",
+      "expectedRevision": 0,
+      "values": {
+        "name": "Renamed",
+        "type": "explicit",
+        "inputs": [],
+        "outputs": []
+      }
+    },
+    {
+      "kind": "save",
+      "section": "types",
+      "draftId": "library-1",
+      "expectedRevision": 1
+    }
+  ],
+  "groupFlow": [
+    {
+      "kind": "transition",
+      "expectedRevision": 0,
+      "intent": {
+        "kind": "section",
+        "section": "groups"
+      }
+    },
+    {
+      "kind": "transition",
+      "expectedRevision": 1,
+      "intent": {
+        "kind": "selectGroup",
+        "target": {
+          "source": "saved",
+          "id": "g",
+          "revision": "{\"id\":\"g\",\"name\":\"Group\",\"description\":\"\",\"elementCount\":1,\"json\":{\"prelude\":{\"kind\":\"group\",\"version\":1},\"disciplines\":[{\"id\":\"g\",\"name\":\"Group\",\"type\":\"group\"}]},\"content\":\"{\\\"prelude\\\":{\\\"kind\\\":\\\"group\\\",\\\"version\\\":1},\\\"disciplines\\\":[{\\\"id\\\":\\\"g\\\",\\\"name\\\":\\\"Group\\\",\\\"type\\\":\\\"group\\\"}]}\"}"
+        }
+      }
+    },
+    {
+      "kind": "editGroup",
+      "draftId": "library-1",
+      "expectedRevision": 0,
+      "values": {
+        "name": "Group renamed",
+        "description": "Coupled model"
+      }
+    },
+    {
+      "kind": "transition",
+      "expectedRevision": 3,
+      "intent": {
+        "kind": "closeGroup"
+      }
+    },
+    {
+      "kind": "resolveDecision",
+      "decisionId": "library-2",
+      "approve": false
+    }
+  ]
+}

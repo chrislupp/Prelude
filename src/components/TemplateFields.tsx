@@ -1,7 +1,41 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { useState } from "react";
+import { ConfigurationEditor } from "./ConfigurationEditor";
+import { copyDefinition, definitionFor, versionDefinitionsError, versionOf } from "../utils/templateMetadata";
+import { configurationError, emptyConfiguration, type Definition } from "../utils/configuration";
+import { Required, useFormFeedback } from "./FormFeedback";
 import { formatKey } from "../utils/shortcuts";
 import SelectField from "./SelectField";
 import { FieldLabel, inspectorField, inspectorFieldBad, inspectorFieldOk } from "./LibraryParts";
@@ -9,7 +43,7 @@ import { TEMPLATE_TYPES } from "../application/templateValues";
 import type { TemplateFormValues } from "../application/templateValues";
 
 // The values and what is asked of them live with the Library's controller, so
-// the form, the controller, and the native screens share one definition.
+// the form and the controller share one definition.
 export {
   TEMPLATE_TYPES,
   EMPTY_TEMPLATE_VALUES,
@@ -27,15 +61,51 @@ export type TemplateValues = TemplateFormValues;
 interface TemplateFieldsProps {
   values: TemplateValues;
   onChange: (values: TemplateValues) => void;
-  /** Shown under the name field when the name collides. */
-  duplicateName?: boolean;
+  feedback: ReturnType<typeof useTemplateFeedback>;
   nameInputRef?: React.Ref<HTMLInputElement>;
 }
 
+const lists = { input: "inputs", output: "outputs", version: "versions", author: "authors" } as const;
+type List = keyof typeof lists;
+
+export function useTemplateFeedback(session: unknown, values: TemplateValues, duplicate: boolean, conflict?: string) {
+  const [pending, setPending] = useState<{ session: unknown; text: Partial<Record<List, string>> }>({ session, text: {} });
+  if (session !== pending.session) setPending({ session, text: {} });
+  const [selection, select] = useState({ session, version: "" });
+  const editVersion = versionOf(values, selection.session === session ? selection.version : "");
+  const active = definitionFor(values, editVersion);
+  const errors: Record<string, string | undefined> = {
+    "template-name": !values.name.trim() ? "Enter a type name." : duplicate ? "A type with that name already exists. Choose another name." : undefined,
+    "template-configuration": versionDefinitionsError(values) ?? configurationError(values) ?? conflict,
+    "template-kind": TEMPLATE_TYPES.some(kind => kind.value === values.type) ? undefined : "Select an available kind.",
+  };
+  for (const key of Object.keys(lists) as List[]) {
+    const entries = key === "input" ? active.inputs : key === "output" ? active.outputs : values[lists[key]];
+    if ((key === "input" || key === "output") && (entries.some(entry => !entry.trim()) || new Set(entries).size !== entries.length)) {
+      errors["template-" + key] = `Remove blank or duplicate ${key} names.`;
+      continue;
+    }
+    const text = pending.text[key]?.trim();
+    if (pending.text[key] && !text) errors["template-" + key] = `Enter a nonblank ${key} or clear the field.`;
+    if (text) errors["template-" + key] = entries.includes(text)
+      ? `This ${key} already exists.`
+      : `Press ${formatKey("enter")} or + to add the ${key}, or clear the field.`;
+  }
+  const feedback = useFormFeedback(session, errors);
+  return {
+    ...feedback, pending: pending.text, editVersion,
+    selectVersion: (version: string) => select({ session, version }),
+    change: (key: List, value: string) => setPending(prev => ({ session, text: { ...prev.text, [key]: value } })),
+    hasPending: Object.values(pending.text).some(Boolean),
+  };
+}
+
 interface PortEditorProps {
-  label: string;
+  feedback: ReturnType<typeof useTemplateFeedback>;
+  label: List;
   values: string[];
   onChange: (values: string[]) => void;
+  onRule?: (name: string) => void;
   testIds: { section: string; row: string; text: string; add: string };
   /** Set the names in mono, as code. Off for names that are not code, such as people's. */
   mono?: boolean;
@@ -49,12 +119,18 @@ interface PortEditorProps {
  * no pill around it, nothing to tell an input from an output but the label
  * over the list.
  */
-function PortEditor({ label, values, onChange, testIds, mono = true }: PortEditorProps) {
-  const [draft, setDraft] = useState("");
+function PortEditor({ feedback, label, values, onChange, onRule, testIds, mono = true }: PortEditorProps) {
+  const draft = feedback.pending[label] ?? "";
+  const id = "template-" + label;
+  const setDraft = (value: string) => feedback.change(label, value);
 
   const add = () => {
     const trimmed = draft.trim();
-    if (!trimmed || values.includes(trimmed)) return;
+    if (!trimmed || values.includes(trimmed)) {
+      feedback.touch(id);
+      document.getElementById(id)?.focus();
+      return;
+    }
     onChange([...values, trimmed]);
     setDraft("");
   };
@@ -67,7 +143,10 @@ function PortEditor({ label, values, onChange, testIds, mono = true }: PortEdito
           className={`flex h-[30px] items-center gap-2 border-b border-chrome-700 text-chrome-200 ${mono ? "font-mono text-xs" : "text-[13px]"}`}
           data-testid={testIds.row}
         >
-          <span className="min-w-0 flex-1 truncate">{val}</span>
+          <span data-testid={`${testIds.row}-name`} className="min-w-0 flex-1 truncate">{val}</span>
+          {onRule && <button type="button" aria-label={`Add rule for ${label} ${val}`} title={`Set a condition, shape or repeat count for ${val}`}
+            className="rounded px-2 py-1 font-sans text-xs text-accent-400 hover:bg-chrome-800"
+            onClick={() => onRule(val)}>Add rule</button>}
           <button
             type="button"
             onClick={() => onChange(values.filter((v) => v !== val))}
@@ -91,10 +170,11 @@ function PortEditor({ label, values, onChange, testIds, mono = true }: PortEdito
         </button>
         <input
           type="text"
+          {...feedback.field(id)}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
               // Enter belongs to this list, not to any surrounding form that
               // would otherwise submit.
               e.preventDefault();
@@ -108,6 +188,7 @@ function PortEditor({ label, values, onChange, testIds, mono = true }: PortEdito
           data-testid={testIds.text}
         />
       </div>
+      {feedback.error(id)}
     </div>
   );
 }
@@ -120,37 +201,70 @@ function PortEditor({ label, values, onChange, testIds, mono = true }: PortEdito
 export default function TemplateFields({
   values,
   onChange,
-  duplicateName,
+  feedback,
   nameInputRef,
 }: TemplateFieldsProps) {
   const set = (patch: Partial<TemplateValues>) => onChange({ ...values, ...patch });
+  const { editVersion, selectVersion } = feedback;
+  const active = definitionFor(values, editVersion);
   const latest = values.versions[values.versions.length - 1];
-  // Removing the default version leaves the type on its latest.
-  const setVersions = (versions: string[]) =>
-    set({ versions, defaultVersion: versions.includes(values.defaultVersion) ? values.defaultVersion : "" });
+  // A partly typed variable belongs to the interface it was entered on.
+  const canLeaveVersion = () => {
+    const port = feedback.pending.input ? "input" : feedback.pending.output ? "output" : undefined;
+    if (!port) return true;
+    feedback.touch("template-" + port);
+    document.getElementById("template-" + port)?.focus();
+    return false;
+  };
+  // New versions branch from the visible interface. Keep the default available
+  // to consumers that only display a single pair of input/output lists.
+  const setVersions = (versions: string[], preferred = values.defaultVersion, edit?: Partial<Definition>) => {
+    const defaultVersion = versions.includes(preferred) ? preferred : "";
+    const selected = versions.length > values.versions.length ? versions[versions.length - 1]
+      : versions.includes(editVersion) ? editVersion : defaultVersion || versions[versions.length - 1] || "";
+    if (selected !== editVersion && !canLeaveVersion()) return;
+    const versionDefinitions = Object.fromEntries(versions.map(v => {
+      const source = values.versions.includes(v) ? definitionFor(values, v) : active;
+      const definition = source === values || !values.versions.includes(v) ? copyDefinition(source) : source;
+      return [v, v === editVersion && edit ? { ...definition, ...edit } : definition];
+    }));
+    selectVersion(selected);
+    const current = versions.length ? versionDefinitions[defaultVersion || versions[versions.length - 1]] : active;
+    set({ versions, defaultVersion, versionDefinitions, inputs: current.inputs, outputs: current.outputs,
+      configuration: current.configuration ?? emptyConfiguration() });
+  };
+  const setDefinition = (patch: Partial<Definition>) => {
+    if (editVersion) setVersions(values.versions, values.defaultVersion, patch);
+    else set(patch);
+  };
+  const moveToRules = (side: "input" | "output", name: string) => {
+    const key = side === "input" ? "inputs" : "outputs";
+    const config = active.configuration ?? emptyConfiguration();
+    setDefinition({
+      [key]: active[key].filter(v => v !== name),
+      configuration: { ...config, variables: [...config.variables, { side, name }] },
+    });
+    requestAnimationFrame(() => document.getElementById("variable-rules")?.scrollIntoView?.({ block: "nearest" }));
+  };
 
   return (
     <>
-      <FieldLabel htmlFor="template-name">Name</FieldLabel>
+      <FieldLabel htmlFor="template-name">Name<Required /></FieldLabel>
       <input
-        id="template-name"
+        required {...feedback.field("template-name")}
         ref={nameInputRef}
         type="text"
         value={values.name}
         onChange={(e) => set({ name: e.target.value })}
         placeholder="e.g. Aero Solver"
-        className={`${inspectorField} ${duplicateName ? inspectorFieldBad : inspectorFieldOk}`}
+        className={`${inspectorField} ${feedback.message("template-name") ? inspectorFieldBad : inspectorFieldOk}`}
         data-testid="template-name-input"
       />
-      {duplicateName && (
-        <p className="mt-1 text-xs text-error-400" data-testid="duplicate-name-error">
-          A type with name "{values.name.trim()}" already exists
-        </p>
-      )}
+      {feedback.error("template-name", "duplicate-name-error")}
 
       <FieldLabel htmlFor="template-kind">Kind</FieldLabel>
       <SelectField
-        id="template-kind"
+        {...feedback.field("template-kind")}
         value={values.type}
         onChange={(e) => set({ type: e.target.value })}
         className={`${inspectorField} ${inspectorFieldOk}`}
@@ -163,34 +277,11 @@ export default function TemplateFields({
         ))}
       </SelectField>
 
-      <FieldLabel count={values.inputs.length}>Inputs</FieldLabel>
-      <PortEditor
-        label="input"
-        values={values.inputs}
-        onChange={(inputs) => set({ inputs })}
-        testIds={{
-          section: "template-inputs-section",
-          row: "template-input-row",
-          text: "template-input-text",
-          add: "template-add-input-btn",
-        }}
-      />
-
-      <FieldLabel count={values.outputs.length}>Outputs</FieldLabel>
-      <PortEditor
-        label="output"
-        values={values.outputs}
-        onChange={(outputs) => set({ outputs })}
-        testIds={{
-          section: "template-outputs-section",
-          row: "template-output-row",
-          text: "template-output-text",
-          add: "template-add-output-btn",
-        }}
-      />
+      {feedback.error("template-kind")}
 
       <FieldLabel count={values.versions.length}>Versions</FieldLabel>
       <PortEditor
+        feedback={feedback}
         label="version"
         values={values.versions}
         onChange={setVersions}
@@ -208,7 +299,7 @@ export default function TemplateFields({
           <SelectField
             id="template-default-version"
             value={values.defaultVersion}
-            onChange={(e) => set({ defaultVersion: e.target.value })}
+            onChange={(e) => setVersions(values.versions, e.target.value)}
             className={`${inspectorField} ${inspectorFieldOk}`}
             data-testid="template-default-version-select"
           >
@@ -219,9 +310,49 @@ export default function TemplateFields({
               </option>
             ))}
           </SelectField>
+          <FieldLabel htmlFor="template-edit-version">Edit version</FieldLabel>
+          <SelectField
+            id="template-edit-version"
+            value={editVersion}
+            onChange={e => { if (canLeaveVersion()) selectVersion(e.target.value); }}
+            className={`${inspectorField} ${inspectorFieldOk}`}
+          >
+            {values.versions.map(v => <option key={v}>{v}</option>)}
+          </SelectField>
         </>
       )}
 
+      <FieldLabel count={active.inputs.length}>Inputs</FieldLabel>
+      <PortEditor
+        feedback={feedback}
+        label="input"
+        onRule={name => moveToRules("input", name)}
+        values={active.inputs}
+        onChange={(inputs) => setDefinition({ inputs })}
+        testIds={{
+          section: "template-inputs-section",
+          row: "template-input-row",
+          text: "template-input-text",
+          add: "template-add-input-btn",
+        }}
+      />
+
+      <FieldLabel count={active.outputs.length}>Outputs</FieldLabel>
+      <PortEditor
+        feedback={feedback}
+        label="output"
+        onRule={name => moveToRules("output", name)}
+        values={active.outputs}
+        onChange={(outputs) => setDefinition({ outputs })}
+        testIds={{
+          section: "template-outputs-section",
+          row: "template-output-row",
+          text: "template-output-text",
+          add: "template-add-output-btn",
+        }}
+      />
+
+      <ConfigurationEditor key={editVersion} definition={active} change={configuration => setDefinition({configuration})}/>
       <FieldLabel htmlFor="template-origin">Origin</FieldLabel>
       <input
         id="template-origin"
@@ -238,6 +369,7 @@ export default function TemplateFields({
 
       <FieldLabel count={values.authors.length}>Authors</FieldLabel>
       <PortEditor
+        feedback={feedback}
         label="author"
         mono={false}
         values={values.authors}

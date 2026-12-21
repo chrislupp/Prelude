@@ -1,10 +1,41 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
 
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
+import ModalSurface from "./ModalSurface";
+import { Required, FormSummary, useFormFeedback } from "./FormFeedback";
 import { useEffect, useRef } from "react";
 import type { ProcessDraftController, ProcessDraftCommand } from "../application/processDraft";
 import { useDraftSnapshot } from "../context/EditorDraftContext";
-import { useNativeEditorForm } from "../hooks/useNativeEditorForms";
 import { formatKey } from "../utils/shortcuts";
 import SelectField from "./SelectField";
 
@@ -17,9 +48,7 @@ export interface ProcessValues {
 
 interface ProcessModalProps {
   /**
-   * The process draft this dialog presents. The same controller drives the
-   * native process form on a phone, so both edit through one authority; while
-   * the native one is showing, this renders nothing.
+   * The process draft this dialog presents.
    */
   controller: ProcessDraftController;
   onClose: () => void;
@@ -27,45 +56,63 @@ interface ProcessModalProps {
 
 export default function ProcessModal({ controller, onClose }: ProcessModalProps) {
   const state = useDraftSnapshot(controller);
-  const nativeActive = useNativeEditorForm("process", state, onClose);
   const { open, steps, arrow, choices, canCommit: canSubmit } = state;
+  const feedback = useFormFeedback(state.draftId, Object.fromEntries(state.rows.map(({ issue }, i) => [
+    `process-step-${i}`, !issue ? undefined : (issue === "adjacent-repeat" ? "Choose a different element from the preceding step." : `Choose an available element for step ${i + 1}.`),
+  ])));
   const firstSelectRef = useRef<HTMLSelectElement>(null);
   const send = (command: ProcessDraftCommand) => controller.dispatch(controller.intent(command));
   const close = () => { send({ kind: "cancel" }); onClose(); };
-  useEffect(() => { if (open && !nativeActive) requestAnimationFrame(() => firstSelectRef.current?.focus()); }, [open, nativeActive, state.draftId]);
-  const expandStep = (occurrence: number) => send({ kind: "expandStep", occurrence });
-  const handleStepChange = (occurrence: number, elementId: string) => send({ kind: "setStep", occurrence, elementId });
-  const handleAddStep = () => send({ kind: "addStep" });
-  const handleRemoveStep = (occurrence: number) => send({ kind: "removeStep", occurrence });
-  const handleSubmit = () => { if (send({ kind: "commit" }).status === "applied") onClose(); };
-  const handleDelete = () => { if (send({ kind: "delete" }).status === "applied") onClose(); };
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") close();
-    else if (e.key === "Enter" && canSubmit) handleSubmit();
+  useEffect(() => {
+    if (open) firstSelectRef.current?.focus();
+  }, [open, state.draftId]);
+  const handleStepChange = (occurrence: number, elementId: string) => {
+    send({ kind: "setStep", occurrence, elementId });
+    // Changing a step can also invalidate its successor.
+    feedback.touch(`process-step-${occurrence}`);
+    if (steps[occurrence + 1]) feedback.touch(`process-step-${occurrence + 1}`);
   };
-  if (!open || nativeActive) return null;
+  const focusStep = (index: number) => requestAnimationFrame(() => {
+    (document.getElementById(`process-step-${index}`) ?? document.getElementById("process-add-step"))?.focus();
+  });
+  const expandStep = (occurrence: number) => {
+    const result = send({ kind: "expandStep", occurrence });
+    focusStep(Math.min(occurrence, result.state.steps.length - 1));
+  };
+  const handleAddStep = () => {
+    send({ kind: "addStep" });
+    focusStep(steps.length);
+  };
+  const handleRemoveStep = (occurrence: number) => {
+    send({ kind: "removeStep", occurrence });
+    focusStep(Math.min(occurrence, steps.length - 2));
+  };
+  const handleSubmit = () => { if (feedback.validate() && canSubmit && send({ kind: "commit" }).status === "applied") onClose(); };
+  const handleDelete = () => { if (send({ kind: "delete" }).status === "applied") onClose(); };
+  if (!open) return null;
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
       onClick={close}
-      onKeyDown={handleKeyDown}
       data-testid="process-modal-backdrop"
     >
-      <div
-        // modal-fit holds it inside a screen shorter or narrower than the dialog
-        // (a phone), clear of the toolbar's strip; it changes nothing where the
-        // dialog already fits.
+      <ModalSurface
+        onDismiss={close}
+        // modal-fit holds it inside a window shorter or narrower than the
+        // dialog; it changes nothing where the dialog already fits.
+        aria-label="Edit Process"
         className="modal-fit w-96 rounded-xl bg-chrome-900 p-6 shadow-float"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="mb-4 title-display text-lg text-chrome-100">Edit Process</h2>
 
-        <label className="mb-2 block text-sm font-medium text-chrome-300">Steps</label>
+        <p className="mb-2 block text-sm font-medium text-chrome-300">Steps<Required /></p>
         <div className="mb-3 space-y-2" data-testid="steps-list">
           {steps.map((step, i) => {
             const container = state.rows[i].container;
             const missing = state.rows[i].issue === "missing";
+            const detailId = container || missing ? `step-detail-${i}` : undefined;
             const members = container?.memberCount ?? 0;
             return (
               <div key={i}>
@@ -74,6 +121,9 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
                   <SelectField
                     wrapperClassName="flex-1"
                     ref={i === 0 ? firstSelectRef : undefined}
+                    aria-label={`Step ${i + 1}`}
+                    required {...feedback.field(`process-step-${i}`)}
+                    {...(detailId && { "aria-invalid": true, "aria-describedby": detailId })}
                     value={step}
                     onChange={(e) => handleStepChange(i, e.target.value)}
                     className={`rounded-md border bg-chrome-950 px-3 py-1.5 text-sm text-chrome-100 focus:outline-none focus:ring-1 ${
@@ -109,8 +159,9 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
                     </svg>
                   </button>
                 </div>
+                {!detailId && feedback.error(`process-step-${i}`)}
                 {container && (
-                  <p className="ml-7 mt-1 text-xs text-error-400" data-testid={`step-container-${i}`}>
+                  <p id={detailId} className="ml-7 mt-1 text-xs text-error-400" data-testid={`step-container-${i}`}>
                     A process goes to the elements in a {container.type}, not to the {container.type} itself.{" "}
                     <button
                       onClick={() => expandStep(i)}
@@ -122,12 +173,9 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
                     </button>
                   </p>
                 )}
-                {state.rows[i].issue === "adjacent-repeat" && (
-                  <p className="ml-7 mt-1 text-xs text-error-400">Choose a different element from the preceding step.</p>
-                )}
                 {missing && (
-                  <p className="ml-7 mt-1 text-xs text-error-400" data-testid={`step-missing-${i}`}>
-                    No element has the id <span className="font-mono">{step}</span>. Pick one, or remove the step.
+                  <p id={detailId} className="ml-7 mt-1 text-xs text-error-400" data-testid={`step-missing-${i}`}>
+                    No element has the id <span className="font-mono">{step}</span>. Choose an available element{steps.length > 2 ? " or remove the step" : ""}.
                   </p>
                 )}
               </div>
@@ -139,7 +187,7 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
           onClick={handleAddStep}
           title="Add another step to the process"
           className="mb-4 text-sm text-accent-400 hover:text-accent-300"
-          data-testid="add-step-btn"
+          id="process-add-step" data-testid="add-step-btn"
         >
           + Add Step
         </button>
@@ -155,7 +203,7 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
           Show arrowheads
         </label>
 
-        {/* Only once the diagram has changed under the open dialog */}
+        <FormSummary message={feedback.summary || (steps.length < 2 ? state.fieldErrors.steps : undefined)} />
         {state.fieldErrors.document && (
           <p role="alert" className="mb-3 text-sm text-error-400" data-testid="process-stale">
             {state.fieldErrors.document}
@@ -180,15 +228,15 @@ export default function ProcessModal({ controller, onClose }: ProcessModalProps)
             </button>
             <button
               onClick={handleSubmit}
-              disabled={!canSubmit}
-              title={canSubmit ? `Save the changes to this process (${formatKey("enter")})` : "Pick an element for every step first"}
+              disabled={!!state.fieldErrors.document}
+              title={state.fieldErrors.document || feedback.summary || `Save the changes to this process (${formatKey("enter")})`}
               className="rounded-md bg-accent-solid px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               Save
             </button>
           </div>
         </div>
-      </div>
+      </ModalSurface>
     </div>
   );
 }

@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTheme } from "../context/ThemeContext";
@@ -28,10 +58,10 @@ type PreviewState =
  * path stays on the tile's tooltip for anyone with a pointer.
  */
 export function shortLocation(location: string): string {
-  const parts = location.split("/").filter(Boolean);
+  const separator = location.includes("\\") ? "\\" : "/";
+  const parts = location.split(separator).filter(Boolean);
   if (parts.length === 0) return "";
-  const tail = parts.slice(-2).join("/");
-  return parts.length > 2 ? `…/${tail}` : location.startsWith("/") ? `/${tail}` : tail;
+  return parts.length > 2 ? ["…", ...parts.slice(-2)].join(separator) : location;
 }
 
 interface RecentFilesProps {
@@ -140,6 +170,7 @@ export default function RecentFiles({ paths, onOpen, onDelete, deleteTitle, dele
           const preview = previews[path] ?? { status: "loading" as const };
           const matrix = matrices[path];
           const feedback = matrix ? matrix.cells.filter(([row, col]) => row > col).length : 0;
+          const couplingCount = feedback ? `${feedback} feedback ${feedback === 1 ? "coupling" : "couplings"}` : "";
           return (
             <li
               key={path}
@@ -152,7 +183,7 @@ export default function RecentFiles({ paths, onOpen, onDelete, deleteTitle, dele
                   that the tile dissolves into it. */}
               <button
                 onClick={() => onOpen(path)}
-                title={location ? `${name}\n${location}` : name}
+                title={[name, location, couplingCount].filter(Boolean).join("\n")}
                 className="group flex w-full flex-col overflow-hidden rounded-xl border border-chrome-700 bg-chrome-900 text-left transition-colors hover:border-accent-500 active:border-accent-500"
               >
                 <span
@@ -197,20 +228,11 @@ export default function RecentFiles({ paths, onOpen, onDelete, deleteTitle, dele
                 {/* The model's coupling matrix beside its name: the structure
                     is recognisable before the filename is read, and the same
                     glyph names the model in the editor. */}
-                <span className="flex min-w-0 items-center gap-3 px-3.5 py-3">
+                <span className="flex w-full min-w-0 items-center gap-3 px-3.5 py-3">
                   {matrix && <SpyGlyph matrix={matrix} size={30} />}
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="truncate text-sm font-semibold text-chrome-100">{name}</span>
-                    {matrix && (
-                      // Kept as a line even when empty, so every tile is the same height.
-                      <span className="truncate font-mono text-[11px] text-chrome-300" data-testid="recent-feedback">
-                        {feedback > 0 ? `${feedback} feedback ${feedback === 1 ? "coupling" : "couplings"}` : " "}
-                      </span>
-                    )}
-                    <span className="truncate font-mono text-[11px] text-chrome-400">
-                      {shortLocation(location) || " "}
-                    </span>
-                  </span>
+                  <span className="truncate text-sm font-semibold text-chrome-100">{name}</span>
+                  {location && <span className="ml-auto max-w-[45%] truncate font-mono text-[11px] text-chrome-400">{shortLocation(location)}</span>}
+                  {matrix && <span className="sr-only" data-testid="recent-feedback">{couplingCount}</span>}
                 </span>
               </button>
               {onDelete && (

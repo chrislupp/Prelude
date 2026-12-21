@@ -1,10 +1,41 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router";
+import { ThemeProvider } from "../context/ThemeContext";
 import Toolbar from "./Toolbar";
 
 function renderToolbar() {
@@ -16,6 +47,15 @@ function renderToolbar() {
 }
 
 describe("Toolbar", () => {
+  it("shows optional captions only on the tool column, preserving accessible names", () => {
+    localStorage.setItem("prelude-toolbar-labels", "true");
+    render(<MemoryRouter><ThemeProvider><Toolbar /></ThemeProvider></MemoryRouter>);
+    localStorage.removeItem("prelude-toolbar-labels");
+    expect(screen.getByRole("button", { name: "Edit connections" })).toHaveTextContent("Connections");
+    expect(screen.getByRole("button", { name: "Home" })).toHaveTextContent(/^$/);
+    expect(screen.getByRole("button", { name: "Save" })).toHaveTextContent(/^$/);
+  });
+
   it("renders all buttons", () => {
     renderToolbar();
     expect(screen.getByRole("button", { name: "Home" })).toBeInTheDocument();
@@ -23,9 +63,30 @@ describe("Toolbar", () => {
     expect(screen.getByRole("button", { name: "Pan" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit connections" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+    expect(within(screen.getByTestId("toolbar")).queryByRole("button", { name: /^(Home|Save|Undo|Redo)$/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Export" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
+  });
+
+  it("keeps document actions beside the name with a single unsaved indicator", async () => {
+    const onHome = vi.fn(), onSave = vi.fn(), onUndo = vi.fn(), onRedo = vi.fn();
+    const props = { documentName: "Wing", onHome, onSave, onUndo, onRedo, canUndo: true, canRedo: true };
+    const { rerender } = render(<MemoryRouter><Toolbar {...props} dirty /></MemoryRouter>);
+    const chip = within(screen.getByTestId("document-chip"));
+    expect(chip.getByText("Wing")).toBeInTheDocument();
+    expect(chip.getByRole("img", { name: "Unsaved changes" })).toBeInTheDocument();
+    const buttons = chip.getAllByRole("button");
+    expect(buttons.map(b => b.getAttribute("aria-label"))).toEqual(["Home", "Save", "Undo", "Redo"]);
+    expect(buttons[0].compareDocumentPosition(chip.getByText("Wing")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const button of buttons) {
+      expect(button).toHaveAttribute("aria-keyshortcuts");
+      await userEvent.click(button);
+    }
+    for (const action of [onHome, onSave, onUndo, onRedo]) expect(action).toHaveBeenCalledOnce();
+    rerender(<MemoryRouter><Toolbar {...props} activeMode="export" /></MemoryRouter>);
+    expect(chip.queryByRole("img")).toBeNull();
+    expect(chip.getAllByRole("button")).toEqual(buttons);
+    expect(within(screen.getByTestId("toolbar")).getByRole("button", { name: "Export" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("does not host the zoom controls (they live in ViewControls)", () => {
@@ -110,35 +171,40 @@ describe("Toolbar overflow", () => {
   afterEach(() => vi.restoreAllMocks());
 
   const names = () =>
-    screen
+    within(screen.getByTestId("toolbar"))
       .getAllByRole("button")
       .map((b) => b.getAttribute("aria-label"));
 
-  it("shows every button where they fit", () => {
-    layout(900);
+  it("fits all eight buttons and two dividers with Export directly below Processes", () => {
+    layout(8 * 44 + 2);
     render(
       <MemoryRouter>
         <Toolbar onProblems={() => {}} />
       </MemoryRouter>,
     );
     expect(screen.queryByTestId("toolbar-more")).not.toBeInTheDocument();
-    expect(names()).toHaveLength(12);
+    expect(names()).toHaveLength(8);
+    const exportButton = screen.getByRole("button", { name: "Export" });
+    expect(exportButton.previousElementSibling).toBe(screen.getByRole("button", { name: "Edit processes" }));
+    expect(exportButton.nextElementSibling).toHaveRole("separator");
+    expect(exportButton.nextElementSibling?.nextElementSibling).toBe(screen.getByRole("button", { name: "Problems" }));
   });
 
   it("moves the least-used buttons into More, and never a tool", () => {
-    // Twelve 44px buttons and three rules need 531px. With Settings and
-    // Types gone and More in their place it is 487px, which this band holds.
-    layout(490);
+    // Eight buttons and two rules need 354px. Moving Types and Settings
+    // into More leaves seven buttons and one rule.
+    layout(320);
     render(
       <MemoryRouter>
         <Toolbar onProblems={() => {}} />
       </MemoryRouter>,
     );
-    expect(names()).toEqual(["Home", "Pan", "Edit", "Edit connections", "Edit processes", "Undo", "Redo", "Save", "Export", "Problems", "More"]);
+    expect(within(screen.getByTestId("document-chip")).getByRole("button", { name: "Home" })).toBeVisible();
+    expect(names()).toEqual(["Pan", "Edit", "Edit connections", "Edit processes", "Export", "Problems", "More"]);
   });
 
   it("opens More as a menu of the buttons that left, and runs one", async () => {
-    layout(490);
+    layout(320);
     const onSettings = vi.fn();
     render(
       <MemoryRouter>
@@ -153,8 +219,27 @@ describe("Toolbar overflow", () => {
     expect(screen.queryByTestId("toolbar-more-menu")).not.toBeInTheDocument();
   });
 
+  it("opens More from either end and returns focus without passing Escape to the editor", async () => {
+    layout(320);
+    render(<MemoryRouter><Toolbar onProblems={() => {}} /></MemoryRouter>);
+    vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    const trigger = screen.getByRole("button", { name: "More" });
+    trigger.focus();
+    await userEvent.keyboard("{ArrowUp}");
+    expect(screen.getByRole("menuitem", { name: "Settings" })).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(screen.getByRole("menuitem", { name: "Types" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(trigger).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(screen.getByRole("menuitem", { name: "Types" })).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.getByRole("button", { name: "Problems" })).toHaveFocus();
+  });
+
   it("closes the menu on Escape", async () => {
-    layout(480);
+    layout(280);
     render(
       <MemoryRouter>
         <Toolbar />
@@ -229,126 +314,5 @@ describe("Toolbar wired to the editor service", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "Types" }));
     expect(onTypes).toHaveBeenCalledTimes(1);
-  });
-});
-
-// The phone fallback on an iPhone Duo, whose native bars did not mount: the
-// tools stand in the strip the device keeps along one edge.
-describe("Toolbar in a strip", () => {
-  const right = { side: "right" as const, systemTop: 124, systemBottom: 0 };
-  const renderStrip = (props: Parameters<typeof Toolbar>[0] = {}) =>
-    render(
-      <MemoryRouter>
-        <Toolbar strip={right} onProblems={() => {}} {...props} />
-      </MemoryRouter>,
-    );
-  const names = (el: HTMLElement) => Array.from(el.querySelectorAll("button")).map((b) => b.getAttribute("aria-label"));
-  /** Lays the strip's groups out in a strip `height` tall, 48pt a button. */
-  const layout = (height: number) =>
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      const id = this.dataset.testid;
-      const size = this.querySelectorAll(":scope > button").length * 48;
-      const top = id === "toolbar-strip-bottom" ? height - size : 0;
-      const box = id?.startsWith("toolbar-strip") ? { top, height: size } : { top: 0, height: 0 };
-      return { ...box, left: 0, width: 50, right: 50, bottom: box.top + box.height, x: 0, y: box.top, toJSON: () => ({}) } as DOMRect;
-    });
-
-  afterEach(() => vi.restoreAllMocks());
-
-  it("puts Home, Save and More at the top and the tools at the bottom", () => {
-    renderStrip();
-    expect(names(screen.getByTestId("toolbar-strip-top"))).toEqual(["Home", "Save", "More"]);
-    expect(names(screen.getByTestId("toolbar-strip-bottom"))).toEqual(["Pan", "Edit", "Edit connections", "Edit processes", "Problems"]);
-  });
-
-  it("draws its groups as opaque plates", () => {
-    renderStrip();
-    for (const id of ["toolbar-strip-top", "toolbar-strip-bottom"]) {
-      const group = screen.getByTestId(id);
-      expect(group.className).toContain("shadow-float");
-      expect(group.className).toContain("bg-chrome-900");
-      expect(group.className).not.toMatch(/backdrop-blur|bg-chrome-900\/95|shadow-2xl/);
-    }
-  });
-
-  // Centered on the status items' axis, 6pt inward of the strip's midpoint
-  it("stands in the system's strip, beneath its status items", () => {
-    renderStrip();
-    const top = screen.getByTestId("toolbar-strip-top").parentElement!;
-    expect(top.style.right).toBe("12px");
-    expect(top.style.width).toBe("calc(var(--safe-right) - 12px)");
-    expect(top.style.top).toBe("132px");
-    expect(top).toHaveAttribute("data-tooltip-side", "left");
-  });
-
-  it("stands clear of items at the foot of the strip", () => {
-    renderStrip({ strip: { side: "right", systemTop: 0, systemBottom: 82 } });
-    expect(screen.getByTestId("toolbar-strip-top").parentElement!.style.top).toBe("8px");
-    expect(screen.getByTestId("toolbar-strip-bottom").parentElement!.style.bottom).toBe("94px");
-  });
-
-  it("keeps to the same edge where the app draws the strip", () => {
-    renderStrip({ strip: { side: "left", systemTop: null, systemBottom: null } });
-    const bottom = screen.getByTestId("toolbar-strip-bottom").parentElement!;
-    expect(bottom.style.left).toContain("--safe-left");
-    expect(bottom).toHaveAttribute("data-tooltip-side", "right");
-  });
-
-  it("holds the rest in More, as named rows that close it once chosen", async () => {
-    const onSettings = vi.fn();
-    renderStrip({ onSettings });
-    expect(screen.queryByTestId("toolbar-more-menu")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "More" }));
-    const menu = screen.getByTestId("toolbar-more-menu");
-    expect(within(menu).getAllByRole("menuitem").map((b) => b.textContent)).toEqual(["Undo", "Redo", "Export", "Types", "Settings"]);
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "Settings" }));
-    expect(onSettings).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("menu")).toBeNull();
-  });
-
-  it("closes More on Escape and on a tap elsewhere", async () => {
-    renderStrip();
-    await userEvent.click(screen.getByRole("button", { name: "More" }));
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("menu")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "More" }));
-    fireEvent.pointerDown(document.body);
-    expect(screen.queryByRole("menu")).toBeNull();
-  });
-
-  it("moves tools into More, processes first, when the groups would meet", async () => {
-    // 3 + 5 buttons need 384pt; 3 + 3 need 288, which a 320pt strip holds with its 16pt gap
-    layout(320);
-    renderStrip();
-    expect(names(screen.getByTestId("toolbar-strip-top"))).toEqual(["Home", "Save", "More"]);
-    expect(names(screen.getByTestId("toolbar-strip-bottom"))).toEqual(["Pan", "Edit", "Problems"]);
-    await userEvent.click(screen.getByRole("button", { name: "More" }));
-    expect(within(screen.getByTestId("toolbar-more-menu")).getAllByRole("menuitem").map((b) => b.textContent)).toEqual([
-      "Edit connections",
-      "Edit processes",
-      "Undo",
-      "Redo",
-      "Export",
-      "Types",
-      "Settings",
-    ]);
-  });
-
-  // Otherwise nothing in the strip would say which mode is on
-  it("gives More the solid key, and lights the row inside, when the current mode is there", () => {
-    renderStrip({ activeMode: "export" });
-    const more = screen.getByRole("button", { name: "More" });
-    expect(more.className).toContain("bg-accent-solid");
-    fireEvent.click(more);
-    expect(screen.getByRole("menuitem", { name: "Export" }).className).toContain("text-accent-300");
-    expect(screen.getByRole("menuitem", { name: "Settings" }).className).not.toContain("text-accent-300");
-  });
-
-  it("only tints More while it is open over no current mode", () => {
-    renderStrip({ activeMode: "pan" });
-    const more = screen.getByRole("button", { name: "More" });
-    expect(more.className).not.toContain("bg-accent-solid");
-    fireEvent.click(more);
-    expect(more.className).toContain("bg-accent-500/15");
   });
 });

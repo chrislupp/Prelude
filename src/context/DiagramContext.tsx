@@ -1,18 +1,52 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { createContext, useContext, useState, useCallback, useRef } from "react";
 import type { ReactNode } from "react";
 import { N2Data, N2Element, N2Template, convert } from "mdo-n2";
 import type { N2Input } from "mdo-n2";
 import { serializeN2Data, applyExtraFields } from "../utils/diagramFile";
-import { setTemplateMetadata } from "../utils/templateMetadata";
+import { applyInterface, managesInterface, connectionError, detachConfiguration, inactiveOf, reconcileConnections, projectInstance } from "../utils/configuredElements";
+import { resolveConfiguration } from "../utils/configuration";
+import type { Choices } from "../utils/configuration";
+import { copyTemplate, definitionFor, setTemplateMetadata } from "../utils/templateMetadata";
 import { pruneElementVersion, setElementVersion } from "../utils/elementVersion";
 import type { TemplateMetadata } from "../utils/templateMetadata";
 import type { DiagramJSON, SavedView, N2DataWithViews, N2ElementWithTab, GroupTabAnchor } from "../utils/diagramFile";
 import { generateTemplateId, linkTemplate } from "../utils/diagramTemplates";
 import { instantiateGroup } from "../utils/groupSnapshot";
 import { isProcessStep, memberSteps, mergeRepeats, solverScope, withSolverLoop } from "../utils/processSteps";
+import { relocate } from "../utils/elementMove";
 import { CONTAINER_TYPES } from "../utils/elementTree";
 import { numberedElementId } from "../utils/elementNaming";
 import type { GroupFileJSON } from "../utils/groupSnapshot";
@@ -39,6 +73,9 @@ export interface DiagramContextValue {
    * never send this model over a native wire. This is not a detached snapshot.
    */
   getCurrentModel: () => N2Data | null;
+  /** Stays temporary after the guide closes, until the document is replaced. */
+  openTutorial: (data: N2Data) => void;
+  isTutorial: boolean;
   /**
    * Replaces the diagram and resets the dirty flag (use for new/open).
    * `openWarnings` are what mdo-n2 reported while converting the file.
@@ -57,7 +94,7 @@ export interface DiagramContextValue {
   dismissOpenWarning: (index: number) => void;
   dismissOpenWarnings: () => void;
   filePath: string | null;
-  setFilePath: (path: string | null) => void;
+  setFilePath: (path: string | null, suggestedName?: string) => void;
   dirty: boolean;
   documentId: string | null;
   revision: number;
@@ -84,7 +121,7 @@ export interface DiagramContextValue {
    * version of that type chosen for the element; omitted, it follows the
    * type's default.
    */
-  addElement: (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], template?: N2Template, parentId?: string, version?: string) => void;
+  addElement: (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], template?: N2Template, parentId?: string, version?: string, choices?: Choices) => void;
   removeElementById: (elementId: string) => void;
   /** Removes several elements as one edit, so one undo brings them all back. */
   removeElementsById: (elementIds: string[]) => void;
@@ -93,9 +130,9 @@ export interface DiagramContextValue {
    * level, undefined = keep), and version sets the version of its type it uses
    * ("" follows the type's default, undefined = keep).
    */
-  updateElementById: (elementId: string, name: string, id: string, type: string, inputs?: string[], outputs?: string[], newParentId?: string | null, version?: string) => void;
-  /** Moves an element into a container (null = top level). Rejects moves into the element's own subtree. */
-  moveElement: (elementId: string, newParentId: string | null) => void;
+  updateElementById: (elementId: string, name: string, id: string, type: string, inputs?: string[], outputs?: string[], newParentId?: string | null, version?: string, choices?: Choices) => void;
+  /** Move to a gap after removal, or append when changing parents without a gap. */
+  moveElement: (elementId: string, newParentId: string | null, index?: number) => void;
   /** Wraps sibling elements in a new group/partition placed where the first one was. */
   wrapInContainer: (elementIds: string[], type: "group" | "partition", name: string, id: string) => void;
   unwrapContainer: (elementId: string) => void;
@@ -259,6 +296,9 @@ function setVariables(data: N2Data, el: N2Element, inputs: string[], outputs: st
  * file is written from — connections into it, process steps, and saved views.
  */
 function renameReferences(data: N2Data, el: N2Element, oldId: string, newId: string) {
+  for (const other of findAllElements(data.disciplines)) {
+    for (const c of inactiveOf(other)) if (c.targetElementId === oldId) c.targetElementId = newId;
+  }
   for (const c of el.conn) c.sourceElementId = newId;
   for (const other of findAllElements(data.disciplines)) {
     for (const c of other.conn) if (c.targetElementId === oldId) c.targetElementId = newId;
@@ -294,13 +334,14 @@ function dropReferences(data: N2Data, removed: Set<string>) {
 export function DiagramProvider({ children }: { children: ReactNode }) {
   const [n2Data, _setN2Data] = useState<N2Data | null>(null);
   const [filePath, _setFilePath] = useState<string | null>(null);
+  const [isTutorial, setIsTutorial] = useState(false);
   const [dirty, _setDirty] = useState(false);
   const [documentId, setDocumentId] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [savedRevision, setSavedRevision] = useState<number | null>(null);
   const currentRef = useRef<N2Data | null>(null);
   const getCurrentModel = useCallback(() => currentRef.current, []);
-  const stateRef = useRef({ documentId: null as string | null, revision: 0, savedRevision: null as number | null, filePath: null as string | null, dirty: false });
+  const stateRef = useRef({ documentId: null as string | null, revision: 0, savedRevision: null as number | null, filePath: null as string | null, suggestedName: undefined as string | undefined, dirty: false, isTutorial: false });
   const lastDirtyRevision = useRef(0);
 
   const advanceRevision = useCallback(() => {
@@ -308,10 +349,12 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     setRevision(stateRef.current.revision);
   }, []);
   const setDirty = useCallback((value: boolean) => {
+    if (value && stateRef.current.isTutorial) return;
     stateRef.current.dirty = value;
     _setDirty(value);
   }, []);
-  const setFilePath = useCallback((path: string | null) => {
+  const setFilePath = useCallback((path: string | null, suggestedName?: string) => {
+    stateRef.current.suggestedName = path ? undefined : suggestedName;
     stateRef.current.filePath = path;
     _setFilePath(path);
   }, []);
@@ -337,7 +380,10 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     setDismissedOpenWarnings((d) => (d.includes(index) ? d : [...d, index]));
   }, []);
 
-  const setN2Data = useCallback((data: N2Data | null, warnings: string[] = [], dropped: DroppedConnection[] = []) => {
+  const setN2Data = useCallback((data: N2Data | null, warnings: string[] = [], dropped: DroppedConnection[] = [], tutorial = false) => {
+    stateRef.current.suggestedName = undefined;
+    stateRef.current.isTutorial = tutorial;
+    setIsTutorial(tutorial);
     currentRef.current = data;
     const id = data ? createIdentity() : null;
     stateRef.current.documentId = id;
@@ -356,6 +402,11 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
     snapshotRef.current = data ? serializeSnapshot(data) : null;
   }, [advanceRevision, setDirty]);
 
+  const openTutorial = useCallback((data: N2Data) => {
+    setFilePath(null);
+    setN2Data(data, [], [], true);
+  }, [setFilePath, setN2Data]);
+
   const getDocumentState = useCallback((): DocumentState | null => {
     const state = stateRef.current;
     return state.documentId ? { ...state, documentId: state.documentId } : null;
@@ -369,8 +420,8 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   const captureDocumentSnapshot = useCallback((): DocumentSnapshot | null => {
     const state = getDocumentState();
     const data = currentRef.current;
-    if (!state || !data) return null;
-    return Object.freeze({ documentId: state.documentId, revision: state.revision, filePath: state.filePath, content: JSON.stringify(serializeN2Data(data), null, 2) });
+    if (!state || state.isTutorial || !data) return null;
+    return Object.freeze({ documentId: state.documentId, revision: state.revision, filePath: state.filePath, suggestedName: state.suggestedName, content: JSON.stringify(serializeN2Data(data), null, 2) });
   }, [getDocumentState]);
 
   const markSaved = useCallback((snapshot: DocumentSnapshot, path: string): SaveAcknowledgment => {
@@ -426,6 +477,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   // view): like code folding in an editor, it's undoable and written on the
   // next real save, but doesn't by itself demand one.
   const commit = useCallback((data: N2Data, markDirty = true) => {
+    reconcileConnections(data);
     if (snapshotRef.current) {
       pastRef.current.push(snapshotRef.current);
       if (pastRef.current.length > MAX_HISTORY) pastRef.current.shift();
@@ -481,16 +533,20 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   const { canUndo, canRedo } = getHistoryState();
 
   const addElement = useCallback(
-    (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], template?: N2Template, parentId?: string, version?: string) => {
+    (name: string, id: string, type: string, index?: number, inputs?: string[], outputs?: string[], template?: N2Template, parentId?: string, version?: string, choices?: Choices) => {
       const n2Data = currentRef.current;
       const current = n2Data ?? new N2Data();
       const elem = new N2Element(name, id, type);
+      const actual = template && (current.templates.find(t => t.name === template.name) ?? template);
+      const configured = actual && managesInterface(actual) ? resolveConfiguration(definitionFor(actual, version), choices) : undefined;
+      if (configured?.errors.length) return;
       if (template) elem.templateId = linkTemplate(current, template);
       // Checked against the diagram's own copy of the type, which is the one
       // the element links to and may list other versions than the library's.
       if (version) setElementVersion(elem, version, current.templates.find((t) => t.id === elem.templateId));
       if (inputs) inputs.forEach((v) => elem.addInput(v));
       if (outputs) outputs.forEach((v) => elem.addOutput(v));
+      if (configured) applyInterface(elem, configured, choices ?? {});
       const parent = parentId ? findAllElements(current.disciplines).find((e) => e.id === parentId) : undefined;
       const target = parent ? parent.children : current.disciplines;
       if (index !== undefined && index >= 0 && index <= target.length) {
@@ -535,11 +591,15 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   const updateElementById = useCallback(
-    (elementId: string, name: string, id: string, type: string, inputs?: string[], outputs?: string[], newParentId?: string | null, version?: string) => {
+    (elementId: string, name: string, id: string, type: string, inputs?: string[], outputs?: string[], newParentId?: string | null, version?: string, choices?: Choices) => {
       const n2Data = currentRef.current;
       if (!n2Data) return;
       const elem = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
       if (!elem) return;
+      const template = n2Data.templates.find(t => t.id === elem.templateId);
+      const projection = template && managesInterface(template)
+        ? projectInstance(elem, template, template, version, choices) : undefined;
+      if (projection?.result.errors.length) return;
       // A view that kept the old id would silently expand the renamed
       // container when applied; a connection or step that kept it would point
       // at nothing
@@ -550,7 +610,8 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       if (version !== undefined) setElementVersion(elem, version, n2Data.templates.find((t) => t.id === elem.templateId));
       // The editor shows no variables for a group or partition and submits
       // empty lists for one, which can't mean "remove them all"
-      if ((inputs || outputs) && !CONTAINER_TYPES.has(type)) {
+      if (projection) applyInterface(elem, projection.result, projection.overrides);
+      else if ((inputs || outputs) && !CONTAINER_TYPES.has(type)) {
         setVariables(n2Data, elem, inputs ?? elem.inputs, outputs ?? elem.outputs);
       }
       if (newParentId !== undefined) {
@@ -569,21 +630,9 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   const moveElement = useCallback(
-    (elementId: string, newParentId: string | null) => {
-      const n2Data = currentRef.current;
-      if (!n2Data) return;
-      const elem = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
-      if (!elem) return;
-      const currentArr = findContainingArray(n2Data.disciplines, elementId)!;
-      const newParent = newParentId ? findAllElements(n2Data.disciplines).find((e) => e.id === newParentId) : undefined;
-      if (newParentId && !newParent) return;
-      const targetArr = newParent ? newParent.children : n2Data.disciplines;
-      if (targetArr === currentArr) return;
-      // Reject moves into the element's own subtree
-      if (newParent && (newParent.id === elem.id || findAllElements(elem.children).some((e) => e.id === newParent.id))) return;
-      currentArr.splice(currentArr.findIndex((e) => e.id === elem.id), 1);
-      targetArr.push(elem);
-      commit(n2Data);
+    (elementId: string, newParentId: string | null, index?: number) => {
+      const data = currentRef.current;
+      if (data && relocate(data.disciplines, elementId, newParentId, index)) commit(data);
     },
     [commit],
   );
@@ -782,7 +831,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       const allElems = findAllElements(n2Data.disciplines);
       const source = allElems.find((e) => e.id === sourceId);
       const target = allElems.find((e) => e.id === targetId);
-      if (!source || !target) return;
+      if (!source || !target || connectionError(source, target, outputName, inputName)) return;
       source.addOutput(outputName);
       target.addInput(inputName);
       source.addConnection(targetId, outputName, inputName);
@@ -908,7 +957,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       const n2Data = currentRef.current;
       if (!n2Data) return;
       const el = findAllElements(n2Data.disciplines).find((e) => e.id === elementId);
-      if (!el) return;
+      if (!el || managesInterface(n2Data.templates.find(t => t.id === el.templateId))) return;
       for (const name of names) {
         if (side === "output") el.addOutput(name);
         else el.addInput(name);
@@ -1005,21 +1054,25 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       if (!n2Data) return;
       const tmpl = n2Data.templates.find((t) => t.id === templateId);
       if (!tmpl) return;
-      tmpl.name = name;
-      tmpl.type = type;
-      tmpl.inputs = [...inputs];
-      tmpl.outputs = [...outputs];
-      if (metadata) setTemplateMetadata(tmpl, metadata);
+      const next = copyTemplate(tmpl, templateId, name);
+      next.inputs = [...inputs];
+      next.outputs = [...outputs];
+      next.type = type;
+      if (metadata) setTemplateMetadata(next, metadata);
+      const linked = findAllElements(n2Data.disciplines).filter(el => el.templateId === templateId);
+      const projected = linked.map(el => projectInstance(el, tmpl, next));
+      if (projected.some(p => p.result.errors.length)) return;
+      n2Data.templates[n2Data.templates.indexOf(tmpl)] = next;
       // Propagate to all linked elements, keeping the connections of every
       // variable the type still has
-      const allElems = findAllElements(n2Data.disciplines);
-      for (const el of allElems) {
-        if (el.templateId === templateId) {
-          el.type = type;
-          setVariables(n2Data, el, inputs, outputs);
-          // A version the type no longer lists falls back to its default.
-          pruneElementVersion(el, tmpl);
+      for (const { el, overrides, result } of projected) {
+        el.type = type;
+        if (managesInterface(next)) applyInterface(el, result, overrides);
+        else {
+          detachConfiguration(el);
+          setVariables(n2Data, el, result.inputs, result.outputs);
         }
+        pruneElementVersion(el, next);
       }
       commit(n2Data);
     },
@@ -1035,6 +1088,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       for (const el of allElems) {
         if (el.templateId === templateId) {
           el.templateId = undefined;
+          detachConfiguration(el);
           // A version is a version of a type; with no type there is none.
           pruneElementVersion(el, undefined);
         }
@@ -1053,6 +1107,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
       const el = allElems.find((e) => e.id === elementId);
       if (el) {
         el.templateId = undefined;
+        detachConfiguration(el);
         pruneElementVersion(el, undefined);
         commit(n2Data);
       }
@@ -1061,7 +1116,7 @@ export function DiagramProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <DiagramContext.Provider value={{ n2Data, getCurrentModel, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, documentId, revision, savedRevision, getDocumentState, isDocumentCurrent, captureDocumentSnapshot, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves, subscribeDocumentSaves, markSaved, markUnsaved, addElement, removeElementById, removeElementsById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, loopThroughSolver, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo, getHistoryState }}>
+    <DiagramContext.Provider value={{ n2Data, getCurrentModel, openTutorial, isTutorial, setN2Data, openWarnings, openDropped, dismissedOpenWarnings, dismissOpenWarning, dismissOpenWarnings, filePath, setFilePath, dirty, documentId, revision, savedRevision, getDocumentState, isDocumentCurrent, captureDocumentSnapshot, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves, subscribeDocumentSaves, markSaved, markUnsaved, addElement, removeElementById, removeElementsById, updateElementById, moveElement, wrapInContainer, unwrapContainer, insertGroup, toggleCollapsed, setGroupTabAnchor, views, addView, renameView, updateView, removeView, applyViewCollapse, addConnection, addConnectionAutoVars, removeConnection, removeConnections, repairConnectionSources, removeProcessStep, expandProcessStep, renumberDuplicates, addSolver, routeThroughSolver: routeThroughSolverFix, loopThroughSolver, declareVariables, updateConnection, addProcess, removeProcess, updateProcess, addTemplate, updateTemplate, removeTemplate, unlinkElement, undo, redo, canUndo, canRedo, getHistoryState }}>
       {children}
     </DiagramContext.Provider>
   );

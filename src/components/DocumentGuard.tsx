@@ -1,11 +1,45 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
 
-import { useCallback, useEffect, useRef } from "react";
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useOptionalEditorDrafts } from "../context/EditorDraftContext";
 import { useDiagram } from "../context/DiagramContext";
 import { onCloseRequested, setDocumentState } from "../utils/desktop";
 import { diagramFileLabel } from "../utils/diagramFile";
 import { clearRecovery, writeRecovery } from "../utils/recovery";
+
+const noSubscription = () => () => {};
+const noChanges = () => false;
 
 /** How long editing has to pause before the recovery snapshot is rewritten. */
 export const RECOVERY_DELAY_MS = 1000;
@@ -25,7 +59,9 @@ export const RECOVERY_DELAY_MS = 1000;
  * Renders nothing.
  */
 export default function DocumentGuard() {
-  const { n2Data, dirty, filePath, revision, getDocumentState, captureDocumentSnapshot, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves } = useDiagram();
+  const { n2Data, isTutorial, dirty, filePath, revision, getDocumentState, captureDocumentSnapshot, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves } = useDiagram();
+  const element = useOptionalEditorDrafts()?.element;
+  const draftDirty = useSyncExternalStore(element?.subscribe ?? noSubscription, element?.hasChanges ?? noChanges);
   const closePending = useRef(false);
 
   // Writes and removals run one after another, so a removal can never land
@@ -42,7 +78,7 @@ export default function DocumentGuard() {
     const snapshot = state?.dirty ? captureDocumentSnapshot() : null;
     if (snapshot) {
       written.current = true;
-      return enqueue(() => writeRecovery(JSON.parse(snapshot.content), snapshot.filePath));
+      return enqueue(() => writeRecovery(JSON.parse(snapshot.content), snapshot.filePath, snapshot.suggestedName));
     }
     if (!written.current) return queue.current;
     written.current = false;
@@ -57,8 +93,9 @@ export default function DocumentGuard() {
   }, [enqueue, getDocumentState, captureDocumentSnapshot]);
 
   const edited = dirty && !!n2Data;
-  const name = filePath ? diagramFileLabel(filePath).name : "Untitled";
-  useEffect(() => setDocumentState(edited, name), [edited, name]);
+  const name = filePath ? diagramFileLabel(filePath).name : getDocumentState()?.suggestedName ?? "Untitled";
+  const needsPrompt = edited || (!isTutorial && draftDirty);
+  useEffect(() => setDocumentState(needsPrompt, name), [needsPrompt, name]);
   useEffect(() => () => setDocumentState(false, ""), []);
 
   useEffect(() => {
@@ -89,12 +126,20 @@ export default function DocumentGuard() {
         if (closePending.current) return false;
         closePending.current = true;
         try {
+          if (getDocumentState()?.isTutorial) return !hasPendingDocumentSaves();
+          if (choice === "save" && element?.hasChanges()) {
+            if (element.dispatch(element.intent({ kind: "commit" })).status !== "applied") {
+              alert("Finish or cancel the element edit before saving.");
+              return false;
+            }
+          }
+          const draft = element?.getSnapshot();
           const version = getDocumentState();
           // Check both identity and revision, even for Don't Save: the choice
           // never authorizes discarding edits made while asynchronous work runs.
           const canClose = () => {
             const state = getDocumentState();
-            return state?.documentId === version?.documentId
+            return element?.getSnapshot() === draft && state?.documentId === version?.documentId
               && state?.revision === version?.revision
               && (choice === "discard" || !state?.dirty)
               && !hasPendingDocumentSaves();
@@ -134,7 +179,7 @@ export default function DocumentGuard() {
           closePending.current = false;
         }
       }),
-    [enqueue, getDocumentState, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves, flush],
+    [element, enqueue, getDocumentState, saveDocument, waitForDocumentSaves, hasPendingDocumentSaves, flush],
   );
 
   return null;

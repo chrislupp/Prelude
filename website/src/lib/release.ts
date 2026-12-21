@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 /**
  * What to offer, and where it lives.
@@ -103,21 +133,30 @@ export function formatSize(bytes: number | null): string {
   return mb >= 1000 ? `${(mb / 1000).toFixed(2)} GB` : `${Math.round(mb)} MB`;
 }
 
-/**
- * The latest release, or null if it cannot be read. A rate-limited or blocked
- * request is not an error worth showing: the page already has a working answer
- * from build time, and the only thing lost is the file sizes.
- */
-export async function fetchLatestRelease(owner: string, repo: string): Promise<ReleaseInfo | null> {
+/** GitHub's latest endpoint excludes prereleases. Keep the site, its
+ * fallback links and the API on the same beta tag even with a stable release. */
+export function bundledRelease(owner: string, repo: string, version: string): ReleaseInfo {
+  return {
+    version,
+    assets: [],
+    pageUrl: `https://github.com/${owner}/${repo}/releases/tag/${version}`,
+  };
+}
+
+export async function fetchRelease(owner: string, repo: string, version: string): Promise<ReleaseInfo | null> {
+  const prerelease = version.includes("-");
+  const endpoint = prerelease ? `tags/${version}` : "latest";
   try {
-    const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/latest`, {
+    const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/${endpoint}`, {
       headers: { Accept: "application/vnd.github+json" },
     });
     if (!response.ok) return null;
     const data = (await response.json()) as ApiRelease;
     if (typeof data?.tag_name !== "string" || !Array.isArray(data.assets)) return null;
+    const tag = data.tag_name.replace(/^v/, "");
+    if (prerelease && tag !== version) return null;
     return {
-      version: data.tag_name.replace(/^v/, ""),
+      version: tag,
       pageUrl: data.html_url,
       assets: data.assets.map((a) => ({
         name: a.name,

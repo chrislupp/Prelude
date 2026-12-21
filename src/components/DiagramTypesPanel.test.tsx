@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within, waitFor } from "@testing-library/react";
@@ -162,10 +192,9 @@ describe("Library › This Diagram", () => {
       mockN2Data.disciplines = [el];
     });
 
-    it("starts empty and says what editing here reaches", () => {
+    it("starts with one prompt to select a type", () => {
       renderPage();
-      expect(screen.getByTestId("diagram-empty-pane")).toBeInTheDocument();
-      expect(pane().getByText(/every element in this diagram that uses it/)).toBeInTheDocument();
+      expect(screen.getByTestId("diagram-empty-pane")).toHaveTextContent(/^Select a type to edit it$/);
     });
 
     it("opens a row into the form, with every port on its own line", async () => {
@@ -175,7 +204,7 @@ describe("Library › This Diagram", () => {
       expect(pane().getByTestId("inspector-title")).toHaveTextContent("Aero Solver");
       expect(pane().getByTestId("type-instances")).toHaveTextContent("Used by 1 element");
       expect(screen.getByTestId("template-name-input")).toHaveValue("Aero Solver");
-      expect(pane().getAllByTestId("template-input-row").map((r) => r.textContent)).toEqual([
+      expect(pane().getAllByTestId("template-input-row").map((r) => within(r).getByTestId("template-input-row-name").textContent)).toEqual([
         "alpha",
         "mach",
         "altitude",
@@ -235,7 +264,7 @@ describe("Library › This Diagram", () => {
 
       await userEvent.click(pane().getByRole("button", { name: "Remove input mach" }));
 
-      expect(pane().getAllByTestId("template-input-row").map((r) => r.textContent)).toEqual([
+      expect(pane().getAllByTestId("template-input-row").map((r) => within(r).getByTestId("template-input-row-name").textContent)).toEqual([
         "alpha",
         "altitude",
         "reynolds",
@@ -261,8 +290,11 @@ describe("Library › This Diagram", () => {
       await userEvent.clear(screen.getByTestId("template-name-input"));
       await userEvent.type(screen.getByTestId("template-name-input"), "structures");
 
+      await userEvent.tab();
       expect(screen.getByTestId("duplicate-name-error")).toBeInTheDocument();
-      expect(screen.getByTestId("save-diagram-type-btn")).toBeDisabled();
+      await userEvent.click(screen.getByTestId("save-diagram-type-btn"));
+      expect(screen.getByTestId("template-name-input")).toBeInvalid();
+      expect(screen.getByTestId("template-name-input")).toHaveFocus();
     });
 
     it("asks before dropping an edit for another row", async () => {
@@ -338,7 +370,9 @@ describe("Library › This Diagram", () => {
       expect(pane().getByTestId("inspector-title")).toHaveTextContent("New Type");
       expect(screen.getByTestId("template-name-input")).toHaveValue("");
       expect(screen.getByTestId("save-diagram-type-btn")).toHaveTextContent("Create");
-      expect(screen.getByTestId("save-diagram-type-btn")).toBeDisabled();
+      await userEvent.click(screen.getByTestId("save-diagram-type-btn"));
+      expect(screen.getByTestId("template-name-input")).toBeInvalid();
+      expect(screen.getByTestId("template-name-input")).toHaveFocus();
       expect(screen.queryByTestId("remove-from-diagram-btn")).toBeNull();
       expect(screen.queryByRole("dialog")).toBeNull();
     });

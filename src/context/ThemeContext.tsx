@@ -1,10 +1,38 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { applyNativeTheme } from "../utils/desktop";
-import { nativeTheme } from "../platform/preludeTheme";
 import {
   BUILT_IN_PALETTES,
   DEFAULT_PALETTE_ID,
@@ -27,6 +55,7 @@ export type Theme = Appearance;
 export type AppearanceMode = Theme | "system";
 
 const THEME_STORAGE_KEY = "prelude-theme";
+const LABELS_KEY = "prelude-toolbar-labels";
 const PALETTE_STORAGE_KEY = "prelude-palette";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
@@ -49,6 +78,8 @@ export interface ThemeContextValue {
   setPaletteId: (id: string) => void;
   /** Every palette the picker can offer, default first. */
   palettes: Palette[];
+  toolbarLabels: boolean;
+  setToolbarLabels: (enabled: boolean) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
@@ -95,6 +126,8 @@ function resolveAppearance(mode: AppearanceMode, systemPrefersDark: boolean): Th
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
+  const [toolbarLabels, setToolbarLabels] = useState(() => readStored(LABELS_KEY) === "true");
+  useEffect(() => writeStored(LABELS_KEY, String(toolbarLabels)), [toolbarLabels]);
   const [appearanceMode, setAppearanceModeState] = useState<AppearanceMode>(loadStoredAppearanceMode);
   const [paletteId, setPaletteIdState] = useState<string>(loadStoredPaletteId);
   const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(prefersDarkAppearance);
@@ -148,12 +181,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     writeStored(PALETTE_STORAGE_KEY, paletteId);
   }, [paletteId]);
 
-  // A native shell draws its own controls; they take the theme from here, both
-  // appearances at once so a light/dark switch needs no second message.
-  useEffect(() => {
-    void applyNativeTheme(nativeTheme(palette)).catch(() => {});
-  }, [palette]);
-
   const current = useRef({ appearanceMode, theme, paletteId });
   current.current = { appearanceMode, theme, paletteId };
   const getCurrent = useCallback(() => current.current, []);
@@ -184,8 +211,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       tokens: palette.modes[theme],
       setPaletteId,
       palettes: BUILT_IN_PALETTES,
+      toolbarLabels, setToolbarLabels,
     }),
-    [theme, setTheme, appearanceMode, setAppearanceMode, palette, setPaletteId],
+    [theme, setTheme, appearanceMode, setAppearanceMode, palette, setPaletteId, toolbarLabels],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

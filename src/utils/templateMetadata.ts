@@ -1,6 +1,38 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
 
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
+import { configurationError, hasRules } from "./configuration";
+import type { Configuration, Definition } from "./configuration";
 import { N2Template } from "mdo-n2";
 import type { N2TemplateInput } from "mdo-n2";
 
@@ -23,6 +55,8 @@ import type { N2TemplateInput } from "mdo-n2";
  * and a library entry all spell them the same way.
  */
 export interface TemplateMetadata {
+  configuration?: Configuration;
+  versionDefinitions?: Record<string, Definition>;
   origin: string;
   authors: string[];
   license: string;
@@ -35,6 +69,8 @@ export const EMPTY_TEMPLATE_METADATA: TemplateMetadata = { origin: "", authors: 
 
 /** The fields as a file stores them: only the ones that say something. */
 export interface TemplateMetadataFields {
+  configuration?: Configuration;
+  versionDefinitions?: Record<string, Definition>;
   origin?: string;
   authors?: string[];
   license?: string;
@@ -48,6 +84,49 @@ type MetadataPatch = { [K in keyof TemplateMetadata]?: unknown };
 export type TemplateInputWithMetadata = N2TemplateInput & TemplateMetadataFields;
 
 type N2TemplateWithMetadata = N2Template & TemplateMetadataFields;
+
+export type VersionedDefinition = Definition & Pick<TemplateMetadataFields, "versions" | "versionDefinitions" | "defaultVersion">;
+
+/** Reading the list for a menu or a saved element need not clone every interface. */
+export function templateVersions(t: VersionedDefinition): readonly string[] {
+  return t.versions ?? [];
+}
+
+export function versionOf(t: VersionedDefinition, choice = "") {
+  const versions = templateVersions(t);
+  return versions.includes(choice) ? choice : t.defaultVersion || versions[versions.length - 1] || "";
+}
+
+/** A version owns the entire interface, including empty lists and absent rules. */
+export function definitionFor(t: VersionedDefinition, choice = ""): Definition {
+  const key = versionOf(t, choice);
+  return t.versionDefinitions && Object.prototype.hasOwnProperty.call(t.versionDefinitions, key)
+    ? t.versionDefinitions[key] : t;
+}
+
+export function copyDefinition({ inputs, outputs, configuration }: Definition): Definition {
+  return {
+    inputs: [...inputs],
+    outputs: [...outputs],
+    ...(configuration && hasRules(configuration) && { configuration: structuredClone(configuration) }),
+  };
+}
+
+export function versionDefinitionsError(t: VersionedDefinition): string | undefined {
+  const map = t.versionDefinitions;
+  if (map === undefined) return;
+  const versions = t.versions ?? [];
+  if (!map || typeof map !== "object" || Array.isArray(map) || Object.keys(map).length !== versions.length)
+    return "Provide one interface for each version.";
+  for (const v of versions) {
+    const d = Object.prototype.hasOwnProperty.call(map, v) && map[v];
+    if (!d || ![d.inputs, d.outputs].every(names => Array.isArray(names) &&
+      names.every(n => typeof n === "string" && n.trim()) && new Set(names).size === names.length))
+      return v + " — Provide valid input and output lists.";
+    const error = configurationError(d);
+    if (error) return v + " — " + error;
+  }
+}
 
 function cleanText(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -64,6 +143,8 @@ function cleanList(value: unknown): string[] {
 export function templateMetadata(template: N2Template): TemplateMetadata {
   const t = template as N2TemplateWithMetadata;
   return {
+    ...(t.versionDefinitions && { versionDefinitions: structuredClone(t.versionDefinitions) }),
+    ...(t.configuration && { configuration: structuredClone(t.configuration) }),
     origin: t.origin ?? "",
     authors: t.authors ? [...t.authors] : [],
     license: t.license ?? "",
@@ -80,6 +161,13 @@ export function templateMetadata(template: N2Template): TemplateMetadata {
  */
 export function setTemplateMetadata(template: N2Template, patch: MetadataPatch): void {
   const t = template as N2TemplateWithMetadata;
+  if ("configuration" in patch) {
+    const configuration = patch.configuration as Configuration | undefined;
+    const error = configurationError({ ...template, configuration });
+    if (error) throw new Error(error);
+    if (hasRules(configuration)) t.configuration = structuredClone(configuration!);
+    else delete t.configuration;
+  }
   if ("origin" in patch) {
     const origin = cleanText(patch.origin);
     if (origin) t.origin = origin;
@@ -106,24 +194,39 @@ export function setTemplateMetadata(template: N2Template, patch: MetadataPatch):
     else delete t.defaultVersion;
   }
   if (t.defaultVersion !== undefined && !t.versions?.includes(t.defaultVersion)) delete t.defaultVersion;
+  const definitions = "versionDefinitions" in patch
+    ? patch.versionDefinitions as Record<string, Definition> | undefined
+    : t.versionDefinitions && Object.fromEntries(templateVersions(t).map(v => [v, definitionFor(t, v)]));
+  const error = versionDefinitionsError({ ...t, versionDefinitions: definitions });
+  if (error) throw new Error(error);
+  if (definitions && t.versions?.length) {
+    t.versionDefinitions = Object.fromEntries(t.versions.map(v => [v, copyDefinition(definitions[v])]));
+    // Keep mdo-n2's single template interface in sync with the default.
+    const current = copyDefinition(definitionFor(t));
+    t.inputs = current.inputs;
+    t.outputs = current.outputs;
+    if (current.configuration) t.configuration = current.configuration;
+    else delete t.configuration;
+  } else delete t.versionDefinitions;
 }
 
 /** The version a type's elements use unless they choose one: its default, else its latest, else none (""). */
 export function defaultVersionOf(template: N2Template): string {
-  const { versions, defaultVersion } = templateMetadata(template);
-  return defaultVersion || versions[versions.length - 1] || "";
+  return versionOf(template);
 }
 
 /** The metadata fields of a file entry, for `setTemplateMetadata`; other keys are left behind. */
 export function pickMetadata(entry: Record<string, unknown> | MetadataPatch): MetadataPatch {
   const e = entry as MetadataPatch;
-  return { origin: e.origin, authors: e.authors, license: e.license, versions: e.versions, defaultVersion: e.defaultVersion };
+  return { versionDefinitions: e.versionDefinitions, configuration: e.configuration, origin: e.origin, authors: e.authors, license: e.license, versions: e.versions, defaultVersion: e.defaultVersion };
 }
 
 /** The type's metadata as a file stores it, leaving out what it does not record. */
 export function metadataFields(template: N2Template): TemplateMetadataFields {
-  const { origin, authors, license, versions, defaultVersion } = templateMetadata(template);
+  const { configuration, versionDefinitions, origin, authors, license, versions, defaultVersion } = templateMetadata(template);
   return {
+    ...(configuration && { configuration }),
+    ...(versionDefinitions && { versionDefinitions }),
     ...(origin ? { origin } : {}),
     ...(authors.length > 0 ? { authors } : {}),
     ...(license ? { license } : {}),

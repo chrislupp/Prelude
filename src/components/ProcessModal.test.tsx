@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { describe, it, expect, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
@@ -74,6 +104,16 @@ describe("ProcessModal", () => {
     expect(screen.getByTestId("step-select-2")).toBeInTheDocument();
   });
 
+  it("identifies the affected step when changing its predecessor creates a repeat", async () => {
+    renderModal();
+    await userEvent.selectOptions(screen.getByTestId("step-select-0"), "structures");
+    const second = screen.getByTestId("step-select-1");
+    expect(second).toHaveAttribute("aria-invalid", "true");
+    expect(second).toHaveAccessibleDescription(/different element/);
+    await userEvent.selectOptions(second, "aero");
+    expect(second).not.toHaveAttribute("aria-invalid");
+  });
+
   it("can remove a step", async () => {
     renderModal();
     await userEvent.click(screen.getByTestId("add-step-btn"));
@@ -119,7 +159,7 @@ describe("ProcessModal", () => {
     const onUpdate = vi.fn();
     renderModal({ onUpdate });
 
-    await userEvent.click(screen.getByTestId("step-select-0"));
+    screen.getByRole("button", { name: "Save" }).focus();
     await userEvent.keyboard("{Enter}");
     expect(onUpdate).toHaveBeenCalledWith(0, ["aero", "structures"], true);
   });
@@ -175,7 +215,10 @@ describe("ProcessModal and containers", () => {
     const onUpdate = vi.fn();
     renderModal({ elements: withGroup(), onUpdate, initialValues: { index: 0, steps: ["aero", "mda"], arrow: true } });
     expect(screen.getByTestId("step-container-1")).toHaveTextContent("A process goes to the elements in a group");
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByTestId("step-select-1")).toHaveFocus();
+    expect(screen.getByTestId("step-select-1")).toBeInvalid();
+    expect(onUpdate).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByTestId("expand-step-1"));
     expect(screen.queryByTestId("step-container-1")).toBeNull();
@@ -191,8 +234,12 @@ describe("ProcessModal and missing elements", () => {
     const select = screen.getByTestId("step-select-1") as HTMLSelectElement;
     // Shown as what it is rather than as an unset step
     expect(select.value).toBe("ghost");
+    expect(screen.getByTestId("step-select-1")).toHaveAccessibleDescription(/No element has the id ghost/);
     expect(screen.getByTestId("step-missing-1")).toHaveTextContent("No element has the id ghost");
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByTestId("step-select-1")).toHaveFocus();
+    expect(screen.getByTestId("step-select-1")).toBeInvalid();
+    expect(onUpdate).not.toHaveBeenCalled();
 
     await userEvent.selectOptions(select, "propulsion");
     expect(screen.queryByTestId("step-missing-1")).toBeNull();

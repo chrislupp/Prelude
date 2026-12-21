@@ -1,6 +1,37 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
 
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
+import ModalSurface from "./ModalSurface";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   cmykToHex,
@@ -37,6 +68,8 @@ const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 const HUE_TRACK =
   "linear-gradient(to right, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000)";
 
+const channels = { R: "Red", G: "Green", B: "Blue", C: "Cyan", M: "Magenta", Y: "Yellow", K: "Black" };
+
 const fieldClasses =
   "w-full rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1.5 text-center font-mono text-xs text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500";
 
@@ -57,7 +90,7 @@ function ChannelField({
   onCommit,
   testId,
 }: {
-  label: string;
+  label: keyof typeof channels;
   value: number;
   max: number;
   onCommit: (n: number) => void;
@@ -65,35 +98,47 @@ function ChannelField({
 }) {
   const canonical = String(value);
   const [draft, setDraft] = useState(canonical);
+  const [adjustment, setAdjustment] = useState("");
+  const invalid = !draft.trim() || !Number.isFinite(Number(draft)) || Number(draft) < 0 || Number(draft) > max;
+  const hint = invalid ? `Use a number from 0 to ${max}.` : adjustment;
   useEffect(() => {
     setDraft((d) => (Number(d) === value ? d : canonical));
   }, [value, canonical]);
 
   return (
-    <label className="flex flex-col gap-1">
-      <span className="text-center label-section text-chrome-400">
+    <div className="flex flex-col gap-1">
+      <label htmlFor={testId} className="text-center label-section text-chrome-400">
         {label}
-      </span>
+      </label>
       <input
         type="text"
+        id={testId}
+        aria-label={`${label} – ${channels[label]}${max === 100 ? " percent" : ""}`}
+        aria-invalid={invalid || undefined}
         inputMode="numeric"
         value={draft}
         onChange={(e) => {
           setDraft(e.target.value);
           const n = Number(e.target.value);
-          if (e.target.value.trim() !== "" && !Number.isNaN(n)) {
+          setAdjustment(n < 0 || n > max ? `Use 0–${max}. Value limited.` : "");
+          if (e.target.value.trim() !== "" && Number.isFinite(n)) {
             onCommit(Math.min(max, Math.max(0, Math.round(n))));
           }
         }}
-        onBlur={() => setDraft(canonical)}
+        aria-describedby={hint ? testId + "-hint" : undefined}
+        onBlur={() => {
+          if (!draft.trim() || !Number.isFinite(Number(draft))) setAdjustment(`Use 0–${max}. Restored ${canonical}.`);
+          setDraft(canonical);
+        }}
         onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.closest<HTMLElement>('[role="dialog"]')?.focus();
         }}
         spellCheck={false}
         data-testid={testId}
         className={fieldClasses}
       />
-    </label>
+      <span id={testId + "-hint"} role="status" className={hint ? "text-xs text-error-400" : "sr-only"}>{hint}</span>
+    </div>
   );
 }
 
@@ -190,9 +235,8 @@ export default function ColorPickerModal({ label, value, onChange, onClose, onCa
       onPointerDown={cancel}
       data-testid="color-picker-backdrop"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
+      <ModalSurface
+        onDismiss={cancel}
         aria-label={`${label} color`}
         onPointerDown={(e) => e.stopPropagation()}
         data-testid="color-picker"
@@ -202,7 +246,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose, onCa
           <h2 className="text-sm font-semibold text-chrome-100">{label}</h2>
         </div>
 
-        <div className="flex gap-5 p-5">
+        <div className="flex flex-col gap-5 p-5 sm:flex-row">
           <div className="flex w-56 shrink-0 flex-col gap-3">
             {/* Saturation across, value down — the plane a hue is picked on.
                 Two gradients stacked: white to the hue, then transparent to
@@ -211,6 +255,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose, onCa
               ref={squareRef}
               role="application"
               aria-label="Saturation and brightness"
+              aria-describedby="color-square-help color-square-value"
               tabIndex={0}
               data-testid="color-picker-square"
               onPointerDown={(e) => {
@@ -247,6 +292,12 @@ export default function ColorPickerModal({ label, value, onChange, onClose, onCa
               />
             </div>
 
+            <span id="color-square-help" className="sr-only">
+              Left and right adjust saturation. Up and down adjust brightness.
+            </span>
+            <span id="color-square-value" className="sr-only" role="status">
+              Saturation {Math.round(hsv.s * 100)}%, brightness {Math.round(hsv.v * 100)}%.
+            </span>
             <input
               type="range"
               min={0}
@@ -337,7 +388,7 @@ export default function ColorPickerModal({ label, value, onChange, onClose, onCa
             Done
           </button>
         </div>
-      </div>
+      </ModalSurface>
     </div>
   );
 }
@@ -351,32 +402,42 @@ export default function ColorPickerModal({ label, value, onChange, onClose, onCa
 function HexField({ hex, onCommit }: { hex: string; onCommit: (hex: string) => void }) {
   const digits = hex.slice(1);
   const [draft, setDraft] = useState(digits);
+  const [restored, setRestored] = useState(false);
+  const invalid = !parseColorInput(draft);
   useEffect(() => {
     setDraft((d) => (parseColorInput(d) === hex ? d : digits));
   }, [hex, digits]);
 
   return (
-    <div className="flex h-11 w-[6.75rem] shrink-0 items-center overflow-hidden rounded-md border border-chrome-700 bg-chrome-950 focus-within:border-accent-500 focus-within:ring-1 focus-within:ring-accent-500">
-      <span aria-hidden className="pl-2 font-mono text-xs text-chrome-400">
-        #
-      </span>
-      <input
-        type="text"
-        value={draft}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          const parsed = parseColorInput(e.target.value);
-          if (parsed && parsed !== hex) onCommit(parsed);
-        }}
-        onBlur={() => setDraft(digits)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-        }}
-        spellCheck={false}
-        aria-label="Hex"
-        data-testid="color-picker-hex"
-        className="w-full min-w-0 bg-transparent px-1.5 font-mono text-xs text-chrome-100 focus:outline-none"
-      />
+    <div>
+      <div className="flex h-11 w-[6.75rem] shrink-0 items-center overflow-hidden rounded-md border border-chrome-700 bg-chrome-950 focus-within:border-accent-500 focus-within:ring-1 focus-within:ring-accent-500">
+        <span aria-hidden className="pl-2 font-mono text-xs text-chrome-400">
+          #
+        </span>
+        <input
+          type="text"
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setRestored(false);
+            const parsed = parseColorInput(e.target.value);
+            if (parsed && parsed !== hex) onCommit(parsed);
+          }}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid || restored ? "picker-hex-hint" : undefined}
+          onBlur={() => { setRestored(!parseColorInput(draft)); setDraft(digits); }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.closest<HTMLElement>('[role="dialog"]')?.focus();
+          }}
+          spellCheck={false}
+          aria-label="Hex"
+          data-testid="color-picker-hex"
+          className="w-full min-w-0 bg-transparent px-1.5 font-mono text-xs text-chrome-100 focus:outline-none"
+        />
+      </div>
+      <p id="picker-hex-hint" role="status" className={invalid || restored ? "w-[6.75rem] text-xs text-error-400" : "sr-only"}>
+        {invalid ? "Enter a color such as 2672af." : restored ? "Color restored. Try 2672af." : ""}
+      </p>
     </div>
   );
 }

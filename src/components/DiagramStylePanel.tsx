@@ -1,6 +1,37 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
 
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
+import { Required, useFormFeedback } from "./FormFeedback";
 import { useEffect, useState } from "react";
 import { useSettingsController, useSettingsSnapshot } from "../context/SettingsContext";
 import type { SettingsColorField } from "../application/settings";
@@ -42,27 +73,37 @@ function ColorTextField({
   testId: string;
 }) {
   const [draft, setDraft] = useState(hex);
+  const [restored, setRestored] = useState(false);
+  const invalid = !parseColorInput(draft);
   useEffect(() => {
     setDraft((d) => (parseColorInput(d) === hex ? d : hex));
   }, [hex]);
 
   return (
-    <input
-      type="text"
-      value={draft}
-      onChange={(e) => {
-        setDraft(e.target.value);
-        const parsed = parseColorInput(e.target.value);
-        if (parsed && parsed !== hex) onChange(parsed);
-      }}
-      onBlur={() => setDraft(hex)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-      }}
-      spellCheck={false}
-      data-testid={testId}
-      className={`${widthClass} shrink-0 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 font-mono text-[10px] text-chrome-200 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500`}
-    />
+    <div className={widthClass}>
+      <input
+        type="text"
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid || restored ? testId + "-hint" : undefined}
+        value={draft}
+        onChange={(e) => {
+          setRestored(false);
+          setDraft(e.target.value);
+          const parsed = parseColorInput(e.target.value);
+          if (parsed && parsed !== hex) onChange(parsed);
+        }}
+        onBlur={() => { setRestored(!parseColorInput(draft)); setDraft(hex); }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+        }}
+        spellCheck={false}
+        id={testId} data-testid={testId}
+        className={`${widthClass} shrink-0 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 font-mono text-[10px] text-chrome-200 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500`}
+      />
+      <p role="status" id={testId + "-hint"} className={invalid || restored ? "text-xs text-error-400" : "sr-only"}>
+        {invalid ? "Enter a color such as #2672af." : restored ? "Color restored. Try #2672af." : ""}
+      </p>
+    </div>
   );
 }
 
@@ -91,7 +132,7 @@ function ColorRow({
   const hex = toHexColor(value);
   return (
     <div className="flex items-center gap-3">
-      <span className="min-w-0 flex-1 truncate text-xs text-chrome-300">{label}</span>
+      <label htmlFor={`${testId}-hex`} className="min-w-0 flex-1 truncate text-xs text-chrome-300">{label}</label>
       <ColorTextField
         hex={hex}
         onChange={onChange}
@@ -131,23 +172,39 @@ function NumberField({
   step?: number;
   testId: string;
 }) {
+  // Keep a partial number editable while the live preview uses the nearest
+  // allowed value. Blur reveals the applied value and leaves the reason visible.
+  const [adjustment, setAdjustment] = useState<{ text: string | null; applied: number } | null>(null);
+  const adjusted = adjustment?.applied === value;
+  useEffect(() => {
+    if (!adjusted) setAdjustment(null);
+  }, [adjusted]);
   return (
-    <label className="flex items-center justify-between gap-2">
-      <span className="text-xs text-chrome-300">{label}</span>
-      <input
-        type="number"
-        value={value}
-        min={min}
-        max={max}
-        step={step}
-        onChange={(e) => {
-          const n = Number(e.target.value);
-          if (!Number.isNaN(n)) onChange(Math.min(max, Math.max(min, n)));
-        }}
-        data-testid={testId}
-        className="w-16 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-right text-xs text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-      />
-    </label>
+    <div>
+      <label className="flex items-center justify-between gap-2">
+        <span className="text-xs text-chrome-300">{label}</span>
+        <input
+          type="number"
+          value={adjusted ? adjustment.text ?? value : value}
+          aria-invalid={adjusted && adjustment.text !== null || undefined}
+          aria-describedby={adjusted ? testId + "-hint" : undefined}
+          min={min}
+          max={max}
+          step={step}
+          onChange={(e) => {
+            const n = e.target.valueAsNumber;
+            const applied = Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : value;
+            setAdjustment(n === applied ? null : { text: e.target.value, applied });
+            if (applied !== value) onChange(applied);
+          }}
+          onBlur={() => setAdjustment(prev => prev && { ...prev, text: null })}
+          onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
+          data-testid={testId}
+          className="w-16 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-right text-xs text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+        />
+      </label>
+      {adjusted && <p role="status" id={testId + "-hint"} className="text-xs text-error-400">Use a value from {min} to {max}. Applied {value}.</p>}
+    </div>
   );
 }
 
@@ -196,12 +253,19 @@ export default function DiagramStylePanel() {
   const snapshot = useSettingsSnapshot();
   const { active: { style: styleInput, boundary }, templates } = styleSource.getCurrent();
   const { basePresetId: baseTemplateId, custom: isCustom, colors, numbers, fontFamily, presets } = snapshot.style;
+  const [invalidFont, setInvalidFont] = useState<string | null>(null);
+  const fontError = invalidFont !== null ? "Use at most 200 characters and remove control characters from the font family." : undefined;
   const draft = snapshot.presetDraft;
   const picking = snapshot.modal?.kind === "color" ? snapshot.modal : null;
   const saving = draft !== null;
   const saveName = draft?.name ?? "";
   const trimmedName = saveName.trim();
   const isDuplicateName = draft?.validation === "duplicate";
+  const feedback = useFormFeedback(draft?.id, {
+    "style-template-name": !saving ? undefined : !trimmedName ? "Enter a template name." : isDuplicateName ? "Choose a different template name. This one is in use."
+      : draft?.validation === "too-long" ? "Use a template name of at most 120 characters." : undefined,
+    "style-font-family": fontError,
+  });
   const busy = snapshot.operation !== null;
   const presetCommand = (kind: "save-preset" | "cancel-preset") => {
     const current = controller.getSnapshot().modal;
@@ -212,10 +276,10 @@ export default function DiagramStylePanel() {
     const current = controller.getSnapshot().modal;
     if (current?.kind === "preset" && current.id === draft?.id) void controller.dispatch({ kind: "set-preset-name", draftId: current.id, revision: current.revision, name });
   };
-  const handleSave = () => presetCommand("save-preset");
-  const applyTemplate = (presetId: string) => { void controller.dispatch({ kind: "apply-preset", presetId }); };
+  const handleSave = () => { if (!busy && feedback.validate()) void presetCommand("save-preset"); };
+  const applyTemplate = (presetId: string) => { setInvalidFont(null); void controller.dispatch({ kind: "apply-preset", presetId }); };
   const deleteTemplate = (presetId: string) => { void controller.dispatch({ kind: "delete-preset", presetId }); };
-  const resetToBase = () => { void controller.dispatch({ kind: "reset-style" }); };
+  const resetToBase = () => { setInvalidFont(null); void controller.dispatch({ kind: "reset-style" }); };
   const setColor = (field: SettingsColorField, value: string) => { void controller.dispatch({ kind: "set-color", field, value }); };
   const colorCommand = (kind: "commit-color" | "cancel-color") => {
     const current = controller.getSnapshot().modal;
@@ -366,15 +430,17 @@ export default function DiagramStylePanel() {
           })}
         </div>
 
-        {draft?.validation === "too-long" && <p role="alert" className="mt-3 text-xs text-error-400">Use a template name of at most 120 characters.</p>}
+        {saving && <label htmlFor="style-template-name" className="mt-4 block text-xs text-chrome-300">Template name<Required /></label>}
         <div className="mt-5 flex items-center gap-2">
           {saving ? (
             <>
               <input
                 type="text"
+                required {...feedback.field("style-template-name")}
                 value={saveName}
                 onChange={(e) => setSaveName(e.target.value)}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
                   if (e.key === "Enter") handleSave();
                   if (e.key === "Escape") {
                     e.stopPropagation();
@@ -385,19 +451,15 @@ export default function DiagramStylePanel() {
                 autoFocus
                 data-testid="style-template-name-input"
                 className={`w-64 rounded-md border bg-chrome-950 px-2.5 py-1.5 text-xs text-chrome-100 placeholder:text-chrome-400 focus:outline-none focus:ring-1 ${
-                  isDuplicateName
+                  feedback.message("style-template-name")
                     ? "border-error-500/70 focus:border-error-500 focus:ring-error-500"
                     : "border-chrome-500 focus:border-accent-500 focus:ring-accent-500"
                 }`}
               />
               <button
                 onClick={handleSave}
-                disabled={busy || !trimmedName || draft?.validation !== null}
-                title={
-                  isDuplicateName
-                    ? "A template with this name already exists"
-                    : `Save the current style as a template (${formatKey("enter")})`
-                }
+                disabled={busy}
+                title={feedback.message("style-template-name") || `Save the current style as a template (${formatKey("enter")})`}
                 data-testid="style-template-save-confirm-btn"
                 className="rounded-md bg-accent-solid px-3 py-1.5 text-xs font-medium text-accent-ink hover:bg-accent-solid-hover disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -435,6 +497,7 @@ export default function DiagramStylePanel() {
             </>
           )}
         </div>
+        {saving && <div role="status">{feedback.error("style-template-name")}</div>}
       </section>
 
       <section className={MEASURE}>
@@ -509,11 +572,6 @@ export default function DiagramStylePanel() {
               testId="style-stroke-width"
             />
           </div>
-          <p className="mt-3 text-[11px] leading-snug text-chrome-400">
-            A box is its label plus this padding, held between the two widths — the padding is the
-            total, so half of it lands on each side. Raising any of them spreads the whole diagram,
-            since every box sits on the diagonal.
-          </p>
         </section>
 
         <div className="flex flex-col gap-10">
@@ -565,12 +623,24 @@ export default function DiagramStylePanel() {
                 <span className="text-xs text-chrome-300">Font family</span>
                 <input
                   type="text"
-                  value={fontFamily}
-                  onChange={(e) => { void controller.dispatch({ kind: "set-font-family", value: e.target.value }); }}
+                  id="style-font-family"
+                  aria-invalid={!!fontError || undefined}
+                  aria-describedby={fontError ? "style-font-family-error" : undefined}
+                  value={invalidFont ?? fontFamily}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    if (value.length > 200 || /[\u0000-\u001f]/.test(value)) {
+                      setInvalidFont(value);
+                      return;
+                    }
+                    setInvalidFont(null);
+                    void controller.dispatch({ kind: "set-font-family", value });
+                  }}
                   data-testid="style-font-family"
                   className="w-28 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1 text-xs text-chrome-100 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
                 />
               </label>
+              <p id="style-font-family-error" role="status" className={fontError ? "text-xs text-error-400" : "sr-only"}>{fontError}</p>
               <NumberField
                 label="Font size"
                 value={numbers.fontSize}
@@ -583,10 +653,6 @@ export default function DiagramStylePanel() {
           </section>
         </div>
       </div>
-
-      <p className={`text-xs text-chrome-400 ${MEASURE}`}>
-        Changes apply to the open diagram immediately and are used for exports and new diagrams.
-      </p>
     </div>
   );
 }

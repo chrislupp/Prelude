@@ -1,3 +1,36 @@
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
 /* Mona Sans carries a width axis as well as a weight one: titles run a little
    expanded and small caps labels a little condensed, so one family gives the
    interface three voices. Geist Mono sets what is literally code — variables,
@@ -430,13 +463,10 @@ textarea {
 
 /* A dialog centered over the page: never taller or wider than the screen
    leaves it, safe areas included, and scrolled inside where it would be. The
-   outer display of an iPhone Duo in landscape is 466 points tall, shorter
-   than the element editor. The margins center it in what the safe areas and
-   the toolbar's strip leave, so its corner never sits under the status items
-   an iPhone Duo draws along one side. */
+   margins center it in what the safe areas leave. */
 @utility modal-fit {
-  --modal-left: max(var(--safe-left), var(--strip-left, 0px));
-  --modal-right: max(var(--safe-right), var(--strip-right, 0px));
+  --modal-left: var(--safe-left);
+  --modal-right: var(--safe-right);
   max-height: calc(100dvh - 2rem - var(--safe-top) - var(--safe-bottom));
   max-width: calc(100vw - 2rem - var(--modal-left) - var(--modal-right));
   margin-left: var(--modal-left);
@@ -460,14 +490,40 @@ body,
   overscroll-behavior: none;
 }
 
-/* d3.zoom consumes its own touch gestures. Without this, Safari's pan and
-   pinch handling claims them first and the diagram never sees the sequence. */
-.touch-canvas {
-  touch-action: none;
+/* A press can start on a menu heading or a plate and end on the canvas.
+   Keep WebKit's selection handles and long-press callout out of that gesture.
+   Cover SVG text directly, including labels created by D3 after a redraw. */
+body,
+.touch-canvas * {
   -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
 }
 
+/* Preserve native selection, copy and paste in fields and copyable details. */
+input,
+textarea,
+[contenteditable]:not([contenteditable="false"]),
+.select-text,
+pre {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* Only the diagram consumes its own gestures. Menu lists still scroll. */
+.touch-canvas {
+  touch-action: none;
+}
+
+.touch-canvas.dragging-element,
+.touch-canvas.dragging-element * {
+  cursor: grabbing !important;
+}
+
+.touch-canvas.dragging-element ~ .diagram-add {
+  visibility: hidden;
+}
 
 /* Coarse pointers want roughly a 44pt target; these controls are ~36pt with a
    4pt gap. Growing the buttons alone would make neighbours overlap and cause
@@ -519,9 +575,59 @@ body,
   }
 }
 
-/* Native editor controls replace these affordances; invisible D3 hit targets stay. */
-[data-native-editor] :is(.add-element-btn, .delete-element-btn, .save-group-btn, .collapse-toggle-btn),
-[data-native-editor] .connection-inspect:not(.connection-inspect-target) {
-  visibility: hidden !important;
-  pointer-events: none !important;
+/* Keep captions compact, including on touch. More's menu and the document
+   actions retain their own sizing. */
+.touch-roomy button.tool-captioned[aria-label] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 6px;
+  min-height: 44px;
+}
+
+/* In short desktop windows the caption still fits on a standard 36px key.
+   Touch keeps the larger minimum set above. */
+@media (max-height: 482px) and (pointer: fine) {
+  .touch-roomy button.tool-captioned[aria-label] {
+    min-height: 36px;
+    padding-block: 1px;
+  }
+}
+
+/* The final HTML key and the SVG insertion points share one appearance.
+   Only the invisible hit area grows for touch, in the same coordinate system. */
+.diagram-add {
+  cursor: pointer;
+  fill: var(--color-chrome-900);
+  stroke: var(--color-accent-500);
+}
+
+html:not([data-pointer="touch"]) .diagram-add:hover,
+.diagram-add:focus-visible,
+.diagram-add:active {
+  fill: var(--color-accent-solid);
+  stroke: var(--color-accent-ink);
+}
+
+.add-element-hit {
+  fill: transparent;
+  stroke: none;
+  pointer-events: none;
+}
+
+html[data-pointer="touch"] .add-element-hit {
+  pointer-events: all;
+}
+
+/* Keep the keyboard focus ring while identifying an invalid control. */
+:is(input, select)[aria-invalid="true"] {
+  border-color: var(--color-error-500);
+  box-shadow: inset 0 0 0 1px var(--color-error-500);
+}
+
+:is(input, select)[aria-invalid="true"]:focus-visible {
+  outline: 2px solid var(--color-accent-500);
+  outline-offset: 2px;
 }

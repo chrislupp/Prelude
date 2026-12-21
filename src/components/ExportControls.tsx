@@ -1,14 +1,54 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
 
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
+import { useState } from "react";
+import { useFormFeedback } from "./FormFeedback";
 import { formatKey } from "../utils/shortcuts";
 import SelectField from "./SelectField";
+
+export const MIN_READABLE_FONT_PT = 8;
 
 export type ExportFormat = "svg" | "pdf";
 
 interface ExportControlsProps {
   /** A figure is being written: every control is held until it is done. */
   busy?: boolean;
+  savedName?: string | null;
+  onFit?: () => void;
+  clipped?: boolean;
+  autoFit?: boolean;
+  onAutoFitChange?: (enabled: boolean) => void;
+  panelRef?: React.Ref<HTMLDivElement>;
   /** Why the last export failed, shown under the buttons until the next one. */
   error?: string | null;
   figureWidth: number;
@@ -17,6 +57,7 @@ interface ExportControlsProps {
   format: ExportFormat;
   diagramScale: number;
   fontSize: number;
+  baseFontSize?: number;
   linkFontToScale: boolean;
   onSizeChange: (w: number, h: number) => void;
   /**
@@ -38,7 +79,7 @@ interface ExportControlsProps {
 const UNIT_STEPS: Record<string, number> = { in: 0.1, mm: 1, cm: 0.1 };
 
 export default function ExportControls({
-  busy = false, error = null,
+  busy = false, error = null, savedName, onFit, panelRef, clipped, autoFit, onAutoFitChange,
   figureWidth,
   figureHeight,
   unit,
@@ -48,6 +89,7 @@ export default function ExportControls({
   onFormatChange,
   diagramScale,
   fontSize,
+  baseFontSize,
   linkFontToScale,
   onScaleChange,
   onFontSizeChange,
@@ -58,19 +100,57 @@ export default function ExportControls({
   onCancel,
 }: ExportControlsProps) {
   const step = UNIT_STEPS[unit];
+  // Keep incomplete edits visible without ever sending invalid sizes to the renderer.
+  const [invalid, setInvalid] = useState<Record<string, string | undefined>>({});
+  // An unlinked font sets the base size. A linked one drives the scale up to 200%.
+  const fontMin = linkFontToScale ? Math.max(1, (baseFontSize ?? 0) / 100) : 4;
+  const fontMax = linkFontToScale && baseFontSize !== undefined ? baseFontSize * 2 : undefined;
+  const dimensionError = (side: "width" | "height", value: number) => {
+    const draft = invalid["figure-" + side];
+    return draft !== undefined || value < 0.1 ? `Enter a ${side} of at least 0.1 ${unit}.` : undefined;
+  };
+  const feedback = useFormFeedback(unit, {
+    "figure-width": dimensionError("width", figureWidth),
+    "figure-height": dimensionError("height", figureHeight),
+    "export-font": invalid["export-font"] === undefined ? undefined
+      : fontMax !== undefined && Number(invalid["export-font"]) > fontMax
+        ? `Use at most ${fontMax} pt while the font is linked to the scale.`
+        : `Enter a font size of at least ${fontMin} pt.`,
+  });
+  const quantity = (id: string, value: number, min: number, change: (n: number) => void, max?: number) => ({
+    ...feedback.field(id), required: true, min, max,
+    value: invalid[id] ?? value,
+    // Conversions yield fractional values even in mm. Keep the keyboard increment
+    // independent of HTML step validation so converted sizes are valid.
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      e.preventDefault();
+      const delta = id === "export-font" ? 0.1 : step;
+      const current = e.currentTarget.valueAsNumber;
+      const next = (Number.isFinite(current) ? current : value) + (e.key === "ArrowUp" ? delta : -delta);
+      setInvalid(prev => ({ ...prev, [id]: undefined }));
+      change(Math.min(max ?? Infinity, Math.max(min, Number(next.toFixed(6)))));
+    },
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      const number = e.currentTarget.valueAsNumber;
+      const valid = Number.isFinite(number) && number >= min && (max === undefined || number <= max);
+      const text = e.currentTarget.value;
+      setInvalid(prev => ({ ...prev, [id]: valid ? undefined : text }));
+      if (valid) change(number);
+    },
+  });
 
   const handleUnitChange = (newUnit: "in" | "mm" | "cm") => {
-    if (newUnit === unit) return;
+    // Allow switching back when conversion alone put a dimension below the minimum.
+    if (newUnit === unit || (Object.values(invalid).some(text => text !== undefined) && !feedback.validate())) return;
     onUnitChange(newUnit);
   };
 
   return (
-    // Clear of the toolbar where it stands in a strip on the right (iPhone
-    // Duo); the safe area is already inside the strip's inset. With no strip
-    // this is the `right-6` the class asks for.
     <div
-      style={{ right: "max(1.5rem, calc(var(--strip-right, 0px) - var(--safe-right)))" }}
-      className="touch-roomy safe-b safe-r absolute bottom-6 right-6 z-10 rounded-xl bg-chrome-900 p-4 shadow-float"
+      role="region" aria-label="Export settings"
+      ref={panelRef}
+      className="touch-roomy safe-b safe-r absolute bottom-6 right-6 z-10 max-h-[calc(100%-3rem)] overflow-y-auto rounded-xl bg-chrome-900 p-4 shadow-float"
     >
       {/* Holds every control while a figure is being written. It adds no box
           of its own: the plate above is the panel. */}
@@ -80,6 +160,7 @@ export default function ExportControls({
         {(["svg", "pdf"] as const).map((f) => (
           <button
             key={f}
+            aria-pressed={format === f}
             onClick={() => onFormatChange(f)}
             title={`Set the export format to ${f.toUpperCase()}`}
             className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition ${
@@ -93,30 +174,20 @@ export default function ExportControls({
         ))}
       </div>
 
-      {/* Size inputs */}
+      <p className="mb-1 text-xs text-chrome-300">Width × height (required)</p>
       <div className="mb-3 flex items-center gap-1.5">
         <input
           type="number"
-          min={0.1}
-          step={step}
-          value={figureWidth}
-          onChange={(e) => {
-            const v = parseFloat(e.target.value);
-            if (!isNaN(v) && v > 0) onSizeChange(v, figureHeight);
-          }}
+          step="any"
+          {...quantity("figure-width", figureWidth, 0.1, n => onSizeChange(n, figureHeight))}
           className="w-16 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
           aria-label="Figure width"
         />
         <span className="text-sm text-chrome-400">&times;</span>
         <input
           type="number"
-          min={0.1}
-          step={step}
-          value={figureHeight}
-          onChange={(e) => {
-            const v = parseFloat(e.target.value);
-            if (!isNaN(v) && v > 0) onSizeChange(figureWidth, v);
-          }}
+          step="any"
+          {...quantity("figure-height", figureHeight, 0.1, n => onSizeChange(figureWidth, n))}
           className="w-16 rounded-md border border-chrome-500 bg-chrome-950 px-2 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
           aria-label="Figure height"
         />
@@ -133,6 +204,8 @@ export default function ExportControls({
           <option value="cm">cm</option>
         </SelectField>
       </div>
+      {feedback.error("figure-width")}
+      {feedback.error("figure-height")}
 
       {/* Scale slider */}
       <div className="mb-3 flex items-center gap-2">
@@ -140,7 +213,7 @@ export default function ExportControls({
         <input
           id="export-scale"
           type="range"
-          min={10}
+          min={1}
           max={200}
           value={Math.round(diagramScale * 100)}
           onChange={(e) => onScaleChange(Number(e.target.value) / 100)}
@@ -153,23 +226,17 @@ export default function ExportControls({
       {/* Font size — the chain locks it to the scale, so it tracks the
           effective size on paper (Illustrator-style proportional link) */}
       <div className="mb-3 flex items-center gap-1">
-        <label className="text-xs text-chrome-400" htmlFor="export-font">Font</label>
+        <label className="text-xs text-chrome-400" htmlFor="export-font">Font (required)</label>
         <input
-          id="export-font"
           type="number"
-          min={1}
-          step={0.1}
-          value={fontSize}
-          onChange={(e) => {
-            const v = parseFloat(e.target.value);
-            if (!isNaN(v) && v >= 1) onFontSizeChange(v);
-          }}
+          step="any"
+          {...quantity("export-font", fontSize, fontMin, onFontSizeChange, fontMax)}
           className="w-16 rounded-md border border-chrome-500 bg-chrome-950 px-1.5 py-1.5 text-center font-mono text-sm text-chrome-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500"
           aria-label="Font size"
         />
         <span className="text-xs text-chrome-400">pt</span>
         <button
-          onClick={() => onLinkChange(!linkFontToScale)}
+          onClick={() => { if (feedback.validate()) onLinkChange(!linkFontToScale); }}
           aria-label="Link font size to scale"
           aria-pressed={linkFontToScale}
           title={linkFontToScale ? "Font scales with the diagram — click to unlink" : "Font size is fixed — click to link to scale"}
@@ -193,6 +260,7 @@ export default function ExportControls({
           </svg>
         </button>
       </div>
+      {feedback.error("export-font")}
 
       {/* Centering, named in words: the two glyphs it used were mirror images
           that said nothing until hovered. */}
@@ -218,8 +286,33 @@ export default function ExportControls({
         </div>
       </div>
 
+      {onAutoFitChange && (
+        <label className="mb-2 flex min-h-8 cursor-pointer items-center gap-2 text-sm text-chrome-200">
+          <input type="checkbox" className="size-4 accent-accent-500" checked={autoFit}
+            onChange={e => {
+              if (!e.target.checked || feedback.validate()) onAutoFitChange(e.target.checked);
+            }} />
+          Auto-fit on page resize
+        </label>
+      )}
+      <div aria-live="polite" className="max-w-56 text-xs leading-relaxed text-warning-400">
+        {clipped && <p className="mb-2">Part of the diagram is outside the page and will be cropped.</p>}
+        {fontSize < MIN_READABLE_FONT_PT && invalid["export-font"] === undefined && (
+          <p className="mb-2">{fontSize < 6 ? "Very small text" : "Small text"} at {fontSize} pt. Check readability at print size.</p>
+        )}
+      </div>
+      <div className="sr-only" aria-live="polite">{feedback.summary}</div>
       {/* Action buttons */}
       <div className="flex justify-end gap-2">
+        {onFit && (
+          <button
+            onClick={() => { if (feedback.validate()) onFit(); }}
+            title="Center the diagram and scale it with its labels to fit the page"
+            className="mr-auto rounded-md px-1 py-1.5 text-sm text-accent-400 hover:bg-chrome-800"
+          >
+            Fit to page
+          </button>
+        )}
         <button
           onClick={onCancel}
           title={`Leave export mode (${formatKey("escape")})`}
@@ -228,7 +321,7 @@ export default function ExportControls({
           Cancel
         </button>
         <button
-          onClick={onExport}
+          onClick={() => { if (feedback.validate()) onExport(); }}
           title={`Save the figure as ${format.toUpperCase()}`}
           className="rounded-md bg-accent-solid px-3 py-1.5 text-sm font-medium text-accent-ink hover:bg-accent-solid-hover"
           data-testid="export-btn"
@@ -237,6 +330,7 @@ export default function ExportControls({
         </button>
       </div>
       {busy && <p role="status" className="mt-2 text-sm text-chrome-200">Exporting…</p>}
+      {savedName && <p role="status" className="mt-2 max-w-56 break-all text-sm text-chrome-200">Saved {savedName}</p>}
       {error && <p role="alert" className="mt-2 text-sm text-error-400">{error}</p>}
       </fieldset>
     </div>

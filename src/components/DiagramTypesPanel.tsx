@@ -1,14 +1,45 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import type { N2Template } from "mdo-n2";
 import { useDiagram } from "../context/DiagramContext";
+import { FormSummary } from "./FormFeedback";
 import TemplateFields, {
+  useTemplateFeedback,
   EMPTY_TEMPLATE_VALUES,
   isDuplicateTemplateName,
   sameTemplateValues,
-  templateTypeLabel,
   templateValues,
   templateValuesMetadata,
   trimTemplateValues,
@@ -16,6 +47,10 @@ import TemplateFields, {
 import type { TemplateValues } from "./TemplateFields";
 import ConfirmDialog from "./ConfirmDialog";
 import { libraryMutations } from "../application/libraryMutations";
+import { projectInstance, affectedConnections, managesInterface } from "../utils/configuredElements";
+import type { Resolved } from "../utils/configuration";
+import { versionDefinitionsError } from "../utils/templateMetadata";
+import { walkElements } from "../utils/elementTree";
 import { templateDTO } from "../application/catalog";
 import KindFilter, { countKinds } from "./KindFilter";
 import type { TypeTab } from "./KindFilter";
@@ -36,7 +71,6 @@ import {
   ghostButton,
   primaryButton,
 } from "./LibraryParts";
-import { TypeName } from "./TypeBadge";
 import { useTemplateLibrary } from "../hooks/useTemplateLibrary";
 
 /** How long a freshly added row keeps its highlight. */
@@ -141,6 +175,18 @@ export default function DiagramTypesPanel({
 
   const otherNames = templates.filter((t) => t.id !== selected?.id).map((t) => t.name);
   const duplicateName = isDuplicateTemplateName(draft.name, otherNames);
+  const changes = new Map<string, Resolved>();
+  let conflict: string | undefined;
+  if (dirty && selected && !versionDefinitionsError(draft) && (managesInterface(selected) || managesInterface(draft))) {
+    for (const {el} of walkElements(disciplines)) {
+      if (el.templateId !== selected.id) continue;
+      const { result: resolved } = projectInstance(el, selected, draft);
+      if (resolved.errors.length) { conflict = el.id + " — " + resolved.errors[0]; break; }
+      changes.set(el.id, resolved);
+    }
+  }
+  const affected = n2Data && changes.size ? affectedConnections(n2Data, changes) : [];
+  const feedback = useTemplateFeedback(selection, draft, duplicateName, conflict);
   const canSave = draft.name.trim() !== "" && !duplicateName && dirty;
 
   const show = (next: Selection, values: TemplateValues) => {
@@ -187,7 +233,7 @@ export default function DiagramTypesPanel({
   }, [newTemplateId]);
 
   const handleSave = () => {
-    if (!canSave || !selection) return;
+    if (!feedback.validate() || !canSave || !selection) return;
     const values = trimTemplateValues(draft);
     if (selection.kind === "new") {
       const id = addTemplate(values.name, values.type, values.inputs, values.outputs, templateValuesMetadata(values));
@@ -232,9 +278,6 @@ export default function DiagramTypesPanel({
       return (
         <InspectorBody>
           <p className="text-sm text-chrome-300" data-testid="diagram-empty-pane">Select a type to edit it</p>
-          <p className="mt-1 text-xs text-chrome-400">
-            Changing a type here changes every element in this diagram that uses it.
-          </p>
         </InspectorBody>
       );
     }
@@ -268,21 +311,22 @@ export default function DiagramTypesPanel({
               </button>
             )
           }
-        >
-          <TypeName type={draft.type} label={templateTypeLabel(draft.type)} />
+        />
+        <InspectorBody testId="diagram-edit-pane">
+          {conflict && <p role="alert" className="text-xs text-error-400">{conflict}</p>}
+          {!!affected.length && <p role="status" className="break-words text-xs text-warning-400">Saving will {managesInterface(draft) ? "pause" : "remove"} {affected.join(", ")}.</p>}
+          <TemplateFields key={selected?.id ?? "new"} values={draft} onChange={setDraft} feedback={feedback} nameInputRef={nameRef} />
+        </InspectorBody>
+        <InspectorFooter>
+          <FormSummary message={feedback.summary} />
           {selected && (
-            <span className="text-chrome-400" data-testid="type-instances">
+            <span className="text-xs text-chrome-400" data-testid="type-instances">
               {used === 0 ? "Not used yet" : `Used by ${used} ${used === 1 ? "element" : "elements"}`}
             </span>
           )}
-        </InspectorHeader>
-        <InspectorBody testId="diagram-edit-pane">
-          <TemplateFields values={draft} onChange={setDraft} duplicateName={duplicateName} nameInputRef={nameRef} />
-        </InspectorBody>
-        <InspectorFooter>
           <button
             onClick={handleSave}
-            disabled={!canSave}
+            disabled={!dirty && !feedback.hasPending && selection.kind !== "new"}
             title={selected ? "Save the changes to this type" : "Add this type to the diagram"}
             className={primaryButton}
             data-testid="save-diagram-type-btn"
@@ -337,13 +381,11 @@ export default function DiagramTypesPanel({
             {templates.length === 0 ? (
               <TableMessage
                 title="No custom types in this diagram"
-                hint="Its elements use the built-in kinds. A type appears here once an element is added from the library."
                 testId="empty-state"
               />
             ) : visible.length === 0 ? (
               <TableMessage
                 title="No types match this filter"
-                hint={search.trim() ? `Nothing named "${search.trim()}"` : undefined}
                 testId="no-matches"
               >
                 <button

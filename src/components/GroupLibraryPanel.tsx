@@ -1,8 +1,39 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { useEffect } from "react";
 import type { N2DisciplineInput } from "mdo-n2";
+import { FormSummary, Required, useFormFeedback } from "./FormFeedback";
 import GroupPreview from "./GroupPreview";
 import ConfirmDialog from "./ConfirmDialog";
 import FilterSearch from "./FilterSearch";
@@ -33,8 +64,8 @@ interface GroupLibraryPanelProps {
   /**
    * The Library's controller, when the screen around this panel has one. It
    * holds the selection, the draft, and the questions about unsaved edits, and
-   * every write goes through its queue, so this panel and the native Library
-   * cannot write over each other. Without one the panel uses the root's, or
+   * every write goes through its queue, so this panel and the rest of the
+   * screen cannot write over each other. Without one the panel uses the root's, or
    * its own where there is none.
    */
   service?: LibraryService;
@@ -102,6 +133,9 @@ export default function GroupLibraryPanel({
   const dirty = !!state.groupDraft?.dirty;
   const duplicateName = !!state.groupDraft?.duplicateName;
   const canSave = state.canSaveGroup;
+  const feedback = useFormFeedback(state.groupDraft?.id, {
+    "group-name": !draft.name.trim() ? "Enter a group name." : duplicateName ? "Another group already goes by that name. Choose another name." : undefined,
+  });
   const confirmDelete = state.decision?.kind === "delete" && state.decision.section === "groups" ? state.decision : null;
   const confirmDiscard = !sharedDecisions && state.decision?.kind === "discard" && state.decision.section === "groups";
 
@@ -146,7 +180,7 @@ export default function GroupLibraryPanel({
       });
     });
 
-  const handleSave = () => actOnDraft("save");
+  const handleSave = () => { if (feedback.validate() && canSave) actOnDraft("save"); };
   const handleDelete = () => resolve(true);
 
   const renderPane = () => {
@@ -154,12 +188,9 @@ export default function GroupLibraryPanel({
       return (
         <InspectorBody>
           <p className="text-sm text-chrome-300" data-testid="group-empty-pane">
-            {groups.length === 0 ? "No saved groups yet" : "Select a group to see it"}
-          </p>
-          <p className="mt-1 text-xs text-chrome-400">
-            {editable
-              ? "Select a group in a diagram and choose Save Group. Saved groups can be placed in any diagram from the + menu."
-              : "Your group library needs the desktop app."}
+            {!editable ? "Your group library needs the desktop app." : groups.length === 0
+              ? "Select a group in a diagram and choose Save Group."
+              : "Select a group to see it"}
           </p>
         </InspectorBody>
       );
@@ -180,28 +211,19 @@ export default function GroupLibraryPanel({
         >
           <GroupPreview content={selected.content} className="h-full w-full" />
         </div>
-        <InspectorHeader title={baseline.name} unsaved={dirty} unsavedTestId="group-unsaved-indicator">
-          <span data-testid="group-connection-count">
-            {inside} {inside === 1 ? "element" : "elements"} · {connections}{" "}
-            {connections === 1 ? "connection" : "connections"}
-          </span>
-        </InspectorHeader>
+        <InspectorHeader title={baseline.name} unsaved={dirty} unsavedTestId="group-unsaved-indicator" />
         <InspectorBody testId="group-pane">
-          <FieldLabel htmlFor="group-name">Name</FieldLabel>
+          <FieldLabel htmlFor="group-name">Name<Required /></FieldLabel>
           <input
-            id="group-name"
+            required {...feedback.field("group-name")}
             type="text"
             value={draft.name}
             onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             disabled={!editable}
-            className={`${inspectorField} ${duplicateName ? inspectorFieldBad : inspectorFieldOk}`}
+            className={`${inspectorField} ${feedback.message("group-name") ? inspectorFieldBad : inspectorFieldOk}`}
             data-testid="group-name-input"
           />
-          {duplicateName && (
-            <p className="mt-1 text-xs text-error-400" data-testid="duplicate-group-name">
-              Another group already goes by that name
-            </p>
-          )}
+          {feedback.error("group-name", "duplicate-group-name")}
 
           <FieldLabel htmlFor="group-description">Description</FieldLabel>
           <input
@@ -215,7 +237,12 @@ export default function GroupLibraryPanel({
             data-testid="group-description-input"
           />
 
-          <FieldLabel>Contents</FieldLabel>
+          <FieldLabel count={
+            <span data-testid="group-connection-count">
+              {inside} {inside === 1 ? "element" : "elements"} · {connections}{" "}
+              {connections === 1 ? "connection" : "connections"}
+            </span>
+          }>Contents</FieldLabel>
           {members.length === 0 ? (
             <p className="border-y border-chrome-700 py-1.5 text-[13px] text-chrome-400" data-testid="group-members">
               Empty
@@ -227,15 +254,16 @@ export default function GroupLibraryPanel({
           )}
 
           {error && (
-            <p className="mt-3 text-xs text-error-400" data-testid="group-library-error">
+            <p role="alert" className="mt-3 text-xs text-error-400" data-testid="group-library-error">
               {error}
             </p>
           )}
         </InspectorBody>
         <InspectorFooter>
+          <FormSummary message={feedback.summary} />
           <button
             onClick={handleSave}
-            disabled={!canSave}
+            disabled={!canSave && !(dirty && editable && !state.pendingOperations.length && !state.decision && state.groupDraft?.errors.length)}
             title={editable ? "Save the changes to this group" : "Available in the desktop app"}
             className={primaryButton}
             data-testid="save-group-meta-btn"

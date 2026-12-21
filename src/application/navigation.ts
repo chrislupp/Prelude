@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 export type NavigationRoute = "/" | "/diagram" | "/types" | "/library" | "/settings";
 export type NavigationIntent =
@@ -25,6 +55,8 @@ export interface NavigationDecision {
   readonly to: NavigationRoute;
   /** Check before any delayed side effect as well as before resolving approval. */
   readonly isCurrent: () => boolean;
+  /** Defer cleanup until every guard has approved this specific transition. */
+  readonly onCommit: (cleanup: () => void) => void;
 }
 export interface NavigationGuard {
   /** Primitive or stable identity; must change for every relevant draft/document edit. */
@@ -100,9 +132,11 @@ export function createNavigationService(
         const isCurrent = () => active === id && snapshot.key === locationKey && guards.size === entries.length &&
           entries.every(({ slot, entry, revision }) => guards.get(slot) === entry && Object.is(entry.guard.revision(), revision));
         publish({ ...snapshot, busy: true, transitionId: id });
+        const cleanups: Array<() => void> = [];
+        const onCommit = (cleanup: () => void) => { cleanups.push(cleanup); };
         for (const { entry } of entries) {
           if (!isCurrent()) { finish(id); return "stale"; }
-          const decision = entry.guard.decide?.({ intent, from, to, isCurrent }) ?? true;
+          const decision = entry.guard.decide?.({ intent, from, to, isCurrent, onCommit }) ?? true;
           // Keep purely synchronous decisions and the router commit in this event turn.
           const allowed = typeof decision === "boolean" ? decision : await decision;
           if (!isCurrent()) { finish(id); return "stale"; }
@@ -113,6 +147,7 @@ export function createNavigationService(
         // The Library reads its origin to offer "This Diagram" and the way back to it.
         commit(to, from === null ? null : to === "/settings" ? { from }
           : to === "/library" ? { from: from === "/types" ? "/diagram" : from } : null);
+        for (const cleanup of cleanups) cleanup();
         // Keep the lock until the router acknowledges, including same-tick callers.
         return "committed";
       } catch {

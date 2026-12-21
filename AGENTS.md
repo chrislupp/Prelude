@@ -53,6 +53,7 @@ bun run build:web                     # Renderer-only build to dist/ (web and iP
 bun run dev:web                       # Vite dev server for the web target
 bun run sync:ios                      # build:web, then copy the bundle into ios/
 bun run open:ios                      # Open the Xcode project
+bun run testflight [tag]              # Upload a release tag to TestFlight and its Beta group
 ```
 
 There are two build targets over one `src/`: `electron.vite.config.ts` for the
@@ -74,6 +75,27 @@ bun run typecheck
 Building and running the iPadOS app requires a full **Xcode** install, not just
 the Command Line Tools. Capacitor 8 resolves native dependencies with Swift
 Package Manager, so CocoaPods is not needed.
+
+iOS builds reach TestFlight from this Mac only; no workflow publishes them.
+`bun run testflight` checks the newest release tag (or the one named) out into a
+temporary worktree, archives it with build number `git rev-list --count <tag>`,
+and uploads it with an App Store Connect API key (Admin role, so xcodebuild can
+create the cloud-managed distribution certificate). It then waits for App Store
+Connect to process the build, sets TestFlight's "What to Test" to the tag's
+`CHANGELOG.md` section, adds the build to the external **Beta** group (testers
+join through its public link), and submits it for Beta App Review. Internal
+testers get every build without review. The key lives outside the repository:
+`~/.appstoreconnect/private_keys/AuthKey_<KEY_ID>.p8` and
+`~/.appstoreconnect/prelude.json` (`{"keyId": "…", "issuerId": "…"}`), or
+`ASC_KEY_ID`, `ASC_ISSUER_ID`, and `ASC_KEY_PATH`.
+
+- `--dry-run` signs an IPA without uploading it.
+- `--no-beta` uploads without handing the build to the Beta group.
+- `--group=<name>` hands it to another external group.
+- `--distribute-only` builds nothing: it hands the tag's newest upload to the
+  group. Use it when the upload went through but processing or distribution
+  did not finish. It is safe to re-run; a build already under review is left
+  alone.
 
 `bun run package` requires valid code-signing configuration for signed macOS
 artifacts. Do not modify generated `out/` or `release/` files by hand.
@@ -303,27 +325,15 @@ validation/conversion, layout, SVG rendering, and export helpers.
   `Main.storyboard`. Native subclasses must be named there; editing the
   storyboard alone compiles and ships but never runs.
 
-### iPhone and iPhone Duo
+### iPhone
 
-- Phone-idiom devices (iPhone and iPhone Duo) use a native presentation layer:
-  UIKit screens under `ios/App/App/Native*` (and `PreludeHomeControlsPlugin`),
-  reached through typed transports in `src/platform/prelude*.ts`, acting on
-  shared controllers in `src/application/*`. iPad, the desktop, and the web use
-  the React presentation. `docs/plans/native-ui-completion.md` describes the
-  layer.
-- The decision is made in one place, `ios/App/App/PreludePresentationGate.swift`:
-  every presentation plugin's `activate` asks it first and rejects as
-  `UNAVAILABLE` off the phone idiom. The transports read that as "no native
-  presentation", and a page hides its own controls only once a native surface
-  has acknowledged that it is showing. Never check the device in a component.
-  The menu bar, files, cloud, app icon, bars, and theme plugins are not
-  presentation and stay available on every device.
-- `DESIGN.md`'s material rules describe the desktop and iPad. The phone follows
-  Apple's "Designing for iPhone Duo" guidance instead: content edge to edge,
-  system-style controls in the Duo's side strip.
-- A change to a shared controller in `src/application/` must keep both
-  presentations working: run the React page's tests and the transport's, and
-  the Swift tests in the `HomeControlsTests` scheme when a wire shape changes.
+- There is no iPhone app. The app targets iPad only (`TARGETED_DEVICE_FAMILY`
+  is 2), and a phone presentation will be designed again from scratch. Do not
+  restore the earlier UIKit phone layer, its `prelude*` transports, or the Duo
+  strip layout from history as a starting point.
+- The `AppTests` scheme runs the iPad shell's tests
+  (`ios/App/AppTests/PreludeIPadTests.swift`) on an iPad simulator, after
+  `bun run sync:ios` has copied the web bundle in.
 
 ### Website
 
@@ -505,6 +515,14 @@ the corresponding release and comparison links at the end of the file.
   back into `develop` (or opens a conflict-resolution PR). Publishing the PR's
   build is sound because the app bundles only `out/**`: the dated changelog in
   the release commit is not in the binaries.
+- **Every release goes to the TestFlight beta from the local Mac.** No workflow
+  can do it (iOS publishing is local-only), so once a release's `Release` run
+  has succeeded and its tag is on `origin`, run `bun run testflight <tag>` on
+  this machine. When you merged the release PR, or were asked to watch one, do
+  this without being asked again, and report the build number, the Beta App
+  Review state, and the group's public link. A prerelease tag goes the same way.
+  If the script stops after the upload, fix the cause and finish with
+  `bun run testflight <tag> --distribute-only`; do not upload the tag again.
 - `release.yml` computes the version from `main`'s package.json *before* the
   merge (the merge commit's first parent), never from `main` as it is — that
   already holds the new version, and bumping it would skip one — and refuses to
@@ -583,9 +601,43 @@ changes. Use only the repository's existing labels; do not create new ones.
 
 Prelude is distributed under Apache-2.0. See `LICENSE` and `NOTICE`.
 
-New first-party source files (`.ts`, `.tsx`, `.mjs`) carry an SPDX header:
+Prelude is cleared for public release as case AFRL-2026-2487. Every
+first-party source file (`.ts`, `.tsx`, `.mjs`, `.swift`, `.css`) opens with this
+header, after a `#!` line if it has one; `index.html` carries it as an HTML
+comment after the doctype. Copy it from an existing file when adding one. The
+exception is `ios/App/CapApp-SPM/Package.swift`, which `cap sync` regenerates.
 
 ```ts
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 ```

@@ -1,8 +1,39 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
 
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
+
+import { configurationError } from "../utils/configuration";
 import type { N2Template } from "mdo-n2";
-import { EMPTY_TEMPLATE_METADATA, templateMetadata } from "../utils/templateMetadata";
+import { EMPTY_TEMPLATE_METADATA, templateMetadata, versionDefinitionsError } from "../utils/templateMetadata";
 import type { TemplateMetadata } from "../utils/templateMetadata";
 
 export const TEMPLATE_TYPES = [
@@ -14,10 +45,8 @@ export const TEMPLATE_TYPES = [
 ];
 
 /**
- * The four fields every surface knows about an element type, and all that the
- * native ones do: this is the shape `preludeTypesContract` and
- * `preludeLibraryContract` put on the wire. The Library's form edits
- * `TemplateFormValues`, which adds where the type comes from.
+ * The four fields every surface knows about an element type. The Library's
+ * form edits `TemplateFormValues`, which adds where the type comes from.
  */
 export interface TemplateValues {
   name: string;
@@ -56,6 +85,8 @@ export function trimTemplateValues(v: TemplateFormValues): TemplateFormValues {
 /** The part of the values that says where the type comes from. */
 export function templateValuesMetadata(v: TemplateFormValues): TemplateMetadata {
   return {
+    ...(v.versionDefinitions && { versionDefinitions: v.versionDefinitions }),
+    ...(v.configuration && { configuration: v.configuration }),
     origin: v.origin,
     authors: [...v.authors],
     license: v.license,
@@ -69,6 +100,8 @@ const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.
 /** True when two sets of form values say the same thing, which is what "unsaved" is measured against. */
 export function sameTemplateValues(a: TemplateFormValues, b: TemplateFormValues): boolean {
   return (
+    JSON.stringify(a.versionDefinitions) === JSON.stringify(b.versionDefinitions) &&
+    JSON.stringify(a.configuration) === JSON.stringify(b.configuration) &&
     a.name === b.name &&
     a.type === b.type &&
     a.origin.trim() === b.origin.trim() &&
@@ -83,7 +116,7 @@ export function sameTemplateValues(a: TemplateFormValues, b: TemplateFormValues)
 
 /**
  * An edit as a caller sends it: the four wire fields, and whichever of the
- * rest it knows. The native screens know none of them.
+ * rest it knows.
  */
 export type TemplateEditValues = TemplateValues & Partial<TemplateMetadata>;
 
@@ -95,6 +128,8 @@ export type TemplateEditValues = TemplateValues & Partial<TemplateMetadata>;
 export function mergeTemplateValues(current: TemplateFormValues, edit: TemplateEditValues): TemplateFormValues {
   const merged = { ...current, ...edit };
   return {
+    ...(merged.versionDefinitions && { versionDefinitions: merged.versionDefinitions }),
+    ...(merged.configuration && { configuration: merged.configuration }),
     name: merged.name,
     type: merged.type,
     inputs: [...merged.inputs],
@@ -141,5 +176,7 @@ export function validateTemplateValues(values: TemplateValues, taken: readonly s
       errors.push("Ports must be nonempty unique strings");
     }
   }
+  const error = versionDefinitionsError(values) ?? configurationError(values);
+  if (error) errors.push(error);
   return errors;
 }

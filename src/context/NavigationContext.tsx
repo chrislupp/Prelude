@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
@@ -12,7 +42,7 @@ import { useDiagram } from "./DiagramContext";
 
 const NavigationContext = createContext<NavigationService | null>(null);
 
-/** Mount outside Routes so future native presentation can replace route DOM. */
+/** Mount outside Routes, so the service outlives any one page. */
 export function NavigationProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -81,7 +111,7 @@ export function documentDisplayName(filePath: string | null | undefined): string
 
 /** Root document guard survives removal of diagram DOM; synchronous context metadata is authoritative. */
 export function NavigationDocumentGuard() {
-  const { getDocumentState, hasPendingDocumentSaves, saveDocument, waitForDocumentSaves } = useDiagram();
+  const { setN2Data, setFilePath, getDocumentState, hasPendingDocumentSaves, saveDocument, waitForDocumentSaves } = useDiagram();
   const navigation = useNavigation();
   /**
    * Save, then leave only once the save has landed. A save changes the
@@ -104,7 +134,8 @@ export function NavigationDocumentGuard() {
     return false;
   };
   const ask = async (decision: NavigationDecision): Promise<boolean> => {
-    const choice = await askNativeDialog({ kind: "unsavedChanges", name: documentDisplayName(getDocumentState()?.filePath) });
+    const state = getDocumentState();
+    const choice = await askNativeDialog({ kind: "unsavedChanges", name: state?.suggestedName ?? documentDisplayName(state?.filePath) });
     if (choice === null) return window.confirm(LEAVE_PROMPT);
     if (choice === "discard") return true;
     if (choice === "save") return saveThenLeave(decision);
@@ -119,9 +150,19 @@ export function NavigationDocumentGuard() {
       const leaves = (from === "/diagram" || from === "/types" || from === "/settings" && navigation.getSnapshot().settingsOrigin === "/diagram" ||
         from === "/library" && navigation.getSnapshot().libraryOrigin === "/diagram") &&
         !(to === "/diagram" || to === "/settings" || to === "/types" || to === "/library");
-      if (!leaves || !getDocumentState()?.dirty) return true;
-      // The phone asks with a native alert that can save; everywhere else keeps
-      // the synchronous confirm it always had.
+      if (!leaves) return true;
+      const state = getDocumentState();
+      if (state?.isTutorial) {
+        decision.onCommit(() => setN2Data(null));
+        return true;
+      }
+      if (!state?.dirty) return true;
+      // Only discard can commit this transition. Save retries with a clean
+      // document. Cancel, a stale decision or another guard's veto does nothing.
+      decision.onCommit(() => {
+        setN2Data(null);
+        setFilePath(null);
+      });
       return canAskNativeDialog() ? ask(decision) : window.confirm(LEAVE_PROMPT);
     },
   });

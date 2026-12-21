@@ -1,5 +1,35 @@
-// SPDX-License-Identifier: Apache-2.0
-// Copyright 2026 Christopher Lupp
+/*
+    Prelude: An augmented N2 diagram editor for multidisciplinary design
+    optimization
+
+    SPDX-License-Identifier: Apache-2.0
+    Copyright 2026 Christopher Lupp
+
+    Licensed under the Apache License, Version 2.0 (the "License");
+    you may not use this file except in compliance with the License.
+    You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software
+    distributed under the License is distributed on an "AS IS" BASIS,
+    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+    See the License for the specific language governing permissions and
+    limitations under the License.
+
+    Distribution A: This work has been cleared for public release, distribution
+    unlimited, case number: AFRL-2026-2487.
+
+    The views expressed are those of the authors and do not reflect the
+    official guidance or position of the United States Government, the
+    Department of Defense or of the United States Air Force.
+
+    Statement from DoD: The Appearance of external hyperlinks does not
+    constitute endorsement by the United States Department of Defense (DoD) of
+    the linked websites, of the information, products, or services contained
+    therein. The DoD does not exercise any editorial, security, or other
+    control over the information you may find at these locations.
+*/
 
 import { describe, it, expect, vi } from "vitest";
 import { screen, waitFor, fireEvent } from "@testing-library/react";
@@ -8,6 +38,7 @@ import { N2Template, N2Data, N2Element } from "mdo-n2";
 import AddElementModal from "./AddElementModal";
 import { setTemplateMetadata } from "../utils/templateMetadata";
 import { resetInputKind } from "../utils/inputKind";
+import { installTabFocus } from "../utils/tabFocus";
 import { createElementDraft } from "../application/elementDraft";
 import type { ElementValues } from "./AddElementModal";
 import { renderDraft } from "./editorDraftTestHarness";
@@ -49,14 +80,111 @@ function renderModal(props: FixtureProps = {}) {
 }
 
 describe("AddElementModal", () => {
+  it("tabs through fields and Add before variable buttons, in both directions", async () => {
+    const onSubmit = vi.fn();
+    renderModal({ onSubmit });
+    await userEvent.type(screen.getByLabelText("Name"), "Wing");
+    await userEvent.tab({ shift: true });
+    expect(screen.getByLabelText("Type")).toHaveFocus();
+    for (const label of ["Name", "ID", "Inputs"]) {
+      await userEvent.tab();
+      expect(screen.getByLabelText(label)).toHaveFocus();
+    }
+    await userEvent.keyboard("mass{Enter}drag{Tab}");
+    expect(screen.getByLabelText("Outputs")).toHaveFocus();
+    await userEvent.keyboard("lift{Tab}");
+    const add = screen.getByRole("button", { name: "Add" });
+    expect(add).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: "Add input" })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: "Remove input mass" })).toHaveFocus();
+    await userEvent.keyboard("{Shift>}{Tab}{Tab}{/Shift}");
+    expect(add).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(screen.getByLabelText("Outputs")).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(screen.getByLabelText("Inputs")).toHaveFocus();
+    await userEvent.keyboard("{Tab}{Tab}{Enter}");
+    expect(onSubmit.mock.calls[0].slice(3, 5)).toEqual([["mass", "drag"], ["lift"]]);
+  });
+
+  it("moves one field per Tab on iPad and lets focus leave the inspector", async () => {
+    renderModal({ mode: "edit", initialValues: { name: "Wing", id: "wing", type: "explicit" } });
+    const after = document.body.appendChild(document.createElement("button"));
+    const stop = installTabFocus();
+    try {
+      for (const el of document.querySelectorAll("input, button, select")) {
+        el.getClientRects = () => [new DOMRect()] as unknown as DOMRectList;
+      }
+      await userEvent.click(screen.getByLabelText("Inputs"));
+      await userEvent.tab();
+      expect(screen.getByLabelText("Outputs")).toHaveFocus();
+      await userEvent.tab();
+      expect(screen.getByRole("button", { name: "Save" })).toHaveFocus();
+      await userEvent.keyboard("{Tab}{Tab}{Tab}");
+      expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+      await userEvent.tab();
+      expect(after).toHaveFocus();
+    } finally {
+      stop();
+      after.remove();
+    }
+  });
+
+  it.each(["Cancel", "Close"])("respects Enter on %s with a valid draft", async (name) => {
+    const onSubmit = vi.fn(), onClose = vi.fn();
+    renderModal({ onSubmit, onClose });
+    await userEvent.type(screen.getByLabelText("Name"), "Aero");
+    screen.getByRole("button", { name }).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("keeps ID and variable hints available to screen readers without visible captions", () => {
+    renderModal();
+    expect(screen.getByLabelText("ID")).toHaveAccessibleDescription(/suggested from the name/);
+    expect(screen.getByLabelText("Inputs")).toHaveAccessibleDescription(/after each variable/);
+    expect(screen.getByText(/ID is suggested/)).toHaveClass("sr-only");
+    expect(screen.getByText(/after each variable/)).toHaveClass("sr-only");
+  });
+
+  it("blocks pending duplicates without losing other typed variables", async () => {
+    const onSubmit = vi.fn();
+    renderModal({ onSubmit });
+    await userEvent.type(screen.getByLabelText("Name"), "Aero");
+    await userEvent.type(screen.getByLabelText("Inputs"), "mass{Enter} mass ");
+    await userEvent.type(screen.getByLabelText("Outputs"), " lift ");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    const input = screen.getByLabelText("Inputs");
+    expect(input).toBeInvalid();
+    expect(input).toHaveFocus();
+    expect(onSubmit).not.toHaveBeenCalled();
+    await userEvent.clear(input);
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(onSubmit.mock.calls[0].slice(3, 5)).toEqual([["mass"], ["lift"]]);
+  });
+
+  it("tracks a pending edit and saves both fields without Return", async () => {
+    const onSubmit = vi.fn(), onDirtyChange = vi.fn();
+    renderModal({ mode: "edit", initialValues: { name: "Aero", id: "aero", type: "explicit" }, onSubmit, onDirtyChange });
+    await waitFor(() => expect(screen.getByLabelText("Name")).toHaveFocus());
+    await userEvent.type(screen.getByLabelText("Inputs"), "mass");
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    await userEvent.type(screen.getByLabelText("Outputs"), "lift");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSubmit.mock.calls[0].slice(3, 5)).toEqual([["mass"], ["lift"]]);
+  });
+
   it("renders nothing when closed", () => {
     renderModal({ open: false });
-    expect(screen.queryByText("Add Element")).not.toBeInTheDocument();
+    expect(screen.queryByText("Add Custom Element")).not.toBeInTheDocument();
   });
 
   it("renders the modal when open", () => {
     renderModal();
-    expect(screen.getByText("Add Element")).toBeInTheDocument();
+    expect(screen.getByText("Add Custom Element")).toBeInTheDocument();
     expect(screen.getByTestId("element-type-select")).toBeInTheDocument();
     expect(screen.getByTestId("element-name-input")).toBeInTheDocument();
     expect(screen.getByTestId("element-id-input")).toBeInTheDocument();
@@ -99,10 +227,25 @@ describe("AddElementModal", () => {
     expect((idInput as HTMLInputElement).value).toBe("custom_id");
   });
 
-  it("Add button is disabled when name or id is empty", () => {
-    renderModal();
+  it("explains missing fields on submit and focuses the first one", async () => {
+    const onSubmit = vi.fn();
+    renderModal({ onSubmit });
     const addBtn = screen.getByRole("button", { name: "Add" });
-    expect(addBtn).toBeDisabled();
+    const name = screen.getByLabelText("Name");
+    expect(name).toBeRequired();
+    expect(name).not.toHaveAttribute("aria-invalid");
+    await userEvent.click(addBtn);
+    expect(name).toHaveFocus();
+    expect(name).toHaveAccessibleDescription("Enter an element name");
+    expect(screen.getByRole("status")).toHaveTextContent("Check 2 fields");
+    await userEvent.type(name, "Δ{Enter}");
+    const id = screen.getByLabelText("ID");
+    expect(id).toHaveFocus();
+    expect(id).toBeInvalid();
+    expect(screen.getByRole("status")).toHaveTextContent("unique ID");
+    expect(onSubmit).not.toHaveBeenCalled();
+    await userEvent.type(id, "delta{Enter}");
+    expect(onSubmit).toHaveBeenCalledOnce();
   });
 
   it("Add button is enabled when name and id are filled", async () => {
@@ -215,6 +358,17 @@ describe("AddElementModal", () => {
         ...props,
       });
 
+    it("tabs through the linked version and skips disabled Type and read-only variables", async () => {
+      editLinked(linked(["7.6", "7.7"]));
+      await userEvent.click(screen.getByLabelText("Name"));
+      await userEvent.tab({ shift: true });
+      expect(screen.getByRole("button", { name: "Unlink" })).toHaveFocus();
+      await userEvent.keyboard("{Tab}{Tab}{Tab}");
+      expect(screen.getByLabelText("Version")).toHaveFocus();
+      await userEvent.tab();
+      expect(screen.getByRole("button", { name: "Save" })).toHaveFocus();
+    });
+
     it("offers the type's versions, led by its default", () => {
       editLinked(linked(["7.6", "7.7"], "7.6"));
       const select = screen.getByLabelText("Version");
@@ -306,10 +460,12 @@ describe("AddElementModal", () => {
       await userEvent.clear(idInput);
       await userEvent.type(idInput, "aero");
 
+      await userEvent.tab();
       expect(screen.getByTestId("duplicate-id-error")).toHaveTextContent(
         'An element with ID "aero" already exists',
       );
-      expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+      await userEvent.click(screen.getByRole("button", { name: "Add" }));
+      expect(idInput).toHaveFocus();
     });
 
     it("allows keeping the same ID in edit mode", async () => {
@@ -339,10 +495,12 @@ describe("AddElementModal", () => {
       // about the resulting value
       fireEvent.change(idInput, { target: { value: "structures" } });
 
+      fireEvent.blur(idInput);
       expect(await screen.findByTestId("duplicate-id-error")).toHaveTextContent(
         'An element with ID "structures" already exists',
       );
-      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(idInput).toHaveFocus();
     });
 
     it("does not submit via Enter when ID is manually set to a duplicate", async () => {
@@ -405,6 +563,21 @@ describe("AddElementModal", () => {
       expect((chipInput as HTMLInputElement).value).toBe("");
     });
 
+    it.each(["input", "output"])("keeps the %s field and add button above new chips", async (side) => {
+      renderModal();
+      const field = screen.getByTestId(`${side}-text`);
+      const add = screen.getByTestId(`add-${side}-btn`);
+      await userEvent.type(field, "lift{Enter}drag{Enter}");
+
+      expect(field).toHaveFocus();
+      const chips = screen.getAllByTestId(`${side}-chip`);
+      expect(chips).toHaveLength(2);
+      for (const chip of chips) {
+        expect(field).toAppearBefore(chip);
+        expect(add).toAppearBefore(chip);
+      }
+    });
+
     it("adds input chips via Enter key", async () => {
       renderModal();
       await userEvent.type(screen.getByTestId("element-name-input"), "Test");
@@ -430,6 +603,10 @@ describe("AddElementModal", () => {
       await userEvent.type(screen.getByTestId("element-name-input"), "Test");
       const chipInput = screen.getByTestId("input-text");
       await userEvent.type(chipInput, "   {Enter}");
+      expect(chipInput).toHaveAccessibleDescription(/Enter an input name or clear/);
+      expect(chipInput).toBeInvalid();
+      await userEvent.clear(chipInput);
+      expect(chipInput).toBeValid();
 
       expect(screen.queryByTestId("input-chip")).not.toBeInTheDocument();
     });
@@ -632,12 +809,15 @@ describe("AddElementModal", () => {
     });
   });
 
-  it("preselects the parent container from defaultParentId in add mode", () => {
+  it("keeps the insertion point’s parent without asking for it again", async () => {
+    const onSubmit = vi.fn();
     renderModal({
       containers: [{ id: "grp", name: "Group 1" }],
-      defaultParentId: "grp",
+      defaultParentId: "grp", onSubmit,
     });
-    expect((screen.getByTestId("element-parent-select") as HTMLSelectElement).value).toBe("grp");
+    expect(screen.queryByLabelText("Place inside")).toBeNull();
+    await userEvent.type(screen.getByLabelText("Name"), "Lift{Enter}");
+    expect(onSubmit.mock.calls[0][6]).toBe("grp");
   });
 
   describe("member editing", () => {
@@ -683,7 +863,7 @@ describe("AddElementModal", () => {
         initialValues: groupValues,
         memberEditing: { ...memberEditing, members: [] },
       });
-      expect(screen.getByText("Empty — add elements below")).toBeInTheDocument();
+      expect(screen.getByText("No members")).toBeInTheDocument();
       expect(screen.queryByTestId("member-chip")).not.toBeInTheDocument();
     });
 
@@ -709,6 +889,35 @@ describe("AddElementModal", () => {
 // the element was just picked from.
 describe("AddElementModal focus under a finger", () => {
   const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+
+  it.each(["Add", "Save"])("keeps the keyboard up until one tap on %s commits the last field", async action => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn(() => document.activeElement);
+    const onClose = vi.fn();
+    renderModal(action === "Add" ? { onSubmit, onClose } : {
+      mode: "edit", initialValues: { name: "Aero", id: "aero", type: "explicit" }, onSubmit, onClose,
+    });
+    if (action === "Add") await user.type(screen.getByLabelText("Name"), "Aero");
+    const field = screen.getByLabelText("Outputs");
+    await user.type(field, "lift");
+    const button = screen.getByRole("button", { name: action });
+    await user.pointer({ keys: "[TouchA>]", target: button });
+    expect(onSubmit).not.toHaveBeenCalled();
+    await user.pointer({ keys: "[/TouchA]", target: button });
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(onSubmit).toHaveReturnedWith(field);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the caret in the variable field when adding another chip", async () => {
+    const user = userEvent.setup();
+    renderModal();
+    const field = screen.getByLabelText("Inputs");
+    await user.type(field, "mass");
+    await user.pointer({ keys: "[TouchA]", target: screen.getByRole("button", { name: "Add input" }) });
+    expect(screen.getByTestId("input-chip")).toHaveTextContent("mass");
+    expect(field).toHaveFocus();
+  });
 
   it("does not put the caret in the name when an element is opened by a tap", async () => {
     resetInputKind("touch");

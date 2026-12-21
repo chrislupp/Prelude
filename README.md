@@ -1,10 +1,14 @@
 <p align="center"><img src="assets/prelude_logo.png" alt="Prelude" width="560"></p>
 
 # Prelude
-Augmented N2 editor.
+Create, check and export augmented N2 diagrams for multidisciplinary design optimization.
 
-**[Download](https://chrislupp.github.io/Prelude/)** ·
-**[Documentation](https://chrislupp.github.io/Prelude/docs/intro)**
+**[Downloads and betas](https://github.com/chrislupp/Prelude/releases)** ·
+**[Install](website/docs/install.md)** ·
+**[Quick start](website/docs/quick-start.md)** ·
+**[OpenMDAO guide](website/docs/openmdao.md)** ·
+**[Documentation](website/docs/intro.md)** ·
+**[Give feedback](https://github.com/chrislupp/Prelude/issues)**
 
 ## Development
 
