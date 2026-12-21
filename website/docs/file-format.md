@@ -12,7 +12,8 @@ empty canvas.
 
 Because it is plain text, a diagram can be generated from whatever already knows
 your problem structure — an OpenMDAO model, a build script, a notebook — and
-opened in Prelude to be arranged and exported.
+opened in Prelude to be arranged and exported. For an existing model, follow
+the [OpenMDAO export guide](./openmdao.md).
 
 ## A complete example
 

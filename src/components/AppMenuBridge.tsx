@@ -54,7 +54,7 @@ const DesktopHelp = lazy(() => import("./DesktopHelp"));
  * the commands that come back, including offline desktop Help.
  */
 export default function AppMenuBridge() {
-  const [help, setHelp] = useState<"shortcuts" | "release-notes" | "feedback" | null>(null);
+  const [help, setHelp] = useState<"shortcuts" | "openmdao" | "release-notes" | "feedback" | null>(null);
   const { pathname } = useLocation();
   const { isTutorial } = useDiagram();
   const [checked, setChecked] = useState(menuChecked);
@@ -63,7 +63,7 @@ export default function AppMenuBridge() {
   useEffect(() => {
     setAppMenu(nativeMenu());
     return onAppMenuCommand((id) => {
-      if (id === "shortcuts" || id === "release-notes" || id === "feedback") setHelp(id);
+      if (id === "shortcuts" || id === "openmdao" || id === "release-notes" || id === "feedback") setHelp(id);
       else if (!document.querySelector("dialog[open]")) runMenuCommand(id);
     });
   }, []);

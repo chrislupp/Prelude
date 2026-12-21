@@ -6,6 +6,7 @@ Create, check and export augmented N2 diagrams for multidisciplinary design opti
 **[Downloads and betas](https://github.com/chrislupp/Prelude/releases)** ·
 **[Install](website/docs/install.md)** ·
 **[Quick start](website/docs/quick-start.md)** ·
+**[OpenMDAO guide](website/docs/openmdao.md)** ·
 **[Documentation](website/docs/intro.md)** ·
 **[Give feedback](https://github.com/chrislupp/Prelude/issues)**
 

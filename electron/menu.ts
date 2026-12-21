@@ -103,6 +103,7 @@ export function buildAppMenu(handlers: AppMenuHandlers): void {
       submenu: [
         ...(isMac ? [] : ([checkForUpdatesItem, { type: "separator" }] satisfies MenuItemConstructorOptions[])),
         { label: "Keyboard Shortcuts", click: () => handlers.onCommand("shortcuts") },
+        { label: "OpenMDAO Export…", click: () => handlers.onCommand("openmdao") },
         { label: "Release Notes", click: () => handlers.onCommand("release-notes") },
         { label: "Give Feedback", click: () => handlers.onCommand("feedback") },
       ],
