@@ -32,9 +32,16 @@
 */
 
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { strFromU8, unzipSync } from "fflate";
+import { saveDialog, writeBinaryFile } from "../utils/desktop";
 import DesktopHelp from "./DesktopHelp";
 import { FEEDBACK_URL } from "../utils/appMenu";
+
+vi.mock("../utils/desktop", () => ({
+  saveDialog: vi.fn(),
+  writeBinaryFile: vi.fn(),
+}));
 
 beforeAll(() => {
   // jsdom does not open modal dialogs.
@@ -63,4 +70,34 @@ it("selects the address for manual copying if the clipboard is unavailable", asy
   expect(await screen.findByText(/Link selected/)).toBeInTheDocument();
   const field = screen.getByRole("textbox") as HTMLInputElement;
   expect(field.value.slice(field.selectionStart!, field.selectionEnd!)).toBe(FEEDBACK_URL);
+});
+
+it("saves the installable report source only at the chosen location", async () => {
+  vi.mocked(saveDialog).mockResolvedValueOnce(null).mockResolvedValueOnce("C:\\reports\\plugin.zip");
+  vi.mocked(writeBinaryFile).mockResolvedValueOnce(undefined);
+  render(<DesktopHelp topic="openmdao" onClose={() => {}} />);
+  const button = screen.getByRole("button", { name: "Save Plugin…" });
+  fireEvent.click(button);
+  await waitFor(() => expect(button).toBeEnabled());
+  expect(writeBinaryFile).not.toHaveBeenCalled();
+  expect(screen.queryByRole("status")).toBeNull();
+  fireEvent.click(button);
+  expect(await screen.findByRole("status")).toHaveTextContent("Saved plugin.zip");
+  const [[path, bytes]] = vi.mocked(writeBinaryFile).mock.calls;
+  expect(path).toBe("C:\\reports\\plugin.zip");
+  const files = unzipSync(bytes);
+  expect(strFromU8(files["pyproject.toml"])).toContain('prelude = "prelude_report:register"');
+  expect(strFromU8(files["prelude_report.py"])).toContain("def register():");
+  expect(strFromU8(files.LICENSE)).toContain("Apache License");
+});
+
+it("shows a failed save and allows another attempt", async () => {
+  vi.mocked(saveDialog).mockResolvedValueOnce("/reports/plugin.zip");
+  vi.mocked(writeBinaryFile).mockRejectedValueOnce(new Error("Disk full"));
+  render(<DesktopHelp topic="openmdao" onClose={() => {}} />);
+  const button = screen.getByRole("button", { name: "Save Plugin…" });
+  fireEvent.click(button);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Disk full");
+  expect(button).toBeEnabled();
+  expect(screen.queryByRole("status")).toBeNull();
 });

@@ -38,6 +38,7 @@ const sidebars: SidebarsConfig = {
     "intro",
     "install",
     "quick-start",
+    "openmdao",
     {
       type: "category",
       label: "Building a diagram",

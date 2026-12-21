@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
+- Save the OpenMDAO report plugin from desktop Help and generate an editable Prelude diagram during a normal model run. The [setup guide](website/docs/openmdao.md) covers installation and report selection.
 - Open an editable wing example from an empty Recent list. Help now directs feedback to GitHub Issues.
 - The iPhone and iPhone Duo app is withdrawn and will be designed again from scratch. Its native screens, the Duo's side-strip layout, and their design notes are removed. iPad, the desktop, and the web are unchanged.
 - Give each analysis version its own options, defaults, inputs, outputs and dimensions. Switching versions previews the interface, keeps compatible settings and pauses incompatible connections.

@@ -32,12 +32,13 @@
 */
 
 import { useLayoutEffect, useRef, useState } from "react";
+import OpenMDAOHelp from "./OpenMDAOHelp";
 import changelog from "../../CHANGELOG.md?raw";
 import { version } from "../../package.json";
 import { APP_MENU, commandShortcut, FEEDBACK_URL } from "../utils/appMenu";
 import { formatActionShortcut, formatKey, formatShiftKey } from "../utils/shortcuts";
 
-const titles = { shortcuts: "Keyboard Shortcuts", "release-notes": "Release Notes", feedback: "Give Feedback" };
+const titles = { openmdao: "OpenMDAO Export", shortcuts: "Keyboard Shortcuts", "release-notes": "Release Notes", feedback: "Give Feedback" };
 const groups = { file: "File", mode: "Editor", arrange: "Selection", view: "View", app: "Application" };
 
 // Release builds already carry the new version, but the changelog only
@@ -127,6 +128,7 @@ export default function DesktopHelp({ topic, onClose }: { topic: keyof typeof ti
           className="rounded-md px-3 py-1.5 font-medium text-accent-400 hover:bg-chrome-800">Done</button>
       </div>
       <div className="p-5">
+        {topic === "openmdao" && <OpenMDAOHelp />}
         {topic === "shortcuts" && <Shortcuts />}
         {topic === "release-notes" && notes?.trim().split("\n").map((line, i) => {
           if (!line) return null;

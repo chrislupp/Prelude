@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openmdao-prelude-report"
+version = "0.1.0"
+description = "Write an editable Prelude diagram during an OpenMDAO run"
+requires-python = ">=3.9"
+dependencies = ["openmdao>=3.39,<4"]
+license = {text = "Apache-2.0"}
+
+[project.entry-points.openmdao_report]
+prelude = "prelude_report:register"
+
+[tool.setuptools]
+py-modules = ["prelude_report"]

@@ -128,6 +128,8 @@ describe("AppMenuBridge", () => {
       act(() => host.listener!("save"));
       document.removeEventListener("keydown", seen);
       expect(seen).not.toHaveBeenCalled();
+      act(() => host.listener!("openmdao"));
+      expect(screen.getByRole("dialog", { name: "OpenMDAO Export" })).toBeInTheDocument();
       act(() => host.listener!("release-notes"));
       expect(screen.getByText("Release Notes")).toBeInTheDocument();
       fireEvent.click(screen.getByText("Done"));
