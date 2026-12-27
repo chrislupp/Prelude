@@ -1,25 +1,24 @@
 ---
-title: Use the Library
+title: Use the Element Library
 ---
 
-# Use the Library
+# Use the Element Library
 
-An **element type** is a reusable definition of one analysis, driver,
-solver, or data block. For example, you can define the inputs and outputs
-of an aerodynamic analysis once and place it in several diagrams.
+An **element type** defines an analysis, driver, solver, or data block.
+Save its inputs and outputs once, then reuse it in any diagram.
 To reuse connected elements together, [save a group](./groups.md#reuse-a-group).
 
-## Browse the built-in types
+## Browse element types
 
 Choose **Library** on Home. Under **Element Types**, search by name or
-filter by kind. Select a row to see its definition on the right. Try
-**Scirocco Kulfan** to see a versioned analysis with options.
+filter by kind. Select a row to see its inputs, outputs, and options on
+the right. If the type has several versions, use **Preview version** to
+compare them.
 
 [![Library with Scirocco Kulfan selected, showing its origin, author, license, preview version, and Duplicate to edit button.](./img/library.png)](./img/library.png)
 
-Built-in types are read-only. Choose **Duplicate to edit** to start with a
-copy. The Library includes drivers such as SLSQP, IPOPT and SNOPT, and six
-[Philote disciplines](./configuration.md#philote-disciplines).
+Built-in types are read-only. Choose **Duplicate to edit** to make a copy
+you can change.
 
 ## Place a type in a diagram
 

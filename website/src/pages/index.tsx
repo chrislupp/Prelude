@@ -488,8 +488,8 @@ const tools = [
   {
     label: "Library",
     image: libraryImage,
-    alt: "The element library with a versioned Scirocco analysis selected.",
-    description: "Reuse a single analysis or a whole group of connected disciplines. The built-in library includes SLSQP, IPOPT, SNOPT, and six Philote analyses.",
+    alt: "The Element Library showing the selected type’s versions, inputs, and outputs.",
+    description: "Define an analysis once and reuse its inputs and outputs across diagrams. Save a group to reuse several elements with their connections intact.",
   },
   {
     label: "Saved views",
