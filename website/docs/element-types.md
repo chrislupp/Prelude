@@ -34,12 +34,31 @@ Use **Edit** on the element to change its version or options later.
 
 ## Create your own type
 
-1. On Home, open **Library → Element Types → New Type**.
-2. Enter a name, choose the kind, and list the inputs and outputs. Try an explicit discipline named **Wing loads** with input `lift` and output `load`.
-3. Optionally add the code repository or package under **Origin**, the **Authors** one per line, and the **License**. These details appear in the inspector.
-4. Choose **Create**, then search for the new name when adding an element.
+**New Type** opens in **Simple** mode. A unique name is all you need.
+The kind defaults to **Explicit Discipline**, and you can leave both
+variable lists empty.
 
-For inputs that depend on a setting, see [Options and variable rules](./configuration.md#options-and-variable-rules).
+1. On Home, open **Library → Element Types → New Type**.
+2. Enter **Wing loads** under **Name** and keep the default **Kind**.
+3. Type `lift` under **Inputs** and press Enter or choose **+**. Do the
+   same for `load` under **Outputs**.
+4. Choose **Create**. You can now search for **Wing loads** when adding
+   an element to any diagram.
+
+To keep a new type in just the open diagram, start from **Types → This
+Diagram → New Type** in the editor. The same steps apply.
+
+### When to use Advanced
+
+Choose **Advanced** above **Name** to add [versions](./configuration.md#versions)
+or [options and variable rules](./configuration.md#options-and-variable-rules).
+You can also record a repository or package under **Origin**, add **Authors**
+one at a time, and enter a **License**. These details appear in the element
+inspector.
+
+Switching modes keeps your edits. Types with any of these details reopen
+in **Advanced**. If a type uses versions, options, or rules, **Simple** is
+unavailable so you can always see what determines its inputs and outputs.
 
 ## Change a definition in one diagram
 

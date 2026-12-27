@@ -14,8 +14,8 @@ Two elements can follow the same type and have different inputs and outputs.
 In this example, the input `alpha` and output `lift` are always available.
 The input `mach` appears only when the `compressible` option is enabled.
 
-1. In **Library**, open or create the type. Add `alpha` under **Inputs** and
-   `lift` under **Outputs**. These lists are always available.
+1. In **Library**, open or create the type and choose **Advanced** above
+   **Name**. Add `alpha` under **Inputs** and `lift` under **Outputs**.
 2. Choose **Add option**. Name it `compressible`, choose `bool`, and set
    **Default** to `false`.
 3. Choose **Add input rule** and name the input `mach`. Under **Add condition**,
@@ -75,8 +75,9 @@ choices or the proposed type before saving.
 Each version can have its own inputs, outputs, options, defaults and variable
 rules. The type's name, kind, origin, authors and license apply to all versions.
 
-1. In **Library**, open an editable type. Add the first version under
-   **Versions** to keep the current interface under that name.
+1. In **Library**, open an editable type and choose **Advanced**. Add the
+   first version under **Versions** to keep the current interface under
+   that name.
 2. Add the next version. Prelude copies the interface you are editing and
    selects the new copy. For example, you can add a pressure output in
    version 2 while keeping version 1 unchanged.
