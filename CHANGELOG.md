@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Features
+
+- **New Type** starts in **Simple** mode on both Library type tabs. Create a type with just a name, or switch to **Advanced** for versions, options, rules, and source details.
+
 ### Bug Fixes
 
 - Limit built-in element versions to release tags. Scirocco now lists only its four releases.
