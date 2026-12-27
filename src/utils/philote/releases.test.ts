@@ -53,8 +53,16 @@ const zephyr = Array.from({ length: 9 }, (_, i) => "v0." + (i + 1) + ".0");
 const firstFour = zephyr.slice(0, 4);
 
 describe("shipped Philote releases", () => {
+  it("only offers release tags for versioned built-in types", () => {
+    for (const type of BUILTIN_ELEMENT_TEMPLATES) {
+      for (const tag of templateVersions(type)) {
+        expect(tag, type.name).toMatch(/^v\d+\.\d+\.\d+$/);
+      }
+    }
+  });
+
   it.each([
-    ["Scirocco", [...scirocco, "develop"], [4, 4, 4, 5, 6], "v0.4.0"],
+    ["Scirocco", scirocco, [4, 4, 4, 5], "v0.4.0"],
     ["Scirocco Kulfan", scirocco, [5, 5, 5, 5], "v0.4.0"],
     ["Bora", firstFour, [3, 3, 5, 6], "v0.4.0"],
     ["Zephyr Mesh", zephyr, Array(9).fill(4), "v0.9.0"],
@@ -75,7 +83,6 @@ describe("shipped Philote releases", () => {
   it("keeps Scirocco branch options out of releases and the two panel defaults distinct", () => {
     expect(setup("Scirocco", "v0.3.1").options).toEqual({ npanel: 199 });
     expect(setup("Scirocco", "v0.4.0").options).toEqual({ npanel: 199, warm_start: false });
-    expect(setup("Scirocco", "develop").options.cf_laminar_floor).toBe(true);
     for (const tag of scirocco) {
       expect(setup("Scirocco Kulfan", tag).shapes.x).toEqual([402]);
       expect(setup("Scirocco", tag).shapes.x).toEqual([400]);

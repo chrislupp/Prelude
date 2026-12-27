@@ -100,6 +100,8 @@ const explicitBuiltins = BUILTIN_ELEMENT_TEMPLATES.filter(t => t.type === "expli
 const list = () => within(screen.getByTestId("library-list"));
 const pane = () => within(screen.getByTestId("editor-pane"));
 
+const chooseMode = (name: "Simple" | "Advanced") => userEvent.click(pane().getByRole("button", { name }));
+
 const makeSaved = (id = "aero", name = "Aero") => {
   const t = new N2Template(id, name, "explicit");
   t.inputs = ["alpha"];
@@ -204,8 +206,10 @@ describe("LibraryEditor", () => {
       renderPage();
       await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
       await selectRow("Aero");
+      await chooseMode("Advanced");
       const click = (name: string) => fireEvent.click(pane().getByRole("button", { name }));
       click("Add option");
+      expect(pane().getByRole("button", { name: "Simple" })).toBeDisabled();
       fireEvent.change(pane().getByLabelText("Option name"), { target: { value: "use_alpha" } });
       fireEvent.click(pane().getByTitle("Set a condition, shape or repeat count for alpha"));
       click("Add condition");
@@ -226,6 +230,7 @@ describe("LibraryEditor", () => {
       await selectRow("Aero");
 
       expect(screen.getByTestId("edit-pane")).toBeInTheDocument();
+      expect(pane().getByRole("button", { name: "Simple", pressed: true })).toBeEnabled();
       expect(screen.getByTestId("template-name-input")).toHaveValue("Aero");
       expect(pane().getByText("alpha")).toBeInTheDocument();
       expect(pane().getByText("CL")).toBeInTheDocument();
@@ -280,6 +285,7 @@ describe("LibraryEditor", () => {
       renderPage();
       await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
       await selectRow("Aero");
+      await chooseMode("Advanced");
       await userEvent.type(screen.getByTestId("template-author-text"), "Ada Lovelace{Enter}");
       await userEvent.type(screen.getByTestId("template-author-text"), "Alan Turing{Enter}");
       expect(screen.getAllByTestId("template-author-row").map((r) => r.textContent)).toEqual(["Ada Lovelace", "Alan Turing"]);
@@ -308,6 +314,7 @@ describe("LibraryEditor", () => {
       renderPage();
       await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
       await selectRow("Aero");
+      await chooseMode("Advanced");
       // No versions, so no default to choose.
       expect(screen.queryByLabelText("Default version")).toBeNull();
 
@@ -329,6 +336,7 @@ describe("LibraryEditor", () => {
       saved = [makeSaved()];
       renderPage();
       await openRow("Aero");
+      await chooseMode("Advanced");
       const add = async (list: string, name: string) =>
         userEvent.type(pane().getByTestId("template-" + list + "-text"), name + "{Enter}");
       await add("version", "1");
@@ -372,6 +380,7 @@ describe("LibraryEditor", () => {
       renderPage();
       await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
       await selectRow("Aero");
+      await chooseMode("Advanced");
       await userEvent.type(screen.getByLabelText("Origin"), " github.com/org/aero ");
       await userEvent.click(screen.getByTestId("save-library-type-btn"));
 
@@ -424,6 +433,7 @@ describe("LibraryEditor", () => {
       renderPage();
       await waitFor(() => expect(list().getByText("Aero")).toBeInTheDocument());
       await selectRow("Aero");
+      await chooseMode("Advanced");
       const field = screen.getByTestId("template-author-text");
       await userEvent.type(field, "   {Enter}");
       expect(field).toHaveAccessibleDescription(/nonblank author/);
@@ -638,6 +648,62 @@ describe("LibraryEditor", () => {
 
       expect(mockCreateSavedTemplate).toHaveBeenCalledOnce();
       expect(mockCreateSavedTemplate.mock.calls[0]![0]).toMatchObject({ name: "Brand New" });
+    });
+
+    it("starts in Simple and creates a type with just a kind and ports alongside its name", async () => {
+      renderPage();
+      await userEvent.click(screen.getByTestId("new-library-type-btn"));
+      expect(pane().getByRole("button", { name: "Simple", pressed: true })).toBeEnabled();
+      expect(pane().queryByLabelText("Add version")).toBeNull();
+      expect(pane().queryByText("Add option")).toBeNull();
+      expect(pane().queryByText("Variable rules")).toBeNull();
+      expect(pane().queryByLabelText("Origin")).toBeNull();
+      expect(pane().queryByLabelText("Add author")).toBeNull();
+      expect(pane().queryByLabelText("License")).toBeNull();
+
+      await userEvent.type(pane().getByLabelText("Name"), "Trim");
+      await userEvent.selectOptions(pane().getByLabelText("Kind"), "implicit");
+      await userEvent.type(pane().getByLabelText("Add input"), "load{Enter}");
+      await userEvent.type(pane().getByLabelText("Add output"), "alpha{Enter}");
+      expect(pane().queryByText("Add rule")).toBeNull();
+      await userEvent.click(pane().getByRole("button", { name: "Create" }));
+      expect(mockCreateSavedTemplate.mock.lastCall![0]).toMatchObject({
+        name: "Trim", type: "implicit", inputs: ["load"], outputs: ["alpha"],
+      });
+    });
+
+    it("switches views of one draft without losing ports or hiding unfinished entries", async () => {
+      renderPage();
+      await userEvent.keyboard("n");
+      await chooseMode("Advanced");
+      expect(pane().queryByTestId("unsaved-indicator")).toBeNull();
+      await userEvent.type(pane().getByLabelText("Name"), "Lift");
+      await userEvent.type(pane().getByLabelText("Add input"), "alpha{Enter}");
+      await userEvent.type(pane().getByLabelText("Add author"), "Ada");
+      await chooseMode("Simple");
+      expect(pane().getByLabelText("Add author")).toHaveFocus();
+      expect(pane().getByLabelText("Add author")).toBeInvalid();
+      await userEvent.keyboard("{Enter}");
+      await chooseMode("Simple");
+      expect(pane().queryByLabelText("Add author")).toBeNull();
+      expect(pane().getByText("alpha")).toBeVisible();
+      await userEvent.click(pane().getByRole("button", { name: "Create" }));
+      expect(mockCreateSavedTemplate.mock.lastCall![0]).toMatchObject({
+        name: "Lift", inputs: ["alpha"], authors: ["Ada"],
+      });
+    });
+
+    it("keeps version-specific ports in Advanced and starts the next draft in Simple", async () => {
+      renderPage();
+      await userEvent.keyboard("n");
+      await chooseMode("Advanced");
+      await userEvent.type(pane().getByLabelText("Add version"), "1{Enter}");
+      expect(pane().getByRole("button", { name: "Simple" })).toBeDisabled();
+      expect(pane().getByLabelText("Edit version")).toHaveValue("1");
+      await userEvent.click(screen.getByTestId("new-library-type-btn"));
+      await userEvent.click(screen.getByTestId("confirm-discard-btn"));
+      expect(pane().getByRole("button", { name: "Simple", pressed: true })).toBeEnabled();
+      expect(pane().queryByLabelText("Edit version")).toBeNull();
     });
 
     it("offers no Delete for a draft that was never written", async () => {

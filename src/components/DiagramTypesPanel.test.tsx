@@ -368,6 +368,8 @@ describe("Library › This Diagram", () => {
       await userEvent.click(screen.getByTestId("add-type-btn"));
 
       expect(pane().getByTestId("inspector-title")).toHaveTextContent("New Type");
+      expect(pane().getByRole("button", { name: "Simple", pressed: true })).toBeEnabled();
+      expect(pane().queryByLabelText("Add version")).toBeNull();
       expect(screen.getByTestId("template-name-input")).toHaveValue("");
       expect(screen.getByTestId("save-diagram-type-btn")).toHaveTextContent("Create");
       await userEvent.click(screen.getByTestId("save-diagram-type-btn"));

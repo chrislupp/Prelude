@@ -1,42 +1,35 @@
 ---
-id: styling
 title: Diagram styles
-sidebar_position: 9
 ---
 
 # Diagram styles
 
-A **diagram style** decides what the drawing looks like: the colour of each
-element type, the boundary of a group or partition, the connection lines and
-coupling points, the process lines, the text, and the shape of the boxes
-themselves — how round the corners are, how heavy the stroke is, and how much
-room a label gets.
+Use **Settings → Diagram Style** to change the drawing. The preview
+shows how the boxes, labels, connections, and process lines look together.
 
-Three styles ship with Prelude:
+[![Diagram Style settings with a sample diagram and the Prelude Classic, Ink and Paper, and Vivid presets.](./img/styles.png)](./img/styles.png)
 
-| Style | For |
+## Choose a style
+
+| Style | Use it for |
 | --- | --- |
-| **Prelude Classic** | The default: the augmented-N2 palette, rounded boxes. |
-| **Ink & Paper** | Greyscale, hairline strokes, squared corners — for a paper that prints in black and white. |
-| **Vivid** | Saturated colours and heavier strokes — for a slide seen from the back of a room. |
+| Prelude Classic | The default colors and rounded boxes for the augmented N2 notation. |
+| Ink & Paper | Grayscale figures with fine lines and square corners for print. |
+| Vivid | Heavier lines and saturated colors for projection. |
 
-Apply one from the diagram-style panel in **Settings**. Edit any value and the
-style becomes yours; save it under a name to keep it, and it joins the list
-alongside the built-ins.
+Select a preset, then adjust the colors, stroke widths, corner radius,
+or space around labels as needed. Choose **Save as Template…**, name
+your style and save it to use again.
 
-An unedited built-in style is re-read from the app each time, so a style that
-gains a setting in a new release reaches the diagrams already using it. An
-edited style is left exactly as you saved it.
+The choice applies across diagrams in this installation. A diagram file
+can also include its own [style overrides](./file-format.md#top-level).
+Check the [export preview](./exporting.md) for the appearance on white paper.
 
-A style applies to the app, not to one file — it is how *you* want diagrams
-drawn. A diagram file can also carry its own `style` block, which is what makes
-a file look the same for whoever opens it; see
-[Diagram file format](./file-format.md).
+## Change the app appearance
 
-## App appearance
+Use **Settings → Appearance** for the interface. Select **System** to
+follow the device, or choose **Light** or **Dark**. Select a theme to
+change the interface colors. Under **Editor**, turn on **Show labels
+under toolbar icons** to match the controls in these guides.
 
-Choose a light or dark theme in **Settings → Appearance**. The canvas follows
-the theme. Exports always use a white page.
-
-On desktop and iPad, select **Show labels under toolbar icons** in Appearance
-to add small captions to the editor toolbar. Labels start off.
+[![Appearance settings with Dark mode, the Prelude theme, and toolbar labels enabled.](./img/appearance.png)](./img/appearance.png)

@@ -34,11 +34,11 @@
 import { useState } from "react";
 import { ConfigurationEditor } from "./ConfigurationEditor";
 import { copyDefinition, definitionFor, versionDefinitionsError, versionOf } from "../utils/templateMetadata";
-import { configurationError, emptyConfiguration, type Definition } from "../utils/configuration";
+import { configurationError, emptyConfiguration, hasRules, type Definition } from "../utils/configuration";
 import { Required, useFormFeedback } from "./FormFeedback";
 import { formatKey } from "../utils/shortcuts";
 import SelectField from "./SelectField";
-import { FieldLabel, inspectorField, inspectorFieldBad, inspectorFieldOk } from "./LibraryParts";
+import { FieldLabel, ghostButton, inspectorField, inspectorFieldBad, inspectorFieldOk } from "./LibraryParts";
 import { TEMPLATE_TYPES } from "../application/templateValues";
 import type { TemplateFormValues } from "../application/templateValues";
 
@@ -65,14 +65,23 @@ interface TemplateFieldsProps {
   nameInputRef?: React.Ref<HTMLInputElement>;
 }
 
+const modeButton = `${ghostButton} h-7 flex-1 aria-pressed:bg-accent-500/15 aria-pressed:text-accent-300 pointer-coarse:h-11`;
+
 const lists = { input: "inputs", output: "outputs", version: "versions", author: "authors" } as const;
 type List = keyof typeof lists;
 
 export function useTemplateFeedback(session: unknown, values: TemplateValues, duplicate: boolean, conflict?: string) {
   const [pending, setPending] = useState<{ session: unknown; text: Partial<Record<List, string>> }>({ session, text: {} });
   if (session !== pending.session) setPending({ session, text: {} });
-  const [selection, select] = useState({ session, version: "" });
-  const editVersion = versionOf(values, selection.session === session ? selection.version : "");
+  // Mode belongs to the draft, so a fresh New Type always starts in Simple.
+  const requiresAdvanced = values.versions.length > 0 || hasRules(values.configuration);
+  const initialView = {
+    session, version: "",
+    advanced: requiresAdvanced || !!(values.origin || values.authors.length || values.license),
+  };
+  const [view, setView] = useState(initialView);
+  if (view.session !== session) setView(initialView);
+  const editVersion = versionOf(values, view.version);
   const active = definitionFor(values, editVersion);
   const errors: Record<string, string | undefined> = {
     "template-name": !values.name.trim() ? "Enter a type name." : duplicate ? "A type with that name already exists. Choose another name." : undefined,
@@ -94,7 +103,10 @@ export function useTemplateFeedback(session: unknown, values: TemplateValues, du
   const feedback = useFormFeedback(session, errors);
   return {
     ...feedback, pending: pending.text, editVersion,
-    selectVersion: (version: string) => select({ session, version }),
+    advanced: requiresAdvanced || view.advanced,
+    requiresAdvanced,
+    setAdvanced: (advanced: boolean) => setView(prev => ({ ...prev, advanced })),
+    selectVersion: (version: string) => setView(prev => ({ ...prev, version })),
     change: (key: List, value: string) => setPending(prev => ({ session, text: { ...prev.text, [key]: value } })),
     hasPending: Object.values(pending.text).some(Boolean),
   };
@@ -205,17 +217,18 @@ export default function TemplateFields({
   nameInputRef,
 }: TemplateFieldsProps) {
   const set = (patch: Partial<TemplateValues>) => onChange({ ...values, ...patch });
-  const { editVersion, selectVersion } = feedback;
+  const { advanced, requiresAdvanced, editVersion, selectVersion } = feedback;
   const active = definitionFor(values, editVersion);
   const latest = values.versions[values.versions.length - 1];
-  // A partly typed variable belongs to the interface it was entered on.
-  const canLeaveVersion = () => {
-    const port = feedback.pending.input ? "input" : feedback.pending.output ? "output" : undefined;
-    if (!port) return true;
-    feedback.touch("template-" + port);
-    document.getElementById("template-" + port)?.focus();
+  // Keep partly typed entries with their interface and in reach of validation.
+  const canLeaveLists = (...lists: List[]) => {
+    const pending = lists.find(list => feedback.pending[list]);
+    if (!pending) return true;
+    feedback.touch("template-" + pending);
+    document.getElementById("template-" + pending)?.focus();
     return false;
   };
+  const canLeaveVersion = () => canLeaveLists("input", "output");
   // New versions branch from the visible interface. Keep the default available
   // to consumers that only display a single pair of input/output lists.
   const setVersions = (versions: string[], preferred = values.defaultVersion, edit?: Partial<Definition>) => {
@@ -249,6 +262,28 @@ export default function TemplateFields({
 
   return (
     <>
+      <div role="group" aria-label="Type editor mode" className="flex gap-1 rounded-lg border border-chrome-700 bg-chrome-900 p-1">
+        <button
+          type="button"
+          aria-pressed={!advanced}
+          disabled={requiresAdvanced}
+          title={requiresAdvanced ? "Versions, options and rules need the advanced editor" : "Show only name, kind, inputs and outputs"}
+          onClick={() => { if (canLeaveLists("version", "author")) feedback.setAdvanced(false); }}
+          className={modeButton}
+        >
+          Simple
+        </button>
+        <button
+          type="button"
+          aria-pressed={advanced}
+          title="Show versions, options, rules, origin, authors and license"
+          onClick={() => feedback.setAdvanced(true)}
+          className={modeButton}
+        >
+          Advanced
+        </button>
+      </div>
+
       <FieldLabel htmlFor="template-name">Name<Required /></FieldLabel>
       <input
         required {...feedback.field("template-name")}
@@ -279,46 +314,50 @@ export default function TemplateFields({
 
       {feedback.error("template-kind")}
 
-      <FieldLabel count={values.versions.length}>Versions</FieldLabel>
-      <PortEditor
-        feedback={feedback}
-        label="version"
-        values={values.versions}
-        onChange={setVersions}
-        testIds={{
-          section: "template-versions-section",
-          row: "template-version-row",
-          text: "template-version-text",
-          add: "template-add-version-btn",
-        }}
-      />
-
-      {latest && (
+      {advanced && (
         <>
-          <FieldLabel htmlFor="template-default-version">Default version</FieldLabel>
-          <SelectField
-            id="template-default-version"
-            value={values.defaultVersion}
-            onChange={(e) => setVersions(values.versions, e.target.value)}
-            className={`${inspectorField} ${inspectorFieldOk}`}
-            data-testid="template-default-version-select"
-          >
-            <option value="">Latest ({latest})</option>
-            {values.versions.map((v) => (
-              <option key={v} value={v}>
-                {v}
-              </option>
-            ))}
-          </SelectField>
-          <FieldLabel htmlFor="template-edit-version">Edit version</FieldLabel>
-          <SelectField
-            id="template-edit-version"
-            value={editVersion}
-            onChange={e => { if (canLeaveVersion()) selectVersion(e.target.value); }}
-            className={`${inspectorField} ${inspectorFieldOk}`}
-          >
-            {values.versions.map(v => <option key={v}>{v}</option>)}
-          </SelectField>
+          <FieldLabel count={values.versions.length}>Versions</FieldLabel>
+          <PortEditor
+            feedback={feedback}
+            label="version"
+            values={values.versions}
+            onChange={setVersions}
+            testIds={{
+              section: "template-versions-section",
+              row: "template-version-row",
+              text: "template-version-text",
+              add: "template-add-version-btn",
+            }}
+          />
+
+          {latest && (
+            <>
+              <FieldLabel htmlFor="template-default-version">Default version</FieldLabel>
+              <SelectField
+                id="template-default-version"
+                value={values.defaultVersion}
+                onChange={(e) => setVersions(values.versions, e.target.value)}
+                className={`${inspectorField} ${inspectorFieldOk}`}
+                data-testid="template-default-version-select"
+              >
+                <option value="">Latest ({latest})</option>
+                {values.versions.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </SelectField>
+              <FieldLabel htmlFor="template-edit-version">Edit version</FieldLabel>
+              <SelectField
+                id="template-edit-version"
+                value={editVersion}
+                onChange={e => { if (canLeaveVersion()) selectVersion(e.target.value); }}
+                className={`${inspectorField} ${inspectorFieldOk}`}
+              >
+                {values.versions.map(v => <option key={v}>{v}</option>)}
+              </SelectField>
+            </>
+          )}
         </>
       )}
 
@@ -326,7 +365,7 @@ export default function TemplateFields({
       <PortEditor
         feedback={feedback}
         label="input"
-        onRule={name => moveToRules("input", name)}
+        onRule={advanced ? name => moveToRules("input", name) : undefined}
         values={active.inputs}
         onChange={(inputs) => setDefinition({ inputs })}
         testIds={{
@@ -341,7 +380,7 @@ export default function TemplateFields({
       <PortEditor
         feedback={feedback}
         label="output"
-        onRule={name => moveToRules("output", name)}
+        onRule={advanced ? name => moveToRules("output", name) : undefined}
         values={active.outputs}
         onChange={(outputs) => setDefinition({ outputs })}
         testIds={{
@@ -352,49 +391,53 @@ export default function TemplateFields({
         }}
       />
 
-      <ConfigurationEditor key={editVersion} definition={active} change={configuration => setDefinition({configuration})}/>
-      <FieldLabel htmlFor="template-origin">Origin</FieldLabel>
-      <input
-        id="template-origin"
-        type="text"
-        value={values.origin}
-        onChange={(e) => set({ origin: e.target.value })}
-        placeholder="e.g. github.com/org/aero-model"
-        spellCheck={false}
-        autoCapitalize="off"
-        autoCorrect="off"
-        className={`${inspectorField} ${inspectorFieldOk} font-mono placeholder:font-sans`}
-        data-testid="template-origin-input"
-      />
+      {advanced && (
+        <>
+          <ConfigurationEditor key={editVersion} definition={active} change={configuration => setDefinition({configuration})}/>
+          <FieldLabel htmlFor="template-origin">Origin</FieldLabel>
+          <input
+            id="template-origin"
+            type="text"
+            value={values.origin}
+            onChange={(e) => set({ origin: e.target.value })}
+            placeholder="e.g. github.com/org/aero-model"
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            className={`${inspectorField} ${inspectorFieldOk} font-mono placeholder:font-sans`}
+            data-testid="template-origin-input"
+          />
 
-      <FieldLabel count={values.authors.length}>Authors</FieldLabel>
-      <PortEditor
-        feedback={feedback}
-        label="author"
-        mono={false}
-        values={values.authors}
-        onChange={(authors) => set({ authors })}
-        testIds={{
-          section: "template-authors-section",
-          row: "template-author-row",
-          text: "template-author-text",
-          add: "template-add-author-btn",
-        }}
-      />
+          <FieldLabel count={values.authors.length}>Authors</FieldLabel>
+          <PortEditor
+            feedback={feedback}
+            label="author"
+            mono={false}
+            values={values.authors}
+            onChange={(authors) => set({ authors })}
+            testIds={{
+              section: "template-authors-section",
+              row: "template-author-row",
+              text: "template-author-text",
+              add: "template-add-author-btn",
+            }}
+          />
 
-      <FieldLabel htmlFor="template-license">License</FieldLabel>
-      <input
-        id="template-license"
-        type="text"
-        value={values.license}
-        onChange={(e) => set({ license: e.target.value })}
-        placeholder="e.g. Apache-2.0"
-        spellCheck={false}
-        autoCapitalize="off"
-        autoCorrect="off"
-        className={`${inspectorField} ${inspectorFieldOk}`}
-        data-testid="template-license-input"
-      />
+          <FieldLabel htmlFor="template-license">License</FieldLabel>
+          <input
+            id="template-license"
+            type="text"
+            value={values.license}
+            onChange={(e) => set({ license: e.target.value })}
+            placeholder="e.g. Apache-2.0"
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            className={`${inspectorField} ${inspectorFieldOk}`}
+            data-testid="template-license-input"
+          />
+        </>
+      )}
     </>
   );
 }
