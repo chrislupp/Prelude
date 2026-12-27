@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation & Infrastructure
 
+- The homepage’s falling elements assemble into an N2 diagram as you scroll. A static layout respects reduced motion preferences.
 - The homepage gives an overview of editor tools, diagnostics, and exports. Illustrated guides under **Docs** cover building, checking, saving, and exporting diagrams.
 - Rename the Home shortcut to **Open example diagram**.
 
