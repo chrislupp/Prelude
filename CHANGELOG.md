@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-27
+
 ### Features
 
 - **New Type** starts in **Simple** mode on both Library type tabs. Create a type with just a name, or switch to **Advanced** for versions, options, rules, and source details.
@@ -467,5 +469,7 @@ change before the first stable major release.
 
 [0.8.0]: https://github.com/chrislupp/Prelude/releases/tag/0.8.0
 
-[Unreleased]: https://github.com/chrislupp/Prelude/compare/0.9.0...HEAD
 [0.9.0]: https://github.com/chrislupp/Prelude/releases/tag/0.9.0
+
+[Unreleased]: https://github.com/chrislupp/Prelude/compare/0.10.0...HEAD
+[0.10.0]: https://github.com/chrislupp/Prelude/releases/tag/0.10.0
