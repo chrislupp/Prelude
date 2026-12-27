@@ -1,15 +1,14 @@
 ---
 id: install
 title: Install
-sidebar_position: 2
 ---
 
 # Install
 
-Choose a version on the [releases page](https://github.com/chrislupp/Prelude/releases)
-and expand **Assets** for its installers. Betas are marked **Pre-release**.
-The [latest stable release](https://github.com/chrislupp/Prelude/releases/latest)
-is listed separately.
+Download the installer for your computer from the
+[latest stable release](https://github.com/chrislupp/Prelude/releases/latest).
+Expand **Assets** to see all files. If you want a beta, look for
+**Pre-release** on the [releases page](https://github.com/chrislupp/Prelude/releases).
 
 ## System requirements
 
@@ -25,44 +24,35 @@ is listed separately.
 2. Open it and drag **Prelude** into your **Applications** folder.
 3. Eject the disk image and launch Prelude from Applications.
 
-The macOS build is signed with a Developer ID certificate and notarized by
-Apple, so it opens without a Gatekeeper warning.
-
-It is built for Apple silicon only. An Intel Mac cannot run it — Rosetta
-translates Intel code for Apple silicon, not the reverse.
-
-The **`-arm64-mac.zip`** archive is the same application without the disk image.
-It is also the file Prelude's own updater installs from, which is why it appears
-in every release.
-
 ## Windows
 
 1. Download **`Prelude-Setup-<version>.exe`**.
-2. The Windows build is **not code-signed**. SmartScreen will say *"Windows
-   protected your PC"* — choose **More info**, then **Run anyway**.
-3. Choose whether to install for yourself or for everyone on the machine.
-   Installing for everyone asks for administrator rights; installing for
-   yourself does not.
-4. Choose the install folder, or accept the one offered.
+2. Open the installer. The Windows build is unsigned, so Windows may show a SmartScreen warning. Check that you downloaded the installer from Prelude’s GitHub release page.
+3. Choose whether to install for yourself or for everyone on the machine. Installing for everyone requires administrator rights.
+4. Choose the install folder or accept the suggested one.
 
 ## Linux
 
-Prelude ships as an AppImage. It needs no installation:
+In a terminal, open the folder containing the AppImage. Replace the filename
+in both commands with the one you downloaded.
 
 ```bash
-chmod +x Prelude-<version>.AppImage
-./Prelude-<version>.AppImage
+chmod +x Prelude-0.9.0.AppImage
+./Prelude-0.9.0.AppImage
 ```
+
+## First launch
+
+**Getting Started** walks you through a practice diagram. Choose **Next**
+to try it or **Go to Home** to [explore the editor](./editor.md).
+You can return to any exercise from Home under **Tutorials**.
 
 ## Updates
 
-Prelude checks for updates on its own and tells you when one is ready. You can
-also ask at any time:
+To check for a new version, use the app menu.
 
 - **macOS** — *Prelude → Check for Updates…*
 - **Windows and Linux** — *Help → Check for Updates…*
-
-Updates install in place on all three.
 
 A fresh beta installation checks for prereleases. Change **Include prerelease
 versions** in **Settings → Updates** to switch channels. Prelude remembers
@@ -80,8 +70,6 @@ Remove sensitive information from any examples before posting.
 | Windows | *Settings → Apps → Installed apps → Prelude → Uninstall*. |
 | Linux | Delete the `.AppImage` file. |
 
-Your diagrams are ordinary `.json` files wherever you saved them, and
-uninstalling never touches them. The element-type library, the diagram styles
-you saved, and the recent-files list live in a `.prelude` folder in your home
-directory; no uninstaller removes it, so reinstalling finds your library again.
-Delete that folder by hand if you want it gone.
+Your diagram files stay where you saved them. The desktop app keeps your
+library, saved styles, and recent file list in the `.prelude` folder in
+your home directory. Keep that folder if you plan to reinstall.

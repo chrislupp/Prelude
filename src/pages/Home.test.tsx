@@ -471,7 +471,7 @@ describe("Home", () => {
 
   it("opens a saveable copy of the wing without starting a tutorial", async () => {
     renderHome(() => {});
-    await userEvent.click(await screen.findByRole("button", { name: "Open editable wing example" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Open example diagram" }));
     await screen.findByTestId("diagram-page");
     expect(currentTour()).toBeNull();
     expect(pageDiagram!.n2Data?.findElement("aero")?.name).toBe("Aerodynamics");

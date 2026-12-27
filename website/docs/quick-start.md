@@ -1,99 +1,74 @@
 ---
-id: quick-start
-title: Quick start
-sidebar_position: 3
+title: Your first diagram
 ---
 
-# Quick start
+# Your first diagram
 
-This builds an aerostructural wing driven by an optimizer, where aerodynamics
-and structures are coupled in both directions — the example every MDO course
-opens with, and the smallest one that has real feedback in it.
+Add two elements to a blank diagram, connect an output to an input,
+and save the diagram as an editable JSON file.
 
-## 1. Start a diagram
+## 1. Start a blank diagram
 
-If **Getting Started** is open, choose **Go to Home** on the first step.
-Home also offers short practice exercises and the full **Editor Tour**.
-For a finished model you can edit and save, choose **Open editable wing example**
-when Recent is empty. To build the model yourself, choose **New** on Home (<kbd>Ctrl/⌘</kbd>+<kbd>N</kbd>) for a blank canvas.
+Choose **Go to Home** if the opening tour is on screen. On Home choose **New**,
+then **Add first element** in the center of the canvas. Choose **Custom Element**
+at the top of the list. You can type `Custom` to narrow the list.
 
-## 2. Add the disciplines
+![The element chooser filtered to Custom Element.](./img/chooser.png)
 
-Choose **Add first element** to open the chooser in Edit mode.
-Use the **+** at the end of the diagonal to add each subsequent element.
-To insert one earlier, choose the **+** at that gap.
+## 2. Add Aerodynamics
 
-The chooser offers these options as they become available.
+Leave **Type** set to **Explicit Discipline**. This means the analysis can
+calculate its outputs directly from its inputs.
 
-- **Custom Element** — define a new one here.
-- **In this diagram** — types this diagram already uses.
-- **Library** — every type in your library, including the drivers that ship with
-  Prelude.
+1. Enter `Aerodynamics` for **Name** and `aero` for **ID**. Use this short, unique ID to identify the element in the file.
+2. Under **Inputs**, type `displacement` and press **+** beside the field or press Enter.
+3. Under **Outputs**, add `lift` the same way. Check that each name appears below its field.
+4. Choose **Add**. The first box appears on the canvas.
 
-Pick **Custom Element** and fill in the name, the type, and the inputs and
-outputs. Add these four, in order:
+[![Completed Add Custom Element panel with displacement under Inputs and lift under Outputs.](./img/custom.png)](./img/custom.png)
 
-| Name | Type | Inputs | Outputs |
-| --- | --- | --- | --- |
-| Optimizer | Driver | Leave empty | Leave empty |
-| Aerodynamics | Explicit | `twist`, `displacement` | `lift`, `drag` |
-| Structures | Implicit | `thickness`, `lift` | `displacement`, `stress`, `mass` |
-| Performance | Explicit | `drag`, `mass` | `range` |
+## 3. Add Structures
 
-Order matters: it is the order along the diagonal, and it decides which
-couplings end up above the diagonal and which end up below.
+Choose the **+** on the **bottom-right** corner of Aerodynamics. The upper-left
+button would put the new element before it.
 
-:::tip
-Instead of typing the optimizer by hand, pick **SLSQP** or **SNOPT** from the
-Library section — they come with the app already typed as drivers.
-:::
+![Aerodynamics with insertion buttons at its upper-left and lower-right corners.](./img/insert.png)
 
-## 3. Wire the couplings
+Choose **Custom Element** again. Select **Implicit Discipline**, enter
+`Structures` for **Name** and `struct` for **ID**. This time add `lift` as
+the **input** and `displacement` as the **output**. Choose **Add**.
 
-Switch to **Edit connections** with <kbd>C</kbd>. The row gives the source
-and the column gives the target.
+You should see Structures below and to the right of Aerodynamics. If the
+boxes are reversed, use **Edit** to drag Structures after Aerodynamics.
 
-1. Click the circle in the **Optimizer** row and **Aerodynamics** column.
-   The driver has one fixed port. Click **twist** under Aerodynamics to connect it.
-2. In the **Aerodynamics** row and **Structures** column, click **lift** under
-   Outputs and **lift** under Inputs. Between disciplines, select both ends.
+## 4. Connect lift
 
-Use this table to check the first two connections and add the rest. For any row
-involving the optimizer, select only the variable on the discipline side.
+Select **Connections** on the left (the third tool, below the pencil). Two faint circles appear.
+Choose the **upper-right** circle, level with Aerodynamics and directly
+above Structures. The other circle sends data in the opposite direction.
 
-| Source → target | Variables to select |
-| --- | --- |
-| `Optimizer` → `Aerodynamics` | `twist` |
-| `Optimizer` → `Structures` | `thickness` |
-| `Aerodynamics` → `Structures` | `lift` → `lift` |
-| `Structures` → `Aerodynamics` | `displacement` → `displacement` |
-| `Aerodynamics` → `Performance` | `drag` → `drag` |
-| `Structures` → `Performance` | `mass` → `mass` |
-| `Performance` → `Optimizer` | `range` |
-| `Structures` → `Optimizer` | `stress` |
+[![Connections mode with the two empty circles on opposite sides of the diagonal.](./img/matrix.png)](./img/matrix.png)
 
-The `Structures → Aerodynamics` link lands **below** the diagonal. That is the
-feedback that makes the wing problem coupled, and seeing it is the reason to
-draw the chart at all.
+Check that the panel says **Aerodynamics → Structures**. Choose `lift` under
+**Outputs**, then `lift` under **Inputs**. A blue line joins the two dots.
+The connection takes effect immediately. Close the panel with **×**.
 
-Open **Problems**. Aerodynamics and Structures form a loop without a solver.
-Select the warning and choose the wand to add one. The **Solve a Loop**
-exercise on Home lets you practice this separately.
+![The completed lift connection with a blue line between the two ports.](./img/lift.png)
 
-## 4. Save it
+## 5. Check and save
 
-<kbd>Ctrl/⌘</kbd>+<kbd>S</kbd> writes a `.json` file wherever you choose. It is
-plain text; see [Diagram file format](./file-format.md) if you want to read or
-generate one.
+Choose **Pan** and click the circle. The label should show `lift` going from
+Aerodynamics to Structures. You can drag the label to move it out of the way.
 
-## 5. Export a figure
+[![The finished two-element diagram with the lift label pinned above the connection and Save beside the name.](./img/first-diagram.png)](./img/first-diagram.png)
 
-Press <kbd>E</kbd> for the export panel, choose **SVG** or **PDF**, set the
-figure size, and click **Export**. [Exporting](./exporting.md) covers the frame,
-the scale, and the font controls in full.
+Choose **Save** (the disk beside the diagram name). If asked for a destination,
+choose **Save to File…**. Save the diagram as `first-wing.json`. The dot beside
+its name disappears. You can reopen it from **Home → Recent**.
 
-## Next
+## Add a return connection
 
-- [Elements](./elements.md) — groups, partitions, and collapsing
-- [Processes](./processes.md) — drawing the solution procedure over the matrix
-- [Keyboard shortcuts](./keyboard-shortcuts.md)
+The diagram now has one connection. [Connect `displacement` in the opposite
+direction](./connections.md) to create a feedback loop, then use **Problems**
+to [add a solver](./problems.md). You can also [export the diagram](./exporting.md)
+as it stands.

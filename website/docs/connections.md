@@ -1,54 +1,48 @@
 ---
-id: connections
-title: Connections
-sidebar_position: 5
+title: Connect inputs and outputs
 ---
 
-# Connections
+# Connect inputs and outputs
 
-A connection carries one variable from an element's **output** to another
-element's **input**. It is drawn in the off-diagonal cell where the source's row
-meets the target's column, with a coupling point where the two legs meet.
+A connection carries an output from one element to an input on another.
+The source is on the **row** and the destination is on the **column**.
+A single circle can represent several pairs of variables.
 
-## Making one
+## Add the return connection
 
-Press <kbd>C</kbd> for **Edit connections**, then click the cell where the two
-elements meet. The row gives the source and the column gives the target.
-Faint circles mark available connections. They disappear when you leave this tool.
+Open the two-element diagram from [Your first diagram](./quick-start.md).
+The first connection goes from Aerodynamics to Structures. Add a second
+connection in the opposite direction.
 
-The panel that opens lists the source's outputs on the left and the target's
-inputs on the right. Click one on each side and they are wired. A filled port
-marks a variable that already carries a connection.
+1. Choose **Connections**. Find the **Structures** row and follow it left to the faint circle directly below **Aerodynamics**.
+2. Select that circle. Check the heading reads **Structures → Aerodynamics**. If the names are reversed, close the panel and select the other circle.
+3. Choose `displacement` under **Outputs**, then `displacement` under **Inputs**. A line between filled dots confirms the connection.
+4. Close the panel with **×**. Switch to **Pan** to inspect the two connections.
 
-The panel offers existing outputs and inputs. You can’t add the same
-connection twice or connect an element to itself. When you
-[open a diagram file](file-format.md#connections), Prelude adds missing
-variables referenced by connections and lists them in **Problems**.
+The upper circle shows `lift` and the lower circle shows `displacement`.
+Open **Problems** to review the feedback loop warning and
+[add a solver](./problems.md).
 
-## Drivers and solvers
+## Change a connection
 
-A driver or a solver does not connect variable-to-variable in the usual sense —
-it drives the whole element it points at. When one end of a cell is a driver or
-a solver, that side collapses to a single port carrying the element's name, and
-picking a variable on the other side is all that is needed.
+In **Connections**, open the circle. The blue line shows the current pair.
+Click the line to disconnect it, then choose the new output and input.
+The two names can differ.
 
-## Reading them back
+[![The connection panel shows lift linked to lift. Drag and thickness are other available variables.](../static/img/app-connections.png)](../static/img/app-connections.png)
 
-In **Pan mode**, hovering a coupling shows what it carries: every variable pair
-between those two elements, with a single name shown once when the output and
-input are the same. Click to pin that card to the canvas; drag it wherever it
-reads best.
+In the [built-in example](./editor.md), Aerodynamics has two outputs, `lift` and `drag`.
+Only `lift` goes to Structures. To see the connection for `drag`, open the
+circle one column farther right, above Performance.
 
-Hovering a coupling on a **collapsed** container aggregates what its hidden
-members carry, so folding a group away does not hide what crosses its boundary.
+## Connect a driver or solver
 
-## Above and below
+On the driver or solver side, Prelude shows one fixed port. Select only
+the variable on the discipline side. For example, in the **Optimizer** row
+and **Aerodynamics** column, choose `twist` to make it a design variable.
 
-Position is the meaning:
+## If you can't find a variable
 
-- **Above the diagonal** — feed-forward. The source runs before the target.
-- **Below the diagonal** — feedback. The source runs after the target, so the
-  pair has to be iterated.
-
-If a coupling ends up on the wrong side, the order of the elements along the
-diagonal is what to change, not the connection.
+- **No circle** — expand any [collapsed group](./views.md) and check you are in Connections. An element cannot connect to itself.
+- **Missing input or output** — use [Edit](./elements.md) to add it. For a library element, check the selected version and options.
+- **A connection paused** — check that both variables are active, their dimensions agree, and the receiving input is free. See [variable rules](./configuration.md#changing-a-connected-element).

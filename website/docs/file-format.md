@@ -1,23 +1,20 @@
 ---
 id: file-format
 title: Diagram file format
-sidebar_position: 11
 ---
 
 # Diagram file format
 
-A Prelude diagram is a JSON file. It is validated when opened, so a file that
-does not describe a diagram is refused with the reason rather than opened as an
-empty canvas.
-
-Because it is plain text, a diagram can be generated from whatever already knows
-your problem structure — an OpenMDAO model, a build script, a notebook — and
-opened in Prelude to be arranged and exported. For an existing model, follow
-the [OpenMDAO export guide](./openmdao.md).
+A Prelude diagram is a JSON file. Use this reference to generate a diagram
+from a script or inspect a saved file. If you have an OpenMDAO model, you
+can [generate the file during a run](./openmdao.md).
 
 ## A complete example
 
-This is the diagram the [quick start](./quick-start.md) builds:
+[Download the example diagram](../static/examples/wing.json) and open it
+in Prelude. It extends [the first diagram](./quick-start.md) with an
+optimizer, a third discipline, and a return connection.
+Open **Problems** to [add a solver](./problems.md).
 
 ```json
 {
@@ -71,6 +68,8 @@ This is the diagram the [quick start](./quick-start.md) builds:
 | `disciplines` | array | Required. The elements, in order along the diagonal. |
 | `connections` | array | Couplings between them. |
 | `templates` | array | Element type definitions this file carries with it. |
+| `processes` | array | Execution sequences. Each has a `steps` array of element IDs and an optional `arrow` boolean. |
+| `views` | array | Saved views with `id`, `name`, a `transform` containing `x`, `y`, and zoom factor `k`, and a `collapsedIds` array. |
 | `style` | object | Style overrides applied when this file is drawn. |
 
 ## Disciplines
@@ -119,6 +118,7 @@ naming its `id` in `templateId`.
 | `license` | string | The terms it is under, such as `Apache-2.0`. |
 | `versions` | string[] | Its versions, oldest first, so the last is the latest. |
 | `configuration` | object | Optional declarations, variable rules and excluded combinations. |
+| `versionDefinitions` | object | Per-version inputs, outputs, and configuration keyed by version name. |
 | `defaultVersion` | string | One of `versions`: the one an element uses when it names none. Left out, the latest. |
 
 An element's `version` is resolved when the file is saved, so a program reading
@@ -159,7 +159,7 @@ Declarations and comparisons use text literals parsed by the declared
 type. Conditions combine as `{ "match": "all", "rules": [...] }` or
 `{ "match": "any", "rules": [...] }`. Each conditional default in an
 option's `defaults` array has a `when` condition and a `value`. An exclusion
-has a `when` condition and a `message`. See [Options and variable rules](./element-types.md#options-and-variable-rules).
+has a `when` condition and a `message`. See [Options and variable rules](./configuration.md#options-and-variable-rules).
 
 ## Connections
 
@@ -186,9 +186,8 @@ The order of `disciplines` is the order along the diagonal, and therefore which
 connections read as feed-forward and which read as feedback. Reordering the
 array reorders the chart.
 
-## Under the hood
+## Validate a generated file
 
-Validation, conversion, layout, and rendering all come from
-[`mdo-n2`](https://www.npmjs.com/package/mdo-n2), which is published separately.
-If you want to generate diagrams programmatically rather than by hand, that
-package is the direct route.
+Use [`mdo-n2`](https://www.npmjs.com/package/mdo-n2) to check the file
+structure with `validateInput`. After opening the file in Prelude, review
+[Problems](./problems.md) for missing connections or unsolved loops.

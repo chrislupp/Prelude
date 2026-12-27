@@ -66,8 +66,8 @@ takes priority. Include the plugin in the list for that problem, for example
 ## 3. Open the result
 
 On Home in Prelude, choose **Open** and select `prelude.json` in the problem’s
-reports folder, beside `n2.html` if you enabled both. A problem named `wing`
-normally writes to `wing_out/reports/prelude.json`. With several problems,
+reports folder, beside `n2.html` if you enabled both. A problem named `demo`
+normally writes to `demo_out/reports/prelude.json`. With several problems,
 each has its own folder. If you have the problem in a Python session,
 `print(prob.get_reports_dir())` shows the exact location.
 
@@ -82,17 +82,17 @@ Save this as `model.py` and use the command for your shell above.
 ```python
 import openmdao.api as om
 
-prob = om.Problem(name="wing")
-prob.model.add_subsystem("aero", om.ExecComp("lift = 2 * area"))
-prob.model.add_subsystem("structure", om.ExecComp("mass = load / 10"))
-prob.model.connect("aero.lift", "structure.load")
+prob = om.Problem(name="demo")
+prob.model.add_subsystem("scale", om.ExecComp("y = 2 * x"))
+prob.model.add_subsystem("offset", om.ExecComp("b = a + 1"))
+prob.model.connect("scale.y", "offset.a")
 prob.setup()
 prob.run_model()
 print(prob.get_reports_dir())
 ```
 
-You should see two elements, **aero** and **structure**, with a connection
-from `lift` to `load`. The input `area` stays open because OpenMDAO supplies
+You should see two elements, **scale** and **offset**, with a connection
+from `y` to `a`. The input `x` stays open because OpenMDAO supplies
 its default value.
 
 ## What the diagram contains

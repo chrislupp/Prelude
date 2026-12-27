@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- Limit built-in element versions to release tags. Scirocco now lists only its four releases.
+
+### Security
+
+- Update domutils on the website and parse5 in both the website and the app’s test suite to address denial-of-service advisories.
+
+### Documentation & Infrastructure
+
+- The homepage’s falling elements assemble into an N2 diagram as you scroll. A static layout respects reduced motion preferences.
+- The homepage gives an overview of editor tools, diagnostics, and exports. The illustrated **Use the Element Library** guide covers built-in and custom types together.
+- Rename the Home shortcut to **Open example diagram**.
+
 ## [0.9.0] - 2026-12-21
 
 ### Features
