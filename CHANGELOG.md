@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- Limit built-in element versions to release tags. Scirocco now lists only its four releases.
+
+### Security
+
+- Update the website’s domutils and parse5 dependencies to address denial-of-service advisories.
+
+### Documentation & Infrastructure
+
+- The homepage gives an overview of editor tools, diagnostics, and exports. Illustrated guides under **Docs** cover building, checking, saving, and exporting diagrams.
+- Rename the Home shortcut to **Open example diagram**.
+
 ## [0.9.0] - 2026-12-21
 
 ### Features

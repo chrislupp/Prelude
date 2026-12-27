@@ -32,6 +32,10 @@
 */
 
 import { useEffect, useRef, useState } from "react";
+import { select } from "d3";
+import { convert, type N2Input } from "mdo-n2";
+import wing from "@site/static/examples/wing.json";
+import solvedWing from "../data/wing-solver.json";
 import useBaseUrl from "@docusaurus/useBaseUrl";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import Layout from "@theme/Layout";
@@ -47,6 +51,12 @@ import {
   fetchRelease,
   formatSize,
 } from "../lib/release";
+import inspectorImage from "@site/docs/img/inspector.png";
+import connectionsImage from "@site/static/img/app-connections.png";
+import processImage from "@site/docs/img/process-draft.png";
+import problemsImage from "@site/docs/img/problems.png";
+import libraryImage from "@site/docs/img/library.png";
+import viewsImage from "@site/docs/img/views.png";
 import styles from "./index.module.css";
 
 interface SiteFields {
@@ -113,6 +123,7 @@ interface ScatteredElement {
    */
   y: number;
   fromBottom?: true;
+  compact?: [leftPercent: number, edgeRem: number];
   tilt: number;
 }
 
@@ -138,9 +149,9 @@ interface ScatteredElement {
  */
 const SCATTER: ScatteredElement[] = [
   // Above the headline.
-  { name: "COBYLA", type: "driver", plane: "mid", x: -31.2, y: 0.4, tilt: -32 },
+  { name: "COBYLA", type: "driver", plane: "mid", x: -31.2, compact: [5, 2], y: 0.4, tilt: -32 },
   { name: "Trim", type: "implicit", plane: "far", x: -14.5, y: 0.4, tilt: -32 },
-  { name: "Materials", type: "datablock", plane: "near", x: 3.5, y: 0.4, tilt: 8 },
+  { name: "Materials", type: "datablock", plane: "near", x: 3.5, compact: [62, 1.25], y: 0.4, tilt: 8 },
   { name: "Range", type: "explicit", plane: "distant", x: 22.5, y: 1.7, tilt: 8 },
   { name: "Balance", type: "implicit", plane: "mid", x: 32.5, y: 0.4, tilt: -32 },
 
@@ -181,16 +192,16 @@ const SCATTER: ScatteredElement[] = [
   // freely here, and this is where the parallax has room to be seen. Measured
   // from the bottom edge, so they stay gathered at the end of the hero however
   // tall the window makes it.
-  { name: "Newton", type: "solver", plane: "near", x: -26, y: 13.3, fromBottom: true, tilt: 32 },
-  { name: "Structures", type: "implicit", plane: "mid", x: 17.7, y: 13.3, fromBottom: true, tilt: -12 },
+  { name: "Newton", type: "solver", plane: "near", x: -26, compact: [4, 8], y: 13.3, fromBottom: true, tilt: 32 },
+  { name: "Structures", type: "implicit", plane: "mid", x: 17.7, compact: [57, 10.5], y: 13.3, fromBottom: true, tilt: -12 },
   { name: "Emissions", type: "explicit", plane: "mid", x: -13.3, y: 10.1, fromBottom: true, tilt: -8 },
   { name: "Krylov", type: "solver", plane: "distant", x: -25.5, y: 8.1, fromBottom: true, tilt: -32 },
-  { name: "Materials", type: "datablock", plane: "mid", x: 2.5, y: 7.1, fromBottom: true, tilt: -12 },
+  { name: "Materials", type: "datablock", plane: "mid", x: 2.5, compact: [47, 5.2], y: 7.1, fromBottom: true, tilt: -12 },
   { name: "Trim", type: "implicit", plane: "distant", x: 16.5, y: 8.4, fromBottom: true, tilt: -32 },
   { name: "Aerodynamics", type: "explicit", plane: "near", x: -37.8, y: 5.5, fromBottom: true, tilt: 8 },
   { name: "Performance", type: "explicit", plane: "mid", x: 23.6, y: 0.4, fromBottom: true, tilt: 8 },
-  { name: "IPOPT", type: "driver", plane: "near", x: -18, y: 1.6, fromBottom: true, tilt: 12 },
-  { name: "Direct", type: "solver", plane: "far", x: 4.5, y: 1.3, fromBottom: true, tilt: 8 },
+  { name: "IPOPT", type: "driver", plane: "near", x: -18, compact: [12, 1.6], y: 1.6, fromBottom: true, tilt: 12 },
+  { name: "Direct", type: "solver", plane: "far", x: 4.5, compact: [70, 0.6], y: 1.3, fromBottom: true, tilt: 8 },
   { name: "Loads", type: "explicit", plane: "distant", x: -33.5, y: 0.4, fromBottom: true, tilt: 32 },
   { name: "Propulsion", type: "explicit", plane: "near", x: 13.9, y: 0.4, fromBottom: true, tilt: 32 },
 ];
@@ -205,10 +216,14 @@ function ScatteredElements() {
           <span
             key={`${element.name}-${index}`}
             className={styles.track}
+            data-compact={!!element.compact}
             style={
               {
-                left: `calc(50% + ${element.x}rem)`,
-                [element.fromBottom ? "bottom" : "top"]: `${element.y}rem`,
+                "--left": `calc(50% + ${element.x}rem)`,
+                "--position": `${element.y}rem`,
+                "--compact-left": element.compact && `${element.compact[0]}%`,
+                "--compact-position": element.compact && `${element.compact[1]}rem`,
+                [element.fromBottom ? "bottom" : "top"]: "var(--edge, var(--position))",
                 "--depth": plane.depth,
               } as React.CSSProperties
             }
@@ -231,24 +246,6 @@ function ScatteredElements() {
   );
 }
 
-function Check({ children }: { children: React.ReactNode }) {
-  return (
-    <li className={styles.check}>
-      <svg viewBox="0 0 16 16" aria-hidden="true" className={styles.checkMark}>
-        <path
-          d="M3 8.5 L6.4 12 L13 4.5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-      <span>{children}</span>
-    </li>
-  );
-}
-
 /** A screenshot of the app, in a window of its own. */
 function AppWindow({ src, title, alt }: { src: string; title: string; alt: string }) {
   return (
@@ -259,7 +256,9 @@ function AppWindow({ src, title, alt }: { src: string; title: string; alt: strin
         </span>
         <span className={styles.windowTitle}>{title}</span>
       </div>
-      <img className={styles.windowShot} src={useBaseUrl(src)} alt={alt} loading="lazy" />
+      <a href={src} target="_blank" rel="noopener noreferrer" aria-label={`Enlarge screenshot: ${alt}`}>
+        <img className={styles.windowShot} src={src} alt={alt} loading="lazy" />
+      </a>
     </figure>
   );
 }
@@ -317,16 +316,13 @@ export default function Home() {
     };
   }, []);
 
-  // Only the build for the machine that is asking. Anyone who needs a
-  // different one is served better by the release page, which has every file
-  // and every older version, than by a wall of installers they will not use.
   const suggested = platform ? DOWNLOADS[platform] : null;
   const size = suggested ? downloadSize(suggested, release) : null;
 
   return (
     <Layout
       title="Augmented N2 diagram editor"
-      description="Prelude is a desktop editor for augmented N2 diagrams — build a multidisciplinary optimization architecture and export it as a figure."
+      description="Create, edit, and view augmented N2 diagrams for multidisciplinary design optimization."
     >
       <main className={styles.page}>
         <section className={styles.hero} ref={heroRef}>
@@ -334,35 +330,25 @@ export default function Home() {
 
           <div className={styles.heroCopy}>
             <h1 className={styles.headline}>
-              An N2 chart you can
-              <br className={styles.headlineBreak} />
-              edit, not redraw.
+              Augmented N2
+              <br />
+              diagram editor
             </h1>
             <p className={styles.lede}>
-              Prelude builds the design structure matrix behind a multidisciplinary optimization
-              problem — disciplines on the diagonal, couplings off it — and exports it as a figure
-              at the size your paper asks for.
+              Create, edit, and view diagrams for multidisciplinary design optimization.
+              Show how analyses exchange data and the order in which they run.
             </p>
 
             <div className={styles.actions}>
-              {suggested ? (
-                <>
-                  <a
-                    className={styles.primaryAction}
-                    href={downloadUrl(suggested, release, fields.repoOwner, fields.repoName)}
-                  >
-                    Download for {PLATFORM_LABELS[suggested.platform]}
-                  </a>
-                  <a className={styles.secondaryAction} href={release.pageUrl}>
-                    Other platforms
-                    <span aria-hidden="true">↗</span>
-                  </a>
-                </>
-              ) : (
-                <a className={styles.primaryAction} href={release.pageUrl}>
-                  Download Prelude
-                </a>
-              )}
+              <a
+                className={styles.primaryAction}
+                href={suggested
+                  ? downloadUrl(suggested, release, fields.repoOwner, fields.repoName)
+                  : "#downloads"}
+              >
+                {suggested ? `Download for ${PLATFORM_LABELS[suggested.platform]}` : "Download Prelude"}
+              </a>
+              <a className={styles.secondaryAction} href="#editor">Explore the editor ↓</a>
             </div>
 
             <p className={styles.actionMeta}>
@@ -373,48 +359,215 @@ export default function Home() {
               ]
                 .filter(Boolean)
                 .join(" · ")}
+              {suggested && <> · <a href="#downloads">Other platforms</a></>}
             </p>
           </div>
 
         </section>
 
-        {/* Its own block, below the fold: the hero is a full screen, so the
-            screenshot is something you scroll to rather than something already
-            half-showing under the button. */}
-        <section className={styles.shot}>
-          <AppWindow
-            src="/img/app-connections.png"
-            title="aerostructural-wing.json — Prelude"
-            alt="Prelude with an aerostructural wing diagram open, connecting the optimizer to the structures discipline"
-          />
-        </section>
+        <EditorTour />
+        <Diagnostics />
 
         <section className={styles.section}>
           <div className={`${styles.inner} ${styles.split}`}>
-            <div className={styles.splitCopy}>
-              <p className={styles.eyebrow}>The figure</p>
-              <h2 className={styles.sectionTitle}>Sized for the page, not the screen.</h2>
+            <div>
+              <h2 className={styles.sectionTitle}>Already using OpenMDAO?</h2>
               <p className={styles.sectionLede}>
-                Set the frame to the width your journal allows, scale the drawing inside it, and
-                fix the label size in points so it matches the body text around it. What sits
-                inside the frame is what comes out.
+                The report plugin included with Prelude generates an editable diagram when
+                you run your model. It brings over components, groups, solvers, and connections.
               </p>
-              <ul className={styles.checkList}>
-                <Check>SVG and PDF, both vector.</Check>
-                <Check>Inches, millimetres, or centimetres.</Check>
-                <Check>Font size in points, linked to the scale or fixed.</Check>
-                <Check>Rendered on white whichever theme you drew in.</Check>
+              <p className={styles.sectionLede}>
+                Use the diagram to try a different arrangement of analyses without changing
+                your Python code.
+              </p>
+            </div>
+            <div className={styles.report}>
+              <p>Example run on macOS or Linux</p>
+              <pre><code>OPENMDAO_REPORTS=n2,prelude python model.py</code></pre>
+              <p>Generated reports</p>
+              <ul>
+                <li><code>n2.html</code>OpenMDAO report</li>
+                <li><code>prelude.json</code>Editable diagram</li>
               </ul>
             </div>
-            <AppWindow
-              src="/img/app-export.png"
-              title="Export — 9 × 5.5 in"
-              alt="Prelude in export mode, with the diagram centred inside a 9 by 5.5 inch figure frame"
-            />
           </div>
         </section>
 
+        <section className={styles.section}>
+          <div className={`${styles.inner} ${styles.split} ${styles.export}`}>
+            <AppWindow
+              src={useBaseUrl("/img/app-export.png")}
+              title="Export — 6 × 3.5 in"
+              alt="A diagram sized to six inches wide in the SVG export preview."
+            />
+            <div>
+              <h2 className={styles.sectionTitle}>Figures for papers and presentations</h2>
+              <p className={styles.sectionLede}>
+                Set the page width to match a journal column and the labels to match your
+                body text. Prelude flags cropped diagrams and text smaller than 8 points
+                before you export a vector PDF or SVG.
+              </p>
+              <p className={styles.sectionLede}>
+                Share the JSON file when a colleague needs to edit the model. It includes
+                your element definitions and saved views.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className={styles.section} id="downloads">
+          <div className={`${styles.inner} ${styles.split}`}>
+            <div>
+              <h2 className={styles.sectionTitle}>Download Prelude</h2>
+              <p className={styles.sectionLede}>
+                Free and open source under the Apache 2.0 license.
+                {" "}<a href={release.pageUrl}>Release notes for {release.version}</a>
+              </p>
+            </div>
+            <div className={styles.downloads}>
+              {Object.values(DOWNLOADS).map(spec => {
+                const bytes = downloadSize(spec, release);
+                return (
+                  <a key={spec.platform} href={downloadUrl(spec, release, fields.repoOwner, fields.repoName)}>
+                    <strong>{PLATFORM_LABELS[spec.platform]}</strong>
+                    <span>{spec.arch}</span>
+                    {bytes !== null && <span>{formatSize(bytes)}</span>}
+                    <span aria-hidden="true">↓</span>
+                  </a>
+                );
+              })}
+            </div>
+          </div>
+        </section>
       </main>
     </Layout>
+  );
+}
+
+const tools = [
+  {
+    label: "Elements",
+    image: inspectorImage,
+    alt: "The element inspector for Aerodynamics, with inputs and outputs.",
+    description: "Define disciplines, drivers, and solvers. Drag them along the diagonal to change their order while keeping their connections intact.",
+  },
+  {
+    label: "Connections",
+    image: connectionsImage,
+    alt: "The connection editor showing the variables exchanged by two disciplines.",
+    description: "Connect outputs to inputs by name. When two analyses exchange several variables, one circle in the matrix lists them all.",
+  },
+  {
+    label: "Processes",
+    image: processImage,
+    alt: "A four-step process that starts and ends at a solver.",
+    description: "Draw the order in which the analyses run. Separate process lines can show an inner solver loop and an outer optimization loop.",
+  },
+  {
+    label: "Problems",
+    image: problemsImage,
+    alt: "The Problems panel highlights two elements in a feedback loop and offers to add a solver.",
+    description: "Select an error or warning to highlight the affected elements and connections. Review the suggested fix before applying it.",
+  },
+  {
+    label: "Library",
+    image: libraryImage,
+    alt: "The element library with a versioned Scirocco analysis selected.",
+    description: "Reuse a single analysis or a whole group of connected disciplines. The built-in library includes SLSQP, IPOPT, SNOPT, and six Philote analyses.",
+  },
+  {
+    label: "Saved views",
+    image: viewsImage,
+    alt: "A saved overview with three analyses folded into a single group.",
+    description: "Save a view of the full model and another of a single subsystem. Switch between them during a review without maintaining separate diagrams.",
+  },
+];
+
+function EditorTour() {
+  const [active, setActive] = useState(tools[0]);
+  return (
+    <section className={styles.section} id="editor">
+      <div className={styles.inner}>
+        <h2 className={styles.sectionTitle}>Explore the editor</h2>
+        <div className={styles.tools} role="group" aria-label="Editor previews">
+          {tools.map(tool => (
+            <button type="button" key={tool.label} title={`Preview ${tool.label}`}
+              aria-pressed={tool === active} onClick={() => setActive(tool)}>
+              {tool.label}
+            </button>
+          ))}
+        </div>
+        <p className={styles.caption} aria-live="polite">{active.description}</p>
+        <AppWindow src={active.image} title={`Prelude — ${active.label}`} alt={active.alt} />
+      </div>
+    </section>
+  );
+}
+
+function Diagnostics() {
+  const [stage, setStage] = useState("Before fix");
+  const svg = useRef<SVGSVGElement>(null);
+  const model = stage === "Before fix" ? wing : solvedWing;
+  const showProcess = stage === "Run order";
+
+  useEffect(() => {
+    // Layout measures labels on a canvas, which only exists in the browser.
+    const node = svg.current!;
+    const { data } = convert(model as N2Input);
+    if (showProcess) data.addProcess(solvedWing.processes[0].steps, true);
+    data.isDarkMode = true;
+    data.style = {
+      elements: {
+        driver: { strokeColor: "#d7a6e6" },
+        explicit: { strokeColor: "#c5cfdc" },
+        implicit: { strokeColor: "#6fa8f0" },
+        solver: { strokeColor: "#aba6e0" },
+      },
+      fill: { darkMode: "#1e2e45" },
+      connection: { lineColor: "#2b3e59" },
+      process: { lineColor: "#e9eef5" },
+      couplingPoint: { fill: "#0e1826", stroke: "#c5cfdc" },
+    };
+    data.createDiagram(0, 0, select(node));
+    const { x, y, width, height } = node.getBBox();
+    node.setAttribute("viewBox", `${x - 3} ${y - 3} ${width + 6} ${height + 6}`);
+    return () => node.replaceChildren();
+  }, [model, showProcess]);
+
+  return (
+    <section className={styles.section} id="diagnostics">
+      <div className={`${styles.inner} ${styles.split}`}>
+        <div>
+          <h2 className={styles.sectionTitle}>Diagram diagnostics</h2>
+          <p className={styles.sectionLede}>
+            Prelude checks connections and execution order as you edit.
+            Select an error or warning in the Problems panel to highlight
+            the affected part of the diagram.
+          </p>
+          <p className={styles.sectionLede}>
+            When Prelude suggests a fix, the panel explains what will change.
+            You can apply the fix there or edit the diagram yourself.
+          </p>
+        </div>
+        <figure className={styles.example}>
+          <div className={styles.tools} role="group" aria-label="Missing solver warning">
+            {["Before fix", "After fix", "Run order"].map(label => (
+              <button type="button" key={label} title={`Show diagram — ${label}`}
+                aria-pressed={stage === label} onClick={() => setStage(label)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <svg ref={svg} role="img" aria-label={`Feedback loop — ${stage}`} />
+          <figcaption aria-live="polite">
+            {stage === "Before fix"
+              ? "Two analyses depend on each other’s outputs. Prelude flags the loop because it has no solver."
+              : showProcess
+                ? "The arrows show a process that starts and ends at the solver."
+                : "The fix adds a solver to coordinate repeated runs of the two analyses."}
+          </figcaption>
+        </figure>
+      </div>
+    </section>
   );
 }

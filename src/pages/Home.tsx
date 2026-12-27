@@ -754,7 +754,7 @@ export default function Home() {
                     disabled={unavailable}
                     className="mt-1 rounded-md py-2 text-left text-sm font-medium text-accent-400 hover:underline disabled:opacity-50"
                   >
-                    Open editable wing example
+                    Open example diagram
                   </button>
                 </div>
               </div>

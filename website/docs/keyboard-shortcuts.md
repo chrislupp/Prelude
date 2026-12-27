@@ -1,16 +1,14 @@
 ---
 id: keyboard-shortcuts
 title: Keyboard shortcuts
-sidebar_position: 12
 ---
 
 # Keyboard shortcuts
 
-<kbd>⌘</kbd> on a Mac, <kbd>Ctrl</kbd> everywhere else. Prelude prints the
-shortcut for the keyboard you are actually using, so the app's own labels always
-match your hardware.
+Where a shortcut shows <kbd>Ctrl/⌘</kbd>, use Command on a Mac or iPad
+and Control on Windows or Linux.
 
-## Launch screen
+## Home
 
 | Shortcut | Action |
 | --- | --- |
@@ -19,7 +17,7 @@ match your hardware.
 | <kbd>Ctrl/⌘</kbd>+<kbd>L</kbd> | Element library |
 | <kbd>Ctrl/⌘</kbd>+<kbd>,</kbd> | Settings |
 
-## Tool modes
+## Editor tools
 
 | Key | Mode |
 | --- | --- |
@@ -28,7 +26,14 @@ match your hardware.
 | <kbd>C</kbd> | Edit connections |
 | <kbd>X</kbd> | Edit processes |
 | <kbd>E</kbd> | Export |
-| <kbd>T</kbd> | The Library, on this diagram's element types |
+| <kbd>T</kbd> | Open This Diagram in the Library |
+
+## Keyboard navigation
+
+Tab to the canvas in Edit, Connections, or Processes. Use the arrow keys
+to move the outline. The label beside the outline shows the actions
+available for the current element or connection. In Edit, Tab again
+to reach the final **+** and use **Position** to insert earlier.
 
 ## The diagram
 
@@ -38,7 +43,7 @@ match your hardware.
 | <kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Save as |
 | <kbd>Ctrl/⌘</kbd>+<kbd>Z</kbd> | Undo |
 | <kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> | Redo |
-| <kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | Back to the launch screen |
+| <kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | Return Home |
 | <kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> | Show or hide the [Problems](problems.md) panel |
 | <kbd>Ctrl/⌘</kbd>+<kbd>,</kbd> | Settings |
 
@@ -59,11 +64,12 @@ match your hardware.
 | <kbd>Ctrl/⌘</kbd>+click | Add an element to the selection |
 | Long press | The same, on a touchscreen |
 | Tap | On a touchscreen: select an element; tap it again to open it |
-| Right-click | Select the element and open a menu of what can be done to it |
+| Right-click or <kbd>Shift</kbd>+<kbd>F10</kbd> | Select the element and open a menu of what can be done to it |
 | <kbd>Enter</kbd> | Open the selected element in the inspector |
 | <kbd>Delete</kbd> or <kbd>Backspace</kbd> | Delete the selection |
 | <kbd>Ctrl/⌘</kbd>+<kbd>G</kbd> | Wrap the selection in a group |
 | <kbd>Ctrl/⌘</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> | Wrap the selection in a partition |
+| <kbd>Ctrl/⌘</kbd>+<kbd>Alt/Option</kbd>+<kbd>G</kbd> | Save the selected group to the Library |
 | <kbd>Esc</kbd> | Clear the selection |
 
 ## Processes (Edit processes mode)
@@ -101,9 +107,3 @@ On the desktop, <kbd>Ctrl/⌘</kbd>+<kbd>+</kbd>, <kbd>−</kbd> and <kbd>0</kbd
 are taken by the window's View menu, which scales the whole window; use
 <kbd>Shift</kbd> with <kbd>+</kbd>, <kbd>−</kbd> and <kbd>0</kbd> to zoom the
 diagram there. The desktop Help menu includes an offline shortcut reference.
-
-:::note
-<kbd>Ctrl/⌘</kbd>+<kbd>H</kbd> is not used: on macOS the system claims it to
-hide the app before the app is ever told about the key, so a shortcut bound
-there would work on two platforms out of three.
-:::

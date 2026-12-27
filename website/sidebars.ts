@@ -36,22 +36,30 @@ import type { SidebarsConfig } from "@docusaurus/plugin-content-docs";
 const sidebars: SidebarsConfig = {
   docs: [
     "intro",
-    "install",
-    "quick-start",
-    "openmdao",
     {
       type: "category",
-      label: "Building a diagram",
+      label: "Get started",
       collapsed: false,
-      items: ["elements", "connections", "processes", "element-types", "problems"],
+      items: ["install", "editor", "quick-start", "files"],
     },
     {
       type: "category",
-      label: "Output",
+      label: "Build a model",
       collapsed: false,
-      items: ["styling", "exporting", "file-format"],
+      items: ["elements", "connections", "problems", "processes", "groups", "element-types"],
     },
-    "keyboard-shortcuts",
+    {
+      type: "category",
+      label: "Present a diagram",
+      collapsed: false,
+      items: ["views", "styling", "exporting"],
+    },
+    {
+      type: "category",
+      label: "Reference",
+      collapsed: false,
+      items: ["keyboard-shortcuts", "openmdao", "configuration", "file-format"],
+    },
   ],
 };
 

@@ -47,29 +47,19 @@
   --p-panel: #0e1826;
   --p-panel-high: #152234;
   --p-rule: #1e2e45;
+  --p-body: #c5cfdc;
   --p-mute: #96a5ba;
   --p-dim: #7c8da6;
   --p-text: #e9eef5;
-  --p-paper: #ffffff;
 
   /* Interactive accent — the app's ocean blue. The partition teal is a
      diagram color and stays in the diagrams. */
   --p-accent: #70b9ee;
   --p-accent-bright: #81c9fd;
-  --p-accent-deep: #5d99c4;
 
-  /* The mark's blue: the half note is drawn in the accent, flat. Used on one
-     rule; assets/brand/mark.svg is the source. */
-  --p-mark: var(--p-accent);
-
-  /* One family in three voices, as in the app: Mona Sans a little expanded
-     for headlines, at its normal width for everything read, and a little
-     condensed for small caps labels. Geist Mono is for what is literally
-     code. */
   --p-display: "Mona Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --p-display-stretch: 112%;
 
-  --p-label: 650 0.6875rem/1 "Mona Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --p-label-stretch: 88%;
   --p-label-tracking: 0.09em;
 
@@ -94,10 +84,19 @@
   --ifm-color-content: var(--p-text);
   --ifm-color-content-secondary: var(--p-mute);
   --ifm-toc-border-color: var(--p-rule);
+  --ifm-color-emphasis-200: var(--p-rule);
   --ifm-hr-border-color: var(--p-rule);
   --ifm-menu-color: var(--p-mute);
   --ifm-menu-color-background-active: rgba(112, 185, 238, 0.1);
-  --ifm-heading-font-weight: 600;
+  --ifm-heading-font-weight: 620;
+  --ifm-menu-color-active: var(--p-accent-bright);
+  --ifm-toc-link-color: var(--p-mute);
+  --ifm-breadcrumb-color-active: var(--p-accent-bright);
+  --ifm-color-emphasis-300: var(--p-rule);
+  --ifm-navbar-shadow: none;
+  --ifm-link-color: var(--p-accent-bright);
+  --ifm-link-hover-color: #b6e2ff;
+  --ifm-code-background: var(--p-panel-high);
 }
 
 html,
@@ -162,7 +161,115 @@ h2 {
     no-repeat center / contain;
 }
 
-/* Docs prose: label-cased eyebrows and hairline tables that match the site. */
+/* Let the article stay readable between the sidebar and the page outline. */
+.theme-doc-markdown {
+  color: var(--p-body);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.theme-doc-markdown :is(h1, h2, h3, strong) {
+  color: var(--p-text);
+}
+
+.theme-doc-markdown h1:first-child {
+  font-size: clamp(2rem, 3.2vw, 2.8rem);
+  line-height: 1.14;
+  text-wrap: balance;
+}
+
+.theme-doc-markdown h2 {
+  font-size: clamp(1.35rem, 2.25vw, 1.75rem);
+  margin-top: 2.3rem;
+}
+
+.theme-doc-markdown li + li {
+  margin-top: 0.55rem;
+}
+
+.theme-doc-markdown ol > li::marker {
+  color: var(--p-accent);
+  font-weight: 650;
+}
+
+.theme-doc-markdown img {
+  display: block;
+  margin: 1.5rem auto;
+  width: auto;
+  height: auto;
+  max-height: 38rem;
+  border-radius: 10px;
+  border: 1px solid var(--p-rule);
+}
+
+.theme-doc-markdown a:has(img) {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  cursor: zoom-in;
+}
+
+.theme-doc-markdown a:is(:hover, :focus-visible) img {
+  border-color: var(--p-accent);
+}
+
+.theme-doc-markdown img:is([src*="/insert-"], [src*="/chooser-"], [src*="/versions-"]) {
+  max-width: min(100%, 19rem);
+}
+
+.theme-doc-markdown img[src*="/lift-"] {
+  max-width: min(100%, 28rem);
+}
+
+.theme-doc-sidebar-menu {
+  font-size: 0.925rem;
+}
+
+.theme-doc-sidebar-menu > .menu__list-item {
+  margin-top: 0.65rem;
+}
+
+.theme-doc-sidebar-menu .menu__link--sublist {
+  color: var(--p-text);
+  font-weight: 620;
+}
+
+.theme-doc-sidebar-menu .menu__link {
+  padding-block: 0.5rem;
+}
+
+.theme-doc-sidebar-menu .menu__list {
+  padding-left: 0.55rem;
+  margin-left: 0.7rem;
+  border-left: 1px solid var(--p-rule);
+}
+
+.table-of-contents__link--active {
+  color: var(--p-accent-bright);
+}
+
+@media (min-width: 997px) {
+  .theme-doc-sidebar-menu {
+    padding-right: 0.5rem;
+  }
+
+  .theme-doc-markdown {
+    max-width: 48rem;
+  }
+
+  .theme-doc-breadcrumbs {
+    margin-top: 1rem;
+  }
+}
+
+@media (min-width: 1200px) {
+  .theme-doc-markdown,
+  .theme-doc-breadcrumbs {
+    margin-inline: 1.25rem;
+  }
+}
+
 .markdown table {
   display: table;
   width: 100%;
@@ -174,7 +281,8 @@ h2 {
 }
 
 .markdown table th {
-  font: var(--p-label);
+  font-size: 0.775rem;
+  font-weight: 650;
   font-stretch: var(--p-label-stretch);
   letter-spacing: var(--p-label-tracking);
   text-transform: uppercase;
@@ -193,12 +301,13 @@ h2 {
 .markdown table th {
   border: 0;
   border-bottom: 1px solid var(--p-rule);
-  padding: 0.65rem 1rem 0.65rem 0;
+  padding: 0.65rem 0.85rem 0.65rem 0;
+  vertical-align: top;
   background: transparent;
 }
 
 .markdown kbd {
-  font-family: var(--ifm-font-family-monospace);
+  font-family: var(--ifm-font-family-base);
   font-size: 0.8em;
   border-color: var(--p-rule);
   background: var(--p-panel-high);

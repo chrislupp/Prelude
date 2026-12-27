@@ -89,6 +89,7 @@
    fallback holds every tile still. */
 .track {
   position: absolute;
+  left: var(--left);
   translate: 0 calc(var(--scroll, 0px) * var(--depth));
 }
 
@@ -126,7 +127,7 @@
 .planeFar {
   padding: 0.4rem 0.75rem;
   border-width: 1.5px;
-  font-size: 0.7rem;
+  font-size: 0.8rem;
   opacity: 0.5;
   filter: blur(1.2px);
 }
@@ -193,6 +194,7 @@
 }
 
 .lede {
+  text-wrap: balance;
   margin-block: 1.5rem 0;
   max-width: 40rem;
   font-size: clamp(1rem, 1.4vw, 1.1rem);
@@ -201,6 +203,10 @@
 }
 
 .actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
   margin-block: 2.5rem 0;
 }
 
@@ -221,25 +227,22 @@
     transform 0.15s ease;
 }
 
-.primaryAction:hover {
+.primaryAction:is(:hover, :focus-visible) {
   background: #ffffff;
   color: #09111c;
   text-decoration: none;
   transform: translateY(-1px);
 }
 
-.actionMeta {
-  margin-block: 0.85rem 0;
-  font-family: var(--ifm-font-family-monospace);
-  font-size: 0.72rem;
-  letter-spacing: 0.04em;
-  color: var(--p-dim);
+.actionMeta a {
+  white-space: nowrap;
 }
 
-.shot {
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: 0 var(--gutter);
+.actionMeta {
+  margin-block: 0.85rem 0;
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  color: var(--p-dim);
 }
 
 /* ── Window ───────────────────────────────────────────────────────────── */
@@ -294,12 +297,24 @@
   text-align: center;
   padding-right: 3.2rem;
   font-family: var(--ifm-font-family-monospace);
-  font-size: 0.7rem;
+  font-size: 0.8rem;
   color: var(--p-dim);
+}
+
+.window a {
+  display: block;
+  cursor: zoom-in;
+}
+
+.window a:focus-visible {
+  outline-offset: -3px;
 }
 
 .windowShot {
   display: block;
+  aspect-ratio: 960 / 620;
+  object-fit: contain;
+  background: var(--p-ink);
   width: 100%;
   height: auto;
 }
@@ -309,31 +324,6 @@
 .section {
   padding: clamp(3.5rem, 7vw, 6rem) 0;
   scroll-margin-top: 4rem;
-}
-
-.sectionHead {
-  max-width: 46rem;
-  margin-bottom: clamp(2rem, 4vw, 3rem);
-}
-
-.eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  margin: 0 0 1.1rem;
-  font: var(--p-label);
-  font-stretch: var(--p-label-stretch);
-  letter-spacing: var(--p-label-tracking);
-  text-transform: uppercase;
-  color: var(--p-dim);
-}
-
-.eyebrow::before {
-  content: "";
-  width: 24px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--p-mark);
 }
 
 .sectionTitle {
@@ -353,37 +343,6 @@
   line-height: 1.65;
 }
 
-/* ── Checks ───────────────────────────────────────────────────────────── */
-
-.checkList {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.checkList {
-  margin-top: 1.75rem;
-  display: grid;
-  gap: 0.7rem;
-}
-
-.check {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
-  font-size: 0.9rem;
-  line-height: 1.55;
-  color: var(--p-mute);
-}
-
-.checkMark {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  margin-top: 0.15rem;
-  color: var(--p-accent);
-}
-
 /* ── Split blocks ─────────────────────────────────────────────────────── */
 
 .split {
@@ -391,10 +350,6 @@
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   align-items: center;
   gap: clamp(2rem, 5vw, 4rem);
-}
-
-.splitCopy {
-  min-width: 0;
 }
 
 .secondaryAction {
@@ -415,39 +370,200 @@
     color 0.15s ease;
 }
 
-.secondaryAction:hover {
-  border-color: var(--p-accent-deep);
+.secondaryAction:is(:hover, :focus-visible) {
+  border-color: var(--p-accent);
   color: var(--p-accent-bright);
   text-decoration: none;
 }
 
-/* ── Responsive ───────────────────────────────────────────────────────── */
-
-/* The hard break sets the headline in two even lines on a wide screen; on a
-   narrow one it strands a single word, so the line wraps on its own instead. */
-@media (max-width: 720px) {
-  .headlineBreak {
-    display: none;
-  }
+.section + .section {
+  border-top: 1px solid var(--p-rule);
 }
 
-/* Narrower than this there is no room either side of the copy for a tile to
-   stand without being cut off by the window edge, and the positions are laid
-   out to fit exactly this width. */
-@media (max-width: 1200px) {
-  .scatter {
-    display: none;
+.sectionTitle {
+  text-wrap: balance;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  margin-block: 1.5rem;
+}
+
+.tools button {
+  appearance: none;
+  padding: 0.6rem 0.15rem;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 550;
+  color: var(--p-mute);
+}
+
+.tools button:is(:hover, :focus-visible) {
+  color: var(--p-text);
+}
+
+.tools button[aria-pressed="true"] {
+  color: var(--p-accent-bright);
+  border-color: currentColor;
+}
+
+.caption {
+  margin: 0 0 1.75rem;
+  max-width: 68ch;
+  color: var(--p-body);
+  line-height: 1.65;
+}
+
+.example {
+  margin: 0;
+  min-width: 0;
+}
+
+.example .tools {
+  margin-top: 0;
+  font-size: 0.95rem;
+}
+
+.example svg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2;
+}
+
+.example figcaption {
+  margin-top: 1.75rem;
+  color: var(--p-body);
+  min-height: 3.5em;
+}
+
+.report {
+  min-width: 0;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border-radius: 14px;
+  border: 1px solid var(--p-rule);
+  background: var(--p-panel);
+  color: var(--p-body);
+  font-size: 0.95rem;
+}
+
+.report pre {
+  padding: 1rem;
+  background: var(--p-ink);
+  color: var(--p-accent-bright);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-bottom: 2rem;
+}
+
+.report ul {
+  padding: 0;
+  margin: 0;
+}
+
+.report li,
+.downloads a {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--p-rule);
+  color: var(--p-mute);
+}
+
+.report li {
+  justify-content: space-between;
+  padding-bottom: 0.6rem;
+}
+
+.report code {
+  color: var(--p-text);
+}
+
+.downloads a:last-child {
+  border-bottom: 1px solid var(--p-rule);
+}
+
+.downloads strong {
+  min-width: 6rem;
+  color: var(--p-text);
+}
+
+.downloads span:nth-child(2) {
+  flex: 1;
+}
+
+.downloads span:last-child {
+  color: var(--p-accent);
+  font-size: 1.3rem;
+}
+
+.downloads a:is(:hover, :focus-visible) strong {
+  color: var(--p-accent-bright);
+}
+
+@media (min-width: 941px) {
+  .export {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
   }
 }
 
 @media (max-width: 940px) {
+  .inner {
+    max-width: 48rem;
+  }
+
   .split {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .export .window {
+    order: 1;
+  }
 }
 
-@media (prefers-reduced-motion: reduce) {
+/* Keep the near layer in view on smaller screens. */
+@media (max-width: 1200px) {
   .track {
-    will-change: auto;
+    scale: 0.85;
+  }
+
+  .hero {
+    min-height: 56rem;
+  }
+}
+
+@media (max-width: 720px) {
+  .hero {
+    padding-top: 6.5rem;
+    min-height: 0;
+    padding-bottom: 16rem;
+  }
+
+  .headline {
+    font-size: clamp(1.9rem, 8.6vw, 3.6rem);
+  }
+
+  .track[data-compact="false"] {
+    display: none;
+  }
+
+  .track[data-compact="true"] {
+    --edge: var(--compact-position);
+    left: var(--compact-left);
+  }
+
+  .actions {
+    margin-top: 1.75rem;
+  }
+
+  .tools {
+    gap: 0.25rem 0.85rem;
+    font-size: 0.95rem;
   }
 }
