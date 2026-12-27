@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- Update the website’s domutils and parse5 dependencies to address denial-of-service advisories.
+- Update domutils on the website and parse5 in both the website and the app’s test suite to address denial-of-service advisories.
 
 ### Documentation & Infrastructure
 
